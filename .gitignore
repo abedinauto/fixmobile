@@ -1,0 +1,21 @@
+# Credentials, runtime data and local audit exports
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sql
+*.sql.gz
+*.zip
+*.tar
+*.tar.gz
+*.log
+error_log
+**/beli/
+**/resit/
+**/upload/
+**/uploaddoc/
+**/uploads/
+**/quarantine/
