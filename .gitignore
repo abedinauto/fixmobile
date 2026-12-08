@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sql.gz
+*.log
+error_log
+/var/
+/vendor/

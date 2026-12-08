@@ -1,0 +1,2 @@
+# Hanya folder public/ patut menjadi webroot. Jika tidak, tolak semua.
+Require all denied
