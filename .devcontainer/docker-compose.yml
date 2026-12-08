@@ -1,0 +1,23 @@
+# Server ujian sahaja. Data rekaan. Jangan guna kredential atau data sebenar.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ../..:/workspaces:cached
+    command: sleep infinity
+    depends_on:
+      - db
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: fixmobil_ai_test
+      MARIADB_USER: fixmobile_test
+      MARIADB_PASSWORD: test-only-not-secret
+      MARIADB_ROOT_PASSWORD: test-only-root
+    volumes:
+      - db-data:/var/lib/mysql
+volumes:
+  db-data:

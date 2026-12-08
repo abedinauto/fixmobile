@@ -62,6 +62,17 @@ Disemak di laluan dan sekali lagi dalam servis. Peranan tidak dikenali tiada keb
 | Amaun `float`, tarikh teks, MyISAM, tiada FK | Amaun integer sen, `DATETIME`, InnoDB, foreign key |
 | Nombor akaun bank / nama staf dalam kod | Tiada data sebenar dalam kod V2 |
 
+## Server ujian (GitHub Codespaces)
+1. Buka https://github.com/abedinauto/fixmobile/tree/v2-login
+2. Tekan **Code** → tab **Codespaces** → **Create codespace on v2-login**.
+3. Tunggu 3-5 minit (MariaDB + data rekaan disediakan automatik).
+4. Buka tab **Ports**, klik ikon glob pada port **8000**.
+5. Log masuk dengan akaun ujian (kata laluan `Ujian-FixMobile-2026`):
+   `admin` (semua cawangan), `pengurus` (Cawangan Ujian A), `staf` (A), `stafb` (B).
+
+Data dan kata laluan ini rekaan untuk ujian sahaja. Port kekal **Private** (hanya akaun GitHub anda).
+Tutup codespace bila tidak digunakan supaya tidak guna kuota.
+
 ## Persediaan (DB ujian sahaja)
 1. Salin `.env.example` ke `.env`, isi kredential DB ujian (`fixmobil_ai_test`).
 2. Jalankan `migrations/001_auth.sql` dan `migrations/002_repairs.sql` pada DB ujian.
