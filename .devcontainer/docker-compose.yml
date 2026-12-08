@@ -6,7 +6,11 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ../..:/workspaces:cached
-    command: sleep infinity
+    # Server PHP dijalankan oleh container sendiri supaya tidak mati bila skrip permulaan tamat.
+    command: >
+      bash -c "cd /workspaces/fixmobile 2>/dev/null || cd /workspaces/*/;
+      php -S 0.0.0.0:8000 -t public public/index.php > /tmp/fixmobile-server.log 2>&1 &
+      sleep infinity"
     depends_on:
       - db
   db:
