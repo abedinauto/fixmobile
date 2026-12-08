@@ -32,6 +32,9 @@ final class RepairService
         'cancelled' => [],
     ];
 
+    public const FINAL = ['collected', 'cancelled'];
+    public const METHODS = ['cash' => 'Tunai', 'card' => 'Kad', 'transfer' => 'Pindahan bank', 'ewallet' => 'E-wallet'];
+
     public function __construct(private PDO $db) {}
 
     /** @param array<string,mixed> $user */
@@ -72,6 +75,7 @@ final class RepairService
      */
     public function create(array $user, array $input): array
     {
+        Permissions::require($user, 'repair.create');
         $s = static fn (string $k): string => trim((string) ($input[$k] ?? ''));
         $errors = [];
 
@@ -114,18 +118,25 @@ final class RepairService
         } elseif ($estimate !== null && $estimate > 0 && $deposit > $estimate) {
             $errors['deposit'] = 'Deposit melebihi anggaran.';
         }
+        $depositMethod = $s('deposit_method') ?: 'cash';
+        if ($deposit > 0 && !isset(self::METHODS[$depositMethod])) {
+            $errors['deposit'] = 'Kaedah bayaran tidak sah.';
+        }
         if ($errors) {
             return ['ok' => false, 'errors' => $errors];
         }
 
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('INSERT INTO repairs (branch_id, customer_name, customer_phone, device_brand, device_model, serial_imei, issue, estimate_sen, deposit_sen, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$branchId, $name, $phone, $brand, $model, $serial === '' ? null : $serial, $issue, $estimate, $deposit, 'received', $user['id']]);
+            $this->db->prepare('INSERT INTO repairs (branch_id, customer_name, customer_phone, device_brand, device_model, serial_imei, issue, estimate_sen, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$branchId, $name, $phone, $brand, $model, $serial === '' ? null : $serial, $issue, $estimate, 'received', $user['id']]);
             $id = (int) $this->db->lastInsertId();
             $this->db->prepare('UPDATE repairs SET ticket_no = ? WHERE id = ?')
                 ->execute([sprintf('R%s-%06d', date('y'), $id), $id]);
             $this->logStatus($id, null, 'received', null, (int) $user['id']);
+            if ($deposit > 0) {
+                $this->insertPayment($id, 'deposit', $depositMethod, $deposit, null, null, (int) $user['id']);
+            }
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
@@ -140,6 +151,7 @@ final class RepairService
      */
     public function list(array $user, ?string $status = null, string $search = '', int $limit = 100): array
     {
+        Permissions::require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
         if ($status !== null && isset(self::STATUSES[$status])) {
             $where .= ' AND r.status = ?';
@@ -164,6 +176,7 @@ final class RepairService
      */
     public function find(array $user, int $id): ?array
     {
+        Permissions::require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
         $st = $this->db->prepare("SELECT r.*, b.name AS branch_name FROM repairs r JOIN branches b ON b.id = r.branch_id WHERE r.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
@@ -184,6 +197,10 @@ final class RepairService
      */
     public function changeStatus(array $user, int $id, string $to, string $note = ''): array
     {
+        Permissions::require($user, 'repair.update');
+        if ($to === 'cancelled') {
+            Permissions::require($user, 'repair.cancel');
+        }
         $note = trim($note);
         if (mb_strlen($note) > 500) {
             return ['ok' => false, 'error' => 'Nota terlalu panjang.'];
@@ -204,6 +221,10 @@ final class RepairService
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Sebab pembatalan diperlukan.'];
             }
+            if ($to === 'collected' && $this->summary($id)['balance_sen'] !== 0) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Baki mesti RM 0.00 sebelum peranti diambil.'];
+            }
             // Kemas kini bersyarat: gagal jika status diubah serentak oleh orang lain.
             $st = $this->db->prepare('UPDATE repairs SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ?');
             $st->execute([$to, $id, $from]);
@@ -212,12 +233,220 @@ final class RepairService
                 return ['ok' => false, 'error' => 'Tiket telah dikemas kini oleh orang lain. Muat semula.'];
             }
             $this->logStatus($id, $from, $to, $note === '' ? null : $note, (int) $user['id']);
+            if ($to === 'cancelled') {
+                // Pulangkan semua alat ganti ke stok.
+                foreach ($this->parts($id) as $rp) {
+                    $this->returnPart($rp, (int) $user['id']);
+                }
+            }
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
         }
         return ['ok' => true];
+    }
+
+    /** @return array{parts_sen:int,labour_sen:int,total_sen:int,paid_sen:int,balance_sen:int} */
+    public function summary(int $repairId): array
+    {
+        $st = $this->db->prepare('SELECT COALESCE(SUM(qty * unit_price_sen), 0) FROM repair_parts WHERE repair_id = ?');
+        $st->execute([$repairId]);
+        $parts = (int) $st->fetchColumn();
+        $st = $this->db->prepare('SELECT labour_sen FROM repairs WHERE id = ?');
+        $st->execute([$repairId]);
+        $labour = (int) $st->fetchColumn();
+        $st = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END), 0) FROM repair_payments WHERE repair_id = ?");
+        $st->execute([$repairId]);
+        $paid = (int) $st->fetchColumn();
+        $total = $parts + $labour;
+        return ['parts_sen' => $parts, 'labour_sen' => $labour, 'total_sen' => $total, 'paid_sen' => $paid, 'balance_sen' => $total - $paid];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function parts(int $repairId): array
+    {
+        $st = $this->db->prepare('SELECT rp.*, p.sku, p.name FROM repair_parts rp JOIN parts p ON p.id = rp.part_id WHERE rp.repair_id = ? ORDER BY rp.id');
+        $st->execute([$repairId]);
+        return $st->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function payments(int $repairId): array
+    {
+        $st = $this->db->prepare('SELECT pm.*, u.username FROM repair_payments pm JOIN users u ON u.id = pm.created_by WHERE pm.repair_id = ? ORDER BY pm.id');
+        $st->execute([$repairId]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Alat ganti cawangan tiket yang ada stok.
+     * @param array<string,mixed> $repair
+     * @return list<array<string,mixed>>
+     */
+    public function availableParts(array $repair): array
+    {
+        $st = $this->db->prepare('SELECT id, sku, name, price_sen, qty FROM parts WHERE branch_id = ? AND is_active = 1 AND qty > 0 ORDER BY name');
+        $st->execute([(int) $repair['branch_id']]);
+        return $st->fetchAll();
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    public function setLabour(array $user, int $id, string $amount): array
+    {
+        Permissions::require($user, 'repair.charge');
+        $sen = self::parseMoney($amount);
+        if ($sen === null) {
+            return ['ok' => false, 'error' => 'Caj upah tidak sah.'];
+        }
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        if (in_array($repair['status'], self::FINAL, true)) {
+            return ['ok' => false, 'error' => 'Tiket sudah ditutup.'];
+        }
+        $this->db->prepare('UPDATE repairs SET labour_sen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$sen, $id]);
+        return ['ok' => true];
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    public function addPart(array $user, int $id, int $partId, int $qty): array
+    {
+        Permissions::require($user, 'repair.parts');
+        if ($qty < 1 || $qty > 100) {
+            return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $repair = $this->find($user, $id);
+            if ($repair === null || in_array($repair['status'], self::FINAL, true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => $repair === null ? 'Tiket tidak dijumpai.' : 'Tiket sudah ditutup.'];
+            }
+            // Alat ganti mesti dari cawangan yang sama dengan tiket.
+            $st = $this->db->prepare('SELECT id, price_sen FROM parts WHERE id = ? AND branch_id = ? AND is_active = 1');
+            $st->execute([$partId, (int) $repair['branch_id']]);
+            $part = $st->fetch();
+            if (!$part) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Alat ganti tidak dijumpai.'];
+            }
+            // Tolak stok secara atomik; gagal jika stok tidak cukup.
+            $st = $this->db->prepare('UPDATE parts SET qty = qty - ? WHERE id = ? AND qty >= ?');
+            $st->execute([$qty, $partId, $qty]);
+            if ($st->rowCount() !== 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Stok tidak mencukupi.'];
+            }
+            $this->db->prepare('INSERT INTO repair_parts (repair_id, part_id, qty, unit_price_sen, added_by) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$id, $partId, $qty, (int) $part['price_sen'], $user['id']]);
+            $this->logMovement($partId, -$qty, 'repair', $id, null, (int) $user['id']);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    public function removePart(array $user, int $id, int $repairPartId): array
+    {
+        Permissions::require($user, 'repair.parts');
+        $this->db->beginTransaction();
+        try {
+            $repair = $this->find($user, $id);
+            if ($repair === null || in_array($repair['status'], self::FINAL, true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => $repair === null ? 'Tiket tidak dijumpai.' : 'Tiket sudah ditutup.'];
+            }
+            $st = $this->db->prepare('SELECT * FROM repair_parts WHERE id = ? AND repair_id = ?');
+            $st->execute([$repairPartId, $id]);
+            $rp = $st->fetch();
+            if (!$rp) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Alat ganti tidak dijumpai.'];
+            }
+            $this->returnPart($rp, (int) $user['id']);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    public function addPayment(array $user, int $id, string $type, string $method, string $amount, string $reference = '', string $note = ''): array
+    {
+        if (!in_array($type, ['payment', 'refund'], true)) {
+            return ['ok' => false, 'error' => 'Jenis bayaran tidak sah.'];
+        }
+        Permissions::require($user, $type === 'refund' ? 'payment.refund' : 'payment.create');
+        if (!isset(self::METHODS[$method])) {
+            return ['ok' => false, 'error' => 'Kaedah bayaran tidak sah.'];
+        }
+        $sen = self::parseMoney($amount);
+        if ($sen === null || $sen <= 0) {
+            return ['ok' => false, 'error' => 'Amaun tidak sah.'];
+        }
+        $reference = trim($reference);
+        $note = trim($note);
+        if (mb_strlen($reference) > 60 || mb_strlen($note) > 255) {
+            return ['ok' => false, 'error' => 'Rujukan atau nota terlalu panjang.'];
+        }
+        if ($type === 'refund' && $note === '') {
+            return ['ok' => false, 'error' => 'Sebab refund diperlukan.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $repair = $this->find($user, $id);
+            if ($repair === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+            }
+            $sum = $this->summary($id);
+            if ($type === 'payment') {
+                if ($repair['status'] === 'cancelled') {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Tiket dibatalkan.'];
+                }
+                if ($sen > $sum['balance_sen']) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Amaun melebihi baki.'];
+                }
+            } elseif ($sen > $sum['paid_sen']) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Refund melebihi jumlah dibayar.'];
+            }
+            $this->insertPayment($id, $type, $method, $sen, $reference ?: null, $note ?: null, (int) $user['id']);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+
+    /** @param array<string,mixed> $rp */
+    private function returnPart(array $rp, int $userId): void
+    {
+        $this->db->prepare('UPDATE parts SET qty = qty + ? WHERE id = ?')->execute([(int) $rp['qty'], (int) $rp['part_id']]);
+        $this->db->prepare('DELETE FROM repair_parts WHERE id = ?')->execute([(int) $rp['id']]);
+        $this->logMovement((int) $rp['part_id'], (int) $rp['qty'], 'return', (int) $rp['repair_id'], null, $userId);
+    }
+
+    private function logMovement(int $partId, int $change, string $reason, ?int $repairId, ?string $note, int $userId): void
+    {
+        $this->db->prepare('INSERT INTO part_movements (part_id, qty_change, reason, repair_id, note, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$partId, $change, $reason, $repairId, $note, $userId]);
+    }
+
+    private function insertPayment(int $repairId, string $type, string $method, int $sen, ?string $reference, ?string $note, int $userId): void
+    {
+        $this->db->prepare('INSERT INTO repair_payments (repair_id, type, method, amount_sen, reference, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$repairId, $type, $method, $sen, $reference, $note, $userId]);
     }
 
     /** @return list<array{id:int,name:string}> */
@@ -232,14 +461,14 @@ final class RepairService
     }
 
     /** @return array{0:string,1:list<int>} */
-    private function scope(array $user): array
+    public static function scope(array $user, string $col = 'r.branch_id'): array
     {
         if (self::isAdmin($user)) {
             return ['1 = 1', []];
         }
         $branch = (int) ($user['branch_id'] ?? 0);
         // Pengguna tanpa cawangan tidak nampak apa-apa (fail closed).
-        return $branch > 0 ? ['r.branch_id = ?', [$branch]] : ['1 = 0', []];
+        return $branch > 0 ? [$col . ' = ?', [$branch]] : ['1 = 0', []];
     }
 
     private function branchExists(int $id): bool

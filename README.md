@@ -1,10 +1,10 @@
-# Fix Mobile V2 — login baru dan modul Repair
+# Fix Mobile V2 — login, kebenaran, Repair, stok alat ganti, bayaran
 
 Branch `v2-login` dimulakan kosong (tanpa kod lama). Ia mengandungi laporan audit
 dalam `docs/` dan login baru yang ditulis semula dari awal.
 
-> Laporan `V170-audit-findings.md` belum diterima. Kod ini berdasarkan dokumen V1.65
-> dan perlu disemak semula terhadap V1.70.
+Ikut turutan dalam `docs/V170-audit-findings.md`: (1) login dan kebenaran pengguna,
+(2) Repair bersama stok alat ganti dan bayaran. Kod lama hanya dijadikan rujukan, tidak disalin.
 
 ## Kunci keselamatan
 - Tiada deployment production. Jangan sambung ke DB production atau guna kredential sebenar.
@@ -25,6 +25,18 @@ PHP 8.1+ (diuji pada 8.3; sasaran 8.4), PDO MySQL/MariaDB, tiada framework atau 
 - Prepared statements sahaja, `ATTR_EMULATE_PREPARES=false`. Output di-escape.
 - Tiada akaun lalai. Cipta pengguna dengan `php bin/create-user.php <nama> [role]`.
 
+## Kebenaran (setiap tindakan disemak)
+Disemak di laluan dan sekali lagi dalam servis. Peranan tidak dikenali tiada kebenaran langsung.
+
+| Tindakan | staff | manager | admin |
+|---|---|---|---|
+| Lihat / cipta tiket, ubah status, alat ganti pada tiket, caj upah | ya | ya | ya |
+| Terima bayaran | ya | ya | ya |
+| Batal tiket, refund | - | ya | ya |
+| Lihat stok | ya | ya | ya |
+| Tambah alat ganti, laras stok | - | ya | ya |
+| Semua cawangan | - | - | ya |
+
 ## Modul Repair
 - Tiket: pelanggan, peranti, Serial/IMEI, masalah, anggaran dan deposit (disimpan dalam sen).
 - Nombor tiket automatik (`R26-000001`).
@@ -34,11 +46,26 @@ PHP 8.1+ (diuji pada 8.3; sasaran 8.4), PDO MySQL/MariaDB, tiada framework atau 
 - Skop cawangan: staf hanya nampak dan ubah tiket cawangan sendiri; admin nampak semua.
   Tiket di luar skop dipaparkan sebagai 404 (elak IDOR). Staf tanpa cawangan tidak nampak apa-apa.
 - Carian (tiket, nama, telefon, IMEI) dan tapis status.
+- Alat ganti dari stok cawangan yang sama; stok ditolak secara atomik (tidak boleh negatif),
+  dipulangkan bila dibuang atau tiket dibatalkan. Setiap pergerakan direkod (`part_movements`).
+- Caj = alat ganti + upah. Bayaran: deposit, bayaran, refund (perlu sebab). Bayaran tidak boleh
+  melebihi baki, refund tidak boleh melebihi jumlah dibayar. Tiada padam atau ubah bayaran.
+- Peranti hanya boleh ditanda "Sudah diambil" bila baki RM 0.00.
+
+## Status berbanding V170
+| Penemuan V170 | Dalam V2 |
+|---|---|
+| SQL injection pada login dan meluas | Semua query guna prepared statement |
+| Password teks biasa | Argon2id, rehash automatik |
+| Simpan/padam tanpa semak login | Semua laluan selain login perlukan sesi + CSRF + kebenaran |
+| Upload fail tidak selamat | Tiada upload dalam V2 lagi. Bila ditambah: semak jenis sebenar, nama rawak, simpan di luar webroot |
+| Amaun `float`, tarikh teks, MyISAM, tiada FK | Amaun integer sen, `DATETIME`, InnoDB, foreign key |
+| Nombor akaun bank / nama staf dalam kod | Tiada data sebenar dalam kod V2 |
 
 ## Persediaan (DB ujian sahaja)
 1. Salin `.env.example` ke `.env`, isi kredential DB ujian (`fixmobil_ai_test`).
 2. Jalankan `migrations/001_auth.sql` dan `migrations/002_repairs.sql` pada DB ujian.
-3. Tambah cawangan: `INSERT INTO branches (name) VALUES ('Cawangan 1');`
+3. Tambah cawangan (sementara, belum ada skrin): `INSERT INTO branches (name) VALUES ('Cawangan 1');`
 4. `php bin/create-user.php admin admin` (staf: tetapkan `users.branch_id`)
 5. Halakan webroot ujian ke `public/`.
 

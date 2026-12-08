@@ -30,3 +30,15 @@ dl{display:grid;grid-template-columns:140px 1fr;gap:8px 16px;background:var(--pa
 label .error{font-size:12px}
 .card .logo{display:block;margin:0 auto 12px;width:140px;height:auto}
 .card h1{text-align:center}
+header .brand{display:flex;align-items:center;gap:8px}header nav{display:flex;gap:18px}
+h3{margin:28px 0 10px}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.totals div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:grid}
+.totals span{color:var(--muted);font-size:12px}.totals b{font-size:18px}
+.totals .due b{color:var(--yellow)}.totals .clear b{color:#8ff0c0}.totals .over b{color:var(--red)}
+form.inline{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:12px 0}
+form.inline label{margin:0}form.inline .grow{flex:1;min-width:220px}form.inline button{width:auto;padding:11px 18px}
+form.mini{display:flex;gap:6px}form.mini input{width:90px;padding:6px 8px}form.mini input[name=note]{width:170px}form.mini button{width:auto;padding:6px 10px}
+td.low{color:var(--red);font-weight:700}
+details{margin:8px 0}summary{cursor:pointer;color:var(--muted)}
+td:first-child{white-space:nowrap}
