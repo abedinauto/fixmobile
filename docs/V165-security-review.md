@@ -1,0 +1,3 @@
+# V1.65 security review — 2026-12-07
+
+Audit only; no deployment. V1.63 archive CRC verified: 1,232 legacy files and four support files. V1.65 local candidate redacts 70 email occurrences and 17 phone occurrences across 41 PHP files; all 953 PHP files pass PHP 8.4.24 lint. Owner's V1.63 Gitleaks scan reported zero findings; V1.65 has not yet been scanned by Gitleaks. A sample of three apparent staff identifiers appears in 27 PHP files; review and pseudonymize without changing commission formulas. Two quarantined files and missing dependencies remain. Audit locks and disabled endpoints must remain. No production access, live records or credentials. Full legacy import remains gated. No claim of complete security.
