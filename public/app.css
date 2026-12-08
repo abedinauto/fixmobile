@@ -8,3 +8,23 @@ input{padding:11px 12px;border-radius:8px;border:1px solid var(--line);backgroun
 input:focus-visible,button:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
 button{width:100%;padding:11px;border:0;border-radius:8px;background:var(--yellow);color:#111;font:inherit;font-weight:750;cursor:pointer}
 .error{color:var(--red);margin:0 0 14px}.muted{color:var(--muted)}
+body.app{display:block;place-items:initial}
+header{display:flex;align-items:center;gap:24px;padding:14px 24px;border-bottom:1px solid var(--line);background:#0e0f12}
+header .brand{font-size:22px;font-weight:900;font-style:italic;color:var(--fg);text-decoration:none}header .brand b{color:var(--yellow)}
+header nav{flex:1}header nav a{color:var(--fg);text-decoration:none;font-weight:600}
+header form{display:flex;align-items:center;gap:8px}
+button.link{width:auto;background:none;color:var(--yellow);padding:4px 8px}
+.page{max-width:1000px;margin:0 auto;padding:24px}
+a{color:var(--yellow)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.btn{display:inline-block;padding:9px 14px;border-radius:8px;background:var(--yellow);color:#111;font-weight:750;text-decoration:none}
+.filters{display:flex;gap:8px;margin:12px 0 18px}.filters input{flex:1}.filters button{width:auto;padding:0 18px}
+select,textarea{padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:#0e0f12;color:var(--fg);font:inherit}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px}.grid .wide{grid-column:1/-1}
+dl{display:grid;grid-template-columns:140px 1fr;gap:8px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}dt{color:var(--muted)}dd{margin:0}.pre{white-space:pre-wrap}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#2a2d33}
+.s-ready{background:#1f4d36;color:#8ff0c0}.s-collected{background:#24324a;color:#a9c6ff}.s-cancelled{background:#4a2020;color:#ffb0b0}.s-waiting_parts{background:#4a3a10;color:#ffd96a}
+.history{list-style:none;padding:0}.history li{padding:6px 0;border-bottom:1px solid var(--line)}
+label .error{font-size:12px}

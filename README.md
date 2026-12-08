@@ -1,4 +1,4 @@
-# Fix Mobile V2 — login baru
+# Fix Mobile V2 — login baru dan modul Repair
 
 Branch `v2-login` dimulakan kosong (tanpa kod lama). Ia mengandungi laporan audit
 dalam `docs/` dan login baru yang ditulis semula dari awal.
@@ -25,13 +25,26 @@ PHP 8.1+ (diuji pada 8.3; sasaran 8.4), PDO MySQL/MariaDB, tiada framework atau 
 - Prepared statements sahaja, `ATTR_EMULATE_PREPARES=false`. Output di-escape.
 - Tiada akaun lalai. Cipta pengguna dengan `php bin/create-user.php <nama> [role]`.
 
+## Modul Repair
+- Tiket: pelanggan, peranti, Serial/IMEI, masalah, anggaran dan deposit (disimpan dalam sen).
+- Nombor tiket automatik (`R26-000001`).
+- Status: Diterima → Diagnosis → Tunggu alat ganti / Sedang dibaiki → Siap → Sudah diambil, atau Dibatalkan
+  (perlu sebab). Peralihan lain ditolak; status muktamad tidak boleh diubah.
+- Sejarah status penuh (siapa, bila, nota). Kemas kini bersyarat elak perubahan serentak.
+- Skop cawangan: staf hanya nampak dan ubah tiket cawangan sendiri; admin nampak semua.
+  Tiket di luar skop dipaparkan sebagai 404 (elak IDOR). Staf tanpa cawangan tidak nampak apa-apa.
+- Carian (tiket, nama, telefon, IMEI) dan tapis status.
+
 ## Persediaan (DB ujian sahaja)
 1. Salin `.env.example` ke `.env`, isi kredential DB ujian (`fixmobil_ai_test`).
-2. Jalankan `migrations/001_auth.sql` pada DB ujian.
-3. `php bin/create-user.php admin admin`
-4. Halakan webroot ujian ke `public/`.
+2. Jalankan `migrations/001_auth.sql` dan `migrations/002_repairs.sql` pada DB ujian.
+3. Tambah cawangan: `INSERT INTO branches (name) VALUES ('Cawangan 1');`
+4. `php bin/create-user.php admin admin` (staf: tetapkan `users.branch_id`)
+5. Halakan webroot ujian ke `public/`.
 
 ## Ujian
 ```
 php tests/run.php
+# Jalankan tempatan (DB ujian dalam .env):
+php -S 127.0.0.1:8000 -t public public/index.php
 ```
