@@ -28,3 +28,5 @@ dl{display:grid;grid-template-columns:140px 1fr;gap:8px 16px;background:var(--pa
 .s-ready{background:#1f4d36;color:#8ff0c0}.s-collected{background:#24324a;color:#a9c6ff}.s-cancelled{background:#4a2020;color:#ffb0b0}.s-waiting_parts{background:#4a3a10;color:#ffd96a}
 .history{list-style:none;padding:0}.history li{padding:6px 0;border-bottom:1px solid var(--line)}
 label .error{font-size:12px}
+.card .logo{display:block;margin:0 auto 12px;width:100px;height:auto}
+.card h1{text-align:center}

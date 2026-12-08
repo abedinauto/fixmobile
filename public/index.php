@@ -56,7 +56,7 @@ function render(string $title, string $body, ?array $user = null): never
 function loginPage(string $error = '', string $username = ''): never
 {
     $err = $error !== '' ? '<p class="error" role="alert">' . Http::e($error) . '</p>' : '';
-    render('Log masuk', '<main class="card"><h1>Fix<b>Mobile</b></h1>' . $err
+    render('Log masuk', '<main class="card"><img class="logo" src="/logo.png" alt="Logo FixMobile" width="100" height="94"><h1>Fix<b>Mobile</b></h1>' . $err
         . '<form method="post" action="/login" autocomplete="on">'
         . '<input type="hidden" name="csrf" value="' . Http::e(Csrf::token()) . '">'
         . '<label>Nama pengguna<input name="username" required maxlength="64" autocomplete="username" value="' . Http::e($username) . '"></label>'
