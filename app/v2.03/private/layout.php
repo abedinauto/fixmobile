@@ -42,34 +42,44 @@ function fm_icon(string $id): string {
     ];
     return '<svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . ($paths[$id] ?? $paths['plus']) . '</svg>';
 }
-function fm_module_hint(string $id): string {
-    return ['repair'=>'Tiket & status repair','pos'=>'Jualan kaunter','inventory'=>'Stok & alat ganti','customers'=>'Rekod pelanggan','warranty'=>'Tuntutan waranti','staff'=>'Urus akaun staf','finance'=>'Untung & perbelanjaan','reports'=>'Laporan prestasi','settings'=>'Kedai & sistem'][$id] ?? '';
-}
-function fm_module_url(string $id): string { return $id === 'staff' ? 'staff.php' : 'dashboard.php?module=' . $id; }
-/** Summary cards per module. Values stay '—' until the module is connected; no business data is read. */
-function fm_dashboard_stats(array $menu): array {
+/** Company summary layout. Every value is '—' unless supplied in $facts; no business data is invented. */
+function fm_dashboard_kpis(array $menu): array {
     $all = [
-        'repair'=>['Repair aktif','Tiket belum siap'], 'pos'=>['Jualan hari ini','RM'],
-        'inventory'=>['Stok rendah','Item perlu ditambah'], 'warranty'=>['Waranti tamat','Dalam 30 hari'],
-        'finance'=>['Untung bulan ini','RM, anggaran'],
+        ['pos','sales_today','Jualan hari ini','RM'], ['pos','sales_month','Jualan bulan ini','RM'],
+        ['finance','profit_month','Untung bulan ini','RM'], ['repair','repair_active','Repair aktif','Tiket belum siap'],
+        ['inventory','stock_low','Stok rendah','Item perlu ditambah'], ['staff','staff_active','Staf aktif','Akaun staf aktif'],
+    ];
+    return array_values(array_filter($all, static fn(array $k): bool => isset($menu[$k[0]])));
+}
+function fm_dashboard_sections(array $menu): array {
+    $all = [
+        'repair'=>['Aliran repair','repair',[['repair_received','Diterima'],['repair_diagnosis','Diagnosis'],['repair_parts','Tunggu alat ganti'],['repair_progress','Dalam pembaikan'],['repair_ready','Siap untuk diambil']]],
+        'finance'=>['Kewangan bulan ini','finance',[['fin_revenue','Hasil'],['fin_cost','Kos & perbelanjaan'],['fin_gross','Untung kasar'],['fin_unpaid','Belum dibayar']]],
+        'inventory'=>['Inventori','inventory',[['inv_value','Nilai stok (RM)'],['stock_low','Stok rendah'],['inv_out','Habis stok'],['inv_parts_used','Alat ganti diguna bulan ini']]],
+        'customers'=>['Pelanggan','customers',[['cust_new','Pelanggan baru bulan ini'],['cust_repeat','Pelanggan berulang'],['cust_total','Jumlah pelanggan']]],
+        'warranty'=>['Waranti','warranty',[['war_active','Waranti aktif'],['war_claims','Tuntutan dibuka'],['war_expiring','Tamat dalam 30 hari']]],
+        'staff'=>['Staf','staff',[['staff_active','Staf aktif'],['staff_inactive','Staf dinyahaktifkan'],['staff_jobs','Repair siap ikut staf']]],
     ];
     return array_intersect_key($all, $menu);
 }
-function fm_dashboard_actions(array $menu): array {
-    $all = ['repair'=>'Tiket repair baru', 'pos'=>'Jualan baru', 'customers'=>'Tambah pelanggan', 'staff'=>'Urus akaun staf'];
-    return array_intersect_key($all, $menu);
+function fm_dashboard_value(array $facts, string $key): string {
+    return isset($facts[$key]) && is_int($facts[$key]) ? number_format($facts[$key]) : '—';
 }
-function fm_dashboard_home(array $user, array $menu): void {
-    $hour = (int)(new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur')))->format('G');
+function fm_dashboard_home(array $user, array $menu, array $facts = []): void {
+    $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
+    $hour = (int)$now->format('G');
     $greet = $hour < 12 ? 'Selamat pagi' : ($hour < 15 ? 'Selamat tengah hari' : ($hour < 19 ? 'Selamat petang' : 'Selamat malam'));
     $days = ['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
     $months = ['','Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
-    $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
     $date = $days[(int)$now->format('w')] . ', ' . $now->format('j') . ' ' . $months[(int)$now->format('n')] . ' ' . $now->format('Y');
+    $month = $months[(int)$now->format('n')] . ' ' . $now->format('Y');
     ?>
-<section class="fm-hero"><div><p class="kicker">FIX MOBILE / TESTING</p><h2><?=e($greet)?>, <?=e($user['username'])?></h2><p class="muted"><?=e($date)?> · <?=e(ucfirst($user['role']))?></p></div>
-<?php $actions = fm_dashboard_actions($menu); if ($actions): ?><div class="fm-actions"><?php foreach ($actions as $id=>$label): ?><a class="fm-action" href="<?=e(fm_module_url($id))?>"><?=fm_icon('plus')?><span><?=e($label)?></span></a><?php endforeach; ?></div><?php endif; ?></section>
-<?php $stats = fm_dashboard_stats($menu); if ($stats): ?><section class="fm-stats" aria-label="Ringkasan"><?php foreach ($stats as $id=>[$label,$hint]): ?><a class="fm-stat" href="<?=e(fm_module_url($id))?>"><span class="fm-stat-head"><?=fm_icon($id)?><?=e($label)?></span><strong>—</strong><span class="muted small"><?=e($hint)?></span></a><?php endforeach; ?></section><?php endif; ?>
-<section class="panel fm-modules"><div class="fm-section-head"><h3>Modul</h3><span class="muted small"><?=count($menu)?> modul untuk peranan anda</span></div><div class="fm-module-grid"><?php foreach ($menu as $id=>$item): ?><a class="fm-module-card" href="<?=e(fm_module_url($id))?>"><span class="fm-module-icon"><?=fm_icon($id)?></span><span><strong><?=e($item[0])?></strong><span class="muted small"><?=e(fm_module_hint($id))?></span></span><span class="fm-status<?=$id==='staff'?' is-live':''?>"><?=$id==='staff'?'Aktif':'Akan datang'?></span></a><?php endforeach; ?></div></section>
+<section class="fm-hero"><div><p class="kicker">RINGKASAN SYARIKAT · <?=e(strtoupper($month))?></p><h2><?=e($greet)?>, <?=e($user['username'])?></h2><p class="muted"><?=e($date)?> · <?=e(ucfirst($user['role']))?></p></div><p class="fm-note small">Data operasi belum disambungkan. Angka "—" akan diisi bila modul Repair, POS dan Inventori siap.</p></section>
+<?php $kpis = fm_dashboard_kpis($menu); if ($kpis): ?><section class="fm-stats" aria-label="Angka utama"><?php foreach ($kpis as [$mod,$key,$label,$hint]): ?><div class="fm-stat"><span class="fm-stat-head"><?=fm_icon($mod)?><?=e($label)?></span><strong><?=e(fm_dashboard_value($facts,$key))?></strong><span class="muted small"><?=e($hint)?></span></div><?php endforeach; ?></section><?php endif; ?>
+<div class="fm-board">
+<?php if (isset($menu['pos'])): ?><section class="panel fm-card fm-wide"><div class="fm-section-head"><h3><?=fm_icon('reports')?>Trend jualan 30 hari</h3><span class="muted small">Jualan harian (RM)</span></div><div class="fm-chart-empty" role="img" aria-label="Tiada data jualan lagi"><span>Graf jualan akan dipaparkan bila POS disambungkan</span></div></section><?php endif; ?>
+<?php foreach (fm_dashboard_sections($menu) as [$heading,$icon,$rows]): ?><section class="panel fm-card"><div class="fm-section-head"><h3><?=fm_icon($icon)?><?=e($heading)?></h3></div><dl class="fm-rows"><?php foreach ($rows as [$key,$label]): ?><div><dt><?=e($label)?></dt><dd><?=e(fm_dashboard_value($facts,$key))?></dd></div><?php endforeach; ?></dl></section><?php endforeach; ?>
+<section class="panel fm-card fm-wide"><div class="fm-section-head"><h3><?=fm_icon('repair')?>Aktiviti terkini</h3></div><p class="muted fm-empty">Tiada aktiviti lagi. Tiket repair, jualan dan pergerakan stok terbaru akan disenaraikan di sini.</p></section>
+</div>
 <?php
 }

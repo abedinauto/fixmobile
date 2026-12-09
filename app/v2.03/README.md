@@ -30,4 +30,4 @@ Shared responsive sidebar uses the existing role allowlist; dashboard module URL
 
 ## V2.06 dashboard interface
 
-Dashboard home redesigned: time-based greeting and date (Asia/Kuala_Lumpur), role-scoped quick actions, summary cards and module cards with icons and status badges. Summary values show "—" until modules are connected; no business data is read and no new files, routes or SQL are added. Run `php tests/navigation.php` for role-scoping checks.
+The menu stays in the sidebar; the dashboard home is now a company summary: greeting/date (Asia/Kuala_Lumpur), headline figures, 30-day sales trend, repair pipeline, monthly finance, inventory, customers, warranty, staff and recent activity. Cards are scoped by the existing role allowlist (staff: sales, repair, inventory; admin: no finance/staff). Only the owner's staff counts are real (read-only COUNT on fm_v2_users); every other figure shows "—" until its module is connected. No new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.
