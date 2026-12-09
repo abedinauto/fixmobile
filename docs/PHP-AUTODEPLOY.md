@@ -25,3 +25,7 @@ Adds `sql/testing-repair-flow.sql` to the reviewed SQL hashes (`c0851e68…e495c
 ## V2.08 Inventori runner update (pending owner review)
 
 Allows `public/inventory.php` (may be absent before first deploy), `private/inventory.php`, `private/inventory-pages.php` and `tests/inventory.php`; adds `sql/testing-inventory.sql` to the reviewed hashes (`85c18a2d…30b2`, never run by the runner); preflight also checks `fm_v2_transfers`, `fm_v2_transfer_items` and the new `fm_v2_parts` columns. Import the SQL manually first, then reinstall the runner by hand.
+
+## V2.10 Staf & HR runner update (pending owner review)
+
+No new runtime files. Adds `sql/testing-staff-profiles.sql` to the reviewed hashes (`c34c3d1a…e7a4`, never run by the runner); preflight also checks `fm_v2_staff_profiles`. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`. IC and bank account numbers are sealed with the existing `passcode_key` (sodium).

@@ -57,6 +57,12 @@ Stok alat ganti kini **ditolak semasa tiket Siap**, bukan semasa ditambah (stok 
 
 **Langkah owner sebelum deploy:** import `sql/testing-inventory.sql` (selepas `testing-repair-flow.sql`), semak dan pasang semula runner. Ujian: `php tests/inventory.php`.
 
+## V2.10 Staf & HR (testing)
+
+`public/staff.php` (owner sahaja): senarai staf/admin cawangan (carian, tapis cawangan/jawatan), **Staf baru** (akaun login + profil asas serentak; staf min 8 aksara, admin 12) dan profil bertab: Maklumat peribadi, pekerjaan, kontak & alamat, Bank & gaji, pendidikan, Dokumen (belum tersedia) dan Akses sistem (tukar cawangan, sekat/aktif, reset kata laluan). Data dalam `fm_v2_staff_profiles` (`FmStaffProfiles`, `private/staff.php`); No. IC dan no. akaun bank encrypted dengan `passcode_key`. Testing: data rekaan sahaja.
+
+**Langkah owner sebelum deploy:** import `sql/testing-staff-profiles.sql`, semak dan pasang semula runner. Ujian: `php tests/staff.php`.
+
 ## V2.06 dashboard interface (draft)
 
 The menu stays in the sidebar. The dashboard home is a company overview draft: summary cards, monthly sales chart (inline SVG, no JS, CSP-safe), revenue-vs-target gauge, top branches, recent activity, sales sources and latest transactions. All figures come from `fm_dashboard_demo()` and are fictional sample data, clearly labelled "DRAF" on the page; replace each block with module queries when Repair/POS/Inventory are connected. Blocks are scoped by the existing role allowlist (staff: sales/repair; admin: no finance). No database reads, new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.

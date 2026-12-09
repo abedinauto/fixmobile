@@ -1,44 +1,178 @@
 <?php
 declare(strict_types=1);
+// V2.10 Staf & HR: senarai staf, staf baru (akaun + profil), profil bertab. Owner sahaja.
 require dirname(__DIR__) . '/private/staff.php';
+require_once dirname(__DIR__) . '/private/repair-pages.php';
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
-if (!in_array($method, ['GET','POST'], true)) { http_response_code(405); exit; }
-$sections = fm_staff_sections();
-$section = $method === 'POST' ? 'access' : fm_section($_GET['section'] ?? null, $sections, 'access');
-$message = '';
+if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
+
+function st_str(array $src, string $k, int $max = 120): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
+function st_sel(string $name, array $opts, string $cur, string $blank = '', string $attrs = ''): string {
+    $o = $blank !== '' ? '<option value="">' . fe($blank) . '</option>' : '';
+    foreach ($opts as $k => $label) $o .= '<option value="' . fe($k) . '"' . ((string) $k === $cur ? ' selected' : '') . '>' . fe($label) . '</option>';
+    return '<select name="' . fe($name) . '" id="f-' . fe($name) . '" ' . $attrs . '>' . $o . '</select>';
+}
+function st_err(array $errors, string $k): string { return isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : ''; }
+function st_in(string $label, string $name, array $old, array $errors, string $type = 'text', string $attrs = ''): string {
+    return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
+}
+function st_page(array $actor, string $title, string $body): never {
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
+<?php fm_shell_start($actor, 'staff', 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+    exit;
+}
+function st_branch_opts(array $branches): array { $o = []; foreach ($branches as $b) $o[(string) $b['id']] = (string) $b['name']; return $o; }
+
+function st_list(array $rows, array $f, array $branches, string $notice): string {
+    $active = count(array_filter($rows, fn ($r) => (int) $r['active'] === 1));
+    $tech = count(array_filter($rows, fn ($r) => $r['position'] === 'technician'));
+    $h = '<div class="row"><h2>Staf</h2><a class="btn" href="staff.php?new=1">+ Staf baru</a></div>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
+        . '<div class="fm-mini-stats fm-inv-stats"><div class="fm-mini"><span><span class="muted small">Staf (paparan ini)</span><strong>' . count($rows) . '</strong></span></div>'
+        . '<div class="fm-mini"><span><span class="muted small">Aktif</span><strong>' . $active . '</strong></span></div>'
+        . '<div class="fm-mini"><span><span class="muted small">Juruteknik</span><strong>' . $tech . '</strong></span></div>'
+        . '<div class="fm-mini"><span><span class="muted small">Cawangan</span><strong>' . count($branches) . '</strong></span></div></div>'
+        . '<form class="filters" method="get" action="staff.php"><input name="q" placeholder="Cari nama, ID atau telefon" maxlength="60" value="' . fe($f['q']) . '">'
+        . st_sel('branch', st_branch_opts($branches), $f['branch'] > 0 ? (string) $f['branch'] : '', 'Semua cawangan')
+        . st_sel('position', FmStaffProfiles::POSITIONS, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button></form>';
+    if (!$rows) return $h . '<p class="muted">Tiada staf.</p>';
+    $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Jawatan</th><th>Telefon</th><th>Status</th><th></th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $url = 'staff.php?u=' . rawurlencode((string) $r['username']);
+        $h .= '<tr><td><a href="' . fe($url) . '"><strong>' . fe($r['full_name'] ?? $r['username']) . '</strong></a><span class="muted small">@' . fe($r['username']) . ($r['role'] === 'admin' ? ' · Admin' : '') . '</span></td>'
+            . '<td>' . fe($r['branch_name'] ?? 'Tiada cawangan') . '</td><td>' . fe(FmStaffProfiles::POSITIONS[$r['position'] ?? ''] ?? '-') . '</td><td>' . fe($r['phone'] ?? '-') . '</td>'
+            . '<td>' . ((int) $r['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>') . '</td>'
+            . '<td><a class="btn" href="' . fe($url) . '">Buka profil</a></td></tr>';
+    }
+    return $h . '</tbody></table></div>';
+}
+
+function st_new(array $branches, array $old = [], array $errors = []): string {
+    return '<p><a href="staff.php">&larr; Senarai staf</a></p><h2>Staf baru</h2>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
+        . '<form class="panel fm-card" method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="create">'
+        . '<h3>Maklumat asas</h3><div class="fm-form-grid">'
+        . st_in('Nama penuh', 'full_name', $old, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $old, $errors, 'text', 'maxlength="14" placeholder="950101-03-5521"')
+        . st_in('No. telefon', 'phone', $old, $errors, 'tel', 'maxlength="20"')
+        . '<label>Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($old['branch_id'] ?? ''), 'Pilih cawangan', 'required') . st_err($errors, 'branch_id') . '</label>'
+        . '<label>Jawatan' . st_sel('position', FmStaffProfiles::POSITIONS, (string) ($old['position'] ?? 'technician')) . st_err($errors, 'position') . '</label>'
+        . st_in('Tarikh mula', 'start_date', $old, $errors, 'date') . '</div>'
+        . '<h3>Akaun login</h3><div class="fm-form-grid">'
+        . '<label>Peranan' . st_sel('role', FmStaffProfiles::ROLES, (string) ($old['role'] ?? 'staff')) . st_err($errors, 'role') . '</label>'
+        . st_in('ID login', 'username', $old, $errors, 'text', 'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"')
+        . '<label>Kata laluan<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">' . st_err($errors, 'password') . '</label>'
+        . '<label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
+        . '<p class="muted small">Kata laluan staf minimum 8 aksara; admin cawangan minimum 12. Maklumat lain (bank, pendidikan, alamat) boleh diisi kemudian dalam profil. Testing: jangan masukkan data pekerja sebenar.</p>'
+        . '<button type="submit" class="fm-big-btn">Simpan staf</button></form>';
+}
+
+function st_profile(array $p, string $tab, array $branches, array $old = [], array $errors = [], string $notice = '', string $message = ''): string {
+    $tabs = fm_staff_sections();
+    $u = (string) $p['username'];
+    $base = 'staff.php?u=' . rawurlencode($u);
+    $h = '<p><a href="staff.php">&larr; Senarai staf</a></p><div class="fm-thead"><h2>' . fe($p['full_name'] ?? $u) . '</h2>'
+        . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>')
+        . '<span class="fm-tech">' . fe(($p['branch_name'] ?? 'Tiada cawangan') . ' · ' . (FmStaffProfiles::POSITIONS[$p['position'] ?? ''] ?? FmStaffProfiles::ROLES[$p['role']])) . '</span></div>'
+        . '<nav class="fm-rtabs fm-htabs" aria-label="Profil staf">';
+    foreach ($tabs as $k => $label) $h .= '<a href="' . fe($base . '&section=' . $k) . '"' . ($k === $tab ? ' class="is-on" aria-current="page"' : '') . '>' . fe($label) . '</a>';
+    $h .= '</nav>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($message !== '' ? '<p class="error" role="alert">' . fe($message) . '</p>' : '');
+    $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '">';
+    if ($tab === 'access') {
+        $h .= '<section class="panel fm-card"><h3>Akaun login</h3><p>ID login: <strong>@' . fe($u) . '</strong> · ' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</p>'
+            . '<form method="post" action="staff.php" class="inline">' . $csrf . '<label class="grow">Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($p['branch_id'] ?? '')) . '</label><button class="ghost" type="submit" name="action" value="branch">Tukar cawangan</button></form>'
+            . '<form method="post" action="staff.php" class="inline">' . $csrf . '<button class="ghost" type="submit" name="action" value="' . ((int) $p['active'] === 1 ? 'disable">Sekat akaun' : 'enable">Aktifkan akaun') . '</button></form></section>'
+            . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="reset"><h3>Reset kata laluan</h3><div class="fm-form-grid">'
+            . '<label>Kata laluan baharu<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
+            . '<p class="muted small">Kata laluan asal tidak boleh dilihat. Reset menamatkan sesi lama. Staf minimum 8 aksara; admin minimum 12.</p><button type="submit">Reset kata laluan</button></form>';
+        return $h;
+    }
+    if ($tab === 'documents') {
+        return $h . '<section class="panel fm-card"><p class="muted">Muat naik dokumen (IC, sijil, kontrak) belum tersedia. Ia perlukan storan fail selamat di luar webroot dan akan dibina kemudian.</p></section>';
+    }
+    $v = $old ?: [
+        'full_name' => $p['full_name'] ?? '', 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
+        'position' => $p['position'] ?? '', 'employment_type' => $p['employment_type'] ?? '', 'start_date' => $p['start_date'] ?? '',
+        'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '', 'address' => $p['address'] ?? '', 'emergency_name' => $p['emergency_name'] ?? '', 'emergency_phone' => $p['emergency_phone'] ?? '',
+        'bank_name' => $p['bank_name'] ?? '', 'bank_acc' => $p['bank_acc'] ?? '', 'salary' => $p['salary_sen'] !== null ? number_format((int) $p['salary_sen'] / 100, 2, '.', '') : '',
+        'commission' => $p['commission_bp'] !== null ? rtrim(rtrim(number_format((int) $p['commission_bp'] / 100, 2, '.', ''), '0'), '.') : '', 'epf_no' => $p['epf_no'] ?? '', 'socso_no' => $p['socso_no'] ?? '',
+        'edu_level' => $p['edu_level'] ?? '', 'edu_institution' => $p['edu_institution'] ?? '', 'edu_field' => $p['edu_field'] ?? '', 'edu_year' => (string) ($p['edu_year'] ?? ''),
+    ];
+    $sel = fn (string $label, string $name, array $opts) => '<label>' . fe($label) . st_sel($name, $opts, (string) ($v[$name] ?? ''), '-') . st_err($errors, $name) . '</label>';
+    $fields = match ($tab) {
+        'personal' => st_in('Nama penuh', 'full_name', $v, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $v, $errors, 'text', 'maxlength="14"')
+            . st_in('Tarikh lahir', 'dob', $v, $errors, 'date') . $sel('Jantina', 'gender', FmStaffProfiles::GENDERS) . $sel('Status perkahwinan', 'marital', FmStaffProfiles::MARITAL)
+            . st_in('Warganegara', 'nationality', $v, $errors, 'text', 'maxlength="40"'),
+        'employment' => $sel('Jawatan', 'position', FmStaffProfiles::POSITIONS) . $sel('Jenis pekerjaan', 'employment_type', FmStaffProfiles::EMPLOYMENT) . st_in('Tarikh mula', 'start_date', $v, $errors, 'date'),
+        'contact' => st_in('No. telefon', 'phone', $v, $errors, 'tel', 'maxlength="20"') . st_in('E-mel', 'email', $v, $errors, 'email', 'maxlength="120"')
+            . st_in('Alamat', 'address', $v, $errors, 'text', 'maxlength="255"') . st_in('Waris kecemasan', 'emergency_name', $v, $errors, 'text', 'maxlength="120"') . st_in('Telefon waris', 'emergency_phone', $v, $errors, 'tel', 'maxlength="20"'),
+        'payroll' => st_in('Bank', 'bank_name', $v, $errors, 'text', 'maxlength="40" placeholder="cth. Maybank"') . st_in('No. akaun', 'bank_acc', $v, $errors, 'text', 'maxlength="24" inputmode="numeric"')
+            . st_in('Gaji pokok (RM)', 'salary', $v, $errors, 'text', 'inputmode="decimal"') . st_in('Komisen repair (%)', 'commission', $v, $errors, 'text', 'inputmode="decimal"')
+            . st_in('No. KWSP', 'epf_no', $v, $errors, 'text', 'maxlength="20"') . st_in('No. PERKESO', 'socso_no', $v, $errors, 'text', 'maxlength="20"'),
+        default => $sel('Tahap pendidikan', 'edu_level', FmStaffProfiles::EDU) . st_in('Institusi', 'edu_institution', $v, $errors, 'text', 'maxlength="120"')
+            . st_in('Bidang', 'edu_field', $v, $errors, 'text', 'maxlength="120"') . st_in('Tahun tamat', 'edu_year', $v, $errors, 'number', 'min="1950" max="2100"'),
+    };
+    $h .= ($tab === 'payroll' ? '<p class="muted small">Hanya owner boleh lihat tab ini. No. akaun dan No. IC disimpan secara encrypted.</p>' : '')
+        . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="profile"><input type="hidden" name="tab" value="' . fe($tab) . '">'
+        . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '') . '<div class="fm-form-grid">' . $fields . '</div><button type="submit" class="fm-big-btn">Simpan</button></form>';
+    if ($tab === 'personal') {
+        $h .= '<section class="panel fm-card"><h3>Ringkasan</h3><div class="fm-mini-stats fm-inv-stats">'
+            . '<div class="fm-mini"><span><span class="muted small">Tiket repair bulan ini</span><strong>' . (int) $p['tickets_month'] . '</strong></span></div>'
+            . '<div class="fm-mini"><span><span class="muted small">Tiket aktif</span><strong>' . (int) $p['tickets_active'] . '</strong></span></div>'
+            . '<div class="fm-mini"><span><span class="muted small">Mula kerja</span><strong>' . fe($p['start_date'] ?? '-') . '</strong></span></div></div></section>';
+    }
+    return $h;
+}
+
 try {
     $pdo = db();
     $actor = current_user($pdo);
     if (!$actor) redirect('index.php');
-    if (!can_manage_staff($actor) || $section === null) fail_page(403);
-    if ($method === 'POST') {
-        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
-        try {
-            staff_manage($pdo, $actor, $_POST);
-            $_SESSION['staff_notice'] = 'Perubahan akaun staff berjaya.';
-            redirect('staff.php');
-        } catch (InvalidArgumentException $ex) { http_response_code(400); $message = $ex->getMessage(); }
-        catch (PDOException $ex) {
-            if ($ex->getCode() !== '23000') throw $ex;
-            http_response_code(409); $message = 'ID sudah digunakan atau perubahan tidak dibenarkan.';
-        }
-    }
-    $staff = $section === 'access' ? staff_list($pdo, $actor) : [];
-    $branches = $section === 'access' ? staff_branches($pdo) : [];
-    $branchOptions = '';
-    foreach ($branches as $b) $branchOptions .= '<option value="' . (int)$b['id'] . '">' . e($b['name']) . '</option>';
+    if (!can_manage_staff($actor)) fail_page(403);
+    $svc = new FmStaffProfiles($pdo);
+    $branches = staff_branches($pdo);
     $notice = $_SESSION['staff_notice'] ?? '';
     unset($_SESSION['staff_notice']);
-} catch (Throwable $ex) { error_log('Fix Mobile testing staff management unavailable'); fail_page(503); }
-?>
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Akaun Staff | Fix Mobile V2.05</title><link rel="stylesheet" href="style.css"></head><body>
-<?php fm_shell_start($actor,'staff','Staf & HR / '.$sections[$section]); ?>
-<h2>Pengurusan staff</h2><p class="muted">Maklumat pekerja dan akses sistem. Akaun testing sahaja.</p>
-<div class="fm-staff-layout"><nav class="panel fm-subnav" aria-label="Kategori staff"><h3>Navigasi borang</h3><?php foreach ($sections as $key=>$label): ?><a class="fm-link<?=$section===$key?' is-active':''?>" href="staff.php?section=<?=e($key)?>"<?=$section===$key?' aria-current="page"':''?>><?=e($label)?></a><?php endforeach; ?></nav><div class="fm-staff-content"><h3><?=e($sections[$section])?></h3>
-<?php if ($section !== 'access'): ?><section class="panel"><p class="muted">Bahagian ini dalam persediaan. Penyimpanan maklumat pekerja belum diaktifkan. Jangan masukkan data sebenar.</p><a class="link-button" href="staff.php?section=access">Urus akaun staff</a></section><?php else: ?><p class="muted small">Kata laluan asal tidak boleh dilihat.</p>
-<?php if ($message !== ''): ?><p class="error" role="alert"><?=e($message)?></p><?php endif; ?>
-<?php if ($notice !== ''): ?><p role="status"><?=e($notice)?></p><?php endif; ?>
-<section class="panel"><h3>Tambah atau reset akaun staff</h3><form method="post" action="staff.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><label for="action">Tindakan</label><select id="action" name="action"><option value="create">Tambah staff baharu</option><option value="reset">Reset kata laluan staff</option></select><label for="username">ID staff</label><input id="username" name="username" required minlength="3" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"><label for="branch_id">Cawangan (untuk staff baharu)</label><select id="branch_id" name="branch_id"><?=$branchOptions?></select><label for="password">Kata laluan baharu</label><input id="password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><label for="confirm">Sahkan kata laluan</label><input id="confirm" name="confirm" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><button type="submit">Simpan akaun</button></form><p class="muted small">Reset akan menamatkan sesi lama pada permintaan seterusnya. Kata laluan mesti sekurang-kurangnya 8 aksara (maksimum 72 bait). Gunakan kata laluan unik untuk testing.</p></section>
-<section class="panel"><h3>Senarai staff</h3><?php if (!$staff): ?><p class="muted">Belum ada akaun staff.</p><?php endif; ?><?php foreach ($staff as $row): ?><div class="staff-row"><div><strong><?=e($row['username'])?></strong><p class="muted small"><?=(int)$row['active']===1?'Aktif':'Disekat'?> · <?=e($row['branch_name'] ?? 'Tiada cawangan')?></p></div><form method="post" action="staff.php" class="fm-inline-branch"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="username" value="<?=e($row['username'])?>"><select name="branch_id" aria-label="Tukar cawangan"><?=$branchOptions?></select><button class="ghost" type="submit" name="action" value="branch">Tukar cawangan</button></form><form method="post" action="staff.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="username" value="<?=e($row['username'])?>"><button class="ghost" type="submit" name="action" value="<?=(int)$row['active']===1?'disable':'enable'?>"><?=(int)$row['active']===1?'Sekat':'Aktifkan'?></button></form></div><?php endforeach; ?></section>
-<?php endif; ?></div></div><?php fm_shell_end(); ?></body></html>
+
+    if ($method === 'POST') {
+        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
+        $do = st_str($_POST, 'do', 20);
+        if ($do === 'create') {
+            $res = $svc->create($actor, $in);
+            if (!$res['ok']) { http_response_code(422); unset($in['password'], $in['confirm']); st_page($actor, 'Staf baru', st_new($branches, $in, $res['errors'])); }
+            $_SESSION['staff_notice'] = 'Staf baru dicipta.';
+            redirect('staff.php?u=' . rawurlencode($res['username']));
+        }
+        $username = st_str($_POST, 'username', 64);
+        $p = $username !== '' ? $svc->find($actor, strtolower($username)) : null;
+        if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
+        if ($do === 'profile') {
+            $tab = st_str($_POST, 'tab', 20);
+            $res = $svc->save($actor, (string) $p['username'], $tab, $in);
+            if (!$res['ok']) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, isset(FmStaffProfiles::TABS[$tab]) ? $tab : 'personal', $branches, $in, $res['errors'])); }
+            $_SESSION['staff_notice'] = 'Profil disimpan.';
+            redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=' . $tab);
+        }
+        try {
+            staff_manage($pdo, $actor, $in);
+            $_SESSION['staff_notice'] = 'Perubahan akaun berjaya.';
+            redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=access');
+        } catch (InvalidArgumentException $ex) {
+            http_response_code(400);
+            st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, 'access', $branches, [], [], '', $ex->getMessage()));
+        }
+    }
+
+    if (isset($_GET['new'])) st_page($actor, 'Staf baru', st_new($branches));
+    if (isset($_GET['u'])) {
+        $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
+        if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
+        $tab = fm_section($_GET['section'] ?? null, fm_staff_sections(), 'personal');
+        if ($tab === null) { http_response_code(404); exit; }
+        st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));
+    }
+    $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset(FmStaffProfiles::POSITIONS[st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : ''];
+    st_page($actor, 'Senarai staf', st_list(staff_list($pdo, $actor, $f), $f, $branches, $notice));
+} catch (Throwable $ex) {
+    error_log('Fix Mobile testing staff management unavailable: ' . $ex::class);
+    fail_page(503);
+}
