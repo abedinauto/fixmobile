@@ -13,3 +13,9 @@ verify(count(fm_staff_sections())===7 && fm_section('access',fm_staff_sections()
 $_SESSION=[];ob_start();fm_shell_start(['username'=>'<script>','role'=>'staff'],'home','Dashboard');fm_shell_end();$html=ob_get_clean();
 verify(str_contains($html,'&lt;script&gt;') && !str_contains($html,'<script>'),'escaped username');
 verify(!str_contains($html,'staff.php') && !str_contains($html,'module=finance') && str_contains($html,'logout.php'),'rendered sidebar scope and logout');
+verify(fm_dashboard_blocks($s)===['avg_receipt','repair_open','chart','activity','sources','tx'],'staff dashboard blocks restricted');
+verify(!in_array('earning',fm_dashboard_blocks($a),true) && !in_array('revenue_month',fm_dashboard_blocks($a),true) && in_array('branches',fm_dashboard_blocks($a),true),'admin has no finance blocks');
+verify(count(fm_dashboard_blocks($o))===9 && fm_dashboard_blocks([])===['activity'],'owner and empty role blocks');
+ob_start();fm_dashboard_home(['username'=>'<b>x','role'=>'staff'],$s);$home=ob_get_clean();
+verify(str_contains($home,'&lt;b&gt;x') && !str_contains($home,'Pendapatan bulan ini') && !str_contains($home,'Hasil bulan ini') && str_contains($home,'Transaksi terkini') && str_contains($home,'data contoh'),'dashboard home escaped, scoped and labelled as sample');
+verify(!preg_match('/\sstyle=/',$home),'no inline styles (CSP style-src self)');

@@ -27,3 +27,7 @@ After the existing isolation and database gates pass, provision a synthetic owne
 ## V2.05 navigation update
 
 Shared responsive sidebar uses the existing role allowlist; dashboard module URLs are checked server-side. Staff management has seven category links, with only Akses sistem currently connected to the existing account create/reset/enable/disable operations. The other categories and business modules are explicitly unfinished; no new personal data is collected. No database migration or password-policy change. Run `php tests/navigation.php` along with the existing tests. For the retained GBNetwork nested testing root, public entry points need the reviewed absolute private include path; never expose the repository or private files. Keep HTML Cron disabled and test browser access/alternate hosts before expanding usage.
+
+## V2.06 dashboard interface (draft)
+
+The menu stays in the sidebar. The dashboard home is a company overview draft: summary cards, monthly sales chart (inline SVG, no JS, CSP-safe), revenue-vs-target gauge, top branches, recent activity, sales sources and latest transactions. All figures come from `fm_dashboard_demo()` and are fictional sample data, clearly labelled "DRAF" on the page; replace each block with module queries when Repair/POS/Inventory are connected. Blocks are scoped by the existing role allowlist (staff: sales/repair; admin: no finance). No database reads, new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.
