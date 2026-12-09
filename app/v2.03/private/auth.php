@@ -94,3 +94,6 @@ function login(PDO $pdo, mixed $username, mixed $password, string $ip): string {
     $_SESSION = ['uid'=>(int)$u['id'],'version'=>(int)$u['session_version'],'started'=>$now,'seen'=>$now,'csrf'=>bin2hex(random_bytes(32))];
     return 'ok';
 }
+
+// Shared navigation uses the existing server-side role permissions.
+require_once __DIR__ . '/layout.php';

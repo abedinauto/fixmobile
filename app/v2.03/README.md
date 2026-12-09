@@ -23,3 +23,7 @@ Run `php tests/unit.php` without local config, and `php -l` on each PHP file. Th
 ## Staff acceptance test
 
 After the existing isolation and database gates pass, provision a synthetic owner using the CLI. Log in as owner, open Urus akaun staff, create a synthetic staff ID, then log out and log in as staff. Verify repair/POS/inventory menu, direct staff.php denial, incorrect password rejection, reset invalidation of old sessions, disable rejection and logout. Do not use live credentials. No extra SQL migration beyond testing-auth.sql.
+
+## V2.05 navigation update
+
+Shared responsive sidebar uses the existing role allowlist; dashboard module URLs are checked server-side. Staff management has seven category links, with only Akses sistem currently connected to the existing account create/reset/enable/disable operations. The other categories and business modules are explicitly unfinished; no new personal data is collected. No database migration or password-policy change. Run `php tests/navigation.php` along with the existing tests. For the retained GBNetwork nested testing root, public entry points need the reviewed absolute private include path; never expose the repository or private files. Keep HTML Cron disabled and test browser access/alternate hosts before expanding usage.
