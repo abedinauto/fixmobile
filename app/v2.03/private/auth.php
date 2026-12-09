@@ -18,7 +18,7 @@ function role_modules(string $role): array {
 function db(): PDO {
     static $pdo;
     if ($pdo instanceof PDO) return $pdo;
-    $file = __DIR__ . '/config.local.json';
+    $file = (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/config.local.json';
     if (!is_file($file) || is_link($file) || (fileperms($file) & 0077) !== 0) throw new RuntimeException('Missing private config');
     $c = json_decode((string)file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
     if (!is_array($c) || ($c['database'] ?? null) !== FM_DB || ($c['username'] ?? null) !== FM_USER || !is_string($c['password'] ?? null) || $c['password'] === '') throw new RuntimeException('Testing configuration only');
@@ -38,7 +38,7 @@ function web_start(): void {
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     ini_set('session.use_trans_sid', '0');
-    $dir = __DIR__ . '/sessions';
+    $dir = (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/sessions';
     if (!is_dir($dir) || is_link($dir) || (fileperms($dir) & 0077) !== 0 || !is_writable($dir)) fail_page(503);
     session_save_path($dir);
     session_name('FM203SESSION');
