@@ -66,18 +66,30 @@ function current_user(PDO $pdo): ?array {
     $_SESSION['seen'] = time();
     return $u;
 }
+const FM_LIMIT_WINDOW = 900;
+// Atomically count an attempt before checking the password; a successful login gives it back (see login()).
 function attempt_allowed(PDO $pdo, string $bucket, int $max, int $now): bool {
     $key = hash('sha256', $bucket);
     $pdo->beginTransaction();
     try {
+        // Prune expired rows so the table does not grow without limit.
+        $pdo->prepare('DELETE FROM fm_v2_login_limits WHERE window_start <= ? LIMIT 100')->execute([$now - FM_LIMIT_WINDOW]);
         $q = $pdo->prepare('INSERT INTO fm_v2_login_limits (bucket, window_start, attempts) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE attempts = IF(window_start <= ?, 1, LEAST(attempts + 1, 1000)), window_start = IF(window_start <= ?, ?, window_start)');
-        $q->execute([$key, $now, $now-900, $now-900, $now]);
+        $q->execute([$key, $now, $now-FM_LIMIT_WINDOW, $now-FM_LIMIT_WINDOW, $now]);
         $q = $pdo->prepare('SELECT attempts FROM fm_v2_login_limits WHERE bucket = ?');
         $q->execute([$key]);
         $count = (int)$q->fetchColumn();
         $pdo->commit();
         return $count <= $max;
     } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $ex; }
+}
+function attempt_forgive(PDO $pdo, string $bucket): void {
+    $q = $pdo->prepare('UPDATE fm_v2_login_limits SET attempts = IF(attempts > 0, attempts - 1, 0) WHERE bucket = ?');
+    $q->execute([hash('sha256', $bucket)]);
+}
+function attempt_reset(PDO $pdo, string $bucket): void {
+    $q = $pdo->prepare('DELETE FROM fm_v2_login_limits WHERE bucket = ?');
+    $q->execute([hash('sha256', $bucket)]);
 }
 function login(PDO $pdo, mixed $username, mixed $password, string $ip): string {
     $now = time();
@@ -90,6 +102,9 @@ function login(PDO $pdo, mixed $username, mixed $password, string $ip): string {
     $hash = $u ? $u['password_hash'] : password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT);
     $valid = password_verify($password, $hash);
     if (!$u || !$valid || (int)$u['active'] !== 1 || !in_array($u['role'], FM_ROLES, true)) return 'invalid';
+    // Only failed attempts count toward limits: undo this attempt for the shop IP and clear the account's failures.
+    attempt_forgive($pdo, 'ip:' . $ip);
+    attempt_reset($pdo, 'account:' . $u['id']);
     if (!session_regenerate_id(true)) throw new RuntimeException('Session regeneration failed');
     $_SESSION = ['uid'=>(int)$u['id'],'version'=>(int)$u['session_version'],'started'=>$now,'seen'=>$now,'csrf'=>bin2hex(random_bytes(32))];
     return 'ok';
