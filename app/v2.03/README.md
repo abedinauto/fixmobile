@@ -31,3 +31,7 @@ Shared responsive sidebar uses the existing role allowlist; dashboard module URL
 ## V2.05 login limit fix
 
 Successful logins no longer count toward attempt limits, so staff sharing one shop IP are not locked out. Expired rows in `fm_v2_login_limits` are pruned. No SQL migration. Run `php tests/login-limits.php` with a testing database config (it uses and removes synthetic `zz_limits_*` accounts; it skips without config).
+
+## V2.06 dashboard interface (draft)
+
+The menu stays in the sidebar. The dashboard home is a company overview draft: summary cards, monthly sales chart (inline SVG, no JS, CSP-safe), revenue-vs-target gauge, top branches, recent activity, sales sources and latest transactions. All figures come from `fm_dashboard_demo()` and are fictional sample data, clearly labelled "DRAF" on the page; replace each block with module queries when Repair/POS/Inventory are connected. Blocks are scoped by the existing role allowlist (staff: sales/repair; admin: no finance). No database reads, new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.
