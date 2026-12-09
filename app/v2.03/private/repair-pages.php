@@ -38,10 +38,20 @@ final class FmRepairPages
     private static function due(array $r): string
     {
         if (empty($r['due_at'])) {
-            return '';
+            return '<span class="muted small">-</span>';
         }
         $label = 'Siap ' . substr((string) $r['due_at'], 8, 2) . '/' . substr((string) $r['due_at'], 5, 2) . ' ' . substr((string) $r['due_at'], 11, 5);
         return '<span class="fm-pill ' . (!empty($r['late']) ? 'fm-bad' : 'fm-warn') . '">' . fe(!empty($r['late']) ? 'Lewat · ' . $label : $label) . '</span>';
+    }
+
+    /** Butang kerosakan (checkbox bergaya butang, tanpa JavaScript). @param list<string> $picked */
+    private static function damageChips(array $picked): string
+    {
+        $html = '<fieldset class="fm-dmg"><legend>Kerosakan</legend>';
+        foreach (FmRepair::DAMAGES as $d) {
+            $html .= '<label class="fm-chip"><input type="checkbox" name="damage[]" value="' . fe($d) . '"' . (in_array($d, $picked, true) ? ' checked' : '') . '><span>' . fe($d) . '</span></label>';
+        }
+        return $html . '</fieldset>';
     }
 
     /** Butang status pantas pada kad papan. */
@@ -53,39 +63,48 @@ final class FmRepairPages
     }
 
     /** @param list<array<string,mixed>> $rows */
-    public static function board(array $user, array $rows, bool $mine, string $csrf): string
+    public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = ''): string
     {
         $back = $mine ? 'mine' : 'board';
-        $html = '<div class="row"><h2>' . ($mine ? 'Tiket saya' : 'Papan tiket') . '</h2>'
-            . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Terima peranti</a>' : '') . '</div>'
-            . '<div class="fm-board">';
+        $base = $mine ? 'repair.php?view=mine' : 'repair.php?view=board';
+        $html = '<div class="row"><h2>' . ($mine ? 'Tiket saya' : 'Tiket aktif') . '</h2>'
+            . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Terima peranti</a>' : '') . '</div>';
+        // Penapis kumpulan status dengan bilangan.
+        $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($rows) . '</span></a>';
+        $late = count(array_filter($rows, static fn (array $r): bool => !empty($r['late'])));
         foreach (self::COLUMNS as $label => $statuses) {
-            $cards = array_values(array_filter($rows, static fn (array $r): bool => in_array($r['status'], $statuses, true)));
-            $html .= '<section class="fm-col"><h4>' . fe($label) . ' <span>' . count($cards) . '</span></h4>';
-            foreach ($cards as $r) {
-                $id = (int) $r['id'];
-                $btns = match ((string) $r['status']) {
-                    'received' => self::quick($csrf, $id, 'repairing', 'Mula', $back, true),
-                    'diagnosing', 'repairing' => self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back) . self::quick($csrf, $id, 'ready', 'Siap', $back, true),
-                    'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
-                    'ready' => '<a class="btn" href="repair.php?id=' . $id . '">Bayar &amp; serah</a>',
-                    default => '',
-                };
-                $html .= '<article class="fm-tcard' . (!empty($r['late']) ? ' is-late' : '') . '">'
-                    . '<a class="fm-tno" href="repair.php?id=' . $id . '">' . fe($r['ticket_no']) . '</a>'
-                    . '<b>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</b>'
-                    . '<span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 40, '…')) . '</span>'
-                    . '<span class="muted small">' . fe($r['customer_name']) . ' · ' . fe(self::ago((int) $r['age_min'])) . '</span>'
-                    . '<span class="fm-tmeta">' . ($r['tech_name'] !== null ? '<span class="fm-tech">' . fe($r['tech_name']) . '</span>' : '<span class="fm-pill fm-bad">Belum assign</span>') . self::due($r) . '</span>'
-                    . ($btns !== '' && fm_can($user, 'repair.update') ? '<div class="fm-tbtns">' . $btns . '</div>' : '')
-                    . '</article>';
-            }
-            if (!$cards) {
-                $html .= '<p class="muted small">Tiada.</p>';
-            }
-            $html .= '</section>';
+            $n = count(array_filter($rows, static fn (array $r): bool => in_array($r['status'], $statuses, true)));
+            $html .= '<a href="' . fe($base . '&g=' . rawurlencode($label)) . '"' . ($group === $label ? ' class="is-on"' : '') . '>' . fe($label) . ' <span>' . $n . '</span></a>';
         }
-        return $html . '</div>';
+        $html .= '<a href="' . fe($base . '&g=Lewat') . '"' . ($group === 'Lewat' ? ' class="is-on"' : '') . '>Lewat <span class="' . ($late ? 'bad' : '') . '">' . $late . '</span></a></nav>';
+        if ($group === 'Lewat') {
+            $rows = array_values(array_filter($rows, static fn (array $r): bool => !empty($r['late'])));
+        } elseif (isset(self::COLUMNS[$group])) {
+            $rows = array_values(array_filter($rows, static fn (array $r): bool => in_array($r['status'], self::COLUMNS[$group], true)));
+        }
+        if (!$rows) {
+            return $html . '<p class="muted">Tiada tiket.</p>';
+        }
+        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
+        foreach ($rows as $r) {
+            $id = (int) $r['id'];
+            $btns = match ((string) $r['status']) {
+                'received' => self::quick($csrf, $id, 'repairing', 'Mula', $back, true),
+                'diagnosing', 'repairing' => self::quick($csrf, $id, 'ready', 'Siap', $back, true) . self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back),
+                'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
+                'ready' => '<a class="btn" href="repair.php?id=' . $id . '">Bayar &amp; serah</a>',
+                default => '',
+            };
+            $html .= '<tr' . (!empty($r['late']) ? ' class="is-late"' : '') . '>'
+                . '<td><a class="fm-tno" href="repair.php?id=' . $id . '">' . fe($r['ticket_no']) . '</a><span class="muted small">' . fe(self::ago((int) $r['age_min'])) . '</span></td>'
+                . '<td><strong>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 50, '…')) . '</span></td>'
+                . '<td>' . fe($r['customer_name']) . '</td>'
+                . '<td>' . ($r['tech_name'] !== null ? fe($r['tech_name']) : '<span class="fm-pill fm-bad">Belum assign</span>') . '</td>'
+                . '<td>' . self::badge((string) $r['status']) . '</td>'
+                . '<td>' . self::due($r) . '</td>'
+                . '<td><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div></td></tr>';
+        }
+        return $html . '</tbody></table></div>';
     }
 
     /** @param list<array<string,mixed>> $rows */
@@ -124,7 +143,7 @@ final class FmRepairPages
      */
     public static function form(string $csrf, bool $isOwner, array $d, array $old = [], array $errors = []): string
     {
-        $html = '<div class="row"><h2>Terima peranti</h2><a href="repair.php">&larr; Papan tiket</a></div>';
+        $html = '<div class="row"><h2>Terima peranti</h2><a href="repair.php">&larr; Tiket aktif</a></div>';
         if (!$d['branches']) {
             return $html . '<p class="error">Akaun anda tiada cawangan. Hubungi admin.</p>';
         }
@@ -184,8 +203,10 @@ final class FmRepairPages
             }
             $pk .= '</optgroup>';
         }
-        $html .= '<label>Pakej servis (pilih satu)<select name="package_id">' . $pk . '</select>' . $err('package_id') . '</label>'
-            . '<label>Kerosakan<textarea name="issue" required maxlength="2000" rows="3" placeholder="cth. Skrin retak penjuru kanan, sentuhan OK">' . $val('issue') . '</textarea>' . $err('issue') . '</label>'
+        $html .= ''
+            . self::damageChips((array) ($old['damage'] ?? []))
+            . '<label class="fm-issue"><span>Nyatakan kerosakan <span class="muted small">(wajib jika Lain-lain)</span></span><textarea name="issue" maxlength="1500" rows="3" placeholder="cth. Skrin retak penjuru kanan, sentuhan OK">' . $val('issue') . '</textarea>' . $err('issue') . '</label>'
+            . '<label>Pakej servis (pilih satu)<select name="package_id">' . $pk . '</select>' . $err('package_id') . '</label>'
             . '<div class="fm-2"><label>Password telefon' . $sel('passcode_type', FmRepair::PASSCODE_TYPES, (string) ($old['passcode_type'] ?? 'none')) . '</label>'
             . ($d['can_passcode']
                 ? '<label>Password / corak<input name="passcode" maxlength="40" autocomplete="off" placeholder="cth. 1234 atau L-3-7-9">' . $err('passcode') . '<span class="muted small">Disimpan berenkripsi. Dipadam bila tiket ditutup.</span></label>'
@@ -222,7 +243,7 @@ final class FmRepairPages
         $sum = $d['summary'];
         $m = [self::class, 'm'];
 
-        $html = '<p><a href="repair.php">&larr; Papan tiket</a></p>'
+        $html = '<p><a href="repair.php">&larr; Tiket aktif</a></p>'
             . '<div class="fm-thead"><h2>' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status']) . self::due($r)
             . '<span class="fm-tech">' . fe($r['tech_name'] ?? 'Belum assign') . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')

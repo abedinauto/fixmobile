@@ -51,6 +51,7 @@ final class FmRepair
     public const METHODS = ['cash' => 'Tunai', 'card' => 'Kad', 'transfer' => 'Pindahan bank', 'ewallet' => 'E-wallet'];
     /** Anggaran masa repair. Nilai = minit; 'pkg' ikut pakej; 'today' = hari ini jam 9 malam. */
     public const DUE = ['pkg' => 'Ikut pakej', '60' => '1 jam', '180' => '3 jam', 'today' => 'Hari ini', '1440' => '1 hari', '4320' => '3 hari', '10080' => '1 minggu'];
+    public const DAMAGES = ['LCD', 'Bateri', 'Port cas', 'Kamera', 'Speaker / mic', 'Butang', 'Software', 'Lain-lain'];
     public const PASSCODE_TYPES = ['none' => 'Tiada password', 'pin' => 'PIN / kata laluan', 'pattern' => 'Corak (pattern)'];
 
     public function __construct(private PDO $db) {}
@@ -123,9 +124,14 @@ final class FmRepair
         if ($serial !== '' && !preg_match('/^[A-Za-z0-9-]{4,40}$/', $serial)) {
             $errors['serial_imei'] = 'Serial/IMEI tidak sah.';
         }
-        $issue = $s('issue');
-        if ($issue === '' || mb_strlen($issue) > 2000) {
-            $errors['issue'] = 'Masalah diperlukan (maks 2000 aksara).';
+        // Kerosakan: butang pilihan (damage[]) + catatan. Lain-lain atau tiada pilihan = catatan wajib.
+        $picked = array_values(array_intersect(self::DAMAGES, array_filter((array) ($input['damage'] ?? []), 'is_string')));
+        $detail = $s('issue');
+        $issue = trim(implode(', ', $picked) . ($picked && $detail !== '' ? ' — ' : '') . $detail);
+        if (($picked === [] || in_array('Lain-lain', $picked, true)) && $detail === '') {
+            $errors['issue'] = 'Pilih kerosakan atau nyatakan kerosakan.';
+        } elseif (mb_strlen($issue) > 2000) {
+            $errors['issue'] = 'Kerosakan terlalu panjang (maks 2000 aksara).';
         }
         $estimate = self::parseMoney($s('estimate'));
         $deposit = self::parseMoney($s('deposit'));

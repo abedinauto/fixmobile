@@ -171,6 +171,11 @@ $svc->setLabour($a, $idD, '180');
 check('Siap', $svc->changeStatus($c2, $idD, 'ready')['ok']);
 check('bayar & serah sekali', $svc->settle($a, $idD, 'ewallet', 'TNG1')['ok'] && $svc->find($a, $idD)['status'] === 'collected' && $svc->summary($idD)['balance_sen'] === 0);
 check('password dipadam selepas tiket ditutup', $svc->find($a, $idD)['passcode_enc'] === null);
+$dm = ['customer_name' => 'ZZ Dmg', 'customer_phone' => '0191113333', 'device_brand' => 'Oppo', 'device_model' => 'A5', 'issue' => ''];
+check('kerosakan: tiada pilihan & tiada catatan ditolak', isset($svc->create($a, $dm)['errors']['issue']));
+check('kerosakan: Lain-lain perlu catatan', isset($svc->create($a, ['damage' => ['Lain-lain']] + $dm)['errors']['issue']));
+$r = $svc->create($a, ['damage' => ['Bateri', 'LCD', 'Bukan sah'], 'issue' => 'retak'] + $dm);
+check('kerosakan: butang + catatan digabung, nilai tidak sah dibuang', $r['ok'] && $svc->find($a, $r['id'])['issue'] === 'LCD, Bateri — retak');
 FmSecret::useTestKey(null);
 
 } finally {

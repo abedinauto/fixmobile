@@ -6,7 +6,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function repair_page(array $u, string $title, string $body, string $tab = ''): never {
-    $tabs = ['board' => ['repair.php', 'Papan tiket'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
+    $tabs = ['board' => ['repair.php', 'Tiket aktif'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
     if (fm_can($u, 'parts.view')) $tabs['parts'] = ['repair.php?view=parts', 'Stok alat ganti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
@@ -48,6 +48,7 @@ try {
         $do = post_str('do');
         $id = ctype_digit(post_str('id')) ? (int)post_str('id') : 0;
         $input = array_map(static fn($v) => is_string($v) ? $v : '', $_POST);
+        $input['damage'] = is_array($_POST['damage'] ?? null) ? array_values(array_filter($_POST['damage'], 'is_string')) : [];
         if ($do === 'create') {
             $res = $svc->create($u, $input);
             if (!$res['ok']) { http_response_code(422); unset($input['passcode']); repair_form($u, $svc, post_str('customer_phone'), $input, $res['errors']); }
@@ -104,7 +105,7 @@ try {
         repair_page($u, 'Semua tiket', FmRepairPages::list($svc->list($u, $status, $q), $status, $q), 'all');
     }
     $mine = $view === 'mine';
-    repair_page($u, $mine ? 'Tiket saya' : 'Papan tiket', FmRepairPages::board($u, $svc->board($u, $mine), $mine, csrf()), $mine ? 'mine' : 'board');
+    repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', FmRepairPages::board($u, $svc->board($u, $mine), $mine, csrf(), get_str('g', 20)), $mine ? 'mine' : 'board');
 } catch (FmForbidden $ex) {
     fail_page(403);
 } catch (Throwable $ex) {
