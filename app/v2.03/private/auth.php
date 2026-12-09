@@ -59,7 +59,7 @@ function session_valid(array $s, int $now): bool {
 function current_user(PDO $pdo): ?array {
     if (!isset($_SESSION['uid'])) return null;
     if (!session_valid($_SESSION, time())) { end_session(); redirect('index.php'); }
-    $q = $pdo->prepare('SELECT id, username, role, active, session_version FROM fm_v2_users WHERE id = ?');
+    $q = $pdo->prepare('SELECT id, username, role, active, session_version, branch_id FROM fm_v2_users WHERE id = ?');
     $q->execute([$_SESSION['uid']]);
     $u = $q->fetch();
     if (!$u || (int)$u['active'] !== 1 || (int)$u['session_version'] !== $_SESSION['version'] || !in_array($u['role'], FM_ROLES, true)) { end_session(); redirect('index.php'); }
