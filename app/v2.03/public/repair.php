@@ -7,7 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function repair_page(array $u, string $title, string $body, string $tab = ''): never {
     $tabs = ['board' => ['repair.php', 'Tiket aktif'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
-    if (fm_can($u, 'parts.view')) $tabs['parts'] = ['repair.php?view=parts', 'Stok alat ganti'];
+    if (fm_can($u, 'parts.view')) $tabs['parts'] = ['inventory.php', 'Stok (Inventori)'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
 <?php fm_shell_start($u, 'repair', 'Repair / ' . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php

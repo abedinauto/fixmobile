@@ -21,3 +21,7 @@ The repository runner now also allows `public/repair.php`, `private/repair.php`,
 ## V2.07 Repair flow runner update (pending owner review)
 
 Adds `sql/testing-repair-flow.sql` to the reviewed SQL hashes (`c0851e68…e495c`; never run by the runner), allows the CLI-only `private/add-passcode-key.php` (not deployed to the web), and extends the read-only DB preflight to check `fm_v2_service_packages`, `fm_v2_passcode_views`, the new `fm_v2_repairs` columns and `fm_v2_repair_parts.deducted`. Order: import the SQL manually, run `add-passcode-key.php` once, review and reinstall the runner by hand, `--check`, `--apply`, then browser-test Repair.
+
+## V2.08 Inventori runner update (pending owner review)
+
+Allows `public/inventory.php` (may be absent before first deploy), `private/inventory.php`, `private/inventory-pages.php` and `tests/inventory.php`; adds `sql/testing-inventory.sql` to the reviewed hashes (`85c18a2d…30b2`, never run by the runner); preflight also checks `fm_v2_transfers`, `fm_v2_transfer_items` and the new `fm_v2_parts` columns. Import the SQL manually first, then reinstall the runner by hand.

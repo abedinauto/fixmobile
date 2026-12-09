@@ -7,8 +7,10 @@ require_once __DIR__ . '/auth.php';
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage'],
-    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view'],
+                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage',
+                'transfer.request', 'transfer.ship', 'transfer.receive'],
+    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view',
+                'transfer.request', 'transfer.receive'],
 ];
 final class FmForbidden extends RuntimeException {}
 function fm_can(array $user, string $permission): bool {
@@ -839,11 +841,15 @@ final class FmParts
         if ($qty < 0 || $qty > 100000) {
             $errors['qty'] = 'Kuantiti tidak sah.';
         }
+        [$category, $barcode, $minQty] = $this->extra($input, $errors);
         if (!$errors) {
             $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND sku = ?');
             $st->execute([$branchId, $sku]);
             if ($st->fetchColumn()) {
                 $errors['sku'] = 'SKU sudah wujud di cawangan ini.';
+            }
+            if ($barcode !== null && $this->barcodeTaken($branchId, $barcode, 0)) {
+                $errors['barcode'] = 'Barcode sudah digunakan di cawangan ini.';
             }
         }
         if ($errors) {
@@ -851,8 +857,8 @@ final class FmParts
         }
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty) VALUES (?, ?, ?, ?, ?, ?)')
-                ->execute([$branchId, $sku, $name, $cost, $price, $qty]);
+            $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$branchId, $sku, $name, $cost, $price, $qty, $category, $barcode, $minQty]);
             $id = (int) $this->db->lastInsertId();
             if ($qty > 0) {
                 $this->log($id, $qty, 'stock_in', 'Stok awal', (int) $user['id']);
@@ -902,6 +908,180 @@ final class FmParts
         $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
             ->execute([$partId, $change, $reason, $note, $userId]);
     }
+
+    public const CATEGORIES = ['part' => 'Alat ganti', 'accessory' => 'Aksesori', 'phone' => 'Telefon', 'other' => 'Lain-lain'];
+    public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
+                            'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk'];
+    /** Stok yang ditempah tiket repair (belum ditolak). */
+    private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
+
+    /** @return array{0:string,1:?string,2:int} kategori, barcode, stok minimum */
+    private function extra(array $input, array &$errors): array
+    {
+        $category = trim((string) ($input['category'] ?? 'part')) ?: 'part';
+        if (!isset(self::CATEGORIES[$category])) {
+            $errors['category'] = 'Kategori tidak sah.';
+        }
+        $barcode = trim((string) ($input['barcode'] ?? ''));
+        if ($barcode !== '' && !preg_match('/^[A-Za-z0-9-]{4,40}$/', $barcode)) {
+            $errors['barcode'] = 'Barcode tidak sah (4-40 aksara A-Z 0-9 -).';
+        }
+        $min = trim((string) ($input['min_qty'] ?? ''));
+        $minQty = $min === '' ? 2 : (ctype_digit($min) && (int) $min <= 10000 ? (int) $min : -1);
+        if ($minQty < 0) {
+            $errors['min_qty'] = 'Stok minimum tidak sah.';
+        }
+        return [$category, $barcode === '' ? null : $barcode, max(0, $minQty)];
+    }
+
+    private function barcodeTaken(int $branchId, string $barcode, int $exceptId): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND barcode = ? AND id <> ?');
+        $st->execute([$branchId, $barcode, $exceptId]);
+        return (bool) $st->fetchColumn();
+    }
+
+    /**
+     * Senarai inventori dengan stok ditempah dan tersedia.
+     * @param array{q?:string,category?:string,branch?:int,low?:bool,inactive?:bool} $f
+     * @return list<array<string,mixed>>
+     */
+    public function inventory(array $user, array $f = []): array
+    {
+        fm_require($user, 'parts.view');
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        if (empty($f['inactive'])) {
+            $where .= ' AND p.active = 1';
+        }
+        $q = trim((string) ($f['q'] ?? ''));
+        if ($q !== '') {
+            $where .= ' AND (p.sku LIKE ? OR p.name LIKE ? OR p.barcode = ?)';
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            array_push($params, $like, $like, $q);
+        }
+        if (isset(self::CATEGORIES[$f['category'] ?? ''])) {
+            $where .= ' AND p.category = ?';
+            $params[] = $f['category'];
+        }
+        if (!empty($f['branch'])) {
+            $where .= ' AND p.branch_id = ?';
+            $params[] = (int) $f['branch'];
+        }
+        $having = !empty($f['low']) ? ' HAVING available <= min_qty' : '';
+        $st = $this->db->prepare('SELECT p.*, b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . " AS available
+            FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE {$where}{$having} ORDER BY p.name, b.name LIMIT 1000");
+        $st->execute($params);
+        return $st->fetchAll();
+    }
+
+    /** @return array{items:int,units:int,value_sen:int,retail_sen:int,low:int,out:int} */
+    public function stats(array $user): array
+    {
+        $rows = $this->inventory($user);
+        $out = ['items' => count($rows), 'units' => 0, 'value_sen' => 0, 'retail_sen' => 0, 'low' => 0, 'out' => 0];
+        foreach ($rows as $r) {
+            $out['units'] += (int) $r['qty'];
+            $out['value_sen'] += (int) $r['qty'] * (int) $r['cost_sen'];
+            $out['retail_sen'] += (int) $r['qty'] * (int) $r['price_sen'];
+            if ((int) $r['available'] <= 0) {
+                $out['out']++;
+            } elseif ((int) $r['available'] <= (int) $r['min_qty']) {
+                $out['low']++;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string,mixed>|null Null jika tiada atau di luar skop. */
+    public function find(array $user, int $id): ?array
+    {
+        fm_require($user, 'parts.view');
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $st = $this->db->prepare('SELECT p.*, b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . " AS available
+            FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.id = ? AND {$where}");
+        $st->execute([$id, ...$params]);
+        return $st->fetch() ?: null;
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function movements(int $partId, int $limit = 50): array
+    {
+        $st = $this->db->prepare('SELECT m.*, u.username, r.ticket_no FROM fm_v2_part_movements m JOIN fm_v2_users u ON u.id = m.created_by
+            LEFT JOIN fm_v2_repairs r ON r.id = m.repair_id WHERE m.part_id = ? ORDER BY m.id DESC LIMIT ' . max(1, min($limit, 200)));
+        $st->execute([$partId]);
+        return $st->fetchAll();
+    }
+
+    /** @return array{ok:true}|array{ok:false,errors:array<string,string>} Ubah butiran item (bukan kuantiti). */
+    public function update(array $user, int $id, array $input): array
+    {
+        fm_require($user, 'parts.manage');
+        $item = $this->find($user, $id);
+        if ($item === null) {
+            return ['ok' => false, 'errors' => ['name' => 'Item tidak dijumpai.']];
+        }
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 120) {
+            $errors['name'] = 'Nama diperlukan.';
+        }
+        $cost = FmRepair::parseMoney((string) ($input['cost'] ?? ''));
+        $price = FmRepair::parseMoney((string) ($input['price'] ?? ''));
+        if ($cost === null) {
+            $errors['cost'] = 'Kos tidak sah.';
+        }
+        if ($price === null) {
+            $errors['price'] = 'Harga tidak sah.';
+        }
+        [$category, $barcode, $minQty] = $this->extra($input, $errors);
+        if ($barcode !== null && !isset($errors['barcode']) && $this->barcodeTaken((int) $item['branch_id'], $barcode, $id)) {
+            $errors['barcode'] = 'Barcode sudah digunakan di cawangan ini.';
+        }
+        $active = ($input['active'] ?? '1') === '0' ? 0 : 1;
+        if ($active === 0 && (int) $item['reserved'] > 0) {
+            $errors['active'] = 'Item masih ditempah tiket repair.';
+        }
+        if ($errors) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+        $this->db->prepare('UPDATE fm_v2_parts SET name = ?, cost_sen = ?, price_sen = ?, category = ?, barcode = ?, min_qty = ?, active = ? WHERE id = ?')
+            ->execute([$name, $cost, $price, $category, $barcode, $minQty, $active, $id]);
+        return ['ok' => true];
+    }
+
+    /** Stok masuk dengan pembekal / no. invois (pilihan). @return array{ok:bool,error?:string} */
+    public function stockIn(array $user, int $id, int $qty, string $supplier = '', string $invoice = ''): array
+    {
+        fm_require($user, 'parts.manage');
+        $supplier = trim($supplier);
+        $invoice = trim($invoice);
+        if (mb_strlen($supplier) > 80 || mb_strlen($invoice) > 40) {
+            return ['ok' => false, 'error' => 'Pembekal atau no. invois terlalu panjang.'];
+        }
+        if ($qty < 1) {
+            return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+        }
+        $note = implode(' · ', array_filter([$supplier !== '' ? 'Pembekal: ' . $supplier : '', $invoice !== '' ? 'Inv: ' . $invoice : '']));
+        return $this->adjust($user, $id, $qty, $note);
+    }
+
+    /**
+     * Matriks stok owner: satu baris setiap SKU, kuantiti tersedia setiap cawangan.
+     * @return array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>}
+     */
+    public function matrix(array $user, array $f = []): array
+    {
+        fm_require($user, 'inventory.matrix');
+        $branches = $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+        $rows = [];
+        foreach ($this->inventory($user, $f) as $r) {
+            $k = (string) $r['sku'];
+            $rows[$k] ??= ['sku' => $k, 'name' => $r['name'], 'category' => $r['category'], 'price_sen' => (int) $r['price_sen'], 'total' => 0, 'cells' => []];
+            $rows[$k]['cells'][(int) $r['branch_id']] = ['id' => (int) $r['id'], 'available' => (int) $r['available'], 'min' => (int) $r['min_qty']];
+            $rows[$k]['total'] += (int) $r['available'];
+        }
+        return ['branches' => $branches, 'rows' => array_values($rows)];
+    }
 }
 
 
@@ -921,6 +1101,9 @@ final class FmSecret
 
     public static function key(): ?string
     {
+        if (!extension_loaded('sodium')) {
+            return null; // fail closed: medan password dimatikan, halaman tetap berfungsi
+        }
         if (self::$testKey !== null) {
             return self::$testKey;
         }

@@ -49,6 +49,14 @@ Stok alat ganti kini **ditolak semasa tiket Siap**, bukan semasa ditambah (stok 
 
 **Langkah owner sebelum deploy:** import `sql/testing-repair-flow.sql` (selepas `testing-repair.sql`) dengan akaun pentadbir skema ujian; jalankan sekali `php private/add-passcode-key.php` di folder runtime (kunci tidak dicetak; simpan backup config dengan selamat); semak dan pasang semula runner (`scripts/sync-testing-php.sh`) kerana fail SQL dan fail private baru ditambah. Ujian: `php tests/repair.php`.
 
+## V2.08 Inventori 5 cawangan (testing)
+
+`public/inventory.php` (logik `private/repair.php` FmParts + `private/inventory.php` FmTransfers, paparan `private/inventory-pages.php`). Satu katalog ikut SKU, stok ikut cawangan: kategori (Alat ganti, Aksesori, Telefon, Lain-lain), barcode, stok minimum dan status OK/Rendah/Habis. Stok tersedia = stok tolak tempahan tiket repair. Owner nampak **Matriks cawangan** (item × cawangan) dan semua cawangan; admin/staf cawangan sendiri. Stok masuk (pembekal, no. invois), pelarasan bersebab dan sejarah pergerakan setiap item (termasuk pautan tiket repair).
+
+**Pindah stok**: cawangan minta → cawangan pengirim hantar (stok keluar, "Dalam perjalanan") → cawangan penerima sahkan kuantiti diterima (stok masuk; item SKU sama dicipta jika tiada). Beza kuantiti wajib ada nota dan ditanda "Beza". Pengirim boleh tolak, peminta boleh batal sebelum dihantar (sebab wajib). Staf: minta & terima; admin: + hantar/tolak; owner: semua.
+
+**Langkah owner sebelum deploy:** import `sql/testing-inventory.sql` (selepas `testing-repair-flow.sql`), semak dan pasang semula runner. Ujian: `php tests/inventory.php`.
+
 ## V2.06 dashboard interface (draft)
 
 The menu stays in the sidebar. The dashboard home is a company overview draft: summary cards, monthly sales chart (inline SVG, no JS, CSP-safe), revenue-vs-target gauge, top branches, recent activity, sales sources and latest transactions. All figures come from `fm_dashboard_demo()` and are fictional sample data, clearly labelled "DRAF" on the page; replace each block with module queries when Repair/POS/Inventory are connected. Blocks are scoped by the existing role allowlist (staff: sales/repair; admin: no finance). No database reads, new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.
