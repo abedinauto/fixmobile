@@ -12,10 +12,10 @@ function staff_username(mixed $value): string {
 function testing_password_valid(mixed $value, string $role): bool {
     if (!in_array($role, FM_ROLES, true) || !is_string($value) || strlen($value)>72 || str_contains($value,"\0")) return false;
     $length = preg_match_all('/./us', $value);
-    return $length !== false && $length >= 12;
+    return $length !== false && $length >= ($role === 'staff' ? 8 : 12);
 }
 function staff_hash(mixed $value, mixed $confirm): string {
-    if (!testing_password_valid($value, 'staff') || $value !== $confirm) throw new InvalidArgumentException('Gunakan sekurang-kurangnya 12 aksara (maksimum 72 bait) dan pastikan pengesahan sepadan.');
+    if (!testing_password_valid($value, 'staff') || $value !== $confirm) throw new InvalidArgumentException('Kata laluan mesti sekurang-kurangnya 8 aksara (maksimum 72 bait) dan pastikan pengesahan sepadan.');
     return password_hash($value, PASSWORD_DEFAULT);
 }
 function staff_list(PDO $pdo, array $actor): array {
