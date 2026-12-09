@@ -7,8 +7,10 @@ require_once __DIR__ . '/auth.php';
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage'],
-    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view'],
+                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage',
+                'transfer.request', 'transfer.ship', 'transfer.receive'],
+    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view',
+                'transfer.request', 'transfer.receive'],
 ];
 final class FmForbidden extends RuntimeException {}
 function fm_can(array $user, string $permission): bool {
@@ -1047,60 +1049,38 @@ final class FmParts
         return ['ok' => true];
     }
 
-    /**
-     * Pindah stok ke cawangan lain (owner). Item dengan SKU sama di cawangan tujuan digunakan, atau dicipta.
-     * @return array{ok:bool,error?:string}
-     */
-    public function transfer(array $user, int $id, int $toBranch, int $qty, string $note = ''): array
+    /** Stok masuk dengan pembekal / no. invois (pilihan). @return array{ok:bool,error?:string} */
+    public function stockIn(array $user, int $id, int $qty, string $supplier = '', string $invoice = ''): array
     {
-        fm_require($user, 'inventory.transfer');
-        $note = trim($note);
-        if ($qty < 1 || $qty > 100000) {
+        fm_require($user, 'parts.manage');
+        $supplier = trim($supplier);
+        $invoice = trim($invoice);
+        if (mb_strlen($supplier) > 80 || mb_strlen($invoice) > 40) {
+            return ['ok' => false, 'error' => 'Pembekal atau no. invois terlalu panjang.'];
+        }
+        if ($qty < 1) {
             return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
         }
-        if (mb_strlen($note) > 200) {
-            return ['ok' => false, 'error' => 'Nota terlalu panjang.'];
+        $note = implode(' · ', array_filter([$supplier !== '' ? 'Pembekal: ' . $supplier : '', $invoice !== '' ? 'Inv: ' . $invoice : '']));
+        return $this->adjust($user, $id, $qty, $note);
+    }
+
+    /**
+     * Matriks stok owner: satu baris setiap SKU, kuantiti tersedia setiap cawangan.
+     * @return array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>}
+     */
+    public function matrix(array $user, array $f = []): array
+    {
+        fm_require($user, 'inventory.matrix');
+        $branches = $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+        $rows = [];
+        foreach ($this->inventory($user, $f) as $r) {
+            $k = (string) $r['sku'];
+            $rows[$k] ??= ['sku' => $k, 'name' => $r['name'], 'category' => $r['category'], 'price_sen' => (int) $r['price_sen'], 'total' => 0, 'cells' => []];
+            $rows[$k]['cells'][(int) $r['branch_id']] = ['id' => (int) $r['id'], 'available' => (int) $r['available'], 'min' => (int) $r['min_qty']];
+            $rows[$k]['total'] += (int) $r['available'];
         }
-        $this->db->beginTransaction();
-        try {
-            $st = $this->db->prepare('SELECT p.*, p.qty - ' . self::RESERVED . ' AS available FROM fm_v2_parts p WHERE p.id = ? AND p.active = 1 FOR UPDATE');
-            $st->execute([$id]);
-            $src = $st->fetch();
-            $st = $this->db->prepare('SELECT name FROM fm_v2_branches WHERE id = ? AND active = 1');
-            $st->execute([$toBranch]);
-            $toName = $st->fetchColumn();
-            if (!$src || $toName === false || (int) $src['branch_id'] === $toBranch) {
-                $this->db->rollBack();
-                return ['ok' => false, 'error' => 'Item atau cawangan tujuan tidak sah.'];
-            }
-            if ((int) $src['available'] < $qty) {
-                $this->db->rollBack();
-                return ['ok' => false, 'error' => 'Stok tersedia tidak mencukupi.'];
-            }
-            $st = $this->db->prepare('SELECT id FROM fm_v2_parts WHERE branch_id = ? AND sku = ? FOR UPDATE');
-            $st->execute([$toBranch, $src['sku']]);
-            $destId = $st->fetchColumn();
-            if ($destId === false) {
-                $barcode = $src['barcode'] !== null && !$this->barcodeTaken($toBranch, (string) $src['barcode'], 0) ? $src['barcode'] : null;
-                $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)')
-                    ->execute([$toBranch, $src['sku'], $src['name'], $src['cost_sen'], $src['price_sen'], $src['category'], $barcode, $src['min_qty']]);
-                $destId = $this->db->lastInsertId();
-            }
-            $destId = (int) $destId;
-            $st = $this->db->prepare('SELECT name FROM fm_v2_branches WHERE id = ?');
-            $st->execute([(int) $src['branch_id']]);
-            $fromName = (string) $st->fetchColumn();
-            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty - ? WHERE id = ?')->execute([$qty, $id]);
-            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ?, active = 1 WHERE id = ?')->execute([$qty, $destId]);
-            $suffix = $note === '' ? '' : ' · ' . $note;
-            $this->log($id, -$qty, 'transfer_out', 'Ke ' . $toName . $suffix, (int) $user['id']);
-            $this->log($destId, $qty, 'transfer_in', 'Dari ' . $fromName . $suffix, (int) $user['id']);
-            $this->db->commit();
-        } catch (Throwable $e) {
-            $this->db->rollBack();
-            throw $e;
-        }
-        return ['ok' => true];
+        return ['branches' => $branches, 'rows' => array_values($rows)];
     }
 }
 

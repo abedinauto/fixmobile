@@ -10,6 +10,7 @@ $active = fm_section($_GET['module'] ?? null, $menu, 'home');
 if ($active === null) fail_page(403);
 if ($active === 'staff') redirect('staff.php');
 if ($active === 'repair') redirect('repair.php');
+if ($active === 'inventory') redirect('inventory.php');
 $title = $active === 'home' ? 'Dashboard '.ucfirst($u['role']) : $menu[$active][0];
 ?>
 <!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
