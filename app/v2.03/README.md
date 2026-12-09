@@ -32,6 +32,15 @@ Shared responsive sidebar uses the existing role allowlist; dashboard module URL
 
 Successful logins no longer count toward attempt limits, so staff sharing one shop IP are not locked out. Expired rows in `fm_v2_login_limits` are pruned. No SQL migration. Run `php tests/login-limits.php` with a testing database config (it uses and removes synthetic `zz_limits_*` accounts; it skips without config).
 
+## V2.05 Repair (testing)
+
+`public/repair.php` (logik dalam `private/repair.php`, paparan dalam `private/repair-pages.php`): tiket repair, status (Diterima → Diagnosis → Tunggu alat ganti / Sedang dibaiki → Siap → Sudah diambil, atau Dibatalkan dengan sebab), stok alat ganti ikut cawangan, caj upah, bayaran (deposit, bayaran, refund) dan baki. Peranti hanya boleh ditanda diambil bila baki RM 0.00. Membatalkan tiket memulangkan alat ganti ke stok. Setiap pergerakan stok dan perubahan status direkod.
+
+Kebenaran disemak di halaman dan dalam servis: owner semua cawangan; admin cawangan sendiri termasuk batal, refund dan urus stok; staff cawangan sendiri tanpa batal, refund atau urus stok. Akaun tanpa cawangan (selain owner) tidak nampak tiket. Tiket cawangan lain dipaparkan sebagai tidak dijumpai. Owner menetapkan cawangan staff di Urus akaun staff.
+
+**Migrasi diperlukan sebelum deploy:** import `sql/testing-repair.sql` (selepas `testing-auth.sql`) dengan akaun pentadbir skema ujian, kemudian tambah cawangan ujian, contohnya `INSERT INTO fm_v2_branches (name) VALUES ('Cawangan Ujian A');`, dan tetapkan `branch_id` untuk akaun admin. `current_user()` kini membaca `branch_id`, jadi kod ini tidak boleh dideploy sebelum migrasi. Fail runtime baru (`public/repair.php`, `private/repair.php`, `private/repair-pages.php`) dan SQL baru bermakna runner auto-deploy yang sedia ada akan STOP; ia perlu dikemas kini dan disemak semula oleh owner.
+
+Ujian: `php tests/repair.php` (ujian kebenaran tanpa DB; ujian integrasi penuh dengan config DB testing menggunakan data rekaan "ZZ" yang dibuang semula).
 ## V2.06 dashboard interface (draft)
 
 The menu stays in the sidebar. The dashboard home is a company overview draft: summary cards, monthly sales chart (inline SVG, no JS, CSP-safe), revenue-vs-target gauge, top branches, recent activity, sales sources and latest transactions. All figures come from `fm_dashboard_demo()` and are fictional sample data, clearly labelled "DRAF" on the page; replace each block with module queries when Repair/POS/Inventory are connected. Blocks are scoped by the existing role allowlist (staff: sales/repair; admin: no finance). No database reads, new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.

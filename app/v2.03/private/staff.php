@@ -20,7 +20,17 @@ function staff_hash(mixed $value, mixed $confirm): string {
 }
 function staff_list(PDO $pdo, array $actor): array {
     if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
-    return $pdo->query("SELECT username, active FROM fm_v2_users WHERE role = 'staff' ORDER BY username")->fetchAll();
+    return $pdo->query("SELECT u.username, u.active, b.name AS branch_name FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role = 'staff' ORDER BY u.username")->fetchAll();
+}
+function staff_branches(PDO $pdo): array {
+    return $pdo->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+}
+function staff_branch(PDO $pdo, mixed $value): int {
+    $id = is_string($value) && ctype_digit($value) ? (int)$value : 0;
+    $q = $pdo->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1');
+    $q->execute([$id]);
+    if ($id <= 0 || !$q->fetchColumn()) throw new InvalidArgumentException('Pilih cawangan yang sah.');
+    return $id;
 }
 function staff_manage(PDO $pdo, array $actor, array $input): void {
     if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
@@ -28,14 +38,19 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
     $action = $input['action'] ?? null;
     if ($action === 'create') {
         $hash = staff_hash($input['password'] ?? null, $input['confirm'] ?? null);
-        $q = $pdo->prepare("INSERT INTO fm_v2_users (username,password_hash,role) VALUES (?,?,'staff')");
-        $q->execute([$name,$hash]);
+        $branch = staff_branch($pdo, $input['branch_id'] ?? null);
+        $q = $pdo->prepare("INSERT INTO fm_v2_users (username,password_hash,role,branch_id) VALUES (?,?,'staff',?)");
+        $q->execute([$name,$hash,$branch]);
         return;
     }
     if ($action === 'reset') {
         $hash = staff_hash($input['password'] ?? null, $input['confirm'] ?? null);
         $q = $pdo->prepare("UPDATE fm_v2_users SET password_hash = ?, session_version = session_version + 1 WHERE username = ? AND role = 'staff'");
         $q->execute([$hash,$name]);
+    } elseif ($action === 'branch') {
+        $branch = staff_branch($pdo, $input['branch_id'] ?? null);
+        $q = $pdo->prepare("UPDATE fm_v2_users SET branch_id = ?, session_version = session_version + 1 WHERE username = ? AND role = 'staff' AND NOT (branch_id <=> ?)");
+        $q->execute([$branch,$name,$branch]);
     } elseif ($action === 'disable' || $action === 'enable') {
         $q = $pdo->prepare("UPDATE fm_v2_users SET active = ?, session_version = session_version + 1 WHERE username = ? AND role = 'staff'");
         $q->execute([$action === 'enable' ? 1 : 0,$name]);
