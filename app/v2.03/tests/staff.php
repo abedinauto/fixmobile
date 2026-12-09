@@ -24,3 +24,48 @@ $pdo=new TestPDO();
 check(rejects(fn()=>staff_manage($pdo,$staff,['action'=>'create']),DomainException::class),'staff cannot create accounts');
 check(rejects(fn()=>staff_list($pdo,$staff),DomainException::class),'staff cannot list accounts');
 check(rejects(fn()=>staff_manage($pdo,$owner,['username'=>'staff.demo','action'=>'owner']),InvalidArgumentException::class),'invalid action rejected');
+check(password_verify('Admin-123456', staff_hash('Admin-123456', 'Admin-123456', 'admin')) && rejects(fn()=>staff_hash('Admin123','Admin123','admin'),InvalidArgumentException::class), 'admin password needs 12');
+check(rejects(fn()=>(new FmStaffProfiles($pdo))->create($staff, []),DomainException::class) && rejects(fn()=>(new FmStaffProfiles($pdo))->find($staff, 'x'),DomainException::class), 'staff cannot use profiles');
+
+// Integrasi profil staf (DB TESTING sahaja, data rekaan "zz_sp_", dibuang semula)
+try { $db = db(); } catch (RuntimeException $ex) { echo "SKIP integrasi profil staf: tiada config DB testing\n"; exit(0); }
+$clean = static function () use ($db): void {
+    $db->exec("DELETE FROM fm_v2_staff_profiles WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
+    $db->exec("DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%'");
+    $db->exec("DELETE FROM fm_v2_branches WHERE name = 'ZZ SP Cawangan'");
+};
+$clean();
+FmSecret::useTestKey(random_bytes(32));
+try {
+    $db->exec("INSERT INTO fm_v2_branches (name) VALUES ('ZZ SP Cawangan')");
+    $br = (string) $db->lastInsertId();
+    $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role) VALUES ('zz_sp_owner', 'x', 'owner')")->execute();
+    $own = ['id' => (int) $db->lastInsertId(), 'role' => 'owner', 'active' => 1];
+    $sp = new FmStaffProfiles($db);
+    $ok = ['full_name' => 'ZZ Ujian Satu', 'ic' => '950101-03-5521', 'phone' => '012-345 6701', 'branch_id' => $br, 'position' => 'technician', 'start_date' => '2024-03-01', 'role' => 'staff', 'username' => 'zz_sp_satu', 'password' => 'Satu1234', 'confirm' => 'Satu1234'];
+    $r = $sp->create($own, $ok);
+    check($r['ok'] && $r['username'] === 'zz_sp_satu', 'create account + profile');
+    $raw = $db->query("SELECT p.* FROM fm_v2_staff_profiles p JOIN fm_v2_users u ON u.id = p.user_id WHERE u.username = 'zz_sp_satu'")->fetch();
+    check($raw['ic_last4'] === '5521' && !str_contains((string) $raw['ic_enc'], '950101'), 'IC stored encrypted');
+    $p = $sp->find($own, 'zz_sp_satu');
+    check($p['ic'] === '950101-03-5521' && $p['full_name'] === 'ZZ Ujian Satu' && $p['branch_name'] === 'ZZ SP Cawangan', 'owner reads profile');
+    check(isset($sp->create($own, $ok)['errors']['username']), 'duplicate username rejected');
+    check(isset($sp->create($own, ['username' => 'zz_sp_dua', 'role' => 'admin', 'password' => 'Dua12345', 'confirm' => 'Dua12345', 'branch_id' => $br, 'full_name' => 'Dua'])['errors']['password']), 'admin short password rejected');
+    $bad = $sp->create($own, ['username' => 'zz_sp_tiga', 'password' => 'Tiga1234', 'confirm' => 'Tiga1234', 'branch_id' => $br, 'full_name' => '', 'ic' => '123', 'position' => 'ceo']);
+    check(isset($bad['errors']['full_name'], $bad['errors']['ic'], $bad['errors']['position']), 'invalid fields rejected');
+    check($sp->save($own, 'zz_sp_satu', 'payroll', ['bank_name' => 'Maybank', 'bank_acc' => '1140-2233-9876', 'salary' => '2200', 'commission' => '5.5'])['ok'], 'save payroll');
+    $p = $sp->find($own, 'zz_sp_satu');
+    check($p['bank_acc'] === '114022339876' && (int) $p['salary_sen'] === 220000 && (int) $p['commission_bp'] === 550 && $p['bank_acc_last4'] === '9876', 'payroll stored');
+    check($sp->save($own, 'zz_sp_satu', 'contact', ['email' => 'bukan'])['ok'] === false, 'bad email rejected');
+    check($sp->save($own, 'zz_sp_satu', 'hack', [])['ok'] === false, 'unknown tab rejected');
+    check($sp->save($own, 'zz_sp_satu', 'personal', ['full_name' => 'ZZ Ujian Baru', 'ic' => ''])['ok'] && $sp->find($own, 'zz_sp_satu')['ic'] === null, 'clear IC');
+    check(count(staff_list($db, $own, ['q' => 'ZZ Ujian Baru'])) === 1 && count(staff_list($db, $own, ['position' => 'technician', 'q' => 'zz_sp'])) === 1, 'list filters');
+    FmSecret::useTestKey(null);
+    if (FmSecret::key() === null) check(isset($sp->save($own, 'zz_sp_satu', 'personal', ['full_name' => 'X', 'ic' => '950101035521'])['errors']['ic']), 'no key: IC refused');
+    staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
+    check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
+} finally {
+    FmSecret::useTestKey(null);
+    $clean();
+}
+echo "Semua lulus\n";

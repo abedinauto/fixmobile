@@ -1118,19 +1118,30 @@ final class FmSecret
 
     public static function seal(string $plain, int $repairId): string
     {
-        $key = self::key() ?? throw new RuntimeException('No passcode key');
-        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        return $nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plain, 'fm-repair:' . $repairId, $nonce, $key);
+        return self::sealFor($plain, 'fm-repair:' . $repairId);
     }
 
     public static function open(string $sealed, int $repairId): ?string
+    {
+        return self::openFor($sealed, 'fm-repair:' . $repairId);
+    }
+
+    /** Encrypt dengan konteks (AAD) tersendiri, cth. 'fm-staff-ic:12'. */
+    public static function sealFor(string $plain, string $context): string
+    {
+        $key = self::key() ?? throw new RuntimeException('No passcode key');
+        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        return $nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plain, $context, $nonce, $key);
+    }
+
+    public static function openFor(string $sealed, string $context): ?string
     {
         $key = self::key();
         $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
         if ($key === null || strlen($sealed) <= $n) {
             return null;
         }
-        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($sealed, $n), 'fm-repair:' . $repairId, substr($sealed, 0, $n), $key);
+        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($sealed, $n), $context, substr($sealed, 0, $n), $key);
         return $plain === false ? null : $plain;
     }
 }
