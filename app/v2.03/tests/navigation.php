@@ -13,3 +13,7 @@ verify(count(fm_staff_sections())===7 && fm_section('access',fm_staff_sections()
 $_SESSION=[];ob_start();fm_shell_start(['username'=>'<script>','role'=>'staff'],'home','Dashboard');fm_shell_end();$html=ob_get_clean();
 verify(str_contains($html,'&lt;script&gt;') && !str_contains($html,'<script>'),'escaped username');
 verify(!str_contains($html,'staff.php') && !str_contains($html,'module=finance') && str_contains($html,'logout.php'),'rendered sidebar scope and logout');
+verify(array_keys(fm_dashboard_stats($s))===['repair','pos','inventory'] && !isset(fm_dashboard_stats($a)['finance']) && isset(fm_dashboard_stats($o)['finance']),'dashboard stats follow role');
+verify(array_keys(fm_dashboard_actions($s))===['repair','pos'] && isset(fm_dashboard_actions($o)['staff']) && !isset(fm_dashboard_actions($a)['staff']),'dashboard actions follow role');
+ob_start();fm_dashboard_home(['username'=>'<b>x','role'=>'staff'],$s);$home=ob_get_clean();
+verify(str_contains($home,'&lt;b&gt;x') && !str_contains($home,'staff.php') && !str_contains($home,'module=finance') && str_contains($home,'module=repair'),'dashboard home escaped and scoped');

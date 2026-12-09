@@ -27,3 +27,7 @@ After the existing isolation and database gates pass, provision a synthetic owne
 ## V2.05 navigation update
 
 Shared responsive sidebar uses the existing role allowlist; dashboard module URLs are checked server-side. Staff management has seven category links, with only Akses sistem currently connected to the existing account create/reset/enable/disable operations. The other categories and business modules are explicitly unfinished; no new personal data is collected. No database migration or password-policy change. Run `php tests/navigation.php` along with the existing tests. For the retained GBNetwork nested testing root, public entry points need the reviewed absolute private include path; never expose the repository or private files. Keep HTML Cron disabled and test browser access/alternate hosts before expanding usage.
+
+## V2.06 dashboard interface
+
+Dashboard home redesigned: time-based greeting and date (Asia/Kuala_Lumpur), role-scoped quick actions, summary cards and module cards with icons and status badges. Summary values show "—" until modules are connected; no business data is read and no new files, routes or SQL are added. Run `php tests/navigation.php` for role-scoping checks.
