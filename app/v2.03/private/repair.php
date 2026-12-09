@@ -906,12 +906,15 @@ final class FmParts
 
 
 /**
- * Enkripsi password telefon (XChaCha20-Poly1305, libsodium). Kunci 32 bait dalam config.local.json
- * (passcode_key, base64) di luar folder web. Tanpa kunci: password tidak boleh disimpan (fail closed).
- * Data terikat kepada id tiket supaya tidak boleh disalin ke tiket lain.
+ * Enkripsi password telefon (AES-256-GCM melalui OpenSSL; tidak perlukan sodium). Kunci 32 bait dalam
+ * config.local.json (passcode_key, base64) di luar folder web. Tanpa kunci atau OpenSSL: password tidak boleh
+ * disimpan (fail closed). Data terikat kepada id tiket (AAD) supaya tidak boleh disalin ke tiket lain.
+ * Format: "\x02" . iv(12) . tag(16) . ciphertext.
  */
 final class FmSecret
 {
+    private const CIPHER = 'aes-256-gcm';
+    private const VERSION = "\x02";
     private static ?string $testKey = null;
 
     public static function useTestKey(?string $key): void
@@ -919,8 +922,16 @@ final class FmSecret
         self::$testKey = $key;
     }
 
+    public static function available(): bool
+    {
+        return extension_loaded('openssl') && in_array(self::CIPHER, openssl_get_cipher_methods(), true);
+    }
+
     public static function key(): ?string
     {
+        if (!self::available()) {
+            return null;
+        }
         if (self::$testKey !== null) {
             return self::$testKey;
         }
@@ -930,24 +941,28 @@ final class FmSecret
             return null;
         }
         $key = is_string($b64) ? base64_decode($b64, true) : false;
-        return is_string($key) && strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES ? $key : null;
+        return is_string($key) && strlen($key) === 32 ? $key : null;
     }
 
     public static function seal(string $plain, int $repairId): string
     {
         $key = self::key() ?? throw new RuntimeException('No passcode key');
-        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        return $nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plain, 'fm-repair:' . $repairId, $nonce, $key);
+        $iv = random_bytes(12);
+        $tag = '';
+        $ct = openssl_encrypt($plain, self::CIPHER, $key, OPENSSL_RAW_DATA, $iv, $tag, 'fm-repair:' . $repairId, 16);
+        if ($ct === false || strlen($tag) !== 16) {
+            throw new RuntimeException('Encryption failed');
+        }
+        return self::VERSION . $iv . $tag . $ct;
     }
 
     public static function open(string $sealed, int $repairId): ?string
     {
         $key = self::key();
-        $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
-        if ($key === null || strlen($sealed) <= $n) {
+        if ($key === null || strlen($sealed) < 30 || $sealed[0] !== self::VERSION) {
             return null;
         }
-        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($sealed, $n), 'fm-repair:' . $repairId, substr($sealed, 0, $n), $key);
+        $plain = openssl_decrypt(substr($sealed, 29), self::CIPHER, $key, OPENSSL_RAW_DATA, substr($sealed, 1, 12), substr($sealed, 13, 16), 'fm-repair:' . $repairId);
         return $plain === false ? null : $plain;
     }
 }
