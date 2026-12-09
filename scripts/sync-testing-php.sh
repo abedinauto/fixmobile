@@ -27,12 +27,17 @@ grep -Eiq '^[[:space:]]*AuthType[[:space:]]+Basic[[:space:]]*$' "$dest/.htaccess
 grep -Eiq '^[[:space:]]*Require[[:space:]]+valid-user[[:space:]]*$' "$dest/.htaccess" || stop 'missing Require valid-user'
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php style.css)
-for f in "${public[@]}"; do [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"; done
+public=(index.php dashboard.php staff.php logout.php repair.php style.css)
+entries=(index.php dashboard.php staff.php logout.php repair.php)
+# repair.php is new in V2.05 Repair: it may be absent before its first deploy, but never a link.
+for f in "${public[@]}"; do
+  if [[ "$f" == repair.php && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
+done
 access_check(){
   local host f status
   for host in https://dev.fixmobile.my https://fixmobile.my/dev-fixmobile; do
-    for f in index.php dashboard.php staff.php logout.php; do
+    for f in "${entries[@]}"; do
       status=$(curl -sS --connect-timeout 8 --max-time 15 -o /dev/null -w '%{http_code}' "$host/$f") || return 1
       [[ "$status" == 401 || "$status" == 403 ]] || { echo "Access check $host/$f: $status" >&2; return 1; }
     done
@@ -54,10 +59,13 @@ base=app/v2.03
 expected_public=$(printf '%s\n' "${public[@]}" | sort)
 actual_public=$(git ls-tree -r --name-only "$release" "$base/public/" | sed "s|^$base/public/||" | sort)
 [[ "$actual_public" == "$expected_public" ]] || stop 'public file set changed; review runner'
-expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php | sort)
+expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php repair.php repair-pages.php | sort)
 actual_private=$(git ls-tree -r --name-only "$release" "$base/private/" | sed "s|^$base/private/||" | sort)
 [[ "$actual_private" == "$expected_private" ]] || stop 'private file set changed; review runner'
-git diff --quiet cf10743e38bd3355c0b158ea63d80b0a328c47bd "$release" -- "$base/sql" || stop 'SQL changed; manual migration review required'
+# SQL is never run by this runner. Only these reviewed files (applied manually) are accepted.
+expected_sql=$(printf '%s\n' "50d4aa8a82b77f01f0406643941444122faab0a0f4922cecefd97832945d6582  testing-auth.sql" "d0692141765cf239d3792c3857e172c099282beff9f1ff168f8635ce7d630e8a  testing-repair.sql")
+actual_sql=$(for s in $(git ls-tree -r --name-only "$release" "$base/sql/" | sort); do printf '%s  %s\n' "$(git show "$release:$s" | sha256sum | cut -d' ' -f1)" "${s##*/}"; done)
+[[ "$actual_sql" == "$expected_sql" ]] || stop 'SQL changed; manual migration review required'
 mkdir -p "$state/php-releases" "$state/backups"
 for d in "$state/php-releases" "$state/backups"; do [[ $(realpath "$d") == "$d" ]] || stop 'unsafe state directory'; chmod 700 "$d"; done
 work=$(mktemp -d "$state/php-releases/stage.XXXXXX")
@@ -70,7 +78,7 @@ cleanup(){
   if (( rc != 0 && changed == 1 )); then
     set +e
     if [[ -n "$old" ]]; then ln -s "$old" "$work/rollback-link" && mv -Tf "$work/rollback-link" "$state/php-current"; else rm -f "$state/php-current"; fi
-    for f in "${public[@]}"; do install -m 644 "$backup/$f" "$dest/$f.rollback.$$" && mv -Tf "$dest/$f.rollback.$$" "$dest/$f"; done
+    for f in "${public[@]}"; do if [[ -e "$backup/$f.absent" ]]; then rm -f -- "$dest/$f"; else install -m 644 "$backup/$f" "$dest/$f.rollback.$$" && mv -Tf "$dest/$f.rollback.$$" "$dest/$f"; fi; done
     echo "ROLLBACK ATTEMPTED: $backup (verify browser)" >&2
   fi
   [[ ! -d "$work" ]] || rm -rf -- "$work"
@@ -78,17 +86,17 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/style.css private/auth.php private/staff.php private/layout.php tests/unit.php tests/staff.php tests/navigation.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/style.css private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php)
 for f in "${files[@]}"; do
   [[ $(git ls-tree "$release" -- "$base/$f") == "100644 blob "* ]] || stop "unsafe release file $f"
   git show "$release:$base/$f" > "$work/app/$f"
   [[ -s "$work/app/$f" ]] || stop "empty release file $f"
   if [[ "$f" == *.php ]]; then "$php" -l "$work/app/$f" >/dev/null; fi
 done
-for f in unit staff navigation; do "$php" "$work/app/tests/$f.php"; done
+for f in unit staff navigation repair; do "$php" "$work/app/tests/$f.php"; done
 # Read-only DB preflight using current local secrets; never copy them into release.
-"$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id FROM fm_v2_users LIMIT 0"); $p->query("SELECT bucket FROM fm_v2_login_limits LIMIT 0"); echo "DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
-for f in index.php dashboard.php staff.php logout.php; do
+"$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id FROM fm_v2_users LIMIT 0"); $p->query("SELECT bucket FROM fm_v2_login_limits LIMIT 0"); $p->query("SELECT branch_id FROM fm_v2_users LIMIT 0"); foreach (["fm_v2_branches","fm_v2_repairs","fm_v2_repair_history","fm_v2_parts","fm_v2_part_movements","fm_v2_repair_parts","fm_v2_repair_payments"] as $t) $p->query("SELECT 1 FROM $t LIMIT 0"); echo "DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP
 <?php
 declare(strict_types=1);
@@ -112,19 +120,19 @@ if [[ -e "$final" || -L "$final" ]]; then
 fi
 same=1
 [[ "$old" == "$final" ]] || same=0
-for f in index.php dashboard.php staff.php logout.php; do cmp -s "$work/wrappers/$f" "$dest/$f" || same=0; done
+for f in "${entries[@]}"; do cmp -s "$work/wrappers/$f" "$dest/$f" || same=0; done
 cmp -s "$work/app/public/style.css" "$dest/style.css" || same=0
 if (( same )); then echo "CHECK OK: already current $release"; exit 0; fi
 if [[ "$mode" == --check ]]; then echo "CHECK OK: approved PHP $release ready; no website changes"; exit 0; fi
 backup=$(mktemp -d "$state/backups/php.XXXXXX")
-for f in "${public[@]}"; do cp -- "$dest/$f" "$backup/$f"; done
+for f in "${public[@]}"; do if [[ -e "$dest/$f" ]]; then cp -- "$dest/$f" "$backup/$f"; else : > "$backup/$f.absent"; fi; done
 printf '%s\n' "$old" > "$backup/previous-release.txt"
 if [[ ! -d "$final" ]]; then mv "$work/app" "$final"; fi
 # The existing PHP worker runs as the hosting user; release files stay private.
 changed=1
 ln -s "$final" "$work/next-link"
 mv -Tf "$work/next-link" "$current"
-for f in index.php dashboard.php staff.php logout.php; do
+for f in "${entries[@]}"; do
   if ! cmp -s "$work/wrappers/$f" "$dest/$f"; then
     tmp=$(mktemp "$dest/.fm-php.XXXXXX")
     install -m 644 "$work/wrappers/$f" "$tmp"
