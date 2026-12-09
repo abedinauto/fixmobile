@@ -17,10 +17,10 @@ $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';
     $rp = "SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br)";
     foreach (["DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
-              "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($rp)",
+              "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_passcode_views WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($rp)",
               "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
               "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
-              "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Ujian%'"] as $sql) $db->exec($sql);
+              "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Ujian%'", "DELETE FROM fm_v2_service_packages WHERE name LIKE 'ZZ %'"] as $sql) $db->exec($sql);
 };
 $cleanup();
 try {
@@ -79,14 +79,18 @@ check('skop stok: staff A nampak stok A sahaja', count($psvc->list($a)) === 1 &&
 check('alat ganti cawangan lain ditolak', $svc->addPart($a, $idA, $p2['id'], 1)['ok'] === false);
 check('tambah alat ganti ke tiket', $svc->addPart($a, $idA, $p1['id'], 2)['ok']);
 $qty = static fn (int $id): int => (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = {$id}")->fetchColumn();
-check('stok ditolak', $qty($p1['id']) === 1);
-check('stok tidak cukup ditolak', $svc->addPart($a, $idA, $p1['id'], 2)['ok'] === false && $qty($p1['id']) === 1);
+check('alat ganti ditempah: stok belum ditolak', $qty($p1['id']) === 3 && (int) $svc->parts($idA)[0]['deducted'] === 0);
+check('stok tersedia tolak tempahan', (int) $svc->availableParts($svc->find($a, $idA))[0]['qty'] === 1);
+check('stok tidak cukup ditolak (ambil kira tempahan)', $svc->addPart($a, $idA, $p1['id'], 2)['ok'] === false && $qty($p1['id']) === 3);
 check('jumlah alat ganti', $svc->summary($idA)['parts_sen'] === 40000);
 $rpId = (int) $svc->parts($idA)[0]['id'];
-check('staff lain tidak boleh buang alat ganti (IDOR)', $svc->removePart($b, $idA, $rpId)['ok'] === false && $qty($p1['id']) === 1);
+check('staff lain tidak boleh buang alat ganti (IDOR)', $svc->removePart($b, $idA, $rpId)['ok'] === false && $qty($p1['id']) === 3);
+check('buang tempahan tidak ubah stok', $svc->removePart($a, $idA, $rpId)['ok'] && $qty($p1['id']) === 3 && $svc->addPart($a, $idA, $p1['id'], 2)['ok']);
+$psvc->adjust($mgr, $p1['id'], -2, 'set semula ujian');
 check('pelarasan tolak perlu sebab', $psvc->adjust($mgr, $p1['id'], -1, '')['ok'] === false);
 check('pelarasan tidak boleh negatif', $psvc->adjust($mgr, $p1['id'], -5, 'rosak')['ok'] === false);
 check('stok masuk', $psvc->adjust($mgr, $p1['id'], 4, '')['ok'] && $qty($p1['id']) === 5);
+$psvc->adjust($mgr, $p1['id'], -4, 'set semula ujian');
 check('manager A tidak boleh laras stok B', $psvc->adjust($mgr, $p2['id'], 1, '')['ok'] === false);
 
 // Caj dan bayaran
@@ -100,7 +104,11 @@ check('staff lain tidak boleh bayar (IDOR)', $svc->addPayment($b, $idA, 'payment
 // Status
 check('staff lain tidak boleh tukar status (IDOR)', $svc->changeStatus($b, $idA, 'diagnosing')['ok'] === false);
 check('lompat status ditolak', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
-check('status sah diterima', $svc->changeStatus($a, $idA, 'diagnosing')['ok'] && $svc->changeStatus($a, $idA, 'repairing')['ok'] && $svc->changeStatus($a, $idA, 'ready', 'Siap')['ok']);
+check('status sah diterima', $svc->changeStatus($a, $idA, 'diagnosing')['ok'] && $svc->changeStatus($a, $idA, 'repairing')['ok']);
+check('Siap ditolak jika stok tidak cukup', $svc->changeStatus($a, $idA, 'ready')['ok'] === false && $svc->find($a, $idA)['status'] === 'repairing' && $qty($p1['id']) === 1);
+$psvc->adjust($mgr, $p1['id'], 2, '');
+check('Siap tolak stok', $svc->changeStatus($a, $idA, 'ready', 'Siap')['ok'] && $qty($p1['id']) === 1 && (int) $svc->parts($idA)[0]['deducted'] === 1);
+check('Siap semula tidak tolak dua kali', $svc->changeStatus($a, $idA, 'repairing')['ok'] && $svc->changeStatus($a, $idA, 'ready')['ok'] && $qty($p1['id']) === 1);
 check('tidak boleh ambil jika ada baki', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
 check('bayar baki', $svc->addPayment($a, $idA, 'payment', 'ewallet', '399.50', 'TNG123')['ok'] && $svc->summary($idA)['balance_sen'] === 0);
 check('ambil selepas jelas', $svc->changeStatus($a, $idA, 'collected')['ok']);
@@ -110,14 +118,65 @@ check('staff tidak boleh batal', $forbidden(fn () => $svc->changeStatus($b, $idB
 $idC = $svc->create($a, $valid)['id'];
 $svc->addPart($a, $idC, $p1['id'], 2);
 check('batal perlu sebab', $svc->changeStatus($mgr, $idC, 'cancelled')['ok'] === false);
-check('batal pulangkan stok', $svc->changeStatus($mgr, $idC, 'cancelled', 'Pelanggan tarik balik')['ok'] && $qty($p1['id']) === 5 && $svc->parts($idC) === []);
+check('batal buang tempahan tanpa ubah stok', $svc->changeStatus($mgr, $idC, 'cancelled', 'Pelanggan tarik balik')['ok'] && $qty($p1['id']) === 1 && $svc->parts($idC) === []);
 check('baki negatif selepas batal (perlu refund)', $svc->summary($idC)['balance_sen'] === -5050);
 check('tiada bayaran pada tiket batal', $svc->addPayment($a, $idC, 'payment', 'cash', '1')['ok'] === false);
 check('refund perlu sebab', $svc->addPayment($mgr, $idC, 'refund', 'cash', '50.50')['ok'] === false);
 check('refund melebihi dibayar ditolak', $svc->addPayment($mgr, $idC, 'refund', 'cash', '60', '', 'x')['ok'] === false);
 check('manager refund', $svc->addPayment($mgr, $idC, 'refund', 'cash', '50.50', '', 'Batal')['ok'] && $svc->summary($idC)['balance_sen'] === 0);
 check('status muktamad tidak boleh diubah', $svc->changeStatus($admin, $idC, 'received')['ok'] === false);
-check('pergerakan stok direkod', (int) $db->query('SELECT COUNT(*) FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id = m.part_id WHERE p.branch_id IN (' . $B1 . ',' . $B2 . ')')->fetchColumn() === 6);
+check('pergerakan stok direkod', (int) $db->query('SELECT COUNT(*) FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id = m.part_id WHERE p.branch_id IN (' . $B1 . ',' . $B2 . ') AND m.reason = \'repair\'')->fetchColumn() === 1);
+
+// V2.07: pakej, juruteknik, masa siap, password berenkripsi, papan, serah
+FmSecret::useTestKey(random_bytes(32));
+$pk = new FmPackages($db);
+check('staff/admin tidak boleh urus pakej', $forbidden(fn () => $pk->save($a, 0, [])) && $forbidden(fn () => $pk->save($mgr, 0, [])));
+check('owner tambah pakej', $pk->save($admin, 0, ['name' => 'ZZ Tukar skrin', 'kind' => 'normal', 'price' => '180', 'est_minutes' => '180'])['ok']);
+check('pakej jenis tidak sah ditolak', $pk->save($admin, 0, ['name' => 'ZZ X', 'kind' => 'combo', 'price' => '1', 'est_minutes' => '60'])['ok'] === false);
+check('nama pakej pendua ditolak', $pk->save($admin, 0, ['name' => 'ZZ Tukar skrin', 'kind' => 'special', 'price' => '1', 'est_minutes' => '60'])['ok'] === false);
+$pkgId = (int) $db->query("SELECT id FROM fm_v2_service_packages WHERE name = 'ZZ Tukar skrin'")->fetchColumn();
+$v2 = ['customer_name' => 'ZZ Siti', 'customer_phone' => '0191112222', 'device_brand' => 'Apple', 'device_model' => 'iPhone 13', 'issue' => 'Skrin', 'package_id' => (string) $pkgId,
+       'due' => 'pkg', 'assigned_to' => (string) $a['id'], 'passcode_type' => 'pin', 'passcode' => '482915', 'customer_note' => 'Cover disimpan', 'tech_notes' => 'Bezel kemek'];
+check('juruteknik cawangan lain ditolak', isset($svc->create($a, ['assigned_to' => (string) $b['id']] + $v2)['errors']['assigned_to']));
+check('password kosong ditolak bila jenis PIN', isset($svc->create($a, ['passcode' => ''] + $v2)['errors']['passcode']));
+$r = $svc->create($a, $v2);
+check('tiket penuh dicipta', $r['ok'] === true);
+$idD = $r['id'];
+$t = $svc->find($a, $idD);
+check('anggaran ikut harga pakej', (int) $t['estimate_sen'] === 18000 && $t['package_name'] === 'ZZ Tukar skrin');
+check('masa siap ikut pakej (~3 jam)', abs((int) $db->query("SELECT TIMESTAMPDIFF(MINUTE, NOW(), due_at) FROM fm_v2_repairs WHERE id = {$idD}")->fetchColumn() - 180) <= 1);
+check('juruteknik & nota disimpan', (int) $t['assigned_to'] === $a['id'] && $t['tech_notes'] === 'Bezel kemek' && $t['customer_note'] === 'Cover disimpan');
+check('password tidak disimpan teks biasa', !str_contains((string) $t['passcode_enc'], '482915') && strlen((string) $t['passcode_enc']) > 24);
+$db->prepare('UPDATE fm_v2_repairs SET passcode_enc = (SELECT passcode_enc FROM (SELECT passcode_enc FROM fm_v2_repairs WHERE id = ?) z) WHERE id = ?')->execute([$idD, $idA]);
+check('password terikat kepada tiket (salin ke tiket lain gagal)', FmSecret::open((string) $db->query("SELECT passcode_enc FROM fm_v2_repairs WHERE id = {$idA}")->fetchColumn(), $idA) === null);
+$db->exec("UPDATE fm_v2_repairs SET passcode_enc = NULL WHERE id = {$idA}");
+$c2 = $mk('zz_rep_staffa2', 'staff', $B1);
+check('staff lain cawangan sama tidak boleh lihat password', $forbidden(fn () => $svc->revealPasscode($c2, $idD)));
+check('staff cawangan lain tidak jumpa tiket', $svc->revealPasscode($b, $idD)['ok'] === false);
+$rv = $svc->revealPasscode($a, $idD);
+check('juruteknik tiket lihat password', $rv['ok'] && $rv['passcode'] === '482915');
+check('admin cawangan lihat password', $svc->revealPasscode($mgr, $idD)['ok']);
+check('paparan password direkod', count($svc->passcodeViews($idD)) === 2);
+check('staff tidak boleh tukar juruteknik', $forbidden(fn () => $svc->assign($a, $idD, $c2['id'])));
+check('admin tukar juruteknik', $svc->assign($mgr, $idD, $c2['id'])['ok'] && (int) $svc->find($a, $idD)['assigned_to'] === $c2['id']);
+check('assign ke cawangan lain ditolak', $svc->assign($admin, $idD, $b['id'])['ok'] === false);
+check('papan: tiket saya', count($svc->board($c2, true)) === 1 && count($svc->board($a, true)) === 0);
+check('papan skop cawangan', count($svc->board($b, false)) === 1);
+check('juruteknik ikut cawangan', count(array_filter($svc->technicians($a), fn ($x) => (int) $x['id'] === $b['id'])) === 0);
+check('cari pelanggan lama', ($svc->customerByPhone($a, '019-111 2222')['name'] ?? '') === 'ZZ Siti' && $svc->customerByPhone($b, '0191112222') === null);
+check('nota juruteknik dikemas kini', $svc->setTechNotes($a, $idD, 'Tukar LCD')['ok'] && $svc->find($a, $idD)['tech_notes'] === 'Tukar LCD');
+check('terima terus ke sedang dibaiki', $svc->changeStatus($c2, $idD, 'repairing')['ok']);
+check('serah ditolak sebelum Siap', $svc->settle($a, $idD, 'cash')['ok'] === false);
+$svc->setLabour($a, $idD, '180');
+check('Siap', $svc->changeStatus($c2, $idD, 'ready')['ok']);
+check('bayar & serah sekali', $svc->settle($a, $idD, 'ewallet', 'TNG1')['ok'] && $svc->find($a, $idD)['status'] === 'collected' && $svc->summary($idD)['balance_sen'] === 0);
+check('password dipadam selepas tiket ditutup', $svc->find($a, $idD)['passcode_enc'] === null);
+$dm = ['customer_name' => 'ZZ Dmg', 'customer_phone' => '0191113333', 'device_brand' => 'Oppo', 'device_model' => 'A5', 'issue' => ''];
+check('kerosakan: tiada pilihan & tiada catatan ditolak', isset($svc->create($a, $dm)['errors']['issue']));
+check('kerosakan: Lain-lain perlu catatan', isset($svc->create($a, ['damage' => ['Lain-lain']] + $dm)['errors']['issue']));
+$r = $svc->create($a, ['damage' => ['Bateri', 'LCD', 'Bukan sah'], 'issue' => 'retak'] + $dm);
+check('kerosakan: butang + catatan digabung, nilai tidak sah dibuang', $r['ok'] && $svc->find($a, $r['id'])['issue'] === 'LCD, Bateri — retak');
+FmSecret::useTestKey(null);
 
 } finally {
     $cleanup();

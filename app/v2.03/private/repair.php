@@ -7,7 +7,7 @@ require_once __DIR__ . '/auth.php';
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'payment.create', 'payment.refund', 'parts.view', 'parts.manage'],
+                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage'],
     'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view'],
 ];
 final class FmForbidden extends RuntimeException {}
@@ -38,7 +38,7 @@ final class FmRepair
 
     /** Peralihan status yang dibenarkan. collected dan cancelled adalah muktamad. */
     private const TRANSITIONS = [
-        'received' => ['diagnosing', 'cancelled'],
+        'received' => ['repairing', 'diagnosing', 'waiting_parts', 'cancelled'],
         'diagnosing' => ['waiting_parts', 'repairing', 'cancelled'],
         'waiting_parts' => ['repairing', 'cancelled'],
         'repairing' => ['ready', 'waiting_parts', 'cancelled'],
@@ -49,6 +49,10 @@ final class FmRepair
 
     public const FINAL = ['collected', 'cancelled'];
     public const METHODS = ['cash' => 'Tunai', 'card' => 'Kad', 'transfer' => 'Pindahan bank', 'ewallet' => 'E-wallet'];
+    /** Anggaran masa repair. Nilai = minit; 'pkg' ikut pakej; 'today' = hari ini jam 9 malam. */
+    public const DUE = ['pkg' => 'Ikut pakej', '60' => '1 jam', '180' => '3 jam', 'today' => 'Hari ini', '1440' => '1 hari', '4320' => '3 hari', '10080' => '1 minggu'];
+    public const DAMAGES = ['LCD', 'Bateri', 'Port cas', 'Kamera', 'Speaker / mic', 'Butang', 'Software', 'Lain-lain'];
+    public const PASSCODE_TYPES = ['none' => 'Tiada password', 'pin' => 'PIN / kata laluan', 'pattern' => 'Corak (pattern)'];
 
     public function __construct(private PDO $db) {}
 
@@ -120,9 +124,14 @@ final class FmRepair
         if ($serial !== '' && !preg_match('/^[A-Za-z0-9-]{4,40}$/', $serial)) {
             $errors['serial_imei'] = 'Serial/IMEI tidak sah.';
         }
-        $issue = $s('issue');
-        if ($issue === '' || mb_strlen($issue) > 2000) {
-            $errors['issue'] = 'Masalah diperlukan (maks 2000 aksara).';
+        // Kerosakan: butang pilihan (damage[]) + catatan. Lain-lain atau tiada pilihan = catatan wajib.
+        $picked = array_values(array_intersect(self::DAMAGES, array_filter((array) ($input['damage'] ?? []), 'is_string')));
+        $detail = $s('issue');
+        $issue = trim(implode(', ', $picked) . ($picked && $detail !== '' ? ' — ' : '') . $detail);
+        if (($picked === [] || in_array('Lain-lain', $picked, true)) && $detail === '') {
+            $errors['issue'] = 'Pilih kerosakan atau nyatakan kerosakan.';
+        } elseif (mb_strlen($issue) > 2000) {
+            $errors['issue'] = 'Kerosakan terlalu panjang (maks 2000 aksara).';
         }
         $estimate = self::parseMoney($s('estimate'));
         $deposit = self::parseMoney($s('deposit'));
@@ -131,12 +140,55 @@ final class FmRepair
         }
         if ($deposit === null) {
             $errors['deposit'] = 'Deposit tidak sah.';
-        } elseif ($estimate !== null && $estimate > 0 && $deposit > $estimate) {
-            $errors['deposit'] = 'Deposit melebihi anggaran.';
         }
         $depositMethod = $s('deposit_method') ?: 'cash';
         if ($deposit > 0 && !isset(self::METHODS[$depositMethod])) {
             $errors['deposit'] = 'Kaedah bayaran tidak sah.';
+        }
+        // Satu tiket = satu pakej (biasa ATAU Special Case), atau tiada.
+        $package = null;
+        if ($s('package_id') !== '') {
+            $package = $this->package((int) $s('package_id'));
+            if ($package === null) {
+                $errors['package_id'] = 'Pakej tidak sah.';
+            }
+        }
+        if ($estimate === 0 && $s('estimate') === '' && $package !== null) {
+            $estimate = (int) $package['price_sen'];
+        }
+        if ($estimate !== null && $deposit !== null && $estimate > 0 && $deposit > $estimate) {
+            $errors['deposit'] = 'Deposit melebihi anggaran.';
+        }
+        $due = $s('due') ?: 'pkg';
+        if (!isset(self::DUE[$due])) {
+            $errors['due'] = 'Anggaran masa tidak sah.';
+        }
+        $dueMinutes = $due === 'pkg' ? ($package !== null ? (int) $package['est_minutes'] : null) : ($due === 'today' ? null : (int) $due);
+        $tech = null;
+        if ($s('assigned_to') !== '') {
+            $tech = (int) $s('assigned_to');
+            if (!isset($errors['branch_id']) && !$this->isTechnician($tech, $branchId)) {
+                $errors['assigned_to'] = 'Juruteknik tidak sah untuk cawangan ini.';
+            }
+        }
+        $customerNote = $s('customer_note');
+        if (mb_strlen($customerNote) > 500) {
+            $errors['customer_note'] = 'Catatan terlalu panjang (maks 500).';
+        }
+        $techNotes = $s('tech_notes');
+        if (mb_strlen($techNotes) > 2000) {
+            $errors['tech_notes'] = 'Nota juruteknik terlalu panjang.';
+        }
+        $pcType = $s('passcode_type') ?: 'none';
+        $passcode = (string) ($input['passcode'] ?? '');
+        if (!isset(self::PASSCODE_TYPES[$pcType])) {
+            $errors['passcode'] = 'Jenis password tidak sah.';
+        } elseif ($pcType === 'none') {
+            $passcode = '';
+        } elseif ($passcode === '' || strlen($passcode) > 40 || preg_match('/[\x00-\x1f\x7f]/', $passcode)) {
+            $errors['passcode'] = 'Masukkan password telefon (maks 40 aksara).';
+        } elseif (FmSecret::key() === null) {
+            $errors['passcode'] = 'Simpanan password belum disetup oleh owner.';
         }
         if ($errors) {
             return ['ok' => false, 'errors' => $errors];
@@ -144,11 +196,20 @@ final class FmRepair
 
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('INSERT INTO fm_v2_repairs (branch_id, customer_name, customer_phone, device_brand, device_model, serial_imei, issue, estimate_sen, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$branchId, $name, $phone, $brand, $model, $serial === '' ? null : $serial, $issue, $estimate, 'received', $user['id']]);
+            $this->db->prepare('INSERT INTO fm_v2_repairs (branch_id, customer_name, customer_phone, device_brand, device_model, serial_imei, issue, estimate_sen, status, created_by, package_id, assigned_to, customer_note, tech_notes, passcode_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$branchId, $name, $phone, $brand, $model, $serial === '' ? null : $serial, $issue, $estimate, 'received', $user['id'],
+                    $package['id'] ?? null, $tech, $customerNote === '' ? null : $customerNote, $techNotes === '' ? null : $techNotes, $pcType]);
             $id = (int) $this->db->lastInsertId();
             $this->db->prepare('UPDATE fm_v2_repairs SET ticket_no = ? WHERE id = ?')
                 ->execute([sprintf('R%s-%06d', date('y'), $id), $id]);
+            if ($due === 'today') {
+                $this->db->prepare("UPDATE fm_v2_repairs SET due_at = GREATEST(NOW() + INTERVAL 1 HOUR, CONCAT(CURDATE(), ' 21:00:00')) WHERE id = ?")->execute([$id]);
+            } elseif ($dueMinutes !== null) {
+                $this->db->prepare('UPDATE fm_v2_repairs SET due_at = NOW() + INTERVAL ? MINUTE WHERE id = ?')->execute([$dueMinutes, $id]);
+            }
+            if ($passcode !== '') {
+                $this->db->prepare('UPDATE fm_v2_repairs SET passcode_enc = ? WHERE id = ?')->execute([FmSecret::seal($passcode, $id), $id]);
+            }
             $this->logStatus($id, null, 'received', null, (int) $user['id']);
             if ($deposit > 0) {
                 $this->insertPayment($id, 'deposit', $depositMethod, $deposit, null, null, (int) $user['id']);
@@ -180,7 +241,7 @@ final class FmRepair
             array_push($params, $like, $like, $like, $like);
         }
         $limit = max(1, min($limit, 500));
-        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id WHERE {$where} ORDER BY r.id DESC LIMIT {$limit}");
+        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, t.username AS tech_name, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE {$where} ORDER BY r.id DESC LIMIT {$limit}");
         $st->execute($params);
         return $st->fetchAll();
     }
@@ -194,7 +255,7 @@ final class FmRepair
     {
         fm_require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
-        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id WHERE r.id = ? AND {$where}");
+        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, p.kind AS package_kind, t.username AS tech_name, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE r.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
         return $st->fetch() ?: null;
     }
@@ -248,12 +309,24 @@ final class FmRepair
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Tiket telah dikemas kini oleh orang lain. Muat semula.'];
             }
+            if ($to === 'ready') {
+                // Stok ditolak sekarang (semasa Siap), bukan semasa alat ganti ditambah.
+                $short = $this->deductReserved($id, (int) $user['id']);
+                if ($short !== null) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Stok tidak mencukupi untuk ' . $short . '. Kemas kini stok atau buang alat ganti itu.'];
+                }
+            }
             $this->logStatus($id, $from, $to, $note === '' ? null : $note, (int) $user['id']);
             if ($to === 'cancelled') {
                 // Pulangkan semua alat ganti ke stok.
                 foreach ($this->parts($id) as $rp) {
                     $this->returnPart($rp, (int) $user['id']);
                 }
+            }
+            if (in_array($to, self::FINAL, true)) {
+                // Password telefon tidak disimpan selepas tiket ditutup.
+                $this->db->prepare('UPDATE fm_v2_repairs SET passcode_enc = NULL WHERE id = ?')->execute([$id]);
             }
             $this->db->commit();
         } catch (Throwable $e) {
@@ -282,7 +355,7 @@ final class FmRepair
     /** @return list<array<string,mixed>> */
     public function parts(int $repairId): array
     {
-        $st = $this->db->prepare('SELECT rp.*, p.sku, p.name FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id WHERE rp.repair_id = ? ORDER BY rp.id');
+        $st = $this->db->prepare('SELECT rp.*, p.sku, p.name, p.qty AS stock_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id WHERE rp.repair_id = ? ORDER BY rp.id');
         $st->execute([$repairId]);
         return $st->fetchAll();
     }
@@ -302,7 +375,7 @@ final class FmRepair
      */
     public function availableParts(array $repair): array
     {
-        $st = $this->db->prepare('SELECT id, sku, name, price_sen, qty FROM fm_v2_parts WHERE branch_id = ? AND active = 1 AND qty > 0 ORDER BY name');
+        $st = $this->db->prepare('SELECT * FROM (SELECT id, sku, name, price_sen, qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty FROM fm_v2_parts p WHERE branch_id = ? AND active = 1) a WHERE qty > 0 ORDER BY name');
         $st->execute([(int) $repair['branch_id']]);
         return $st->fetchAll();
     }
@@ -341,23 +414,33 @@ final class FmRepair
                 return ['ok' => false, 'error' => $repair === null ? 'Tiket tidak dijumpai.' : 'Tiket sudah ditutup.'];
             }
             // Alat ganti mesti dari cawangan yang sama dengan tiket.
-            $st = $this->db->prepare('SELECT id, price_sen FROM fm_v2_parts WHERE id = ? AND branch_id = ? AND active = 1');
+            // Kunci baris alat ganti; stok tersedia = stok - yang sudah ditempah tiket lain.
+            $st = $this->db->prepare('SELECT id, price_sen, qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty FROM fm_v2_parts p WHERE id = ? AND branch_id = ? AND active = 1 FOR UPDATE');
             $st->execute([$partId, (int) $repair['branch_id']]);
             $part = $st->fetch();
             if (!$part) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Alat ganti tidak dijumpai.'];
             }
-            // Tolak stok secara atomik; gagal jika stok tidak cukup.
-            $st = $this->db->prepare('UPDATE fm_v2_parts SET qty = qty - ? WHERE id = ? AND qty >= ?');
-            $st->execute([$qty, $partId, $qty]);
-            if ($st->rowCount() !== 1) {
+            // Alat ganti ditempah sahaja; stok ditolak semasa tiket Siap. Semak stok ada sekarang.
+            if ((int) $part['qty'] < $qty) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Stok tidak mencukupi.'];
             }
-            $this->db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$id, $partId, $qty, (int) $part['price_sen'], $user['id']]);
-            $this->logMovement($partId, -$qty, 'repair', $id, null, (int) $user['id']);
+            $deducted = $repair['status'] === 'ready' ? 1 : 0;
+            if ($deducted === 1) {
+                $st = $this->db->prepare('UPDATE fm_v2_parts SET qty = qty - ? WHERE id = ? AND qty >= ?');
+                $st->execute([$qty, $partId, $qty]);
+                if ($st->rowCount() !== 1) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Stok tidak mencukupi.'];
+                }
+            }
+            $this->db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, deducted) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$id, $partId, $qty, (int) $part['price_sen'], $user['id'], $deducted]);
+            if ($deducted === 1) {
+                $this->logMovement($partId, -$qty, 'repair', $id, null, (int) $user['id']);
+            }
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();
@@ -448,9 +531,208 @@ final class FmRepair
     /** @param array<string,mixed> $rp */
     private function returnPart(array $rp, int $userId): void
     {
-        $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([(int) $rp['qty'], (int) $rp['part_id']]);
         $this->db->prepare('DELETE FROM fm_v2_repair_parts WHERE id = ?')->execute([(int) $rp['id']]);
-        $this->logMovement((int) $rp['part_id'], (int) $rp['qty'], 'return', (int) $rp['repair_id'], null, $userId);
+        if ((int) ($rp['deducted'] ?? 1) === 1) {
+            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([(int) $rp['qty'], (int) $rp['part_id']]);
+            $this->logMovement((int) $rp['part_id'], (int) $rp['qty'], 'return', (int) $rp['repair_id'], null, $userId);
+        }
+    }
+
+    /** Tolak stok untuk semua alat ganti yang belum ditolak. Pulangkan nama alat ganti yang tidak cukup, atau null. */
+    private function deductReserved(int $repairId, int $userId): ?string
+    {
+        foreach ($this->parts($repairId) as $rp) {
+            if ((int) $rp['deducted'] === 1) {
+                continue;
+            }
+            $st = $this->db->prepare('UPDATE fm_v2_parts SET qty = qty - ? WHERE id = ? AND qty >= ?');
+            $st->execute([(int) $rp['qty'], (int) $rp['part_id'], (int) $rp['qty']]);
+            if ($st->rowCount() !== 1) {
+                return (string) $rp['name'];
+            }
+            $this->db->prepare('UPDATE fm_v2_repair_parts SET deducted = 1 WHERE id = ?')->execute([(int) $rp['id']]);
+            $this->logMovement((int) $rp['part_id'], -(int) $rp['qty'], 'repair', $repairId, null, $userId);
+        }
+        return null;
+    }
+
+    /** @return array<string,mixed>|null */
+    public function package(int $id): ?array
+    {
+        $st = $this->db->prepare('SELECT * FROM fm_v2_service_packages WHERE id = ? AND active = 1');
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
+    /** @return list<array<string,mixed>> Pakej aktif, biasa dahulu kemudian Special Case. */
+    public function packages(bool $all = false): array
+    {
+        return $this->db->query('SELECT * FROM fm_v2_service_packages' . ($all ? '' : ' WHERE active = 1') . " ORDER BY kind = 'special', name")->fetchAll();
+    }
+
+    /** Juruteknik = staff/admin aktif di cawangan itu. */
+    private function isTechnician(int $userId, int $branchId): bool
+    {
+        $st = $this->db->prepare("SELECT 1 FROM fm_v2_users WHERE id = ? AND branch_id = ? AND active = 1 AND role IN ('staff', 'admin')");
+        $st->execute([$userId, $branchId]);
+        return (bool) $st->fetchColumn();
+    }
+
+    /**
+     * Juruteknik cawangan dengan bilangan tiket aktif masing-masing.
+     * @return list<array{id:int,username:string,branch_id:int,open_count:int}>
+     */
+    public function technicians(array $user): array
+    {
+        [$where, $params] = self::scope($user, 'u.branch_id');
+        $st = $this->db->prepare("SELECT u.id, u.username, u.branch_id, (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.status NOT IN ('ready','collected','cancelled')) AS open_count FROM fm_v2_users u WHERE u.active = 1 AND u.role IN ('staff','admin') AND {$where} ORDER BY u.username");
+        $st->execute($params);
+        return $st->fetchAll();
+    }
+
+    /** @return array{ok:bool,error?:string} Admin/owner tukar juruteknik tiket. */
+    public function assign(array $user, int $id, ?int $techId): array
+    {
+        fm_require($user, 'repair.assign');
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        if (in_array($repair['status'], self::FINAL, true)) {
+            return ['ok' => false, 'error' => 'Tiket sudah ditutup.'];
+        }
+        if ($techId !== null && !$this->isTechnician($techId, (int) $repair['branch_id'])) {
+            return ['ok' => false, 'error' => 'Juruteknik tidak sah untuk cawangan ini.'];
+        }
+        $this->db->prepare('UPDATE fm_v2_repairs SET assigned_to = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$techId, $id]);
+        return ['ok' => true];
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    public function setTechNotes(array $user, int $id, string $notes): array
+    {
+        fm_require($user, 'repair.update');
+        $notes = trim($notes);
+        if (mb_strlen($notes) > 2000) {
+            return ['ok' => false, 'error' => 'Nota juruteknik terlalu panjang.'];
+        }
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        $this->db->prepare('UPDATE fm_v2_repairs SET tech_notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$notes === '' ? null : $notes, $id]);
+        return ['ok' => true];
+    }
+
+    /** Juruteknik tiket, admin cawangan dan owner sahaja. */
+    public static function canSeePasscode(array $user, array $repair): bool
+    {
+        if ((int) ($user['active'] ?? 0) !== 1) {
+            return false;
+        }
+        return in_array($user['role'] ?? '', ['owner', 'admin'], true) || (int) ($repair['assigned_to'] ?? 0) === (int) $user['id'];
+    }
+
+    /** @return array{ok:true,passcode:string}|array{ok:false,error:string} Setiap paparan direkod. */
+    public function revealPasscode(array $user, int $id): array
+    {
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        if (!self::canSeePasscode($user, $repair)) {
+            throw new FmForbidden('repair.passcode');
+        }
+        if ($repair['passcode_enc'] === null) {
+            return ['ok' => false, 'error' => 'Tiada password disimpan.'];
+        }
+        $plain = FmSecret::open((string) $repair['passcode_enc'], $id);
+        if ($plain === null) {
+            return ['ok' => false, 'error' => 'Password tidak dapat dibuka. Hubungi owner.'];
+        }
+        $this->db->prepare('INSERT INTO fm_v2_passcode_views (repair_id, viewed_by) VALUES (?, ?)')->execute([$id, $user['id']]);
+        return ['ok' => true, 'passcode' => $plain];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function passcodeViews(int $repairId): array
+    {
+        $st = $this->db->prepare('SELECT v.viewed_at, u.username FROM fm_v2_passcode_views v JOIN fm_v2_users u ON u.id = v.viewed_by WHERE v.repair_id = ? ORDER BY v.id DESC LIMIT 10');
+        $st->execute([$repairId]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Bayar baki dan serah peranti dalam satu langkah (tiket mesti Siap).
+     * @return array{ok:bool,error?:string}
+     */
+    public function settle(array $user, int $id, string $method, string $reference = ''): array
+    {
+        fm_require($user, 'repair.update');
+        $reference = trim($reference);
+        if (mb_strlen($reference) > 60) {
+            return ['ok' => false, 'error' => 'Rujukan terlalu panjang.'];
+        }
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        if ($repair['status'] !== 'ready') {
+            return ['ok' => false, 'error' => 'Tiket mesti Siap sebelum diserah.'];
+        }
+        $balance = $this->summary($id)['balance_sen'];
+        if ($balance < 0) {
+            return ['ok' => false, 'error' => 'Terlebih bayar. Buat refund dahulu.'];
+        }
+        if ($balance > 0) {
+            $res = $this->addPayment($user, $id, 'payment', $method, number_format($balance / 100, 2, '.', ''), $reference);
+            if (!$res['ok']) {
+                return $res;
+            }
+        }
+        return $this->changeStatus($user, $id, 'collected', 'Dibayar & diserah');
+    }
+
+    /**
+     * Pelanggan lama ikut nombor telefon (dari tiket terdahulu dalam skop pengguna).
+     * @return array{name:string,tickets:list<array<string,mixed>>}|null
+     */
+    public function customerByPhone(array $user, string $phone): ?array
+    {
+        fm_require($user, 'repair.view');
+        $phone = preg_replace('/[\s-]/', '', $phone);
+        if (!preg_match('/^\+?\d{9,15}$/', $phone)) {
+            return null;
+        }
+        [$where, $params] = $this->scope($user);
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.customer_name, r.device_brand, r.device_model, r.status, r.created_at FROM fm_v2_repairs r WHERE r.customer_phone = ? AND {$where} ORDER BY r.id DESC LIMIT 5");
+        $st->execute([$phone, ...$params]);
+        $rows = $st->fetchAll();
+        return $rows ? ['name' => (string) $rows[0]['customer_name'], 'tickets' => $rows] : null;
+    }
+
+    /**
+     * Tiket aktif untuk papan (bukan collected/cancelled). $mine = hanya tiket juruteknik ini.
+     * @return list<array<string,mixed>>
+     */
+    public function board(array $user, bool $mine): array
+    {
+        fm_require($user, 'repair.view');
+        [$where, $params] = $this->scope($user);
+        if ($mine) {
+            $where .= ' AND r.assigned_to = ?';
+            $params[] = (int) $user['id'];
+        }
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
+                p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
+                TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min,
+                (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status <> 'ready') AS late
+            FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
+            LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
+            WHERE r.status NOT IN ('collected','cancelled') AND {$where}
+            ORDER BY r.due_at IS NULL, r.due_at, r.id LIMIT 300");
+        $st->execute($params);
+        return $st->fetchAll();
     }
 
     private function logMovement(int $partId, int $change, string $reason, ?int $repairId, ?string $note, int $userId): void
@@ -619,5 +901,97 @@ final class FmParts
     {
         $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
             ->execute([$partId, $change, $reason, $note, $userId]);
+    }
+}
+
+
+/**
+ * Enkripsi password telefon (XChaCha20-Poly1305, libsodium). Kunci 32 bait dalam config.local.json
+ * (passcode_key, base64) di luar folder web. Tanpa kunci: password tidak boleh disimpan (fail closed).
+ * Data terikat kepada id tiket supaya tidak boleh disalin ke tiket lain.
+ */
+final class FmSecret
+{
+    private static ?string $testKey = null;
+
+    public static function useTestKey(?string $key): void
+    {
+        self::$testKey = $key;
+    }
+
+    public static function key(): ?string
+    {
+        if (self::$testKey !== null) {
+            return self::$testKey;
+        }
+        try {
+            $b64 = fm_private_config()['passcode_key'] ?? null;
+        } catch (Throwable) {
+            return null;
+        }
+        $key = is_string($b64) ? base64_decode($b64, true) : false;
+        return is_string($key) && strlen($key) === SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES ? $key : null;
+    }
+
+    public static function seal(string $plain, int $repairId): string
+    {
+        $key = self::key() ?? throw new RuntimeException('No passcode key');
+        $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        return $nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plain, 'fm-repair:' . $repairId, $nonce, $key);
+    }
+
+    public static function open(string $sealed, int $repairId): ?string
+    {
+        $key = self::key();
+        $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
+        if ($key === null || strlen($sealed) <= $n) {
+            return null;
+        }
+        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($sealed, $n), 'fm-repair:' . $repairId, substr($sealed, 0, $n), $key);
+        return $plain === false ? null : $plain;
+    }
+}
+
+/** Pakej servis (biasa / Special Case). Owner sahaja boleh ubah; semua orang guna semasa terima tiket. */
+final class FmPackages
+{
+    public const KINDS = ['normal' => 'Pakej biasa', 'special' => 'Special Case'];
+
+    public function __construct(private PDO $db) {}
+
+    /** @return array{ok:bool,error?:string} */
+    public function save(array $user, int $id, array $input): array
+    {
+        fm_require($user, 'packages.manage');
+        $name = trim((string) ($input['name'] ?? ''));
+        $kind = (string) ($input['kind'] ?? 'normal');
+        $price = FmRepair::parseMoney((string) ($input['price'] ?? ''));
+        $minutes = (string) ($input['est_minutes'] ?? '');
+        $active = ($input['active'] ?? '1') === '1' ? 1 : 0;
+        if ($name === '' || mb_strlen($name) > 80) {
+            return ['ok' => false, 'error' => 'Nama pakej diperlukan (maks 80).'];
+        }
+        if (!isset(self::KINDS[$kind])) {
+            return ['ok' => false, 'error' => 'Jenis pakej tidak sah.'];
+        }
+        if ($price === null) {
+            return ['ok' => false, 'error' => 'Harga tidak sah.'];
+        }
+        if (!ctype_digit($minutes) || (int) $minutes < 15 || (int) $minutes > 43200) {
+            return ['ok' => false, 'error' => 'Anggaran masa tidak sah.'];
+        }
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_service_packages WHERE name = ? AND id <> ?');
+        $st->execute([$name, $id]);
+        if ($st->fetchColumn()) {
+            return ['ok' => false, 'error' => 'Nama pakej sudah wujud.'];
+        }
+        if ($id > 0) {
+            $st = $this->db->prepare('UPDATE fm_v2_service_packages SET kind = ?, name = ?, price_sen = ?, est_minutes = ?, active = ? WHERE id = ?');
+            $st->execute([$kind, $name, $price, (int) $minutes, $active, $id]);
+        } else {
+            $this->db->prepare('INSERT INTO fm_v2_service_packages (kind, name, price_sen, est_minutes, active) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$kind, $name, $price, (int) $minutes, $active]);
+        }
+        return ['ok' => true];
     }
 }
