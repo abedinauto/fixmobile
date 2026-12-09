@@ -1,4 +1,4 @@
-# Fix Mobile V2.03 — PHP authentication foundation
+# Fix Mobile V2.04 — PHP staff login (directory v2.03)
 
 Testing only. This is a separate application candidate; the HTML prototype and the installed demo Cron runner remain unchanged. Do not deploy PHP using the old HTML release pin or runner.
 
@@ -14,8 +14,12 @@ Before deployment, get GBNetwork to isolate the PHP application docroot from all
 
 In the isolated application root create `private/sessions/` with mode 0700 and `private/config.local.json` with mode 0600. The local JSON needs keys `database`, `username`, `password`; database must be `fixmobil_ai_test` and username must be `fixmobil_ai_user`. Enter only a fresh testing database password locally; never commit or send it in chat. Verify the database user can access only the test database. Import `sql/testing-auth.sql` using a testing schema administrator (not the runtime account); verify table definitions and privileges. Do not add CREATE/ALTER rights to the runtime user.
 
-Use PHP 8.4 CLI and provision synthetic accounts with `private/create-user.php <testing-id> <owner|admin|staff>`; pass a unique 12–72 byte password via hidden terminal input on stdin, not argv or shell history. There are no seeded passwords. To deactivate a testing account, set active=0 and increment session_version using an authorized test-only admin operation; check each request is rejected. No account-management UI or operational module endpoints yet. Attempt limits use REMOTE_ADDR rather than untrusted forwarded headers; shared proxy IPs may share a limit. Add expiry cleanup for old attempt rows and review proxy behavior before wider use.
+Use PHP 8.4 CLI and provision synthetic accounts with `private/create-user.php <testing-id> <owner|admin|staff>`; pass a unique 12–72 byte password via hidden terminal input on stdin, not argv or shell history. There are no seeded passwords. To deactivate a testing account, set active=0 and increment session_version using an authorized test-only admin operation; check each request is rejected. Owner-only staff account management is available at public/staff.php after login. It creates staff accounts, resets passwords and enables/disables staff only. Admin and staff receive 403. Operational module endpoints are not integrated. Attempt limits use REMOTE_ADDR rather than untrusted forwarded headers; shared proxy IPs may share a limit. Add expiry cleanup for old attempt rows and review proxy behavior before wider use.
 
 ## Tests and limitations
 
 Run `php tests/unit.php` without local config, and `php -l` on each PHP file. The integration gate includes real MariaDB tests (valid/invalid login, SQL injection resistance, account lockout, role/active/version changes, session fixation, CSRF, logout, idle/absolute expiration, two concurrent attempts), browser testing and isolation tests. No database connection or schema execution was done while authoring this candidate. Do not promote to production. Only enable an explicitly reviewed PHP deployment runner after these gates pass.
+
+## Staff acceptance test
+
+After the existing isolation and database gates pass, provision a synthetic owner using the CLI. Log in as owner, open Urus akaun staff, create a synthetic staff ID, then log out and log in as staff. Verify repair/POS/inventory menu, direct staff.php denial, incorrect password rejection, reset invalidation of old sessions, disable rejection and logout. Do not use live credentials. No extra SQL migration beyond testing-auth.sql.
