@@ -17,3 +17,7 @@ Local tests: PHP 8.4 lint and the three unit scripts; Bash syntax; simulated loc
 ## V2.05 Repair runner update (pending owner review)
 
 The repository runner now also allows `public/repair.php`, `private/repair.php`, `private/repair-pages.php` and `tests/repair.php`, accepts SQL only when `sql/testing-auth.sql` and `sql/testing-repair.sql` match reviewed SHA-256 hashes (it never runs SQL), checks the Repair tables and `fm_v2_users.branch_id` in the read-only DB preflight, and tolerates `repair.php` being absent before its first deploy (rollback removes it again). Order: import `sql/testing-repair.sql` manually with the testing schema administrator, add testing branches and admin `branch_id`, review and reinstall this runner by hand (mode 700), run `--check`, then `--apply`, then browser-test Repair. The installed runner is never replaced automatically.
+
+## V2.07 Repair flow runner update (pending owner review)
+
+Adds `sql/testing-repair-flow.sql` to the reviewed SQL hashes (`c0851e68…e495c`; never run by the runner), allows the CLI-only `private/add-passcode-key.php` (not deployed to the web), and extends the read-only DB preflight to check `fm_v2_service_packages`, `fm_v2_passcode_views`, the new `fm_v2_repairs` columns and `fm_v2_repair_parts.deducted`. Order: import the SQL manually, run `add-passcode-key.php` once, review and reinstall the runner by hand, `--check`, `--apply`, then browser-test Repair.

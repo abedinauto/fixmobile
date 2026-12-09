@@ -15,12 +15,18 @@ function role_modules(string $role): array {
         default => [],
     };
 }
+function fm_config_file(): string { return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/config.local.json'; }
+function fm_private_config(): array {
+    static $c;
+    if (is_array($c)) return $c;
+    $file = fm_config_file();
+    if (!is_file($file) || is_link($file) || (fileperms($file) & 0077) !== 0) throw new RuntimeException('Missing private config');
+    return $c = json_decode((string)file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
+}
 function db(): PDO {
     static $pdo;
     if ($pdo instanceof PDO) return $pdo;
-    $file = (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/config.local.json';
-    if (!is_file($file) || is_link($file) || (fileperms($file) & 0077) !== 0) throw new RuntimeException('Missing private config');
-    $c = json_decode((string)file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
+    $c = fm_private_config();
     if (!is_array($c) || ($c['database'] ?? null) !== FM_DB || ($c['username'] ?? null) !== FM_USER || !is_string($c['password'] ?? null) || $c['password'] === '') throw new RuntimeException('Testing configuration only');
     $pdo = new PDO('mysql:host=localhost;dbname=' . FM_DB . ';charset=utf8mb4', FM_USER, $c['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 5]);
     if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== FM_DB) { $pdo = null; throw new RuntimeException('Unexpected database'); }
