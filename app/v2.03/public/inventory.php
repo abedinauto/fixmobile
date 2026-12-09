@@ -9,6 +9,7 @@ function inv_page(array $u, string $title, string $body, string $tab = ''): neve
     $tabs = ['stock' => ['inventory.php', 'Stok']];
     if (fm_can($u, 'inventory.matrix')) $tabs['matrix'] = ['inventory.php?view=matrix', 'Matriks cawangan'];
     $tabs['transfers'] = ['inventory.php?view=transfers', 'Pindah stok'];
+    $tabs['counts'] = ['inventory.php?view=counts', 'Kiraan stok'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
@@ -35,6 +36,23 @@ function inv_transfer(array $u, FmTransfers $t, int $id, string $error = ''): ne
     if ($error !== '') http_response_code(422);
     inv_page($u, (string) $tr['transfer_no'], FmInventoryPages::transfer($u, $tr, $t->items($id), csrf(), $error), 'transfers');
 }
+/** @return array<int,int|null> item => kuantiti dikira (kosong = null) */
+function c_map(): array {
+    $out = [];
+    foreach ((is_array($_POST['c'] ?? null) ? $_POST['c'] : []) as $k => $v) {
+        if (!is_int($k) || !is_string($v)) continue;
+        $v = trim($v);
+        if ($v === '') $out[$k] = null;
+        elseif (preg_match('/^\d{1,6}$/', $v)) $out[$k] = (int) $v;
+    }
+    return $out;
+}
+function inv_count(array $u, FmStockCounts $sc, int $id, string $q = '', string $error = ''): never {
+    $c = $sc->find($u, $id);
+    if ($c === null) { http_response_code(404); inv_page($u, 'Tidak dijumpai', '<p class="muted">Kiraan tidak dijumpai.</p>', 'counts'); }
+    if ($error !== '') http_response_code(422);
+    inv_page($u, (string) $c['count_no'], FmInventoryPages::count($u, $c, $sc->items($id, $q), csrf(), $q, $error), 'counts');
+}
 
 try {
     $pdo = db();
@@ -44,6 +62,7 @@ try {
     $p = new FmParts($pdo);
     $t = new FmTransfers($pdo);
     $svc = new FmRepair($pdo);
+    $sc = new FmStockCounts($pdo);
 
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
@@ -83,6 +102,23 @@ try {
                 };
                 if (!$res['ok']) inv_transfer($u, $t, $id, $res['error'] ?? 'Ralat.');
                 redirect('inventory.php?transfer=' . $id);
+            case 'count_start':
+                $res = $sc->start($u, q_int($_POST, 'branch'), q_str($_POST, 'category', 12), q_str($_POST, 'note', 255));
+                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Kiraan stok', FmInventoryPages::counts($u, $sc->list($u), null, csrf(), $t->allBranches(), $res['error']), 'counts'); }
+                redirect('inventory.php?count=' . $res['id']);
+            case 'count_save':
+                $q = q_str($_POST, 'q');
+                $res = $sc->save($u, $id, c_map());
+                if ($res['ok'] && q_str($_POST, 'then', 10) === 'submit') $res = $sc->submit($u, $id);
+                if (!$res['ok']) inv_count($u, $sc, $id, $q, $res['error'] ?? 'Ralat.');
+                redirect('inventory.php?count=' . $id . ($q !== '' ? '&q=' . rawurlencode($q) : ''));
+            case 'count_approve':
+            case 'count_reopen':
+            case 'count_cancel':
+                $note = q_str($_POST, 'note', 255);
+                $res = match ($do) { 'count_approve' => $sc->approve($u, $id, $note), 'count_reopen' => $sc->reopen($u, $id, $note), default => $sc->cancel($u, $id, $note) };
+                if (!$res['ok']) inv_count($u, $sc, $id, '', $res['error'] ?? 'Ralat.');
+                redirect('inventory.php?count=' . $id);
         }
         http_response_code(400);
         exit;
@@ -96,6 +132,10 @@ try {
         if (!is_string($_GET['transfer']) || !ctype_digit($_GET['transfer'])) { http_response_code(404); exit; }
         inv_transfer($u, $t, (int) $_GET['transfer']);
     }
+    if (isset($_GET['count'])) {
+        if (!is_string($_GET['count']) || !ctype_digit($_GET['count'])) { http_response_code(404); exit; }
+        inv_count($u, $sc, (int) $_GET['count'], q_str($_GET, 'q'));
+    }
     $view = q_str($_GET, 'view', 20);
     $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1'];
     if ($view === 'new') {
@@ -107,6 +147,11 @@ try {
         $st = q_str($_GET, 'status', 12);
         $st = isset(FmTransfers::STATUSES[$st]) ? $st : null;
         inv_page($u, 'Pindah stok', FmInventoryPages::transfers($u, $t->list($u, $st), $st), 'transfers');
+    }
+    if ($view === 'counts') {
+        $st = q_str($_GET, 'status', 12);
+        $st = isset(FmStockCounts::STATUSES[$st]) ? $st : null;
+        inv_page($u, 'Kiraan stok', FmInventoryPages::counts($u, $sc->list($u, $st), $st, csrf(), $t->allBranches()), 'counts');
     }
     if ($view === 'transfer_new') {
         fm_require($u, 'transfer.request');

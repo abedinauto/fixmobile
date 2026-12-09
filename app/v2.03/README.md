@@ -57,6 +57,12 @@ Stok alat ganti kini **ditolak semasa tiket Siap**, bukan semasa ditambah (stok 
 
 **Langkah owner sebelum deploy:** import `sql/testing-inventory.sql` (selepas `testing-repair-flow.sql`), semak dan pasang semula runner. Ujian: `php tests/inventory.php`.
 
+## V2.09 Kiraan stok (testing)
+
+Tab **Kiraan stok** dalam Inventori (`FmStockCounts` dalam `private/inventory.php`). Admin/staf (atau owner untuk mana-mana cawangan) mula kiraan untuk semua item atau satu kategori; stok sistem diambil sebagai gambaran. Kiraan "buta": staf masukkan kuantiti sebenar tanpa nampak stok sistem, boleh simpan separuh dan cari/imbas barcode. Hantar bila semua item dikira. Owner nampak beza (unit dan nilai kos), kemudian **Lulus & laras stok** (beza direkod sebagai pergerakan "Kiraan stok"; jualan/repair semasa kiraan tidak terjejas) atau kembalikan untuk kira semula (sebab wajib). Satu kiraan aktif setiap cawangan.
+
+**Langkah owner sebelum deploy:** import `sql/testing-stock-count.sql`, semak dan pasang semula runner. Ujian: `php tests/inventory.php`.
+
 ## V2.06 dashboard interface (draft)
 
 The menu stays in the sidebar. The dashboard home is a company overview draft: summary cards, monthly sales chart (inline SVG, no JS, CSP-safe), revenue-vs-target gauge, top branches, recent activity, sales sources and latest transactions. All figures come from `fm_dashboard_demo()` and are fictional sample data, clearly labelled "DRAF" on the page; replace each block with module queries when Repair/POS/Inventory are connected. Blocks are scoped by the existing role allowlist (staff: sales/repair; admin: no finance). No database reads, new files, routes or SQL. Run `php tests/navigation.php` for scoping checks.

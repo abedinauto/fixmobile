@@ -276,4 +276,136 @@ final class FmInventoryPages
         }
         return $html;
     }
+
+    private static function cstatus(string $s): string
+    {
+        $cls = ['open' => 'fm-tech', 'submitted' => 'fm-warn', 'approved' => 'fm-ok', 'cancelled' => 'fm-bad'][$s] ?? '';
+        return '<span class="fm-pill ' . $cls . '">' . fe(FmStockCounts::STATUSES[$s] ?? $s) . '</span>';
+    }
+
+    private static function diff(int $d): string
+    {
+        return $d === 0 ? '<span class="muted">0</span>' : '<span class="fm-pill ' . ($d < 0 ? 'fm-bad' : 'fm-warn') . '">' . ($d > 0 ? '+' : '') . $d . '</span>';
+    }
+
+    /** Senarai kiraan stok + borang mula kiraan. */
+    public static function counts(array $user, array $rows, ?string $status, string $csrf, array $branches, string $error = ''): string
+    {
+        $owner = FmRepair::isAdmin($user);
+        $html = '<div class="row"><h2>Kiraan stok</h2></div>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '');
+        if (fm_can($user, 'count.do')) {
+            $html .= '<form method="post" action="inventory.php" class="panel fm-card inline">' . self::act('count_start', 0) . self::hidden($csrf);
+            if ($owner) {
+                $b = ['' => 'Pilih cawangan'];
+                foreach ($branches as $br) {
+                    $b[(string) $br['id']] = (string) $br['name'];
+                }
+                $html .= '<label class="grow">Cawangan' . self::select('branch', $b, '', 'required') . '</label>';
+            }
+            $html .= '<label class="grow">Kategori' . self::select('category', ['' => 'Semua item'] + FmParts::CATEGORIES, '') . '</label>'
+                . '<label class="grow">Nota (pilihan)<input name="note" maxlength="255" placeholder="cth. Kiraan hujung bulan"></label>'
+                . '<button type="submit">Mula kiraan</button></form>'
+                . '<p class="muted small">Kiraan "buta": staf masukkan kuantiti sebenar di rak tanpa nampak stok sistem. Owner semak beza dan luluskan sebelum stok dilaras.</p>';
+        }
+        $html .= '<nav class="fm-filter"><a href="inventory.php?view=counts"' . ($status === null ? ' class="is-on"' : '') . '>Semua</a>';
+        foreach (FmStockCounts::STATUSES as $k => $label) {
+            $html .= '<a href="inventory.php?view=counts&amp;status=' . fe($k) . '"' . ($status === $k ? ' class="is-on"' : '') . '>' . fe($label) . '</a>';
+        }
+        $html .= '</nav>';
+        if (!$rows) {
+            return $html . '<p class="muted">Tiada kiraan.</p>';
+        }
+        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Cawangan</th><th>Skop</th><th>Kemajuan</th><th>Dimulakan oleh</th><th>Status</th><th></th></tr></thead><tbody>';
+        foreach ($rows as $c) {
+            $acts = FmStockCounts::actions($user, $c);
+            $todo = in_array('approve', $acts, true) ? 'Semak & lulus' : (in_array('save', $acts, true) ? 'Sambung kira' : '');
+            $showDiff = FmStockCounts::showSystem($user, $c) && $c['status'] !== 'open';
+            $html .= '<tr><td><a class="fm-tno" href="inventory.php?count=' . (int) $c['id'] . '">' . fe($c['count_no']) . '</a><span class="muted small">' . fe(substr((string) $c['created_at'], 0, 16)) . '</span></td>'
+                . '<td>' . fe($c['branch_name']) . '</td><td>' . fe($c['category'] === null ? 'Semua item' : (FmParts::CATEGORIES[$c['category']] ?? $c['category'])) . '</td>'
+                . '<td>' . (int) $c['counted_lines'] . ' / ' . (int) $c['line_count'] . ' item' . ($showDiff && (int) $c['diff_lines'] > 0 ? ' <span class="fm-pill fm-bad">' . (int) $c['diff_lines'] . ' beza</span>' : '') . '</td>'
+                . '<td>' . fe($c['created_name']) . '</td><td>' . self::cstatus((string) $c['status']) . '</td>'
+                . '<td>' . ($todo !== '' ? '<a class="btn" href="inventory.php?count=' . (int) $c['id'] . '">' . fe($todo) . '</a>' : '') . '</td></tr>';
+        }
+        return $html . '</tbody></table></div>';
+    }
+
+    public static function count(array $user, array $c, array $items, string $csrf, string $q, string $error = ''): string
+    {
+        $id = (int) $c['id'];
+        $acts = FmStockCounts::actions($user, $c);
+        $edit = in_array('save', $acts, true);
+        $sys = FmStockCounts::showSystem($user, $c);
+        $html = '<p><a href="inventory.php?view=counts">&larr; Kiraan stok</a></p><div class="fm-thead"><h2>' . fe($c['count_no']) . '</h2>' . self::cstatus((string) $c['status'])
+            . '<span class="fm-tech">' . fe($c['branch_name']) . ' · ' . fe($c['category'] === null ? 'Semua item' : (FmParts::CATEGORIES[$c['category']] ?? $c['category'])) . '</span></div>'
+            . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '');
+        $steps = [['Dimulakan', $c['created_name'], $c['created_at']], ['Dihantar', $c['submitted_name'], $c['submitted_at']], ['Diluluskan', $c['approved_name'], $c['approved_at']]];
+        $html .= '<ol class="fm-steps">';
+        foreach ($steps as [$label, $who, $when]) {
+            $html .= '<li class="' . ($when !== null && $c['status'] !== 'open' || $label === 'Dimulakan' ? 'done' : '') . '"><strong>' . fe($label) . '</strong><span class="muted small">' . ($when !== null ? fe($who . ' · ' . substr((string) $when, 0, 16)) : 'Belum') . '</span></li>';
+        }
+        $html .= '</ol>' . ($c['note'] !== null ? '<p class="muted">Nota: ' . fe($c['note']) . '</p>' : '')
+            . ($c['closed_note'] !== null ? '<p class="fm-notice">' . fe(($c['status'] === 'approved' ? 'Nota kelulusan: ' : ($c['status'] === 'open' ? 'Dikembalikan untuk kira semula: ' : 'Sebab: ')) . $c['closed_note']) . '</p>' : '');
+
+        $all = $items;
+        $done = count(array_filter($all, static fn ($i) => $i['counted_qty'] !== null));
+        if ($sys && $c['status'] !== 'open') {
+            [$lines, $minus, $plus, $value] = [0, 0, 0, 0];
+            foreach ($all as $i) {
+                $d = (int) $i['counted_qty'] - (int) $i['system_qty'];
+                if ($i['counted_qty'] === null || $d === 0) {
+                    continue;
+                }
+                $lines++;
+                $d < 0 ? $minus -= $d : $plus += $d;
+                $value += $d * (int) $i['cost_sen'];
+            }
+            $html .= '<div class="fm-mini-stats fm-inv-stats">'
+                . '<div class="fm-mini"><span><span class="muted small">Item dikira</span><strong>' . count($all) . '</strong></span></div>'
+                . '<div class="fm-mini"><span><span class="muted small">Item ada beza</span><strong class="' . ($lines ? 'fm-warn-t' : '') . '">' . $lines . '</strong></span></div>'
+                . '<div class="fm-mini"><span><span class="muted small">Unit kurang</span><strong class="fm-bad-t">' . $minus . '</strong></span></div>'
+                . '<div class="fm-mini"><span><span class="muted small">Unit lebih</span><strong>' . $plus . '</strong></span></div>'
+                . '<div class="fm-mini"><span><span class="muted small">Nilai beza (kos)</span><strong class="' . ($value < 0 ? 'fm-bad-t' : '') . '">' . ($value < 0 ? '-' : '') . self::m(abs($value)) . '</strong></span></div></div>';
+        } else {
+            $html .= '<p><strong>' . $done . ' / ' . count($all) . '</strong> <span class="muted">item sudah dikira</span></p>';
+        }
+        if ($edit) {
+            $html .= '<form class="filters" method="get" action="inventory.php"><input type="hidden" name="count" value="' . $id . '"><input name="q" placeholder="Cari nama, SKU atau imbas barcode" maxlength="60" value="' . fe($q) . '"><button type="submit" class="ghost">Cari</button>'
+                . ($q !== '' ? '<a href="inventory.php?count=' . $id . '">Tunjuk semua</a>' : '') . '</form>';
+        }
+        $html .= $edit ? '<form method="post" action="inventory.php" class="panel fm-card">' . self::act('count_save', $id) . self::hidden($csrf) . '<input type="hidden" name="q" value="' . fe($q) . '">' : '<section class="panel fm-card">';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-count"><thead><tr><th>Item</th>' . ($sys ? '<th>Sistem</th>' : '') . '<th>Dikira</th>' . ($sys ? '<th>Beza</th><th>Nilai beza</th>' : '') . '<th>Dikira oleh</th></tr></thead><tbody>';
+        foreach ($items as $i) {
+            $counted = $i['counted_qty'];
+            $d = $counted === null ? 0 : (int) $counted - (int) $i['system_qty'];
+            $moved = (int) $i['current_qty'] - (int) $i['system_qty'];
+            $html .= '<tr' . ($sys && $d !== 0 ? ' class="fm-diff"' : '') . '><td><strong>' . fe($i['name']) . '</strong><span class="muted small">' . fe($i['sku']) . ($i['barcode'] !== null ? ' · ' . fe($i['barcode']) : '') . '</span></td>'
+                . ($sys ? '<td>' . (int) $i['system_qty'] . ($moved !== 0 && in_array($c['status'], ['open', 'submitted'], true) ? '<span class="muted small">kini ' . (int) $i['current_qty'] . '</span>' : '') . '</td>' : '')
+                . '<td>' . ($edit ? '<input class="fm-qty" type="number" min="0" max="100000" name="c[' . (int) $i['id'] . ']" value="' . ($counted === null ? '' : (int) $counted) . '" placeholder="-" aria-label="Kiraan ' . fe($i['name']) . '">'
+                    : ($counted === null ? '<span class="muted">-</span>' : '<strong>' . (int) $counted . '</strong>')) . '</td>'
+                . ($sys ? '<td>' . ($counted === null ? '-' : self::diff($d)) . '</td><td>' . ($d === 0 ? '<span class="muted">-</span>' : ($d < 0 ? '-' : '+') . self::m(abs($d * (int) $i['cost_sen']))) . '</td>' : '')
+                . '<td>' . ($i['counted_name'] !== null ? fe($i['counted_name']) : '<span class="muted">-</span>') . '</td></tr>';
+        }
+        if (!$items) {
+            $html .= '<tr><td colspan="6" class="muted">Tiada item sepadan.</td></tr>';
+        }
+        $html .= '</tbody></table></div>';
+        if ($edit) {
+            $html .= '<p class="muted small">Masukkan kuantiti sebenar di rak (termasuk barang yang ditempah repair). Kosong = belum dikira, 0 = tiada langsung. Boleh simpan dan sambung kemudian.</p>'
+                . '<div class="fm-btn-row"><button type="submit" class="ghost">Simpan</button><button type="submit" name="then" value="submit">Simpan &amp; hantar untuk kelulusan</button></div></form>';
+        } else {
+            $html .= '</section>';
+        }
+        if (in_array('approve', $acts, true)) {
+            $html .= '<form method="post" action="inventory.php" class="panel fm-card">' . self::act('count_approve', $id) . self::hidden($csrf)
+                . '<p class="muted small">Bila diluluskan, setiap beza ditambah/ditolak pada stok ' . fe($c['branch_name']) . ' dan direkod sebagai pergerakan "Kiraan stok". Jualan atau repair selepas kiraan dimulakan tidak terjejas.</p>'
+                . '<label>Nota kelulusan (pilihan)<input name="note" maxlength="255"></label><button type="submit" class="fm-big-btn">Lulus &amp; laras stok</button></form>'
+                . '<details><summary>Kembalikan untuk kira semula</summary><form method="post" action="inventory.php" class="inline">' . self::act('count_reopen', $id) . self::hidden($csrf)
+                . '<label class="grow">Sebab<input name="note" maxlength="255" required placeholder="cth. Sila kira semula LCD A54"></label><button type="submit" class="ghost">Kembalikan</button></form></details>';
+        }
+        if (in_array('cancel', $acts, true)) {
+            $html .= '<details><summary>Batal kiraan</summary><form method="post" action="inventory.php" class="inline">' . self::act('count_cancel', $id) . self::hidden($csrf)
+                . '<label class="grow">Sebab<input name="note" maxlength="255" required></label><button type="submit" class="ghost">Batal kiraan</button></form></details>';
+        }
+        return $html;
+    }
 }

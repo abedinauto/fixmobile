@@ -6,11 +6,14 @@ require dirname(__DIR__) . '/private/inventory.php';
 $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'active' => 1], 'transfer.request') && fm_can(['role' => 'staff', 'active' => 1], 'transfer.receive') && !fm_can(['role' => 'staff', 'active' => 1], 'transfer.ship'));
+check('kiraan: staf boleh kira, lulus owner sahaja', fm_can(['role' => 'staff', 'active' => 1], 'count.do') && !fm_can(['role' => 'admin', 'active' => 1], 'count.approve') && fm_can(['role' => 'owner', 'active' => 1], 'count.approve'));
 check('matriks owner sahaja', fm_can(['role' => 'owner', 'active' => 1], 'inventory.matrix') && !fm_can(['role' => 'admin', 'active' => 1], 'inventory.matrix'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Inventori: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
     $br = "SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ Inv%'";
-    foreach (["DELETE FROM fm_v2_transfer_items WHERE transfer_id IN (SELECT id FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br))",
+    foreach (["DELETE FROM fm_v2_stock_count_items WHERE count_id IN (SELECT id FROM fm_v2_stock_counts WHERE branch_id IN ($br))",
+              "DELETE FROM fm_v2_stock_counts WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_transfer_items WHERE transfer_id IN (SELECT id FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br))",
               "DELETE FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br)",
               "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
               "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_inv\\_%'",
@@ -84,6 +87,44 @@ check('tindakan ikut peranan', FmTransfers::actions($adA, ['status' => 'requeste
     && FmTransfers::actions($stB, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]) === ['receive']
     && FmTransfers::actions($stC, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]) === []);
 check('statistik', $p->stats($adA)['items'] >= 1);
+
+// Kiraan stok (V2.09)
+$sc = new FmStockCounts($db);
+$tg = $p->create($adB, ['sku' => 'ZZ-TG', 'name' => 'TG Ujian', 'cost' => '2', 'price' => '15', 'qty' => '20', 'category' => 'accessory'])['id'];
+$lcdB = (int) $dest[0]['id'];
+check('kiraan: staf C tidak boleh mula untuk B', ($x = $sc->start($stC, $B))['ok'] && (int) $sc->find($owner, $x['id'])['branch_id'] === $C || !$x['ok']);
+$db->exec("DELETE FROM fm_v2_stock_count_items WHERE count_id IN (SELECT id FROM fm_v2_stock_counts WHERE branch_id = $C)");
+$db->exec("DELETE FROM fm_v2_stock_counts WHERE branch_id = $C");
+$k = $sc->start($stB, $B, '', 'Hujung bulan');
+check('kiraan: staf B mula kiraan', $k['ok']);
+$kid = $k['id'];
+check('kiraan: satu kiraan aktif setiap cawangan', $sc->start($adB, $B)['ok'] === false);
+$rows = $sc->items($kid);
+check('kiraan: gambaran stok sistem diambil', count($rows) === 3 && array_sum(array_column($rows, 'system_qty')) === 25);
+$byPart = array_column($rows, 'id', 'part_id');
+check('kiraan: kiraan buta untuk staf', !FmStockCounts::showSystem($stB, $sc->find($stB, $kid)) && FmStockCounts::showSystem($owner, $sc->find($owner, $kid)));
+check('kiraan: staf C tidak nampak kiraan B', $sc->find($stC, $kid) === null && $sc->save($stC, $kid, [$byPart[$tg] => 1])['ok'] === false);
+check('kiraan: simpan separuh', $sc->save($stB, $kid, [$byPart[$tg] => 17])['ok']);
+check('kiraan: hantar ditolak jika belum lengkap', $sc->submit($stB, $kid)['ok'] === false);
+check('kiraan: kuantiti negatif ditolak', $sc->save($stB, $kid, [$byPart[$lcdB] => -1])['ok'] === false);
+$caseB = (int) array_key_first(array_diff_key($byPart, [$tg => 1, $lcdB => 1]));
+$sc->save($stB, $kid, [$byPart[$lcdB] => 5, $byPart[$caseB] => 1]);
+$p->adjust($adB, $tg, -2, 'Jual semasa kiraan');
+check('kiraan: hantar', $sc->submit($stB, $kid)['ok'] && $sc->find($owner, $kid)['status'] === 'submitted');
+check('kiraan: tidak boleh ubah selepas hantar', $sc->save($stB, $kid, [$byPart[$tg] => 20])['ok'] === false);
+check('kiraan: admin tidak boleh lulus', $forbidden(fn () => $sc->approve($adB, $kid)));
+check('kiraan: staf tidak boleh batal selepas hantar', $forbidden(fn () => $sc->cancel($stB, $kid, 'x')));
+check('kiraan: kembalikan perlu sebab', $sc->reopen($owner, $kid, '')['ok'] === false);
+check('kiraan: owner kembalikan', $sc->reopen($owner, $kid, 'Kira semula TG')['ok'] && $sc->find($owner, $kid)['status'] === 'open');
+check('kiraan: hantar semula', $sc->submit($adB, $kid)['ok']);
+check('kiraan: owner lulus', $sc->approve($owner, $kid, 'OK')['ok']);
+check('kiraan: beza dilaras, jualan semasa kiraan kekal', (int) $p->find($owner, $tg)['qty'] === 15 && (int) $p->find($owner, $lcdB)['qty'] === 5);
+check('kiraan: pergerakan count direkod', $p->movements($tg)[0]['reason'] === 'count' && (int) $p->movements($tg)[0]['qty_change'] === -3);
+check('kiraan: tidak boleh lulus dua kali', $sc->approve($owner, $kid)['ok'] === false);
+check('kiraan: senarai & beza', count(array_filter($sc->list($owner), fn ($x) => (int) $x['id'] === $kid && (int) $x['diff_lines'] === 2)) === 1);
+$k2 = $sc->start($adB, $B, 'accessory');
+check('kiraan: ikut kategori', $k2['ok'] && count($sc->items($k2['id'])) === 2);
+check('kiraan: batal oleh admin semasa dikira', $sc->cancel($adB, $k2['id'], 'Silap kategori')['ok'] && $sc->find($owner, $k2['id'])['status'] === 'cancelled');
 } finally {
     $cleanup();
 }

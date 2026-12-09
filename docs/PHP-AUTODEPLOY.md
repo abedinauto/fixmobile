@@ -25,3 +25,7 @@ Adds `sql/testing-repair-flow.sql` to the reviewed SQL hashes (`c0851e68…e495c
 ## V2.08 Inventori runner update (pending owner review)
 
 Allows `public/inventory.php` (may be absent before first deploy), `private/inventory.php`, `private/inventory-pages.php` and `tests/inventory.php`; adds `sql/testing-inventory.sql` to the reviewed hashes (`85c18a2d…30b2`, never run by the runner); preflight also checks `fm_v2_transfers`, `fm_v2_transfer_items` and the new `fm_v2_parts` columns. Import the SQL manually first, then reinstall the runner by hand.
+
+## V2.09 Kiraan stok runner update (pending owner review)
+
+No new runtime files. Adds `sql/testing-stock-count.sql` to the reviewed hashes (`e51af164…70ff`, never run by the runner); preflight also checks `fm_v2_stock_counts` and `fm_v2_stock_count_items`. Import the SQL manually first (after `testing-inventory.sql`), then reinstall the runner by hand, `--check`, `--apply`.
