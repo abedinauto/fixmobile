@@ -30,6 +30,10 @@ Allows `public/inventory.php` (may be absent before first deploy), `private/inve
 
 No new runtime files. Adds `sql/testing-staff-profiles.sql` to the reviewed hashes (`c34c3d1a…e7a4`, never run by the runner); preflight also checks `fm_v2_staff_profiles`. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`. IC and bank account numbers are sealed with the existing `passcode_key` (sodium).
 
+## V2.14.2 fm.js (auto RM/bulan) runner update (pending owner review)
+
+Adds static `public/fm.js` (to `public` and `files`; installed next to `style.css`, may be absent before first deploy). CSP now allows `script-src 'self'` (own files only; no inline JS). No SQL. Reinstall the runner by hand, `--check`, `--apply`.
+
 ## V2.14.1 Runner fix: advance.php release file
 
 V2.14 added the `advance.php` wrapper but not `public/advance.php` to the release file list, so the page returned HTTP 500. The runner now copies it and stops if any entry wrapper lacks its release file. No SQL change. Reinstall the runner by hand, `--check`, `--apply`.
