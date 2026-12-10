@@ -1033,15 +1033,17 @@ final class FmParts
             // Barcode auto bernombor (seperti sistem lama) bila dibiar kosong. Kunci supaya dua pengguna tidak dapat nombor sama.
             $this->db->query("SELECT GET_LOCK('fm_v2_parts_barcode', 5)")->fetchColumn();
             if ($barcode === null) {
-                $barcode = (string) $this->nextBarcode();
+                // Barcode auto ikut sistem lama: huruf pertama nama + 2 huruf brand + nombor id 4 digit (cth. LCD IPHONE 6S, Apple -> LAP0038).
+                $prefix = self::codePrefix((string) ($a['brand'] ?? ''), $name);
+                for ($n = $this->nextItemNo(); ; $n++) {
+                    $barcode = $prefix . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+                    if (!$this->skuUsed($barcode, array_keys($qtys)) && !$this->barcodeUsed($barcode)) {
+                        break;
+                    }
+                }
             }
             if ($sku === '') {
-                // Kod item auto daripada brand + nama item (cth. SAM-CASING-A54-HITAM); tambah -2, -3 jika sudah wujud.
-                $base = self::skuFrom((string) ($a['brand'] ?? ''), $name);
-                $sku = $base;
-                for ($n = 2; $this->skuUsed($sku, array_keys($qtys)); $n++) {
-                    $sku = substr($base, 0, 36) . '-' . $n;
-                }
+                $sku = strtoupper($barcode);
             }
             foreach (array_keys($qtys) as $bid) {
                 $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND sku = ?');
@@ -1161,30 +1163,26 @@ final class FmParts
         return ['path' => $path, 'mime' => array_search($m[1], self::IMG_TYPES, true) ?: 'application/octet-stream'];
     }
 
-    /** Kod SKU daripada brand (3 huruf) + perkataan nama item. Sama seperti pratonton dalam fm.js. */
-    public static function skuFrom(string $brand, string $name): string
+    /** Awalan kod: huruf pertama nama item + 2 huruf pertama brand (X jika tiada). Sama seperti pratonton dalam fm.js. */
+    public static function codePrefix(string $brand, string $name): string
     {
-        $words = static fn (string $s): array => array_values(array_filter(preg_split('/[^A-Z0-9]+/', strtoupper($s)) ?: [], static fn ($w) => $w !== ''));
-        $b = $words($brand);
-        $parts = $b ? [substr(implode('', $b), 0, 3)] : [];
-        foreach ($words($name) as $w) {
-            if ($b && in_array($w, $b, true)) {
-                continue; // jangan ulang nama brand
-            }
-            $parts[] = $w;
-        }
-        $sku = '';
-        foreach ($parts as $w) {
-            $next = $sku === '' ? $w : $sku . '-' . $w;
-            if (strlen($next) > 36) {
-                break;
-            }
-            $sku = $next;
-        }
-        if ($sku === '') {
-            $sku = substr($parts[0] ?? 'ITEM', 0, 36);
-        }
-        return strlen($sku) < 2 ? 'ITEM-' . $sku : $sku;
+        $n = preg_replace('/[^A-Z]/', '', strtoupper($name)) ?? '';
+        $b = preg_replace('/[^A-Z]/', '', strtoupper($brand)) ?? '';
+        return ($n === '' ? 'X' : $n[0]) . str_pad(substr($b, 0, 2), 2, 'X');
+    }
+
+    /** Nombor id barang seterusnya (dikongsi semua awalan): nombor terbesar pada kod gaya AAA0000 + 1. */
+    public function nextItemNo(): int
+    {
+        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(SUBSTRING(barcode, 4) AS UNSIGNED)), 0) FROM fm_v2_parts WHERE barcode REGEXP '^[A-Z]{3}[0-9]{4,6}$'")->fetchColumn();
+        return $max + 1;
+    }
+
+    private function barcodeUsed(string $barcode): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE barcode = ? LIMIT 1');
+        $st->execute([$barcode]);
+        return (bool) $st->fetchColumn();
     }
 
     /** @param list<int> $branchIds */
@@ -1197,13 +1195,6 @@ final class FmParts
         $st = $this->db->prepare("SELECT 1 FROM fm_v2_parts WHERE sku = ? AND branch_id IN ({$in}) LIMIT 1");
         $st->execute([$sku, ...$branchIds]);
         return (bool) $st->fetchColumn();
-    }
-
-    /** Nombor barcode auto seterusnya: nombor terbesar sedia ada + 1 (mula 10001). */
-    public function nextBarcode(): int
-    {
-        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(barcode AS UNSIGNED)), 0) FROM fm_v2_parts WHERE barcode REGEXP '^[0-9]{1,9}$'")->fetchColumn();
-        return max(10001, $max + 1);
     }
 
     /** Senarai brand / warna yang pernah digunakan (untuk cadangan dalam borang). @return array{brand:list<string>,colour:list<string>} */

@@ -129,8 +129,8 @@ final class FmInventoryPages
             . '<label>Margin (%)<input value="" readonly tabindex="-1" data-fm-margin placeholder="-"></label>'
             . $field('price', 'Harga jual (RM/unit)', 'inputmode="decimal" data-fm-sell')
             . $field('promo', 'Harga promo (RM)', 'inputmode="decimal" placeholder="0"')
-            . $field('barcode', 'No. barcode', 'maxlength="40"' . ($nextBarcode > 0 ? ' placeholder="Auto: ' . $nextBarcode . '"' : ''), 'fm-span2')
-            . $field('sku', 'Kod item / SKU', 'maxlength="40"' . ($withQty ? ' placeholder="Auto: brand + nama" data-fm-sku' : ' readonly'), '')
+            . $field('barcode', 'No. barcode / kod item', 'maxlength="40"' . ($nextBarcode > 0 ? ' placeholder="Auto: huruf nama + brand + ' . str_pad((string) $nextBarcode, 4, '0', STR_PAD_LEFT) . '" data-fm-code="' . $nextBarcode . '"' : ''), 'fm-span2')
+            . $field('sku', 'SKU (pilihan)', 'maxlength="40"' . ($withQty ? ' placeholder="Kosong = sama dengan barcode"' : ' readonly'), '')
             . $field('min_qty', 'Stok minimum', 'type="number" min="0" max="10000" placeholder="2"')
             . ($withQty ? '<label>Status' . self::select('active', ['1' => 'Aktif', '0' => 'Tak aktif'], (string) ($old['active'] ?? '1')) . '</label>' : '')
             . '<label>Pointshop' . self::select('pointshop', $yn, (string) ($old['pointshop'] ?? '0')) . '</label>'

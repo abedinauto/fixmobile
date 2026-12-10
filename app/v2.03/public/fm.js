@@ -102,17 +102,17 @@
   sum();
 })();
 
-// V2.18.3 Item baru: pratonton kod item (SKU) auto = 3 huruf brand + perkataan nama item. Pelayan jana yang sebenar (tambah -2 jika sudah wujud).
+// V2.18.3 Item baru: pratonton barcode auto = huruf pertama nama + 2 huruf brand + nombor id 4 digit (cth. LAP0038).
+// Pelayan jana yang sebenar (nombor naik jika sudah digunakan).
 (function () {
-  var sku = document.querySelector('[data-fm-sku]'), nm = document.querySelector('[data-fm-sku-name]'), br = document.querySelector('[data-fm-sku-brand]');
-  if (!sku || !nm || !br) return;
-  var words = function (s) { return String(s).toUpperCase().split(/[^A-Z0-9]+/).filter(function (w) { return w !== ''; }); };
+  var bc = document.querySelector('[data-fm-code]'), nm = document.querySelector('[data-fm-sku-name]'), br = document.querySelector('[data-fm-sku-brand]');
+  if (!bc || !nm || !br) return;
+  var no = String(parseInt(bc.getAttribute('data-fm-code'), 10) || 1);
+  while (no.length < 4) no = '0' + no;
   function make() {
-    var b = words(br.value), parts = b.length ? [b.join('').slice(0, 3)] : [], n = words(nm.value), out = '';
-    for (var i = 0; i < n.length; i++) if (b.indexOf(n[i]) < 0) parts.push(n[i]);
-    for (var j = 0; j < parts.length; j++) { var nx = out === '' ? parts[j] : out + '-' + parts[j]; if (nx.length > 36) break; out = nx; }
-    if (out === '' && parts.length) out = parts[0].slice(0, 36);
-    sku.placeholder = out === '' ? 'Auto: brand + nama' : 'Auto: ' + (out.length < 2 ? 'ITEM-' + out : out);
+    var n = String(nm.value).toUpperCase().replace(/[^A-Z]/g, ''), b = String(br.value).toUpperCase().replace(/[^A-Z]/g, '');
+    b = (b.slice(0, 2) + 'XX').slice(0, 2);
+    bc.placeholder = n === '' && String(br.value).trim() === '' ? 'Auto: huruf nama + brand + ' + no : 'Auto: ' + n.slice(0, 1) + b + no;
   }
   nm.addEventListener('input', make); br.addEventListener('input', make); make();
 })();
