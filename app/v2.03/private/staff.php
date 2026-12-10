@@ -352,3 +352,183 @@ final class FmStaffProfiles
         return $out;
     }
 }
+
+/**
+ * V2.14 Advance & pinjaman. Staf/admin mohon untuk diri sendiri (nama & masa auto);
+ * owner nampak semua, lulus/tolak, kemudian tanda dibayar. Potongan gaji belum automatik:
+ * monthly_sen disimpan untuk modul gaji nanti.
+ */
+final class FmStaffRequests
+{
+    public const KINDS = ['advance' => 'Advance', 'loan' => 'Pinjaman'];
+    public const REASONS = ['motor' => 'Beli motor', 'car' => 'Beli kereta', 'pawn' => 'Gadaian', 'phone' => 'Beli phone', 'other' => 'Lain-lain'];
+    public const PAY = ['cash' => 'Tunai', 'transfer' => 'Pindahan bank'];
+    public const STATUSES = ['pending' => 'Menunggu', 'approved' => 'Diluluskan', 'paid' => 'Dibayar', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan'];
+    public const MAX_SEN = ['advance' => 500000, 'loan' => 5000000];
+    public const MAX_MONTHS = 36;
+
+    public function __construct(private PDO $db) {}
+
+    public static function canRequest(array $u): bool
+    {
+        return in_array($u['role'] ?? null, ['staff', 'admin'], true) && (int) ($u['active'] ?? 0) === 1;
+    }
+
+    public static function canDecide(array $u): bool
+    {
+        return can_manage_staff($u);
+    }
+
+    public static function monthly(int $sen, int $months): int
+    {
+        return $months > 0 ? intdiv($sen + $months - 1, $months) : $sen;
+    }
+
+    public static function no(array $r): string
+    {
+        return ($r['kind'] === 'loan' ? 'PJM-' : 'ADV-') . str_pad((string) $r['id'], 4, '0', STR_PAD_LEFT);
+    }
+
+    /** Nama penuh + bank dari profil sendiri (untuk isi automatik). @return array{name:string,bank_name:string,bank_acc:string} */
+    public function me(array $u): array
+    {
+        $q = $this->db->prepare('SELECT full_name, bank_name, bank_acc_enc FROM fm_v2_staff_profiles WHERE user_id = ?');
+        $q->execute([(int) $u['id']]);
+        $p = $q->fetch() ?: [];
+        $acc = isset($p['bank_acc_enc']) && $p['bank_acc_enc'] !== null ? FmSecret::openFor((string) $p['bank_acc_enc'], 'fm-staff-bank:' . (int) $u['id']) : null;
+        return ['name' => (string) (($p['full_name'] ?? '') ?: $u['username']), 'bank_name' => (string) ($p['bank_name'] ?? ''), 'bank_acc' => (string) ($acc ?? '')];
+    }
+
+    /**
+     * Semak input permohonan. @return array{ok:bool,errors:array<string,string>,vals:array<string,mixed>}
+     */
+    public function check(string $kind, array $in): array
+    {
+        $errors = [];
+        $s = static fn (string $k, int $max) => is_string($in[$k] ?? null) ? mb_substr(trim($in[$k]), 0, $max + 1) : '';
+        if (!isset(self::KINDS[$kind])) return ['ok' => false, 'errors' => ['kind' => 'Jenis tidak sah.'], 'vals' => []];
+        $amt = $s('amount', 12) === '' ? null : FmRepair::parseMoney($s('amount', 12));
+        if ($amt === null || $amt < 100 || $amt > self::MAX_SEN[$kind]) $errors['amount'] = 'Jumlah RM 1 hingga RM ' . number_format(self::MAX_SEN[$kind] / 100) . '.';
+        $v = ['kind' => $kind, 'amount_sen' => $amt ?? 0, 'months' => null, 'monthly_sen' => null, 'reason' => null, 'reason_note' => null, 'note' => null, 'pay_method' => null, 'bank_name' => null, 'bank_acc' => null];
+        $note = $s('note', 255);
+        if (mb_strlen($note) > 255) $errors['note'] = 'Catatan terlalu panjang.';
+        $v['note'] = $note === '' ? null : $note;
+        if ($kind === 'advance') {
+            $pm = $s('pay_method', 10);
+            if ($pm !== '' && !isset(self::PAY[$pm])) $errors['pay_method'] = 'Pilihan tidak sah.';
+            $v['pay_method'] = $pm === '' ? null : $pm;
+        } else {
+            $m = $s('months', 3);
+            if (!ctype_digit($m) || (int) $m < 1 || (int) $m > self::MAX_MONTHS) $errors['months'] = 'Tempoh 1 hingga ' . self::MAX_MONTHS . ' bulan.';
+            else { $v['months'] = (int) $m; if ($amt !== null) $v['monthly_sen'] = self::monthly($amt, (int) $m); }
+            $r = $s('reason', 12);
+            $rn = $s('reason_note', 120);
+            if (!isset(self::REASONS[$r])) $errors['reason'] = 'Pilih sebab.';
+            elseif ($r === 'other' && $rn === '') $errors['reason_note'] = 'Nyatakan sebab lain.';
+            if (mb_strlen($rn) > 120) $errors['reason_note'] = 'Terlalu panjang.';
+            $v['reason'] = $r ?: null;
+            $v['reason_note'] = $rn === '' ? null : $rn;
+            $bn = $s('bank_name', 40);
+            $ba = preg_replace('/[\s-]/', '', $s('bank_acc', 24));
+            if ($bn === '' || mb_strlen($bn) > 40) $errors['bank_name'] = 'Nama bank diperlukan.';
+            if (!preg_match('/^\d{6,20}$/', (string) $ba)) $errors['bank_acc'] = 'No. akaun 6-20 digit.';
+            elseif (FmSecret::key() === null) $errors['bank_acc'] = 'Kunci encryption belum dipasang; no. akaun tidak boleh disimpan.';
+            $v['bank_name'] = $bn;
+            $v['bank_acc'] = $ba;
+        }
+        return ['ok' => !$errors, 'errors' => $errors, 'vals' => $v];
+    }
+
+    /** @return array{ok:true,id:int}|array{ok:false,errors:array<string,string>} */
+    public function submit(array $u, string $kind, array $in): array
+    {
+        if (!self::canRequest($u)) throw new DomainException('Akses ditolak.');
+        $c = $this->check($kind, $in);
+        if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors']];
+        $v = $c['vals'];
+        $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_staff_requests WHERE user_id = ? AND kind = ? AND status = 'pending'");
+        $q->execute([(int) $u['id'], $kind]);
+        if ((int) $q->fetchColumn() >= 3) return ['ok' => false, 'errors' => ['amount' => 'Terlalu banyak permohonan menunggu. Tunggu keputusan owner dahulu.']];
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT INTO fm_v2_staff_requests (user_id, kind, amount_sen, months, monthly_sen, reason, reason_note, note, pay_method, bank_name) VALUES (?,?,?,?,?,?,?,?,?,?)')
+                ->execute([(int) $u['id'], $kind, $v['amount_sen'], $v['months'], $v['monthly_sen'], $v['reason'], $v['reason_note'], $v['note'], $v['pay_method'], $v['bank_name']]);
+            $id = (int) $this->db->lastInsertId();
+            if ($v['bank_acc'] !== null) {
+                $this->db->prepare('UPDATE fm_v2_staff_requests SET bank_acc_enc = ?, bank_acc_last4 = ? WHERE id = ?')
+                    ->execute([FmSecret::sealFor($v['bank_acc'], 'fm-staff-req-bank:' . $id), substr($v['bank_acc'], -4), $id]);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'id' => $id];
+    }
+
+    /** Owner: semua; staf/admin: sendiri sahaja. @return list<array<string,mixed>> */
+    public function list(array $u, string $status = '', string $kind = '', int $id = 0): array
+    {
+        $w = [];
+        $p = [];
+        if (!self::canDecide($u)) {
+            if (!self::canRequest($u)) throw new DomainException('Akses ditolak.');
+            $w[] = 'r.user_id = ?';
+            $p[] = (int) $u['id'];
+        }
+        if (isset(self::STATUSES[$status])) { $w[] = 'r.status = ?'; $p[] = $status; }
+        if (isset(self::KINDS[$kind])) { $w[] = 'r.kind = ?'; $p[] = $kind; }
+        if ($id > 0) { $w[] = 'r.id = ?'; $p[] = $id; }
+        $q = $this->db->prepare('SELECT r.id, r.user_id, r.kind, r.amount_sen, r.months, r.monthly_sen, r.reason, r.reason_note, r.note, r.pay_method, r.bank_name, r.bank_acc_last4, r.status, r.decision_note, r.created_at, r.decided_at, r.paid_at,
+                u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name
+            FROM fm_v2_staff_requests r JOIN fm_v2_users u ON u.id = r.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id'
+            . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY r.id DESC LIMIT 300');
+        $q->execute($p);
+        return $q->fetchAll();
+    }
+
+    /** @return array<string,int> bilangan & jumlah untuk kad ringkasan owner */
+    public function stats(array $u): array
+    {
+        if (!self::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->db->query("SELECT SUM(status='pending') AS pending, COALESCE(SUM(CASE WHEN status='pending' THEN amount_sen END),0) AS pending_sen,
+            SUM(status='approved') AS approved, COALESCE(SUM(CASE WHEN status='paid' AND kind='advance' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount_sen END),0) AS advance_month_sen,
+            COALESCE(SUM(CASE WHEN status='paid' AND kind='loan' THEN monthly_sen END),0) AS loan_monthly_sen FROM fm_v2_staff_requests")->fetch();
+        return array_map('intval', $r ?: []);
+    }
+
+    /** @return array<string,mixed>|null dengan no. akaun penuh untuk owner atau pemohon */
+    public function find(array $u, int $id): ?array
+    {
+        foreach ($this->list($u, '', '', max(1, $id)) as $r) {
+            $q = $this->db->prepare('SELECT bank_acc_enc FROM fm_v2_staff_requests WHERE id = ?');
+            $q->execute([$id]);
+            $enc = $q->fetchColumn();
+            $r['bank_acc'] = is_string($enc) ? FmSecret::openFor($enc, 'fm-staff-req-bank:' . $id) : null;
+            return $r;
+        }
+        return null;
+    }
+
+    /** Owner: approve | reject | paid. Staf: cancel (permohonan sendiri yang masih menunggu). @return array{ok:bool,error?:string} */
+    public function act(array $u, int $id, string $action, string $note = '', string $payMethod = ''): array
+    {
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
+        $note = mb_substr(trim($note), 0, 255);
+        $owner = self::canDecide($u);
+        [$from, $sql, $params] = match (true) {
+            $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
+            $action === 'approve' && $owner => ['pending', "status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'paid' && $owner => ['approved', "status = 'paid', paid_by = ?, paid_at = NOW(), pay_method = ?", [(int) $u['id'], $payMethod]],
+            default => [null, '', []],
+        };
+        if ($from === null) return ['ok' => false, 'error' => 'Tindakan tidak dibenarkan.'];
+        if ($action === 'reject' && $note === '') return ['ok' => false, 'error' => 'Nyatakan sebab tolak.'];
+        if ($action === 'paid' && !isset(self::PAY[$payMethod])) return ['ok' => false, 'error' => 'Pilih cara bayaran.'];
+        $q = $this->db->prepare("UPDATE fm_v2_staff_requests SET {$sql} WHERE id = ? AND status = ?");
+        $q->execute([...$params, $id, $from]);
+        return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
+    }
+}
