@@ -12,8 +12,7 @@ function ad_str(array $src, string $k, int $max = 60): string { return is_string
 function ad_rm(int|string|null $sen): string { return $sen === null ? '-' : 'RM ' . number_format((int) $sen / 100, 2); }
 function ad_err(array $e, string $k): string { return isset($e[$k]) ? '<span class="error">' . fe($e[$k]) . '</span>' : ''; }
 function ad_pill(string $st): string {
-    $c = ['pending' => 'warn', 'approved' => 'ok', 'paid' => 'ok', 'rejected' => 'bad', 'cancelled' => 'bad'][$st] ?? 'warn';
-    return '<span class="fm-pill fm-' . $c . '">' . fe(FmStaffRequests::STATUSES[$st] ?? $st) . '</span>';
+    return '<span class="fm-pill fm-st fm-st-' . fe($st) . '">' . fe(FmStaffRequests::STATUSES[$st] ?? $st) . '</span>';
 }
 function ad_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
@@ -29,7 +28,7 @@ function ad_table(array $rows, bool $owner): string {
     foreach ($rows as $r) {
         $det = $r['kind'] === 'loan' ? (int) $r['months'] . ' bulan · ' . ad_rm($r['monthly_sen']) . '/bulan<span class="muted small">' . fe(FmStaffRequests::REASONS[$r['reason']] ?? '-') . ($r['reason_note'] ? ': ' . fe($r['reason_note']) : '') . '</span>'
             : fe($r['pay_method'] ? FmStaffRequests::PAY[$r['pay_method']] : 'Cara bayaran belum dipilih') . ($r['note'] ? '<span class="muted small">' . fe($r['note']) . '</span>' : '');
-        $h .= '<tr><td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
+        $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '"><td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
             . ($owner ? '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>' : '')
             . '<td>' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td><td>' . $det . '</td><td>' . ad_pill((string) $r['status']) . '</td>'
             . '<td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td><td><a class="btn ghost" href="advance.php?id=' . (int) $r['id'] . '">Buka</a></td></tr>';
@@ -148,9 +147,10 @@ try {
         $kind = ad_str($_GET, 'kind', 8);
         $s = $svc->stats($u);
         $cards = '<div class="fm-mini-stats fm-inv-stats">'
-            . '<div class="fm-mini"><span><span class="muted small">Menunggu keputusan</span><strong>' . $s['pending'] . '</strong><span class="muted small">' . ad_rm($s['pending_sen']) . '</span></span></div>'
-            . '<div class="fm-mini"><span><span class="muted small">Diluluskan, belum bayar</span><strong>' . $s['approved'] . '</strong></span></div>'
-            . '<div class="fm-mini"><span><span class="muted small">Advance dibayar bulan ini</span><strong>' . ad_rm($s['advance_month_sen']) . '</strong></span></div>'
+            . '<div class="fm-mini fm-st-card fm-st-pending"><span><span class="muted small">Menunggu keputusan</span><strong>' . $s['pending'] . '</strong><span class="muted small">' . ad_rm($s['pending_sen']) . '</span></span></div>'
+            . '<div class="fm-mini fm-st-card fm-st-approved"><span><span class="muted small">Diluluskan, belum bayar</span><strong>' . $s['approved'] . '</strong></span></div>'
+            . '<div class="fm-mini fm-st-card fm-st-rejected"><span><span class="muted small">Ditolak bulan ini</span><strong>' . $s['rejected_month'] . '</strong></span></div>'
+            . '<div class="fm-mini fm-st-card fm-st-paid"><span><span class="muted small">Advance dibayar bulan ini</span><strong>' . ad_rm($s['advance_month_sen']) . '</strong></span></div>'
             . '<div class="fm-mini"><span><span class="muted small">Potongan pinjaman sebulan</span><strong>' . ad_rm($s['loan_monthly_sen']) . '</strong></span></div></div>';
         $base = 'advance.php?status=' . ($tab === 'pending' ? 'pending' : $tab);
         $filter = '<nav class="fm-filter" aria-label="Jenis">';
