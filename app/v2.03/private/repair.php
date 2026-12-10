@@ -1036,7 +1036,12 @@ final class FmParts
                 $barcode = (string) $this->nextBarcode();
             }
             if ($sku === '') {
-                $sku = strtoupper($barcode);
+                // Kod item auto daripada brand + nama item (cth. SAM-CASING-A54-HITAM); tambah -2, -3 jika sudah wujud.
+                $base = self::skuFrom((string) ($a['brand'] ?? ''), $name);
+                $sku = $base;
+                for ($n = 2; $this->skuUsed($sku, array_keys($qtys)); $n++) {
+                    $sku = substr($base, 0, 36) . '-' . $n;
+                }
             }
             foreach (array_keys($qtys) as $bid) {
                 $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND sku = ?');
@@ -1154,6 +1159,44 @@ final class FmParts
             return null;
         }
         return ['path' => $path, 'mime' => array_search($m[1], self::IMG_TYPES, true) ?: 'application/octet-stream'];
+    }
+
+    /** Kod SKU daripada brand (3 huruf) + perkataan nama item. Sama seperti pratonton dalam fm.js. */
+    public static function skuFrom(string $brand, string $name): string
+    {
+        $words = static fn (string $s): array => array_values(array_filter(preg_split('/[^A-Z0-9]+/', strtoupper($s)) ?: [], static fn ($w) => $w !== ''));
+        $b = $words($brand);
+        $parts = $b ? [substr(implode('', $b), 0, 3)] : [];
+        foreach ($words($name) as $w) {
+            if ($b && in_array($w, $b, true)) {
+                continue; // jangan ulang nama brand
+            }
+            $parts[] = $w;
+        }
+        $sku = '';
+        foreach ($parts as $w) {
+            $next = $sku === '' ? $w : $sku . '-' . $w;
+            if (strlen($next) > 36) {
+                break;
+            }
+            $sku = $next;
+        }
+        if ($sku === '') {
+            $sku = substr($parts[0] ?? 'ITEM', 0, 36);
+        }
+        return strlen($sku) < 2 ? 'ITEM-' . $sku : $sku;
+    }
+
+    /** @param list<int> $branchIds */
+    private function skuUsed(string $sku, array $branchIds): bool
+    {
+        if (!$branchIds) {
+            return false;
+        }
+        $in = implode(',', array_fill(0, count($branchIds), '?'));
+        $st = $this->db->prepare("SELECT 1 FROM fm_v2_parts WHERE sku = ? AND branch_id IN ({$in}) LIMIT 1");
+        $st->execute([$sku, ...$branchIds]);
+        return (bool) $st->fetchColumn();
     }
 
     /** Nombor barcode auto seterusnya: nombor terbesar sedia ada + 1 (mula 10001). */

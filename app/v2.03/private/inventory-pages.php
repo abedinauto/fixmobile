@@ -120,17 +120,17 @@ final class FmInventoryPages
         $brands = array_values(array_unique(array_merge(['APPLE', 'SAMSUNG', 'OPPO', 'VIVO', 'XIAOMI', 'REALME', 'HUAWEI', 'HONOR', 'INFINIX', 'NOKIA', 'ACER', 'ASUS', 'LENOVO', 'GENERAL'], $sug['brand'] ?? [])));
         $yn = ['0' => 'Tidak', '1' => 'Ya'];
         $html = '<div class="fm-item-grid">'
-            . $field('name', 'Nama item (Item Description)', 'required maxlength="120"', 'fm-span3')
+            . $field('name', 'Nama item (Item Description)', 'required maxlength="120" data-fm-sku-name', 'fm-span3')
             . $field('point', 'Point', 'type="number" min="0" max="100000" placeholder="0"')
             . $field('colour', 'Warna', 'maxlength="30" list="fm-colours" placeholder="cth. BLACK"')
-            . $field('brand', 'Brand', 'maxlength="40" list="fm-brands" placeholder="cth. SAMSUNG"')
+            . $field('brand', 'Brand', 'maxlength="40" list="fm-brands" placeholder="cth. SAMSUNG" data-fm-sku-brand')
             . '<label class="fm-span2">Kategori' . self::select('category', FmParts::CATEGORIES, (string) ($old['category'] ?? 'part')) . $err('category') . '</label>'
             . $field('cost', 'Kos (RM/unit)', 'inputmode="decimal" data-fm-cost')
             . '<label>Margin (%)<input value="" readonly tabindex="-1" data-fm-margin placeholder="-"></label>'
             . $field('price', 'Harga jual (RM/unit)', 'inputmode="decimal" data-fm-sell')
             . $field('promo', 'Harga promo (RM)', 'inputmode="decimal" placeholder="0"')
             . $field('barcode', 'No. barcode', 'maxlength="40"' . ($nextBarcode > 0 ? ' placeholder="Auto: ' . $nextBarcode . '"' : ''), 'fm-span2')
-            . $field('sku', 'SKU (pilihan)', 'maxlength="40"' . ($withQty ? ' placeholder="Kosong = ikut barcode"' : ' readonly'), '')
+            . $field('sku', 'Kod item / SKU', 'maxlength="40"' . ($withQty ? ' placeholder="Auto: brand + nama" data-fm-sku' : ' readonly'), '')
             . $field('min_qty', 'Stok minimum', 'type="number" min="0" max="10000" placeholder="2"')
             . ($withQty ? '<label>Status' . self::select('active', ['1' => 'Aktif', '0' => 'Tak aktif'], (string) ($old['active'] ?? '1')) . '</label>' : '')
             . '<label>Pointshop' . self::select('pointshop', $yn, (string) ($old['pointshop'] ?? '0')) . '</label>'
