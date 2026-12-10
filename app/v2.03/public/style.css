@@ -221,3 +221,12 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-repair .fm-shortcut:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
 .fm-repair .fm-shortcut:disabled{background:#29292b;border-color:#444;color:#9b9ba1;cursor:not-allowed;box-shadow:none;opacity:.65}
 #fm-repair-parts,#fm-repair-payment{scroll-margin-top:20px}
+
+/* V2.18.11: only the active-ticket action column uses compact icon controls. */
+.fm-board-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:156px}
+.fm-board-actions .fm-acts,.fm-board-actions .fm-ticket-shortcuts{display:contents}
+.fm-repair .fm-board-actions .fm-shortcut{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;margin:0;flex:0 0 36px}
+.fm-action-icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.fm-repair .fm-board-actions .fm-sc-status{background:#29292e;color:var(--fg);border-color:#4b4b50}
+.fm-repair .fm-board-actions .fm-sc-primary{background:var(--yellow);color:#111;border-color:var(--yellow)}
+@media(max-width:700px){.fm-repair .fm-board-actions .fm-shortcut{width:40px;height:40px;min-height:40px;flex-basis:40px}}
