@@ -27,11 +27,11 @@ grep -Eiq '^[[:space:]]*AuthType[[:space:]]+Basic[[:space:]]*$' "$dest/.htaccess
 grep -Eiq '^[[:space:]]*Require[[:space:]]+valid-user[[:space:]]*$' "$dest/.htaccess" || stop 'missing Require valid-user'
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php style.css)
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php style.css fm.js)
 entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php)
-# repair.php (V2.05), inventory.php (V2.08) and advance.php (V2.14) may be absent before their first deploy, but never a link.
+# repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14) and fm.js (V2.14.2) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -86,7 +86,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/style.css private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -124,6 +124,7 @@ same=1
 [[ "$old" == "$final" ]] || same=0
 for f in "${entries[@]}"; do cmp -s "$work/wrappers/$f" "$dest/$f" || same=0; done
 cmp -s "$work/app/public/style.css" "$dest/style.css" || same=0
+cmp -s "$work/app/public/fm.js" "$dest/fm.js" || same=0
 if (( same )); then echo "CHECK OK: already current $release"; exit 0; fi
 if [[ "$mode" == --check ]]; then echo "CHECK OK: approved PHP $release ready; no website changes"; exit 0; fi
 backup=$(mktemp -d "$state/backups/php.XXXXXX")
@@ -144,6 +145,9 @@ done
 tmp=$(mktemp "$dest/.fm-css.XXXXXX")
 install -m 644 "$final/public/style.css" "$tmp"
 mv -Tf "$tmp" "$dest/style.css"
+tmp=$(mktemp "$dest/.fm-js.XXXXXX")
+install -m 644 "$final/public/fm.js" "$tmp"
+mv -Tf "$tmp" "$dest/fm.js"
 access_check || stop 'post-deploy access check failed'
 changed=0
 echo "$(date -Is) DEPLOY PHP TESTING OK $release backup=$backup"

@@ -38,7 +38,7 @@ function web_start(): void {
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: no-referrer');
-    header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     if (($_SERVER['HTTP_HOST'] ?? '') !== 'dev.fixmobile.my' || !in_array(strtolower((string)($_SERVER['HTTPS'] ?? '')), ['on', '1'], true)) fail_page(403);
     ini_set('display_errors', '0');
     ini_set('session.use_strict_mode', '1');

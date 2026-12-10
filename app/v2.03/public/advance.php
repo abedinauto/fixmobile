@@ -19,7 +19,7 @@ function ad_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['advance.php', 'Menunggu'], 'approved' => ['advance.php?status=approved', 'Untuk dibayar'], 'all' => ['advance.php?status=all', 'Semua']]
         : ['mine' => ['advance.php', 'Permohonan saya'], 'advance' => ['advance.php?new=advance', 'Mohon advance'], 'loan' => ['advance.php?new=loan', 'Mohon pinjaman']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"><script src="fm.js" defer></script></head><body>
 <?php fm_shell_start($u, 'advance', 'Advance & pinjaman / ' . $title); ?><div class="fm-repair fm-inv fm-adv"><nav class="fm-rtabs" aria-label="Advance & pinjaman"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -46,8 +46,8 @@ function ad_form(array $u, string $kind, array $me, array $old = [], array $erro
         . '<div class="fm-adv-auto"><div><span class="muted small">Nama</span><strong>' . fe($me['name']) . '</strong></div><div><span class="muted small">Tarikh</span><strong>' . $now->format('d/m/Y') . '</strong></div><div><span class="muted small">Masa</span><strong>' . $now->format('H:i') . '</strong></div></div>'
         . '<div class="fm-form-grid">';
     if ($kind === 'loan') {
-        $h .= $in('Jumlah pinjaman (RM)', 'amount', 'required inputmode="decimal" placeholder="cth. 1500"') . $in('Tempoh (bulan)', 'months', 'required type="number" min="1" max="' . FmStaffRequests::MAX_MONTHS . '" placeholder="cth. 6"')
-            . '</div><div class="fm-adv-monthly"><span class="muted small">Bayaran balik sebulan</span><strong>' . ($preview !== null ? ad_rm($preview) . ' / bulan' : 'RM - / bulan') . '</strong><button class="ghost" type="submit" name="do" value="preview" formnovalidate>Kira RM/bulan</button></div>'
+        $h .= $in('Jumlah pinjaman (RM)', 'amount', 'required inputmode="decimal" placeholder="cth. 1500" data-adv="amount"') . $in('Tempoh (bulan)', 'months', 'required type="number" min="1" max="' . FmStaffRequests::MAX_MONTHS . '" placeholder="cth. 6" data-adv="months"')
+            . '</div><div class="fm-adv-monthly"><span class="muted small">Bayaran balik sebulan</span><strong data-adv="out" aria-live="polite">' . ($preview !== null ? ad_rm($preview) . ' / bulan' : 'RM - / bulan') . '</strong><button class="ghost" type="submit" name="do" value="preview" formnovalidate data-adv="btn">Kira RM/bulan</button></div>'
             . '<fieldset class="fm-dmg"><legend>Sebab</legend>';
         foreach (FmStaffRequests::REASONS as $k => $label) $h .= '<label class="fm-chip"><input type="radio" name="reason" value="' . $k . '"' . ($v['reason'] === $k ? ' checked' : '') . '>' . fe($label) . '</label>';
         $h .= '</fieldset>' . ad_err($errors, 'reason') . '<div class="fm-form-grid">' . $in('Sebab lain (jika Lain-lain)', 'reason_note', 'maxlength="120"') . '<span></span>'
