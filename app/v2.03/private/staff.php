@@ -500,7 +500,7 @@ final class FmStaffRequests
     {
         if (!self::canDecide($u)) throw new DomainException('Akses ditolak.');
         $r = $this->db->query("SELECT SUM(status='pending') AS pending, COALESCE(SUM(CASE WHEN status='pending' THEN amount_sen END),0) AS pending_sen,
-            SUM(status='approved') AS approved, COALESCE(SUM(CASE WHEN status='paid' AND kind='advance' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount_sen END),0) AS advance_month_sen,
+            SUM(status='approved') AS approved, SUM(status='rejected' AND decided_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS rejected_month, COALESCE(SUM(CASE WHEN status='paid' AND kind='advance' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount_sen END),0) AS advance_month_sen,
             COALESCE(SUM(CASE WHEN status='paid' AND kind='loan' THEN monthly_sen END),0) AS loan_monthly_sen FROM fm_v2_staff_requests")->fetch();
         return array_map('intval', $r ?: []);
     }

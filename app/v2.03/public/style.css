@@ -138,3 +138,8 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-adv-list td .small{display:block}.fm-adv .fm-btn-row{display:flex;gap:10px;flex-wrap:wrap}.fm-adv .fm-btn-row button{width:auto;margin:0}.fm-adv .fm-btn-row .btn{margin:0}.fm-adv .fm-list{min-width:900px}.fm-adv .fm-list td:nth-child(3),.fm-adv .fm-list td:nth-child(4){white-space:normal}
 @media(max-width:700px){.fm-adv-auto{grid-template-columns:1fr 1fr}.fm-adv-auto>div:first-child{grid-column:1/-1}}
 .fm-link.fm-sub{margin-left:14px;padding-left:14px;font-size:12.5px;border-left:2px solid #2a2a2f;border-radius:0 12px 12px 0}.fm-link.fm-sub.is-active{border-left-color:transparent}
+/* V2.14.3 Warna ikut status permohonan: menunggu kuning, diluluskan hijau, dibayar biru, ditolak merah, dibatalkan kelabu */
+.fm-st-pending{--st:#ffd21a;--st-bg:rgba(255,210,26,.14)}.fm-st-approved{--st:#3ddc84;--st-bg:rgba(61,220,132,.14)}.fm-st-paid{--st:#5aa9ff;--st-bg:rgba(90,169,255,.14)}.fm-st-rejected{--st:#ff5c5c;--st-bg:rgba(255,92,92,.14)}.fm-st-cancelled{--st:#8d8d96;--st-bg:rgba(141,141,150,.14)}
+.fm-pill.fm-st{background:var(--st-bg);color:var(--st);border:1px solid var(--st)}
+.fm-mini.fm-st-card{border-color:var(--st);background:linear-gradient(180deg,var(--st-bg),#0e0e10 75%);box-shadow:inset 4px 0 0 var(--st)}.fm-mini.fm-st-card strong{color:var(--st)}
+.fm-list tr.fm-st-row td:first-child{box-shadow:inset 4px 0 0 var(--st)}.fm-list tr.fm-st-rejected td,.fm-list tr.fm-st-cancelled td{opacity:.8}
