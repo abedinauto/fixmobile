@@ -166,3 +166,18 @@
   dlg.querySelector('[data-fm-m-close]').addEventListener('click', function () { dlg.close(); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
 })();
+
+// V2.18.5 Item: kotak Point hanya muncul (dan wajib) bila Pointshop = Ya. Pelayan semak semula.
+(function () {
+  var ps = document.querySelector('[data-fm-pointshop]'), pt = document.querySelector('[data-fm-point]');
+  if (!ps || !pt) return;
+  var box = pt.closest('label') || pt.parentNode;
+  function upd() {
+    var on = ps.value === '1';
+    box.hidden = !on;
+    pt.required = on;
+    pt.disabled = !on;
+  }
+  ps.addEventListener('change', upd);
+  upd();
+})();
