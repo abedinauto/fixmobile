@@ -214,6 +214,8 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-part-cell{display:flex;flex-direction:column;align-items:flex-start;gap:5px;white-space:nowrap}
 .fm-repair .fm-shortcut{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:auto;min-height:32px;margin:0;padding:5px 9px;border:1px solid #4b4b50;border-radius:7px;background:#222227;color:#f4f4f5;font:700 11px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:none;white-space:nowrap}
 .fm-repair .fm-sc-parts{border-color:var(--yellow);color:var(--yellow);background:transparent}
+.fm-repair .fm-sc-parts.fm-sc-parts-empty{background:#b52c35;border-color:#db5059;color:#fff;min-width:76px}
+.fm-repair .fm-sc-parts.fm-sc-parts-filled{background:#22733b;border-color:#3c9a56;color:#fff;min-width:76px}
 .fm-repair .fm-sc-wa{background:#14743b;border-color:#219653;color:white}
 .fm-repair .fm-sc-print{background:#194a78;border-color:#347ab5;color:white}
 .fm-repair .fm-sc-print[href$="&print=sticker"]{background:#b52c35;border-color:#db5059;color:white}
