@@ -68,7 +68,7 @@ final class FmRepairPages
         $back = $mine ? 'mine' : 'board';
         $base = $mine ? 'repair.php?view=mine' : 'repair.php?view=board';
         $html = '<div class="row"><h2>' . ($mine ? 'Tiket saya' : 'Tiket aktif') . '</h2>'
-            . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Invoice</a>' : '') . '</div>';
+            . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Invois</a>' : '') . '</div>';
         // Penapis kumpulan status dengan bilangan.
         $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($rows) . '</span></a>';
         $late = count(array_filter($rows, static fn (array $r): bool => !empty($r['late'])));
@@ -143,7 +143,7 @@ final class FmRepairPages
      */
     public static function form(string $csrf, bool $isOwner, array $d, array $old = [], array $errors = []): string
     {
-        $html = '<div class="row"><h2>Terima peranti</h2><a href="repair.php">&larr; Tiket aktif</a></div>';
+        $html = '<div class="row"><h2>Invois</h2><a href="repair.php">&larr; Tiket aktif</a></div>';
         if (!$d['branches']) {
             return $html . '<p class="error">Akaun anda tiada cawangan. Hubungi admin.</p>';
         }

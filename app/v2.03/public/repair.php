@@ -27,7 +27,7 @@ function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?stri
 function repair_form(array $u, FmRepair $svc, string $phone, array $old = [], array $errors = []): never {
     fm_require($u, 'repair.create');
     $lookup = $phone !== '' ? $svc->customerByPhone($u, $phone) : null;
-    repair_page($u, 'Terima peranti', FmRepairPages::form(csrf(), FmRepair::isAdmin($u), [
+    repair_page($u, 'Invois', FmRepairPages::form(csrf(), FmRepair::isAdmin($u), [
         'branches' => $svc->branches($u), 'packages' => $svc->packages(), 'techs' => $svc->technicians($u),
         'lookup' => $lookup, 'phone' => $phone, 'can_passcode' => FmSecret::key() !== null,
     ], $old, $errors), 'board');
