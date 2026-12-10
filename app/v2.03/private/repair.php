@@ -1033,7 +1033,14 @@ final class FmParts
             // Barcode auto bernombor (seperti sistem lama) bila dibiar kosong. Kunci supaya dua pengguna tidak dapat nombor sama.
             $this->db->query("SELECT GET_LOCK('fm_v2_parts_barcode', 5)")->fetchColumn();
             if ($barcode === null) {
-                $barcode = (string) $this->nextBarcode();
+                // Barcode auto ikut sistem lama: huruf pertama nama + 2 huruf brand + nombor id 4 digit (cth. LCD IPHONE 6S, Apple -> LAP0038).
+                $prefix = self::codePrefix((string) ($a['brand'] ?? ''), $name);
+                for ($n = $this->nextItemNo(); ; $n++) {
+                    $barcode = $prefix . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+                    if (!$this->skuUsed($barcode, array_keys($qtys)) && !$this->barcodeUsed($barcode)) {
+                        break;
+                    }
+                }
             }
             if ($sku === '') {
                 $sku = strtoupper($barcode);
@@ -1156,11 +1163,38 @@ final class FmParts
         return ['path' => $path, 'mime' => array_search($m[1], self::IMG_TYPES, true) ?: 'application/octet-stream'];
     }
 
-    /** Nombor barcode auto seterusnya: nombor terbesar sedia ada + 1 (mula 10001). */
-    public function nextBarcode(): int
+    /** Awalan kod: huruf pertama nama item + 2 huruf pertama brand (X jika tiada). Sama seperti pratonton dalam fm.js. */
+    public static function codePrefix(string $brand, string $name): string
     {
-        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(barcode AS UNSIGNED)), 0) FROM fm_v2_parts WHERE barcode REGEXP '^[0-9]{1,9}$'")->fetchColumn();
-        return max(10001, $max + 1);
+        $n = preg_replace('/[^A-Z]/', '', strtoupper($name)) ?? '';
+        $b = preg_replace('/[^A-Z]/', '', strtoupper($brand)) ?? '';
+        return ($n === '' ? 'X' : $n[0]) . str_pad(substr($b, 0, 2), 2, 'X');
+    }
+
+    /** Nombor id barang seterusnya (dikongsi semua awalan): nombor terbesar pada kod gaya AAA0000 + 1. */
+    public function nextItemNo(): int
+    {
+        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(SUBSTRING(barcode, 4) AS UNSIGNED)), 0) FROM fm_v2_parts WHERE barcode REGEXP '^[A-Z]{3}[0-9]{4,6}$'")->fetchColumn();
+        return $max + 1;
+    }
+
+    private function barcodeUsed(string $barcode): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE barcode = ? LIMIT 1');
+        $st->execute([$barcode]);
+        return (bool) $st->fetchColumn();
+    }
+
+    /** @param list<int> $branchIds */
+    private function skuUsed(string $sku, array $branchIds): bool
+    {
+        if (!$branchIds) {
+            return false;
+        }
+        $in = implode(',', array_fill(0, count($branchIds), '?'));
+        $st = $this->db->prepare("SELECT 1 FROM fm_v2_parts WHERE sku = ? AND branch_id IN ({$in}) LIMIT 1");
+        $st->execute([$sku, ...$branchIds]);
+        return (bool) $st->fetchColumn();
     }
 
     /** Senarai brand / warna yang pernah digunakan (untuk cadangan dalam borang). @return array{brand:list<string>,colour:list<string>} */

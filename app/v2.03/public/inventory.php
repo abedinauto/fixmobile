@@ -55,7 +55,7 @@ try {
         switch ($do) {
             case 'create':
                 $res = $p->create($u, $input, $img);
-                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors'], $p->suggestions(), $p->nextBarcode()), 'stock'); }
+                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors'], $p->suggestions(), $p->nextItemNo()), 'stock'); }
                 redirect('inventory.php?id=' . $res['id']);
             case 'update':
                 $res = $p->update($u, $id, $input, $img);
@@ -114,7 +114,7 @@ try {
     $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1'];
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
-        inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextBarcode()), 'stock');
+        inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');
     }
     if ($view === 'matrix') inv_page($u, 'Matriks cawangan', FmInventoryPages::matrix($p->matrix($u, $f), $f), 'matrix');
     if ($view === 'transfers') {

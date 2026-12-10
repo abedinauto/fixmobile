@@ -102,6 +102,21 @@
   sum();
 })();
 
+// V2.18.3 Item baru: pratonton barcode auto = huruf pertama nama + 2 huruf brand + nombor id 4 digit (cth. LAP0038).
+// Pelayan jana yang sebenar (nombor naik jika sudah digunakan).
+(function () {
+  var bc = document.querySelector('[data-fm-code]'), nm = document.querySelector('[data-fm-sku-name]'), br = document.querySelector('[data-fm-sku-brand]');
+  if (!bc || !nm || !br) return;
+  var no = String(parseInt(bc.getAttribute('data-fm-code'), 10) || 1);
+  while (no.length < 4) no = '0' + no;
+  function make() {
+    var n = String(nm.value).toUpperCase().replace(/[^A-Z]/g, ''), b = String(br.value).toUpperCase().replace(/[^A-Z]/g, '');
+    b = (b.slice(0, 2) + 'XX').slice(0, 2);
+    bc.placeholder = n === '' && String(br.value).trim() === '' ? 'Auto: huruf nama + brand + ' + no : 'Auto: ' + n.slice(0, 1) + b + no;
+  }
+  nm.addEventListener('input', make); br.addEventListener('input', make); make();
+})();
+
 // V2.18.2 Advance: "Bayar yang dipilih" buka pop-up sahkan atas senarai (tanpa tukar halaman).
 // Baris dibina dengan textContent sahaja. Pelayan semak semula semua id dan CSRF semasa hantar.
 (function () {
