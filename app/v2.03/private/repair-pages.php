@@ -62,6 +62,40 @@ final class FmRepairPages
             . '<button type="submit" class="' . ($primary ? '' : 'ghost') . '">' . fe($label) . '</button></form>';
     }
 
+    /** WhatsApp only opens a draft; do not send automatically or include internal notes. */
+    public static function statusWhatsApp(array $r): ?string
+    {
+        $raw = trim((string) ($r['customer_phone'] ?? ''));
+        if (preg_match('/^0[1-9][0-9]{7,9}$/D', $raw)) $phone = '60' . substr($raw, 1);
+        elseif (preg_match('/^60[1-9][0-9]{7,9}$/D', $raw)) $phone = $raw;
+        elseif (preg_match('/^\+[1-9][0-9]{8,14}$/D', $raw)) $phone = substr($raw, 1);
+        else return null;
+        $status = FmRepair::STATUSES[$r['status'] ?? ''] ?? null;
+        if ($status === null) return null;
+        $msg = 'Salam, ini kemas kini Fix Mobile bagi tiket ' . (string) $r['ticket_no'] . ' (' . trim((string) $r['device_brand'] . ' ' . (string) $r['device_model']) . '). Status: ' . $status . '. Terima kasih.';
+        return 'https://wa.me/' . $phone . '?text=' . rawurlencode($msg);
+    }
+
+    public static function boardShortcuts(array $user, array $r): string
+    {
+        if (!fm_can($user, 'repair.view')) return '';
+        $url = 'repair.php?id=' . (int) $r['id'];
+        $parts = (int) ($r['part_qty'] ?? 0);
+        $wa = self::statusWhatsApp($r);
+        $h = '<div class="fm-ticket-shortcuts">';
+        if ($wa !== null) $h .= '<a class="fm-shortcut fm-sc-wa" href="' . fe($wa) . '" target="_blank" rel="noopener noreferrer" title="Kemas kini status melalui WhatsApp">WhatsApp</a>';
+        else $h .= '<button type="button" class="fm-shortcut" disabled title="Nombor telefon tidak sah">WhatsApp</button>';
+        foreach (['receipt'=>'Resit', 'invoice'=>'Invois', 'sticker'=>'Sticker'] as $kind => $label) {
+            $h .= '<a class="fm-shortcut fm-sc-print" href="' . fe($url . '&print=' . $kind) . '" title="Cetak ' . fe($label) . '">' . fe($label) . '</a>';
+        }
+        if (fm_can($user, 'payment.create')) {
+            $h .= $parts > 0 && !in_array($r['status'], FmRepair::FINAL, true)
+                ? '<a class="fm-shortcut fm-sc-pay" href="' . fe($url . '&focus=payment#fm-repair-payment') . '">Payment</a>'
+                : '<button type="button" class="fm-shortcut fm-sc-pay" disabled title="Tambah alat ganti dahulu">Payment</button>';
+        }
+        return $h . '</div>';
+    }
+
     /** @param list<array<string,mixed>> $rows */
     public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = ''): string
     {
@@ -85,14 +119,14 @@ final class FmRepairPages
         if (!$rows) {
             return $html . '<p class="muted">Tiada tiket.</p>';
         }
-        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Alat ganti</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $id = (int) $r['id'];
             $btns = match ((string) $r['status']) {
                 'received' => self::quick($csrf, $id, 'repairing', 'Mula', $back, true),
                 'diagnosing', 'repairing' => self::quick($csrf, $id, 'ready', 'Siap', $back, true) . self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back),
                 'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
-                'ready' => '<a class="btn" href="repair.php?id=' . $id . '">Bayar &amp; serah</a>',
+                'ready' => '',
                 'rejected' => '<a class="btn ghost" href="repair.php?id=' . $id . '">Pulangkan</a>',
                 default => '',
             };
@@ -101,9 +135,11 @@ final class FmRepairPages
                 . '<td><strong>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 50, '…')) . '</span></td>'
                 . '<td>' . fe($r['customer_name']) . '</td>'
                 . '<td>' . ($r['tech_name'] !== null ? fe($r['tech_name']) : '<span class="fm-pill fm-bad">Belum assign</span>') . '</td>'
+                . '<td><div class="fm-part-cell"><span class="fm-pill ' . ((int) ($r['part_qty'] ?? 0) > 0 ? 'fm-ok' : 'fm-bad') . '">' . ((int) ($r['part_qty'] ?? 0) > 0 ? (int) $r['part_qty'] . ' unit' : 'Kosong') . '</span>'
+                . (fm_can($user, 'repair.parts') ? '<a class="fm-shortcut fm-sc-parts" href="repair.php?id=' . $id . '#fm-repair-parts">Kemas kini</a>' : '') . '</div></td>'
                 . '<td>' . self::badge((string) $r['status']) . '</td>'
                 . '<td>' . self::due($r) . '</td>'
-                . '<td><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div></td></tr>';
+                . '<td><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</td></tr>';
         }
         return $html . '</tbody></table></div>';
     }
@@ -481,7 +517,7 @@ final class FmRepairPages
         $html .= '</section>';
 
         // Alat ganti
-        $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Alat ganti</h3><span class="muted small">Stok ditolak semasa Siap</span></div>';
+        $html .= '<section id="fm-repair-parts" class="panel fm-card"><div class="fm-section-head"><h3>Alat ganti</h3><span class="muted small">Stok ditolak semasa Siap</span></div>';
         if ($d['parts']) {
             $html .= '<table><thead><tr><th>Alat ganti</th><th>Kuantiti</th><th>Jumlah</th><th>Stok</th><th></th></tr></thead><tbody>';
             foreach ($d['parts'] as $p) {
@@ -542,7 +578,7 @@ final class FmRepairPages
         $html .= '</ul></section></div>';
 
         // Lajur kanan: caj & bayaran
-        $html .= '<div class="fm-tside"><section class="panel fm-card fm-bill"><div class="fm-section-head"><h3>Caj</h3></div>';
+        $html .= '<div class="fm-tside"><section id="fm-repair-payment" class="panel fm-card fm-bill"><div class="fm-section-head"><h3>Caj</h3></div>';
         foreach ($d['parts'] as $p) {
             $html .= '<div class="fm-line"><span>' . fe($p['name']) . ' × ' . (int) $p['qty'] . '</span><b>' . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</b></div>';
         }
@@ -573,7 +609,7 @@ final class FmRepairPages
                 . '<button type="submit" class="fm-big-btn">' . ($bal > 0 ? 'Bayar &amp; serah · ' . $m($bal) : ($r['status'] === 'rejected' ? 'Pulangkan kepada pelanggan' : 'Serah kepada pelanggan')) . '</button></form>'
                 . ($r['status'] === 'rejected' ? '<p class="muted small">Tak dapat dibaiki: set upah kepada caj semakan (atau RM0) dan refund deposit jika perlu sebelum pulangkan.</p>' : '');
         } elseif ($r['status'] !== 'cancelled' && $r['status'] !== 'collected' && $bal > 0 && fm_can($user, 'payment.create')) {
-            $html .= '<details><summary>Terima bayaran awal</summary><form method="post" action="repair.php" class="inline">' . self::act('payment', $id) . self::hidden($csrf)
+            $html .= '<details' . (!empty($d['focus_payment']) ? ' open' : '') . '><summary>Terima bayaran awal</summary><form method="post" action="repair.php" class="inline">' . self::act('payment', $id) . self::hidden($csrf)
                 . '<input type="hidden" name="type" value="payment">'
                 . '<label>Amaun (RM)<input name="amount" inputmode="decimal" required></label>'
                 . '<label>Kaedah<select name="method">' . implode('', array_map(static fn ($k, $l) => '<option value="' . fe($k) . '">' . fe($l) . '</option>', array_keys(FmRepair::METHODS), FmRepair::METHODS)) . '</select></label>'

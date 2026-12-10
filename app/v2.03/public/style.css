@@ -208,3 +208,16 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-intake .fm-dmg label.fm-chip:has(input:disabled),.fm-intake select[name="package_id"]:disabled,.fm-intake .fm-issue:has(textarea:disabled){opacity:.45;cursor:not-allowed}
 .fm-intake .fm-issue textarea:disabled{cursor:not-allowed}
 .fm-intake [data-fm-intake-hint]{margin:6px 0 12px}
+
+/* Compact active-ticket shortcuts. No payment action when disabled. */
+.fm-ticket-shortcuts{display:flex;flex-wrap:wrap;gap:5px;min-width:156px;margin-top:6px}
+.fm-part-cell{display:flex;flex-direction:column;align-items:flex-start;gap:5px;white-space:nowrap}
+.fm-repair .fm-shortcut{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:auto;min-height:32px;margin:0;padding:5px 9px;border:1px solid #4b4b50;border-radius:7px;background:#222227;color:#f4f4f5;font:700 11px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:none;white-space:nowrap}
+.fm-repair .fm-sc-parts{border-color:var(--yellow);color:var(--yellow);background:transparent}
+.fm-repair .fm-sc-wa{background:#14743b;border-color:#219653;color:white}
+.fm-repair .fm-sc-print{background:#194a78;border-color:#347ab5;color:white}
+.fm-repair .fm-sc-pay{background:#22733b;border-color:#3c9a56;color:white}
+.fm-repair .fm-shortcut:hover:not(:disabled){filter:brightness(1.18)}
+.fm-repair .fm-shortcut:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.fm-repair .fm-shortcut:disabled{background:#29292b;border-color:#444;color:#9b9ba1;cursor:not-allowed;box-shadow:none;opacity:.65}
+#fm-repair-parts,#fm-repair-payment{scroll-margin-top:20px}

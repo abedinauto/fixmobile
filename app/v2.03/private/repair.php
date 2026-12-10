@@ -900,7 +900,8 @@ final class FmRepair
             $where .= ' AND r.assigned_to = ?';
             $params[] = (int) $user['id'];
         }
-        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
+                COALESCE((SELECT SUM(rp.qty) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS part_qty,
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
                 TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min,
                 (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected')) AS late, r.kind

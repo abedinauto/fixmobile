@@ -10,17 +10,25 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     if (fm_can($u, 'parts.view')) $tabs['parts'] = ['inventory.php', 'Stok (Inventori)'];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.18.8"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.18.10"></head><body>
 <?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.18.8"></script></body></html><?php
     exit;
 }
-function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null): never {
+function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null, bool $focusPayment = false): never {
     $r = $svc->find($u, $id);
     if ($r === null) { http_response_code(404); repair_page($u, 'Tidak dijumpai', '<p class="muted">Tiket tidak dijumpai.</p>'); }
     if ($error !== '') http_response_code(422);
     if ($passcode !== null) header('Cache-Control: no-store');
+    $ticketParts = $svc->parts($id);
+    if ($focusPayment) {
+        fm_require($u, 'payment.create');
+        if (!$ticketParts || in_array($r['status'], FmRepair::FINAL, true)) {
+            http_response_code(409);
+            repair_page($u, 'Payment tidak tersedia', '<p class="error">Tambah alat ganti dahulu. Payment pantas hanya untuk tiket aktif.</p><a class="fm-back" href="repair.php?id=' . $id . '#fm-repair-parts">&larr; Alat ganti</a>');
+        }
+    }
     repair_page($u, (string)$r['ticket_no'], FmRepairPages::show($u, $r, [
-        'history' => $svc->history($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id),
+        'history' => $svc->history($id), 'parts' => $ticketParts, 'payments' => $svc->payments($id), 'focus_payment' => $focusPayment,
         'summary' => $svc->summary($id), 'available' => $svc->availableParts($r), 'techs' => $svc->technicians($u),
         'views' => $svc->passcodeViews($id), 'passcode' => $passcode,
         'assignments' => $svc->assignments($id), 'claims' => $svc->claims($id), 'open_claim' => $svc->openClaim($id),
@@ -114,7 +122,7 @@ try {
             if ($r === null) { http_response_code(404); exit; }
             repair_print($svc, $r, $kind);
         }
-        repair_show($u, $svc, (int)$_GET['id']);
+        repair_show($u, $svc, (int)$_GET['id'], '', null, get_str('focus', 12) === 'payment');
     }
     if ($view === 'new') repair_form($u, $svc, get_str('phone', 20));
     if ($view === 'parts') {
