@@ -30,6 +30,10 @@ Allows `public/inventory.php` (may be absent before first deploy), `private/inve
 
 No new runtime files. Adds `sql/testing-staff-profiles.sql` to the reviewed hashes (`c34c3d1a…e7a4`, never run by the runner); preflight also checks `fm_v2_staff_profiles`. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`. IC and bank account numbers are sealed with the existing `passcode_key` (sodium).
 
+## V2.14.1 Runner fix: advance.php release file
+
+V2.14 added the `advance.php` wrapper but not `public/advance.php` to the release file list, so the page returned HTTP 500. The runner now copies it and stops if any entry wrapper lacks its release file. No SQL change. Reinstall the runner by hand, `--check`, `--apply`.
+
 ## V2.14 Advance & pinjaman runner update (pending owner review)
 
 Adds ONE new public entry `advance.php` (to `public` and `entries`; may be absent before first deploy) and `sql/testing-staff-requests.sql` (`0ee02d9b…ff27a`, never run by the runner; creates `fm_v2_staff_requests`). Preflight checks the new table. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`.
