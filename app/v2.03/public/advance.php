@@ -244,7 +244,7 @@ try {
         foreach ($branches as $b) $opts .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
         $sopts = '<option value="all">Semua status</option>';
         foreach (FmStaffRequests::STATUSES as $k => $label) $sopts .= '<option value="' . $k . '"' . ($k === $status ? ' selected' : '') . '>' . fe($label) . '</option>';
-        $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php">'
+        $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php" data-fm-auto>'
             . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '')
             . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select><select name="status" aria-label="Status">' . $sopts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
             . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Kosongkan</a>' : '') . '</form>';
@@ -252,7 +252,7 @@ try {
     }
     $years = $svc->years($u);
     $year = ad_year($years);
-    ad_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="advance.php?new=advance">+ Advance</a><a class="btn" href="advance.php?new=loan">+ Pinjaman</a></div></div>' . ($years ? '<form class="filters fm-adv-year" method="get" action="advance.php">' . ad_year_select($years, $year) . '<button type="submit">Tapis</button></form>' : '') . ad_table($svc->list($u, '', '', 0, $year), false), 'mine');
+    ad_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="advance.php?new=advance">+ Advance</a><a class="btn" href="advance.php?new=loan">+ Pinjaman</a></div></div>' . ($years ? '<form class="filters fm-adv-year" method="get" action="advance.php" data-fm-auto>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button></form>' : '') . ad_table($svc->list($u, '', '', 0, $year), false), 'mine');
 } catch (Throwable $ex) {
     error_log('Fix Mobile testing staff requests unavailable: ' . $ex::class);
     fail_page(503);

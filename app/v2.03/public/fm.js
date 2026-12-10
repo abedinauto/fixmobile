@@ -28,3 +28,30 @@
   if (b) b.hidden = true;
   calc();
 })();
+
+// V2.14.8: tapisan auto. Dropdown hantar bila ditukar; carian nama hantar 400ms selepas berhenti menaip (atau Enter).
+// Tanpa JS, butang Tapis kekal dan borang berfungsi seperti biasa.
+(function () {
+  var forms = document.querySelectorAll('form[data-fm-auto]');
+  for (var i = 0; i < forms.length; i++) (function (f) {
+    var btn = f.querySelector('button[type="submit"]');
+    if (btn) btn.hidden = true;
+    var go = function () { if (f.requestSubmit) f.requestSubmit(); else f.submit(); };
+    var sels = f.querySelectorAll('select');
+    for (var j = 0; j < sels.length; j++) sels[j].addEventListener('change', go);
+    var q = f.querySelector('input[type="search"]');
+    if (!q) return;
+    var start = q.value, t = null;
+    q.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        if (q.value.trim() === start.trim()) return;
+        try { sessionStorage.setItem('fmAutoFocus', q.name); } catch (e) {}
+        go();
+      }, 400);
+    });
+    var key = null;
+    try { key = sessionStorage.getItem('fmAutoFocus'); sessionStorage.removeItem('fmAutoFocus'); } catch (e) {}
+    if (key === q.name) { q.focus(); var n = q.value.length; try { q.setSelectionRange(n, n); } catch (e) {} }
+  })(forms[i]);
+})();
