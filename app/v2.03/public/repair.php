@@ -63,7 +63,7 @@ try {
         if ($do === 'create') {
             $res = $svc->create($u, $input);
             if (!$res['ok']) { http_response_code(422); unset($input['passcode']); repair_form($u, $svc, post_str('customer_phone'), $input, $res['errors']); }
-            redirect('repair.php?id=' . $res['id']);
+            redirect('repair.php');
         }
         if ($do === 'claim') {
             $res = $svc->claimWarranty($u, $id, post_str('defect'), ctype_digit(post_str('tech')) ? (int)post_str('tech') : null);
