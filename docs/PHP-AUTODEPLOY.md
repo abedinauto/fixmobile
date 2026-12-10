@@ -29,3 +29,7 @@ Allows `public/inventory.php` (may be absent before first deploy), `private/inve
 ## V2.10 Staf & HR runner update (pending owner review)
 
 No new runtime files. Adds `sql/testing-staff-profiles.sql` to the reviewed hashes (`c34c3d1a…e7a4`, never run by the runner); preflight also checks `fm_v2_staff_profiles`. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`. IC and bank account numbers are sealed with the existing `passcode_key` (sodium).
+
+## V2.11 Jawatan staf runner update (pending owner review)
+
+No new runtime files. Adds `sql/testing-staff-positions.sql` (`b03a9ca3…c2d9`, never run by the runner; seeds the five original job titles with the same codes) and preflight checks `fm_v2_positions`. Import the SQL manually first (after `testing-staff-profiles.sql`), then reinstall the runner by hand, `--check`, `--apply`.

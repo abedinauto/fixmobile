@@ -84,7 +84,8 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
  */
 final class FmStaffProfiles
 {
-    public const POSITIONS = ['technician' => 'Juruteknik', 'counter' => 'Kaunter', 'branch_admin' => 'Admin cawangan', 'manager' => 'Pengurus', 'other' => 'Lain-lain'];
+    /** @var array<string,array{name:string,active:bool}>|null jawatan dari fm_v2_positions (cache setiap permintaan) */
+    private ?array $pos = null;
     public const GENDERS = ['L' => 'Lelaki', 'P' => 'Perempuan'];
     public const MARITAL = ['single' => 'Bujang', 'married' => 'Berkahwin', 'other' => 'Lain-lain'];
     public const EMPLOYMENT = ['permanent' => 'Tetap', 'contract' => 'Kontrak', 'part_time' => 'Sambilan', 'intern' => 'Praktikal'];
@@ -100,6 +101,62 @@ final class FmStaffProfiles
     ];
 
     public function __construct(private PDO $db) {}
+
+    /** Senarai jawatan: kod => nama. @return array<string,string> */
+    public function positions(bool $activeOnly = true): array
+    {
+        if ($this->pos === null) {
+            $this->pos = [];
+            foreach ($this->db->query('SELECT code, name, active FROM fm_v2_positions ORDER BY sort, name') as $r) {
+                $this->pos[(string) $r['code']] = ['name' => (string) $r['name'], 'active' => (int) $r['active'] === 1];
+            }
+        }
+        $out = [];
+        foreach ($this->pos as $code => $p) {
+            if (!$activeOnly || $p['active']) $out[$code] = $p['name'];
+        }
+        return $out;
+    }
+
+    /** @return list<array<string,mixed>> semua jawatan dengan bilangan staf */
+    public function positionRows(array $actor): array
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        return $this->db->query('SELECT j.*, (SELECT COUNT(*) FROM fm_v2_staff_profiles p WHERE p.position = j.code) AS staff_count FROM fm_v2_positions j ORDER BY j.sort, j.name')->fetchAll();
+    }
+
+    /** Tambah (id 0) atau ubah jawatan: nama, susunan, aktif. @return array{ok:bool,error?:string} */
+    public function savePosition(array $actor, int $id, string $name, string $sort, bool $active): array
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 60) return ['ok' => false, 'error' => 'Nama jawatan diperlukan (maks 60 aksara).'];
+        $sortN = trim($sort) === '' ? 100 : (ctype_digit(trim($sort)) && (int) $sort <= 9999 ? (int) $sort : -1);
+        if ($sortN < 0) return ['ok' => false, 'error' => 'Susunan mesti nombor 0-9999.'];
+        $q = $this->db->prepare('SELECT 1 FROM fm_v2_positions WHERE name = ? AND id <> ?');
+        $q->execute([$name, $id]);
+        if ($q->fetchColumn()) return ['ok' => false, 'error' => 'Jawatan "' . $name . '" sudah ada.'];
+        if ($id > 0) {
+            $q = $this->db->prepare('UPDATE fm_v2_positions SET name = ?, sort = ?, active = ? WHERE id = ?');
+            $q->execute([$name, $sortN, $active ? 1 : 0, $id]);
+            $q = $this->db->prepare('SELECT 1 FROM fm_v2_positions WHERE id = ?');
+            $q->execute([$id]);
+            if (!$q->fetchColumn()) return ['ok' => false, 'error' => 'Jawatan tidak dijumpai.'];
+        } else {
+            $this->db->beginTransaction();
+            try {
+                $this->db->prepare('INSERT INTO fm_v2_positions (code, name, sort, active) VALUES (?, ?, ?, 1)')->execute(['tmp-' . bin2hex(random_bytes(8)), $name, $sortN]);
+                $new = (int) $this->db->lastInsertId();
+                $this->db->prepare('UPDATE fm_v2_positions SET code = ? WHERE id = ?')->execute(['pos' . $new, $new]);
+                $this->db->commit();
+            } catch (Throwable $e) {
+                $this->db->rollBack();
+                throw $e;
+            }
+        }
+        $this->pos = null;
+        return ['ok' => true];
+    }
 
     /** Cipta akaun login dan profil serentak. @return array{ok:true,username:string}|array{ok:false,errors:array<string,string>} */
     public function create(array $actor, array $in): array
@@ -243,7 +300,7 @@ final class FmStaffProfiles
                     if (!$null && ($d === false || $d->format('Y-m-d') !== $v || (int) $d->format('Y') < 1940 || (int) $d->format('Y') > 2100)) $errors[$f] = 'Tarikh tidak sah.';
                     $out[$f] = $null ? null : $v; break;
                 case 'gender': case 'marital': case 'position': case 'employment_type': case 'edu_level':
-                    $opts = ['gender' => self::GENDERS, 'marital' => self::MARITAL, 'position' => self::POSITIONS, 'employment_type' => self::EMPLOYMENT, 'edu_level' => self::EDU][$f];
+                    $opts = ['gender' => self::GENDERS, 'marital' => self::MARITAL, 'position' => $this->positions(), 'employment_type' => self::EMPLOYMENT, 'edu_level' => self::EDU][$f];
                     if (!$null && !isset($opts[$v])) $errors[$f] = 'Pilihan tidak sah.';
                     $out[$f] = $null ? null : $v; break;
                 case 'bank_name':

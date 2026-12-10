@@ -84,3 +84,4 @@
 .fm-matrix th:first-child,.fm-matrix td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);min-width:200px}.fm-matrix th:last-child,.fm-matrix td:last-child{font-weight:700}
 .fm-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.fm-form-grid label{display:block;min-width:0}.fm-staff form.inline{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:10px}.fm-staff form.inline button{width:auto;margin:0}
 @media(max-width:700px){.fm-form-grid{grid-template-columns:1fr}}
+.fm-staff .fm-btn-row{display:flex;gap:10px;flex-wrap:wrap}.fm-staff .fm-list input{margin:0}

@@ -61,6 +61,8 @@ Stok alat ganti kini **ditolak semasa tiket Siap**, bukan semasa ditambah (stok 
 
 `public/staff.php` (owner sahaja): senarai staf/admin cawangan (carian, tapis cawangan/jawatan), **Staf baru** (akaun login + profil asas serentak; staf min 8 aksara, admin 12) dan profil bertab: Maklumat peribadi, pekerjaan, kontak & alamat, Bank & gaji, pendidikan, Dokumen (belum tersedia) dan Akses sistem (tukar cawangan, sekat/aktif, reset kata laluan). Data dalam `fm_v2_staff_profiles` (`FmStaffProfiles`, `private/staff.php`); No. IC dan no. akaun bank encrypted dengan `passcode_key`. Testing: data rekaan sahaja.
 
+**Jawatan (V2.11):** owner urus senarai jawatan (tambah, tukar nama, susunan, aktif/tidak) di *Staf → Urus jawatan*; jadual `fm_v2_positions` (`sql/testing-staff-positions.sql`).
+
 **Langkah owner sebelum deploy:** import `sql/testing-staff-profiles.sql`, semak dan pasang semula runner. Ujian: `php tests/staff.php`.
 
 ## V2.06 dashboard interface (draft)
