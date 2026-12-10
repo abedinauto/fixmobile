@@ -12,6 +12,25 @@ check('akaun tidak aktif tiada kebenaran', !fm_can(['role' => 'owner', 'active' 
 check('peranan tidak dikenali ditolak', !fm_can(['role' => 'x', 'active' => 1], 'repair.view'));
 check('staff tidak boleh batal/refund/urus stok', !fm_can(['role' => 'staff', 'active' => 1], 'repair.cancel') && !fm_can(['role' => 'staff', 'active' => 1], 'payment.refund') && !fm_can(['role' => 'staff', 'active' => 1], 'parts.manage'));
 check('parseMoney', FmRepair::parseMoney('150.5') === 15050 && FmRepair::parseMoney('-5') === null);
+$special = ['kind' => 'special', 'name' => 'Upah Pasang'];
+$normal = ['kind' => 'normal', 'name' => 'Pakej biasa'];
+$intakeCases = [
+    [['damage' => ['LCD', 'Bateri']], null, 'LCD, Bateri', null],
+    [['damage' => ['LCD']], $special, 'LCD', 'package_id'],
+    [[], $special, 'Upah Pasang', null],
+    [['issue' => 'Catatan tambahan'], $special, 'Catatan tambahan', null],
+    [['damage' => ['Lain-lain']], null, 'Lain-lain', 'issue'],
+    [['damage' => ['Lain-lain'], 'issue' => 'Retak'], null, 'Lain-lain — Retak', null],
+    [[], null, '', 'issue'],
+    [['issue' => 'Skrin'], $normal, 'Skrin', null],
+    [[], $normal, '', 'issue'],
+    [['damage' => ['Bukan sah']], null, '', 'issue'],
+    [['issue' => str_repeat('a', 2001)], $special, str_repeat('a', 2001), 'issue'],
+];
+foreach ($intakeCases as $i => [$input, $pkg, $issue, $error]) {
+    $r = FmRepair::intakeIssue($input, $pkg);
+    check('kerosakan/Special Case ' . ($i + 1), $r['issue'] === $issue && ($error === null ? $r['errors'] === [] : isset($r['errors'][$error])));
+}
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';

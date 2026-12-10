@@ -203,3 +203,7 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 a.fm-back{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:36px;max-width:100%;padding:6px 13px 6px 20px;color:var(--yellow);background:transparent;border:1.5px solid currentColor;border-radius:7px;font-size:inherit;font-weight:inherit;line-height:1.35;text-decoration:none;box-shadow:none;overflow-wrap:anywhere;isolation:isolate;vertical-align:middle}
 @supports (clip-path:polygon(evenodd,0 50%,12px 0,100% 0,100% 100%,12px 100%)){a.fm-back{border-color:transparent}a.fm-back::before{content:"";position:absolute;inset:0;pointer-events:none;background:currentColor;border-radius:6px;clip-path:polygon(evenodd,0 50%,12px 0,100% 0,100% 100%,12px 100%,0 50%,2px 50%,13px 1.5px,calc(100% - 1.5px) 1.5px,calc(100% - 1.5px) calc(100% - 1.5px),13px calc(100% - 1.5px),2px 50%);z-index:-1}}
 a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
+
+/* Repair intake: show unavailable choices without changing other controls. */
+.fm-intake .fm-dmg label.fm-chip:has(input:disabled),.fm-intake select[name="package_id"]:disabled{opacity:.45;cursor:not-allowed}
+.fm-intake [data-fm-intake-hint]{margin:6px 0 12px}

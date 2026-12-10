@@ -97,6 +97,25 @@ final class FmRepair
         return 'RM ' . number_format($sen / 100, 2);
     }
 
+    /** Validate intake damage choices; a Special Case may stand alone. */
+    public static function intakeIssue(array $input, ?array $package): array
+    {
+        $picked = array_values(array_intersect(self::DAMAGES, array_filter((array) ($input['damage'] ?? []), 'is_string')));
+        $detail = is_string($input['issue'] ?? null) ? trim($input['issue']) : '';
+        $special = ($package['kind'] ?? '') === 'special';
+        $issue = trim(implode(', ', $picked) . ($picked && $detail !== '' ? ' — ' : '') . $detail);
+        $errors = [];
+        if ($special && $picked !== []) {
+            $errors['package_id'] = 'Pilih kerosakan atau Special Case sahaja, bukan kedua-duanya.';
+        } elseif ($special && $issue === '') {
+            $issue = (string) $package['name'];
+        } elseif (!$special && ($picked === [] || in_array('Lain-lain', $picked, true)) && $detail === '') {
+            $errors['issue'] = 'Pilih kerosakan atau nyatakan kerosakan.';
+        }
+        if (mb_strlen($issue) > 2000) $errors['issue'] = 'Kerosakan terlalu panjang (maks 2000 aksara).';
+        return ['issue' => $issue, 'errors' => $errors];
+    }
+
     /**
      * @param array<string,mixed> $user
      * @param array<string,mixed> $input
@@ -133,15 +152,6 @@ final class FmRepair
         if ($serial !== '' && !preg_match('/^[A-Za-z0-9-]{4,40}$/', $serial)) {
             $errors['serial_imei'] = 'Serial/IMEI tidak sah.';
         }
-        // Kerosakan: butang pilihan (damage[]) + catatan. Lain-lain atau tiada pilihan = catatan wajib.
-        $picked = array_values(array_intersect(self::DAMAGES, array_filter((array) ($input['damage'] ?? []), 'is_string')));
-        $detail = $s('issue');
-        $issue = trim(implode(', ', $picked) . ($picked && $detail !== '' ? ' — ' : '') . $detail);
-        if (($picked === [] || in_array('Lain-lain', $picked, true)) && $detail === '') {
-            $errors['issue'] = 'Pilih kerosakan atau nyatakan kerosakan.';
-        } elseif (mb_strlen($issue) > 2000) {
-            $errors['issue'] = 'Kerosakan terlalu panjang (maks 2000 aksara).';
-        }
         $estimate = self::parseMoney($s('estimate'));
         $deposit = self::parseMoney($s('deposit'));
         if ($estimate === null) {
@@ -162,6 +172,9 @@ final class FmRepair
                 $errors['package_id'] = 'Pakej tidak sah.';
             }
         }
+        $intake = self::intakeIssue($input, $package);
+        $issue = $intake['issue'];
+        $errors += $intake['errors'];
         if ($estimate === 0 && $s('estimate') === '' && $package !== null) {
             $estimate = (int) $package['price_sen'];
         }

@@ -204,7 +204,8 @@ final class FmRepairPages
         $html .= ''
             . self::damageChips((array) ($old['damage'] ?? []))
             . '<label class="fm-issue"><span>Nyatakan kerosakan <span class="muted small">(wajib jika Lain-lain)</span></span><textarea name="issue" maxlength="1500" rows="3" placeholder="cth. Skrin retak penjuru kanan, sentuhan OK">' . $val('issue') . '</textarea>' . $err('issue') . '</label>'
-            . '<label>Special Case (pilihan)<select name="package_id">' . $pk . '</select>' . $err('package_id') . '</label>'
+            . '<label>Special Case (pilihan)<select name="package_id" aria-describedby="fm-intake-hint">' . $pk . '</select>' . $err('package_id') . '</label>'
+            . '<p id="fm-intake-hint" class="muted small" data-fm-intake-hint aria-live="polite">Pilih kerosakan atau Special Case sahaja.</p>'
             . '<div class="fm-2"><label>Password telefon' . $sel('passcode_type', FmRepair::PASSCODE_TYPES, (string) ($old['passcode_type'] ?? 'none')) . '</label>'
             . ($d['can_passcode']
                 ? '<label>Password / corak<input name="passcode" maxlength="40" autocomplete="off" placeholder="cth. 1234 atau L-3-7-9">' . $err('passcode') . '<span class="muted small">Disimpan berenkripsi. Dipadam bila tiket ditutup.</span></label>'
