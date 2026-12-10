@@ -59,7 +59,7 @@ final class FmRepairPages
     {
         return '<form method="post" action="repair.php">' . self::act('status', $id) . self::hidden($csrf)
             . '<input type="hidden" name="status" value="' . fe($to) . '"><input type="hidden" name="back" value="' . fe($back) . '">'
-            . '<button type="submit" class="' . ($primary ? '' : 'ghost') . '">' . fe($label) . '</button></form>';
+            . '<button type="submit" class="fm-shortcut fm-sc-status' . ($primary ? ' fm-sc-primary' : '') . '" title="' . fe($label) . '" aria-label="' . fe($label) . '">' . self::actionIcon(match ($label) { 'Mula' => 'start', 'Siap' => 'ready', 'Tunggu part' => 'waiting_parts', 'Sambung' => 'resume', default => 'start' }) . '</button></form>';
     }
 
     /** WhatsApp only opens a draft; do not send automatically or include internal notes. */
@@ -76,6 +76,24 @@ final class FmRepairPages
         return 'https://wa.me/' . $phone . '?text=' . rawurlencode($msg);
     }
 
+    /** Local SVG icons; accessible names live on the enclosing control. */
+    private static function actionIcon(string $key): string
+    {
+        $paths = [
+            'start' => '<path d="M8 5l12 7-12 7z"/>',
+            'ready' => '<path d="M5 12l4 4L19 6"/>',
+            'waiting_parts' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+            'resume' => '<path d="M3 12a9 9 0 1 1 3 6.7M3 18v-6h6"/><path d="M11 8l6 4-6 4z"/>',
+            'return' => '<path d="M9 7l-5 5 5 5M4 12h11a5 5 0 0 1 5 5"/>',
+            'whatsapp' => '<path d="M5 19l-1 2 4-1a9 9 0 1 0-4-8.5A9 9 0 0 0 5 19z"/><path d="M9 8l2 3-1 1c1 2 2 3 4 4l1-1 3 1c-1 3-3 2-5 1-3-1-6-4-6-7 0-1 1-2 2-2z"/>',
+            'receipt' => '<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6M9 17h3"/>',
+            'invoice' => '<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/>',
+            'sticker' => '<path d="M4 4h16v10l-6 6H4zM14 20v-6h6M8 8h8"/>',
+            'payment' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+        ];
+        return '<svg class="fm-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $paths[$key] . '</svg>';
+    }
+
     public static function boardShortcuts(array $user, array $r): string
     {
         if (!fm_can($user, 'repair.view')) return '';
@@ -83,15 +101,15 @@ final class FmRepairPages
         $parts = (int) ($r['part_qty'] ?? 0);
         $wa = self::statusWhatsApp($r);
         $h = '<div class="fm-ticket-shortcuts">';
-        if ($wa !== null) $h .= '<a class="fm-shortcut fm-sc-wa" href="' . fe($wa) . '" target="_blank" rel="noopener noreferrer" title="Kemas kini status melalui WhatsApp">WhatsApp</a>';
-        else $h .= '<button type="button" class="fm-shortcut" disabled title="Nombor telefon tidak sah">WhatsApp</button>';
+        if ($wa !== null) $h .= '<a class="fm-shortcut fm-sc-wa" href="' . fe($wa) . '" target="_blank" rel="noopener noreferrer" title="Kemas kini status melalui WhatsApp" aria-label="Kemas kini status melalui WhatsApp">' . self::actionIcon('whatsapp') . '</a>';
+        else $h .= '<button type="button" class="fm-shortcut" disabled title="Nombor telefon tidak sah" aria-label="WhatsApp: nombor telefon tidak sah">' . self::actionIcon('whatsapp') . '</button>';
         foreach (['receipt'=>'Resit', 'invoice'=>'Invois', 'sticker'=>'Sticker'] as $kind => $label) {
-            $h .= '<a class="fm-shortcut fm-sc-print" href="' . fe($url . '&print=' . $kind) . '" title="Cetak ' . fe($label) . '">' . fe($label) . '</a>';
+            $h .= '<a class="fm-shortcut fm-sc-print" href="' . fe($url . '&print=' . $kind) . '" title="Cetak ' . fe($label) . '" aria-label="Cetak ' . fe($label) . '">' . self::actionIcon($kind) . '</a>';
         }
         if (fm_can($user, 'payment.create')) {
             $h .= $parts > 0 && !in_array($r['status'], FmRepair::FINAL, true)
-                ? '<a class="fm-shortcut fm-sc-pay" href="' . fe($url . '&focus=payment#fm-repair-payment') . '">Payment</a>'
-                : '<button type="button" class="fm-shortcut fm-sc-pay" disabled title="Tambah alat ganti dahulu">Payment</button>';
+                ? '<a class="fm-shortcut fm-sc-pay" href="' . fe($url . '&focus=payment#fm-repair-payment') . '" title="Payment" aria-label="Payment">' . self::actionIcon('payment') . '</a>'
+                : '<button type="button" class="fm-shortcut fm-sc-pay" disabled title="Tambah alat ganti dahulu" aria-label="Payment: tambah alat ganti dahulu">' . self::actionIcon('payment') . '</button>';
         }
         return $h . '</div>';
     }
@@ -127,7 +145,7 @@ final class FmRepairPages
                 'diagnosing', 'repairing' => self::quick($csrf, $id, 'ready', 'Siap', $back, true) . self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back),
                 'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
                 'ready' => '',
-                'rejected' => '<a class="btn ghost" href="repair.php?id=' . $id . '">Pulangkan</a>',
+                'rejected' => '<a class="fm-shortcut fm-sc-status" href="repair.php?id=' . $id . '" title="Pulangkan" aria-label="Pulangkan">' . self::actionIcon('return') . '</a>',
                 default => '',
             };
             $html .= '<tr' . (!empty($r['late']) ? ' class="is-late"' : '') . '>'
@@ -139,7 +157,7 @@ final class FmRepairPages
                 . (fm_can($user, 'repair.parts') ? '<a class="fm-shortcut fm-sc-parts" href="repair.php?id=' . $id . '#fm-repair-parts">Kemas kini</a>' : '') . '</div></td>'
                 . '<td>' . self::badge((string) $r['status']) . '</td>'
                 . '<td>' . self::due($r) . '</td>'
-                . '<td><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</td></tr>';
+                . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';
         }
         return $html . '</tbody></table></div>';
     }
