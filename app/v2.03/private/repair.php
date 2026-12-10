@@ -979,7 +979,7 @@ final class FmParts
         $errors = [];
         // Owner: stok awal setiap cawangan sekali gus (macam borang ADD ITEM lama). Lain: cawangan sendiri sahaja.
         $qtys = [];
-        $multi = FmRepair::isAdmin($user) && array_filter(array_keys($input), static fn ($k): bool => str_starts_with((string) $k, 'qty_b')) !== [];
+        $multi = FmRepair::isAdmin($user) && (($input['all_branches'] ?? '') === '1' || array_filter(array_keys($input), static fn ($k): bool => str_starts_with((string) $k, 'qty_b')) !== []);
         if ($multi) {
             foreach ($this->db->query('SELECT id FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) {
                 $qtys[(int) $b['id']] = $s('qty_b' . (int) $b['id']);
