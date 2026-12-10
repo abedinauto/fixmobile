@@ -1219,16 +1219,21 @@ final class FmParts
         if (mb_strlen($colour) > 30) {
             $errors['colour'] = 'Warna terlalu panjang (maks 30).';
         }
-        $point = $s('point') === '' ? 0 : (ctype_digit($s('point')) && (int) $s('point') <= 100000 ? (int) $s('point') : -1);
-        if ($point < 0) {
-            $errors['point'] = 'Point tidak sah.';
+        // Point hanya untuk item Pointshop: wajib (1 ke atas) bila Pointshop Ya, diabaikan (0) bila Tidak.
+        $pointshop = $s('pointshop') === '1' ? 1 : 0;
+        $point = 0;
+        if ($pointshop === 1) {
+            $point = ctype_digit($s('point')) && (int) $s('point') >= 1 && (int) $s('point') <= 100000 ? (int) $s('point') : -1;
+            if ($point < 0) {
+                $errors['point'] = $s('point') === '' ? 'Point wajib diisi bila Pointshop Ya.' : 'Point tidak sah (1 hingga 100000).';
+            }
         }
         $promo = $s('promo') === '' ? 0 : FmRepair::parseMoney($s('promo'));
         if ($promo === null) {
             $errors['promo'] = 'Harga promo tidak sah.';
         }
         return ['brand' => $brand === '' ? null : $brand, 'colour' => $colour === '' ? null : $colour, 'point' => max(0, $point),
-            'pointshop' => $s('pointshop') === '1' ? 1 : 0, 'warranty_months' => $s('warranty') === '12' ? 12 : 0, 'promo_sen' => (int) $promo];
+            'pointshop' => $pointshop, 'warranty_months' => $s('warranty') === '12' ? 12 : 0, 'promo_sen' => (int) $promo];
     }
 
     /** Tambah stok (positif) atau pelarasan (negatif, perlu sebab). @return array{ok:bool,error?:string} */
