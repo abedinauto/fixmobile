@@ -86,3 +86,18 @@
   for (var i = 0; i < boxes.length; i++) boxes[i].addEventListener('change', upd);
   upd();
 })();
+
+// V2.18 Item baru: Margin % = (harga jual - kos) / harga jual, dan jumlah stok semua cawangan. Paparan sahaja; pelayan tidak guna nilai ini.
+(function () {
+  var c = document.querySelector('[data-fm-cost]'), s = document.querySelector('[data-fm-sell]'), m = document.querySelector('[data-fm-margin]');
+  var num = function (el) { var x = String(el.value).replace(/,/g, '').trim(); return /^\d{1,7}(\.\d{1,2})?$/.test(x) ? parseFloat(x) : null; };
+  if (c && s && m) {
+    var mg = function () { var a = num(c), b = num(s); m.value = a === null || b === null || b <= 0 ? '' : (((b - a) / b) * 100).toFixed(1); };
+    c.addEventListener('input', mg); s.addEventListener('input', mg); mg();
+  }
+  var t = document.querySelector('[data-fm-total]'), q = document.querySelectorAll('[data-fm-qty]');
+  if (!t || !q.length) return;
+  var sum = function () { var n = 0; for (var i = 0; i < q.length; i++) { var v = parseInt(q[i].value, 10); if (v > 0) n += v; } t.value = n; };
+  for (var i = 0; i < q.length; i++) q[i].addEventListener('input', sum);
+  sum();
+})();

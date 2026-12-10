@@ -100,30 +100,70 @@ final class FmInventoryPages
         return $html . '</tbody></table></div>';
     }
 
-    /** @param array<string,mixed> $old @param array<string,string> $errors */
-    private static function itemFields(array $old, array $errors, bool $withQty): string
+    /**
+     * Medan item ikut susunan borang ADD ITEM sistem lama.
+     * @param array<string,mixed> $old @param array<string,string> $errors @param list<array<string,mixed>> $branches @param array{brand?:list<string>,colour?:list<string>} $sug
+     */
+    private static function itemFields(array $old, array $errors, bool $withQty, array $branches = [], bool $owner = false, array $sug = [], int $nextBarcode = 0): string
     {
         $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
-        $field = static fn (string $n, string $l, string $a = '') => '<label>' . fe($l) . '<input name="' . $n . '" value="' . fe($old[$n] ?? '') . '" ' . $a . '>' . $err($n) . '</label>';
-        return '<div class="fm-2">' . $field('name', 'Nama item', 'required maxlength="120"')
-            . '<label>Kategori' . self::select('category', FmParts::CATEGORIES, (string) ($old['category'] ?? 'part')) . $err('category') . '</label>'
-            . $field('barcode', 'Barcode (pilihan)', 'maxlength="40"') . $field('min_qty', 'Stok minimum', 'type="number" min="0" max="10000" placeholder="2"')
-            . $field('cost', 'Kos (RM)', 'inputmode="decimal"') . $field('price', 'Harga jual (RM)', 'inputmode="decimal"')
-            . ($withQty ? $field('qty', 'Stok awal', 'type="number" min="0" max="100000"') : '') . '</div>';
+        $v = static fn (string $k): string => fe((string) ($old[$k] ?? ''));
+        $field = static fn (string $n, string $l, string $a = '', string $cls = '') => '<label' . ($cls !== '' ? ' class="' . $cls . '"' : '') . '>' . fe($l) . '<input name="' . $n . '" value="' . fe((string) ($old[$n] ?? '')) . '" ' . $a . '>' . $err($n) . '</label>';
+        $list = static function (string $id, array $vals): string {
+            $o = '';
+            foreach ($vals as $x) {
+                $o .= '<option value="' . fe((string) $x) . '">';
+            }
+            return '<datalist id="' . $id . '">' . $o . '</datalist>';
+        };
+        $colours = array_values(array_unique(array_merge(['BLACK', 'WHITE', 'BLUE', 'RED', 'GOLD', 'SILVER', 'GREEN', 'PURPLE', 'PINK', 'GREY'], $sug['colour'] ?? [])));
+        $brands = array_values(array_unique(array_merge(['APPLE', 'SAMSUNG', 'OPPO', 'VIVO', 'XIAOMI', 'REALME', 'HUAWEI', 'HONOR', 'INFINIX', 'NOKIA', 'ACER', 'ASUS', 'LENOVO', 'GENERAL'], $sug['brand'] ?? [])));
+        $yn = ['0' => 'Tidak', '1' => 'Ya'];
+        $html = '<div class="fm-item-grid">'
+            . $field('name', 'Nama item (Item Description)', 'required maxlength="120"', 'fm-span3')
+            . $field('point', 'Point', 'type="number" min="0" max="100000" placeholder="0"')
+            . $field('colour', 'Warna', 'maxlength="30" list="fm-colours" placeholder="cth. BLACK"')
+            . $field('brand', 'Brand', 'maxlength="40" list="fm-brands" placeholder="cth. SAMSUNG"')
+            . '<label class="fm-span2">Kategori' . self::select('category', FmParts::CATEGORIES, (string) ($old['category'] ?? 'part')) . $err('category') . '</label>'
+            . $field('cost', 'Kos (RM/unit)', 'inputmode="decimal" data-fm-cost')
+            . '<label>Margin (%)<input value="" readonly tabindex="-1" data-fm-margin placeholder="-"></label>'
+            . $field('price', 'Harga jual (RM/unit)', 'inputmode="decimal" data-fm-sell')
+            . $field('promo', 'Harga promo (RM)', 'inputmode="decimal" placeholder="0"')
+            . $field('barcode', 'No. barcode', 'maxlength="40"' . ($nextBarcode > 0 ? ' placeholder="Auto: ' . $nextBarcode . '"' : ''), 'fm-span2')
+            . $field('sku', 'SKU (pilihan)', 'maxlength="40"' . ($withQty ? ' placeholder="Kosong = ikut barcode"' : ' readonly'), '')
+            . $field('min_qty', 'Stok minimum', 'type="number" min="0" max="10000" placeholder="2"')
+            . ($withQty ? '<label>Status' . self::select('active', ['1' => 'Aktif', '0' => 'Tak aktif'], (string) ($old['active'] ?? '1')) . '</label>' : '')
+            . '<label>Pointshop' . self::select('pointshop', $yn, (string) ($old['pointshop'] ?? '0')) . '</label>'
+            . '<label>Waranti (12 bulan)' . self::select('warranty', ['0' => 'Tidak', '12' => 'Ya, 12 bulan'], (string) ($old['warranty'] ?? '0')) . '</label>';
+        if ($withQty) {
+            $html .= '<label>Jumlah stok<input value="" readonly tabindex="-1" data-fm-total placeholder="0"></label></div>';
+            if ($owner) {
+                $html .= '<h3 class="fm-item-h">Stok awal ikut cawangan</h3><div class="fm-item-grid fm-item-qty">';
+                foreach ($branches as $b) {
+                    $k = 'qty_b' . (int) $b['id'];
+                    $html .= '<label>' . fe((string) $b['name']) . '<input name="' . $k . '" value="' . $v($k) . '" type="number" min="0" max="100000" placeholder="0" data-fm-qty>' . $err($k) . '</label>';
+                }
+                $html .= '</div>';
+            } else {
+                $html .= '<div class="fm-item-grid">' . $field('qty', 'Stok awal (cawangan anda)', 'type="number" min="0" max="100000" placeholder="0" data-fm-qty') . '</div>';
+            }
+        } else {
+            $html .= '</div>';
+        }
+        return $html . '<label>Gambar' . (!$withQty ? ' (baru, ganti gambar lama)' : '') . '<input type="file" name="image" accept="image/jpeg,image/png,image/webp">' . $err('image') . '<span class="muted small">JPG, PNG atau WEBP, maks 2 MB.</span></label>'
+            . $list('fm-colours', $colours) . $list('fm-brands', $brands);
     }
 
-    public static function newItem(string $csrf, bool $owner, array $branches, array $old = [], array $errors = []): string
+    /** @param array{brand?:list<string>,colour?:list<string>} $sug */
+    public static function newItem(string $csrf, bool $owner, array $branches, array $old = [], array $errors = [], array $sug = [], int $nextBarcode = 0): string
     {
-        $html = '<div class="row"><h2>Item baru</h2><a href="inventory.php">&larr; Stok</a></div><form method="post" action="inventory.php" class="panel fm-card fm-narrow">' . self::act('create', 0) . self::hidden($csrf);
-        $b = [];
-        foreach ($branches as $br) {
-            $b[(string) $br['id']] = (string) $br['name'];
+        $html = '<div class="row"><h2>Item baru</h2><a href="inventory.php">&larr; Stok</a></div><form method="post" action="inventory.php" enctype="multipart/form-data" class="panel fm-card fm-item-form">' . self::act('create', 0) . self::hidden($csrf);
+        foreach (['branch_id', 'qty'] as $k) {
+            if (isset($errors[$k]) && ($owner || $k !== 'qty')) {
+                $html .= '<p class="error" role="alert">' . fe($errors[$k]) . '</p>';
+            }
         }
-        if ($owner) {
-            $html .= '<label>Cawangan' . self::select('branch_id', $b, (string) ($old['branch_id'] ?? '')) . (isset($errors['branch_id']) ? '<span class="error">' . fe($errors['branch_id']) . '</span>' : '') . '</label>';
-        }
-        $html .= '<label>SKU<input name="sku" required maxlength="40" value="' . fe($old['sku'] ?? '') . '" placeholder="cth. LCD-A54">' . (isset($errors['sku']) ? '<span class="error">' . fe($errors['sku']) . '</span>' : '') . '<span class="muted small">Guna SKU sama di semua cawangan supaya stok boleh dipindah dan dibanding.</span></label>';
-        return $html . self::itemFields($old, $errors, true) . '<button type="submit" class="fm-big-btn">Simpan item</button></form>';
+        return $html . self::itemFields($old, $errors, true, $branches, $owner, $sug, $nextBarcode) . '<button type="submit" class="fm-big-btn">Simpan item</button></form>';
     }
 
     public static function item(array $user, array $r, array $moves, string $csrf, string $error = '', array $errors = [], array $old = []): string
@@ -132,10 +172,13 @@ final class FmInventoryPages
         $id = (int) $r['id'];
         $html = '<p><a href="inventory.php">&larr; Stok</a></p><div class="fm-thead"><h2>' . fe($r['name']) . '</h2>' . self::level($r) . '<span class="fm-tech">' . fe($r['branch_name']) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<div class="fm-ticket"><div class="fm-tmain"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran</h3></div><dl>'
+            . '<div class="fm-ticket"><div class="fm-tmain"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran</h3></div>'
+            . (!empty($r['image']) ? '<img class="fm-item-img" src="inventory.php?img=' . $id . '" alt="Gambar ' . fe($r['name']) . '">' : '') . '<dl>'
             . '<dt>SKU</dt><dd>' . fe($r['sku']) . '</dd><dt>Barcode</dt><dd>' . fe($r['barcode'] ?? '-') . '</dd>'
             . '<dt>Kategori</dt><dd>' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</dd>'
-            . '<dt>Harga jual</dt><dd>' . self::m((int) $r['price_sen']) . '</dd>' . ($manage ? '<dt>Kos</dt><dd>' . self::m((int) $r['cost_sen']) . '</dd>' : '')
+            . '<dt>Brand / warna</dt><dd>' . fe(trim(($r['brand'] ?? '') . ' / ' . ($r['colour'] ?? ''), ' /') ?: '-') . '</dd>'
+            . '<dt>Harga jual</dt><dd>' . self::m((int) $r['price_sen']) . ((int) ($r['promo_sen'] ?? 0) > 0 ? ' <span class="muted small">promo ' . self::m((int) $r['promo_sen']) . '</span>' : '') . '</dd>'
+            . '<dt>Point · Pointshop · Waranti</dt><dd>' . (int) ($r['point'] ?? 0) . ' · ' . ((int) ($r['pointshop'] ?? 0) ? 'Ya' : 'Tidak') . ' · ' . ((int) ($r['warranty_months'] ?? 0) ? (int) $r['warranty_months'] . ' bulan' : 'Tiada') . '</dd>' . ($manage ? '<dt>Kos</dt><dd>' . self::m((int) $r['cost_sen']) . '</dd>' : '')
             . '<dt>Stok</dt><dd><strong>' . (int) $r['qty'] . '</strong> <span class="muted small">(' . (int) $r['reserved'] . ' ditempah repair · ' . (int) $r['available'] . ' tersedia · min ' . (int) $r['min_qty'] . ')</span></dd></dl></section>';
         $types = FmParts::REASONS;
         $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Sejarah pergerakan</h3></div>';
@@ -159,9 +202,11 @@ final class FmInventoryPages
                 . '<section class="panel fm-card"><div class="fm-section-head"><h3>Pelarasan</h3><span class="muted small">Rosak, hilang, kiraan</span></div><form method="post" action="inventory.php">' . self::act('adjust', $id) . self::hidden($csrf)
                 . '<div class="fm-2"><label>Tambah / tolak<input name="change" type="number" min="-100000" max="100000" required placeholder="cth. -1"></label><label>Sebab<input name="note" maxlength="200" required></label></div>'
                 . '<button type="submit" class="ghost">Laraskan</button></form></section>'
-                . '<section class="panel fm-card"><div class="fm-section-head"><h3>Ubah item</h3></div><form method="post" action="inventory.php">' . self::act('update', $id) . self::hidden($csrf)
-                . self::itemFields($errors ? $old : ['name' => $r['name'], 'category' => $r['category'], 'barcode' => $r['barcode'], 'min_qty' => $r['min_qty'],
-                    'cost' => number_format((int) $r['cost_sen'] / 100, 2, '.', ''), 'price' => number_format((int) $r['price_sen'] / 100, 2, '.', '')], $errors, false)
+                . '<section class="panel fm-card"><div class="fm-section-head"><h3>Ubah item</h3></div><form method="post" action="inventory.php" enctype="multipart/form-data">' . self::act('update', $id) . self::hidden($csrf)
+                . self::itemFields($errors ? $old + ['sku' => $r['sku']] : ['name' => $r['name'], 'sku' => $r['sku'], 'category' => $r['category'], 'barcode' => $r['barcode'], 'min_qty' => $r['min_qty'],
+                    'cost' => number_format((int) $r['cost_sen'] / 100, 2, '.', ''), 'price' => number_format((int) $r['price_sen'] / 100, 2, '.', ''),
+                    'brand' => $r['brand'] ?? '', 'colour' => $r['colour'] ?? '', 'point' => (string) ($r['point'] ?? 0), 'pointshop' => (string) ($r['pointshop'] ?? 0),
+                    'warranty' => (string) ($r['warranty_months'] ?? 0), 'promo' => (int) ($r['promo_sen'] ?? 0) > 0 ? number_format((int) $r['promo_sen'] / 100, 2, '.', '') : ''], $errors, false)
                 . '<label>Aktif' . self::select('active', ['1' => 'Ya', '0' => 'Tidak (sembunyi dari senarai)'], (string) $r['active']) . (isset($errors['active']) ? '<span class="error">' . fe($errors['active']) . '</span>' : '') . '</label>'
                 . '<button type="submit" class="ghost">Simpan</button></form></section>';
         }

@@ -13,6 +13,8 @@ $cleanup = static function () use ($db): void {
     foreach (["DELETE FROM fm_v2_transfer_items WHERE transfer_id IN (SELECT id FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br))",
               "DELETE FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br)",
               "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
+              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE name IN ('ZZ Casing', 'ZZ X', 'ZZ Y', 'ZZ Off'))",
+              "DELETE FROM fm_v2_parts WHERE name IN ('ZZ Casing', 'ZZ X', 'ZZ Y', 'ZZ Off')",
               "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_inv\\_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Inv%'"] as $sql) $db->exec($sql);
 };
@@ -84,6 +86,31 @@ check('tindakan ikut peranan', FmTransfers::actions($adA, ['status' => 'requeste
     && FmTransfers::actions($stB, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]) === ['receive']
     && FmTransfers::actions($stC, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]) === []);
 check('statistik', $p->stats($adA)['items'] >= 1);
+// V2.18 borang Item baru ikut sistem lama.
+$qb = [];
+foreach ($db->query('SELECT id FROM fm_v2_branches WHERE active = 1')->fetchAll() as $b) $qb['qty_b' . (int) $b['id']] = '0';
+$qb['qty_b' . $A] = '4'; $qb['qty_b' . $B] = '2';
+$next = $p->nextBarcode();
+$r = $p->create($owner, $qb + ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '25', 'promo' => '20', 'brand' => 'samsung', 'colour' => 'Black', 'point' => '3', 'pointshop' => '1', 'warranty' => '12', 'active' => '1']);
+check('V2.18 owner cipta item semua cawangan', $r['ok']);
+$rows = $db->query("SELECT * FROM fm_v2_parts WHERE name = 'ZZ Casing' AND branch_id IN ($A, $B, $C) ORDER BY branch_id")->fetchAll();
+$byB = array_column($rows, null, 'branch_id');
+check('V2.18 stok awal ikut cawangan', count($rows) === 3 && (int) $byB[$A]['qty'] === 4 && (int) $byB[$B]['qty'] === 2 && (int) $byB[$C]['qty'] === 0);
+check('V2.18 barcode auto + SKU ikut barcode', $byB[$A]['barcode'] === (string) $next && $byB[$A]['sku'] === (string) $next && $byB[$C]['barcode'] === (string) $next);
+check('V2.18 medan tambahan disimpan', $byB[$B]['brand'] === 'SAMSUNG' && $byB[$B]['colour'] === 'BLACK' && (int) $byB[$B]['point'] === 3 && (int) $byB[$B]['pointshop'] === 1 && (int) $byB[$B]['warranty_months'] === 12 && (int) $byB[$B]['promo_sen'] === 2000);
+check('V2.18 pergerakan stok awal hanya cawangan berstok', (int) $db->query("SELECT COUNT(*) FROM fm_v2_part_movements WHERE part_id IN ({$byB[$A]['id']}, {$byB[$B]['id']}, {$byB[$C]['id']})")->fetchColumn() === 2);
+check('V2.18 barcode seterusnya naik', $p->nextBarcode() === $next + 1);
+$bad = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'promo' => 'abc', 'point' => '-1', 'qty_b' . $A => 'x'] + $qb);
+check('V2.18 promo/point/kuantiti tidak sah ditolak', isset($bad['errors']['promo'], $bad['errors']['point'], $bad['errors']['qty_b' . $A]));
+$dup = $p->create($owner, $qb + ['name' => 'ZZ Y', 'cost' => '1', 'price' => '2', 'barcode' => (string) $next]);
+check('V2.18 barcode pendua ditolak', isset($dup['errors']['barcode']) || isset($dup['errors']['sku']));
+$off = $p->create($adA, ['name' => 'ZZ Off', 'cost' => '1', 'price' => '2', 'qty' => '1', 'active' => '0']);
+check('V2.18 admin cawangan cipta item tak aktif', $off['ok'] && (int) $db->query('SELECT active FROM fm_v2_parts WHERE id = ' . (int) $off['id'])->fetchColumn() === 0);
+check('V2.18 kemas kini medan tambahan', $p->update($owner, (int) $byB[$A]['id'], ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '25', 'brand' => 'oppo', 'warranty' => '0', 'promo' => ''])['ok']
+    && $db->query('SELECT brand FROM fm_v2_parts WHERE id = ' . (int) $byB[$A]['id'])->fetchColumn() === 'OPPO');
+check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);
+check('V2.18 fail bukan gambar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_OK, 'tmp_name' => __FILE__, 'size' => 100], $e); return isset($e['image']); })());
+check('V2.18 gambar terlalu besar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_INI_SIZE, 'tmp_name' => '', 'size' => 0], $e); return ($e['image'] ?? '') === 'Gambar terlalu besar (maks 2 MB).'; })());
 } finally {
     $cleanup();
 }

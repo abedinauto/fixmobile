@@ -295,8 +295,8 @@ final class FmTransfers
                 $barcode = null;
             }
         }
-        $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)')
-            ->execute([$toBranch, $src['sku'], $src['name'], $src['cost_sen'], $src['price_sen'], $src['category'], $barcode, $src['min_qty']]);
+        $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty, brand, colour, point, pointshop, warranty_months, promo_sen) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$toBranch, $src['sku'], $src['name'], $src['cost_sen'], $src['price_sen'], $src['category'], $barcode, $src['min_qty'], $src['brand'], $src['colour'], $src['point'], $src['pointshop'], $src['warranty_months'], $src['promo_sen']]);
         return (int) $this->db->lastInsertId();
     }
 
