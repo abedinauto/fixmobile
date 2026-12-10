@@ -3,7 +3,7 @@ declare(strict_types=1);
 function fm_navigation(string $role): array {
     $allowed = role_modules($role);
     $all = [
-        'repair'=>['Repair','Operasi'], 'pos'=>['POS','Operasi'], 'inventory'=>['Inventori','Operasi'],
+        'repair'=>['Repair','Operasi'], 'pos'=>['Opay','Operasi'], 'inventory'=>['Inventori','Operasi'],
         'customers'=>['Pelanggan','Operasi'], 'warranty'=>['Waranti','Operasi'],
         'staff'=>['Staf & HR','Pengurusan'], 'advance'=>['Advance & pinjaman', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'finance'=>['Kewangan','Pengurusan'],
         'reports'=>[$role === 'admin' ? 'Laporan operasi' : 'Laporan','Pengurusan'], 'settings'=>['Tetapan','Pengurusan'],

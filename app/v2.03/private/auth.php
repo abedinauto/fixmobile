@@ -9,9 +9,9 @@ const FM_MAX_SESSION = 28800;
 function e(string $value): string { return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function role_modules(string $role): array {
     return match ($role) {
-        'owner' => ['Repair', 'POS', 'Inventori', 'Pelanggan', 'Waranti', 'Staf & HR', 'Kewangan', 'Laporan', 'Tetapan'],
-        'admin' => ['Repair', 'POS', 'Inventori', 'Pelanggan', 'Waranti', 'Laporan operasi'],
-        'staff' => ['Repair', 'POS', 'Inventori'],
+        'owner' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Staf & HR', 'Kewangan', 'Laporan', 'Tetapan'],
+        'admin' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Laporan operasi'],
+        'staff' => ['Repair', 'Opay', 'Inventori'],
         default => [],
     };
 }
