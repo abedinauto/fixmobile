@@ -71,12 +71,26 @@ function ad_table(array $rows, bool $owner, string $back = 'advance.php'): strin
     foreach ($rows as $r) {
         $det = $r['kind'] === 'loan' ? (int) $r['months'] . ' bulan · ' . ad_rm($r['monthly_sen']) . '/bulan<span class="muted small">' . fe(FmStaffRequests::REASONS[$r['reason']] ?? '-') . ($r['reason_note'] ? ': ' . fe($r['reason_note']) : '') . '</span>'
             : fe($r['pay_method'] ? FmStaffRequests::PAY[$r['pay_method']] : 'Cara bayaran belum dipilih') . ($r['note'] ? '<span class="muted small">' . fe($r['note']) . '</span>' : '');
-        $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '">' . ($bulk ? '<td class="fm-chk">' . ($r['status'] === 'approved' ? '<input type="checkbox" name="ids[]" value="' . (int) $r['id'] . '" form="fm-bulk" data-sen="' . (int) $r['amount_sen'] . '" aria-label="Pilih ' . fe(FmStaffRequests::no($r)) . '">' : '') . '</td>' : '') . '<td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
+        $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '">' . ($bulk ? '<td class="fm-chk">' . ($r['status'] === 'approved' ? '<input type="checkbox" name="ids[]" value="' . (int) $r['id'] . '" form="fm-bulk" data-sen="' . (int) $r['amount_sen'] . '" data-no="' . fe(FmStaffRequests::no($r)) . '" data-name="' . fe((string) $r['full_name']) . '" data-kind="' . fe($r['kind']) . '" data-kind-label="' . fe(FmStaffRequests::KINDS[$r['kind']]) . '" aria-label="Pilih ' . fe(FmStaffRequests::no($r)) . '">' : '') . '</td>' : '') . '<td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
             . ($owner ? '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>' : '')
             . '<td><span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td><td>' . $det . '</td><td>' . ad_pill((string) $r['status']) . '</td>'
             . '<td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td><td>' . ($owner ? ad_actions($r, $back) : '<a class="btn ghost" href="advance.php?id=' . (int) $r['id'] . '">Buka</a>') . '</td></tr>';
     }
-    return $h . '</tbody></table></div>';
+    return $h . '</tbody></table></div>' . ($bulk ? ad_bulk_modal($back) : '');
+}
+function ad_pay_select(): string {
+    $sel = '<select name="pay_method" required><option value="">Pilih</option>';
+    foreach (FmStaffRequests::PAY as $k => $label) $sel .= '<option value="' . fe($k) . '">' . fe($label) . '</option>';
+    return $sel . '</select>';
+}
+// V2.18.2 pop-up sahkan bayaran atas senarai (fm.js isi baris yang dipilih). Tanpa JS, butang "Bayar yang dipilih" buka halaman sahkan seperti dulu.
+// Pelayan tetap semak semula setiap id (mesti Diluluskan) dan CSRF.
+function ad_bulk_modal(string $back): string {
+    return '<dialog class="fm-modal" data-fm-bulk-modal aria-labelledby="fm-bulk-h"><form method="post" action="advance.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="back" value="' . fe($back) . '">'
+        . '<h3 id="fm-bulk-h">Sahkan bayaran sekali gus</h3><div class="fm-adv-auto"><div><span class="muted small">Bilangan</span><strong data-fm-m-count></strong></div><div><span class="muted small">Jumlah</span><strong data-fm-m-total></strong></div></div>'
+        . '<table class="fm-list fm-bulk-list"><thead><tr><th>No.</th><th>Staf</th><th>Jenis</th><th>Jumlah</th></tr></thead><tbody data-fm-m-rows></tbody></table>'
+        . '<label>Cara bayaran (untuk semua)' . ad_pay_select() . '</label>'
+        . '<div class="fm-btn-row"><button type="submit" name="do" value="bulk_paid" data-fm-m-go>Sahkan bayar</button><button type="button" class="ghost" data-fm-m-close>Batal</button></div></form></dialog>';
 }
 function ad_form(array $u, string $kind, array $me, array $old = [], array $errors = [], ?int $preview = null): string {
     $v = $old + ['amount' => '', 'months' => '', 'reason' => '', 'reason_note' => '', 'note' => '', 'pay_method' => '', 'bank_name' => $me['bank_name'], 'bank_acc' => $me['bank_acc']];
@@ -149,9 +163,7 @@ function ad_bulk(array $rows, string $back, string $error = ''): string {
         . '<div class="fm-adv-auto"><div><span class="muted small">Bilangan</span><strong>' . count($rows) . ' permohonan</strong></div><div><span class="muted small">Jumlah</span><strong>' . ad_rm($total) . '</strong></div></div>'
         . '<table class="fm-list fm-bulk-list"><thead><tr><th>No.</th><th>Staf</th><th>Jenis</th><th>Jumlah</th></tr></thead><tbody>';
     foreach ($rows as $r) $h .= '<tr><td><input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</td><td>' . fe($r['full_name']) . '</td><td><span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td></tr>';
-    $sel = '<select name="pay_method" required><option value="">Pilih</option>';
-    foreach (FmStaffRequests::PAY as $k => $label) $sel .= '<option value="' . $k . '">' . fe($label) . '</option>';
-    return '<p><a href="' . fe($back) . '">&larr; Senarai</a></p>' . $h . '</tbody></table><label>Cara bayaran (untuk semua)' . $sel . '</select></label>'
+    return '<p><a href="' . fe($back) . '">&larr; Senarai</a></p>' . $h . '</tbody></table><label>Cara bayaran (untuk semua)' . ad_pay_select() . '</label>'
         . '<div class="fm-btn-row"><button type="submit" name="do" value="bulk_paid">Sahkan bayar ' . count($rows) . ' permohonan</button><a class="btn ghost" href="' . fe($back) . '">Batal</a></div></form>';
 }
 function ad_edit(array $r, array $old = [], array $errors = []): string {

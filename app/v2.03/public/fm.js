@@ -116,3 +116,53 @@
   }
   nm.addEventListener('input', make); br.addEventListener('input', make); make();
 })();
+
+// V2.18.2 Advance: "Bayar yang dipilih" buka pop-up sahkan atas senarai (tanpa tukar halaman).
+// Baris dibina dengan textContent sahaja. Pelayan semak semula semua id dan CSRF semasa hantar.
+(function () {
+  var bulk = document.getElementById('fm-bulk');
+  var dlg = document.querySelector('[data-fm-bulk-modal]');
+  if (!bulk || !dlg || typeof dlg.showModal !== 'function') return;
+  var form = dlg.querySelector('form'), body = dlg.querySelector('[data-fm-m-rows]');
+  var cnt = dlg.querySelector('[data-fm-m-count]'), tot = dlg.querySelector('[data-fm-m-total]'), go = dlg.querySelector('[data-fm-m-go]');
+  function rm(sen) {
+    var s = String(Math.floor(sen / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var c = String(sen % 100);
+    return 'RM ' + s + '.' + (c.length < 2 ? '0' + c : c);
+  }
+  function cell(tr, text, cls) {
+    var td = document.createElement('td');
+    if (cls) { var sp = document.createElement('span'); sp.className = cls; sp.textContent = text; td.appendChild(sp); }
+    else td.textContent = text;
+    tr.appendChild(td);
+    return td;
+  }
+  bulk.addEventListener('submit', function (e) {
+    var boxes = document.querySelectorAll('input[type="checkbox"][name="ids[]"][form="fm-bulk"]:checked');
+    if (!boxes.length) return; // biar pelayan beri mesej "tiada dipilih"
+    e.preventDefault();
+    var old = form.querySelectorAll('input[name="ids[]"]');
+    for (var i = 0; i < old.length; i++) old[i].remove();
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var sen = 0;
+    for (var j = 0; j < boxes.length; j++) {
+      var b = boxes[j], s = parseInt(b.getAttribute('data-sen'), 10) || 0, tr = document.createElement('tr');
+      sen += s;
+      cell(tr, b.getAttribute('data-no') || '');
+      cell(tr, b.getAttribute('data-name') || '');
+      var k = b.getAttribute('data-kind');
+      cell(tr, b.getAttribute('data-kind-label') || '', 'fm-kind fm-k-' + (/^[a-z]+$/.test(k || '') ? k : 'x'));
+      var st = document.createElement('strong'); st.textContent = rm(s); cell(tr, '').appendChild(st);
+      body.appendChild(tr);
+      var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids[]'; h.value = b.value; form.appendChild(h);
+    }
+    cnt.textContent = boxes.length + ' permohonan';
+    tot.textContent = rm(sen);
+    go.textContent = 'Sahkan bayar ' + boxes.length + ' permohonan';
+    dlg.showModal();
+    var sel = form.querySelector('select');
+    if (sel) sel.focus();
+  });
+  dlg.querySelector('[data-fm-m-close]').addEventListener('click', function () { dlg.close(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+})();
