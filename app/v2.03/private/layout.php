@@ -67,7 +67,7 @@ function fm_bar_chart(array $rows, array $series): string {
     for ($i = 0; $i <= 4; $i++) { $y = round($h - $h * $i / 4, 1); $svg .= '<line class="fm-grid" x1="'.$pad.'" x2="'.$w.'" y1="'.$y.'" y2="'.$y.'"/><text class="fm-axis" x="0" y="'.($y+4).'">'.round($max*$i/4).'k</text>'; }
     foreach ($rows as $i => [$label, $vals]) {
         $x = round($pad + $slot * $i + ($slot - $bw) / 2, 1); $y = $h;
-        foreach ($vals as $k => $v) { $bh = round($h * $v / $max, 1); $y -= $bh; $svg .= '<rect class="fm-s'.$k.'" x="'.$x.'" y="'.round($y,1).'" width="'.round($bw,1).'" height="'.$bh.'" rx="2"><title>'.e($label.' · '.$series[$k].': RM '.number_format($v*1000)).'</title></rect>'; }
+        foreach ($vals as $k => $v) { $bh = round($h * $v / $max, 1); $y -= $bh; $svg .= '<rect class="fm-s'.$k.'" x="'.$x.'" y="'.round($y,1).'" width="'.round($bw,1).'" height="'.$bh.'"><title>'.e($label.' · '.$series[$k].': RM '.number_format($v*1000)).'</title></rect>'; }
         $svg .= '<text class="fm-axis" x="'.round($x+$bw/2,1).'" y="'.($h+18).'" text-anchor="middle">'.e($label).'</text>';
     }
     return $svg.'</svg>';

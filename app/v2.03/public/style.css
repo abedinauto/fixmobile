@@ -147,3 +147,7 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-k-advance{--k:#b48cff;--k-bg:rgba(180,140,255,.15)}.fm-k-loan{--k:#ff9f43;--k-bg:rgba(255,159,67,.15)}
 .fm-kind{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:3px 10px;white-space:nowrap;color:var(--k);background:var(--k-bg);border:1px solid var(--k)}
 .fm-repair .fm-filter a.fm-kind-f{color:var(--k);border-color:var(--k);background:transparent}.fm-repair .fm-filter a.fm-kind-f.is-on{color:#111;background:var(--k);border-color:var(--k);box-shadow:0 0 12px var(--k-bg)}
+/* V2.14.5 Carta jualan: bar biasa warna rata (jingga bawah, kuning, putih-kelabu), tiada lekuk/kilat */
+.fm-s0{fill:#ff8a1f;filter:none}.fm-s1{fill:#ffd21a}.fm-s2{fill:#e4e6ea}
+.fm-bg0{background:#ff8a1f}.fm-bg1{background:#ffd21a}.fm-bg2{background:#e4e6ea}
+.fm-chart rect{shape-rendering:crispEdges}
