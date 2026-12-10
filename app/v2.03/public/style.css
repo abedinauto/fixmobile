@@ -85,3 +85,40 @@
 .fm-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.fm-form-grid label{display:block;min-width:0}.fm-staff form.inline{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:10px}.fm-staff form.inline button{width:auto;margin:0}
 @media(max-width:700px){.fm-form-grid{grid-template-columns:1fr}}
 .fm-staff .fm-btn-row{display:flex;gap:10px;flex-wrap:wrap}.fm-staff .fm-list input{margin:0}
+/* V2.12 Tema kuning & hitam: latar hitam pekat, kad bergradien, aksen kuning bercahaya */
+:root{--bg:#070708;--panel:#111113;--panel2:#18181b;--line:#26262b;--fg:#ececee;--muted:#8d8d96;--yellow:#ffd21a;--glow:rgba(255,210,26,.35)}
+body{background:radial-gradient(1200px 600px at 75% -10%,rgba(255,210,26,.06),transparent 60%),var(--bg);background-attachment:fixed}
+.panel,.tile,.fm-mini,.fm-col,.fm-steps li,.fm-repair .totals div,.fm-repair dl,.fm-tcard{background:linear-gradient(180deg,#141417,#0e0e10);border:1px solid var(--line);border-radius:20px;box-shadow:0 1px 0 rgba(255,255,255,.03) inset}
+.fm-tcard,.fm-repair .totals div,.fm-steps li{border-radius:14px}
+.fm-sidebar{background:#0b0b0c;border-right:1px solid #1c1c20}
+.fm-link{border-radius:12px;color:#c9c9cf}.fm-link:hover{background:#17171a;color:var(--fg)}
+.fm-link.is-active{background:linear-gradient(90deg,#ffd21a,#f5a800);color:#111;box-shadow:0 0 18px var(--glow),0 0 2px #ffd21a}
+.fm-group{color:#6c6c74}
+.fm-account{border-top-color:#1c1c20}
+.fm-breadcrumb{border-bottom-color:#1c1c20}
+button,.link-button,.fm-repair .btn{background:linear-gradient(180deg,#ffdc3d,#f2b600);color:#111;border-radius:12px;box-shadow:0 4px 18px rgba(255,200,0,.18)}
+button:hover,.link-button:hover,.fm-repair .btn:hover{box-shadow:0 4px 24px rgba(255,200,0,.35)}
+.ghost,.fm-repair .ghost,.fm-repair button.link{background:#17171a;color:var(--fg);border:1px solid #2c2c31;box-shadow:none}
+.fm-repair button.link{background:none;border:0;color:var(--yellow)}
+form input:not([type=hidden]),select,.fm-repair select,.fm-repair textarea,.fm-repair input:not([type=hidden]){background:#0c0c0e;border-color:#2a2a2f;border-radius:12px}
+form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0 0 3px rgba(255,210,26,.12);outline:0}
+.fm-rtabs a,.fm-filter a,.fm-repair .fm-chip,.fm-repair label.fm-chip{background:#141417;border-color:#2a2a2f;border-radius:999px}
+.fm-rtabs a.is-on{background:linear-gradient(90deg,#ffd21a,#f5a800);border-color:transparent;box-shadow:0 0 14px var(--glow)}
+.fm-filter a.is-on,.fm-dmg .fm-chip:has(input:checked){background:rgba(255,210,26,.12);border-color:#ffd21a;color:#ffe680}
+.fm-tabs span{border-radius:999px}.fm-tabs .is-on{background:#ffd21a;box-shadow:0 0 12px var(--glow)}
+.fm-repair table,.fm-repair table.fm-list{background:#0f0f11;border-color:var(--line);border-radius:16px}
+.fm-list th,.fm-tx th{background:#161619;color:#9a9aa3}.fm-list td,.fm-repair th,.fm-repair td,.fm-tx td{border-color:#1f1f23}
+.fm-list tbody tr:nth-child(even){background:#131315}.fm-list tbody tr:hover{background:#1b1a14}
+.fm-matrix th:first-child,.fm-matrix td:first-child{background:#0f0f11}.fm-matrix td.fm-cell{box-shadow:inset 0 0 0 3px #0f0f11}
+.fm-mini-icon,.fm-avatar{background:radial-gradient(circle at 30% 30%,#ffe56b,#f2b600);box-shadow:0 0 16px var(--glow)}
+.fm-avatar{border-color:#111113}
+.fm-welcome-top{background:radial-gradient(500px 220px at 20% 0%,rgba(255,210,26,.35),transparent 70%),linear-gradient(135deg,#2a2306,#0e0e10)}
+.dashboard .fm-col-main>.fm-card:nth-child(2),.dashboard .fm-col-main>.panel:nth-child(2){background:radial-gradient(600px 280px at 50% 110%,rgba(255,210,26,.22),transparent 70%),radial-gradient(400px 200px at 0% 0%,rgba(255,210,26,.10),transparent 70%),linear-gradient(180deg,#16150f,#0e0e10);border-color:#3a3214}
+.fm-grid{stroke:#1d1d21}.fm-grid-fill,.fm-gauge-bg{fill:#1d1d21;stroke:#1d1d21}.fm-grid-fill{stroke:none}
+.fm-s0{fill:#ffd21a;filter:drop-shadow(0 0 6px rgba(255,210,26,.65))}.fm-s1{fill:#8a7a3a}.fm-s2{fill:#f4f4f5}
+.fm-bg0{background:#ffd21a}.fm-bg1{background:#8a7a3a}.fm-bg2{background:#f4f4f5}
+.fm-gauge-on{stroke:#ffd21a;filter:drop-shadow(0 0 8px rgba(255,210,26,.7))}
+.fm-timeline{border-left-color:#26262b}.fm-timeline li::before{background:#ffd21a;border-color:#ffd21a;box-shadow:0 0 10px var(--glow)}
+.fm-demo-banner{background:#0f0e08;border-color:#3d340f}
+.kicker,.fm-col h4 span{color:#ffd21a;text-shadow:0 0 12px rgba(255,210,26,.35)}
+.fm-big,.fm-mini strong{color:#fff}
