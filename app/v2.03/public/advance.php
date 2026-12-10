@@ -17,12 +17,11 @@ function ad_year(array $years): int {
     return in_array($y, $years, true) ? $y : 0;
 }
 
-/** Butang tapis tahun: Semua tahun + setiap tahun yang ada permohonan. */
-function ad_years(array $years, int $year, callable $url): string {
-    if (!$years) return '';
-    $h = '<nav class="fm-filter fm-years" aria-label="Tahun"><a href="' . fe($url(0)) . '" class="' . ($year ? '' : 'is-on') . '">Semua tahun</a>';
-    foreach ($years as $y) $h .= '<a href="' . fe($url($y)) . '" class="' . ($y === $year ? 'is-on' : '') . '">' . $y . '</a>';
-    return $h . '</nav>';
+/** Dropdown tahun: Semua tahun + setiap tahun yang ada permohonan. */
+function ad_year_select(array $years, int $year): string {
+    $h = '<select name="year" aria-label="Tahun"><option value="">Semua tahun</option>';
+    foreach ($years as $y) $h .= '<option value="' . $y . '"' . ($y === $year ? ' selected' : '') . '>' . $y . '</option>';
+    return $h . '</select>';
 }
 
 function ad_pill(string $st): string {
@@ -185,18 +184,18 @@ try {
         };
         $filter = '<nav class="fm-filter" aria-label="Jenis">';
         foreach (['' => 'Semua jenis'] + FmStaffRequests::KINDS as $k => $label) $filter .= '<a href="' . fe($url(['kind' => $k])) . '" class="' . ($k ? 'fm-kind-f fm-k-' . $k : '') . ($kind === $k ? ' is-on' : '') . '">' . fe($label) . '</a>';
-        $filter .= '</nav>' . ad_years($years, $year, fn (int $y) => $url(['year' => $y ?: '']));
+        $filter .= '</nav>';
         $opts = '<option value="">Semua cawangan</option>';
         foreach ($branches as $b) $opts .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
         $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php"><input type="hidden" name="status" value="' . fe($status) . '">'
-            . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '') . ($year ? '<input type="hidden" name="year" value="' . $year . '">' : '')
-            . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select><button type="submit">Tapis</button>'
-            . ($search !== '' || $branch ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => ''])) . '">Kosongkan</a>' : '') . '</form>';
+            . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '')
+            . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
+            . ($search !== '' || $branch || $year ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => ''])) . '">Kosongkan</a>' : '') . '</form>';
         ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $tab === 'all' ? '' : $tab, $kind, 0, $year, $search, $branch), true), $tab);
     }
     $years = $svc->years($u);
     $year = ad_year($years);
-    ad_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="advance.php?new=advance">+ Advance</a><a class="btn" href="advance.php?new=loan">+ Pinjaman</a></div></div>' . ad_years($years, $year, fn (int $y) => 'advance.php' . ($y ? '?year=' . $y : '')) . ad_table($svc->list($u, '', '', 0, $year), false), 'mine');
+    ad_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="advance.php?new=advance">+ Advance</a><a class="btn" href="advance.php?new=loan">+ Pinjaman</a></div></div>' . ($years ? '<form class="filters fm-adv-year" method="get" action="advance.php">' . ad_year_select($years, $year) . '<button type="submit">Tapis</button></form>' : '') . ad_table($svc->list($u, '', '', 0, $year), false), 'mine');
 } catch (Throwable $ex) {
     error_log('Fix Mobile testing staff requests unavailable: ' . $ex::class);
     fail_page(503);
