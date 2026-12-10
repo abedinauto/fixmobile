@@ -22,6 +22,7 @@ function st_page(array $actor, string $title, string $body): never {
 <?php fm_shell_start($actor, 'staff', 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
+function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
 function st_branch_opts(array $branches): array { $o = []; foreach ($branches as $b) $o[(string) $b['id']] = (string) $b['name']; return $o; }
 
 function st_list(array $rows, array $f, array $branches, string $notice, array $pos): string {
@@ -73,8 +74,9 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     $base = 'staff.php?u=' . rawurlencode($u);
     $h = '<p><a href="staff.php">&larr; Senarai staf</a></p><div class="fm-thead"><h2>' . fe($p['full_name'] ?? $u) . '</h2>'
         . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>')
-        . '<span class="fm-tech">' . fe(($p['branch_name'] ?? 'Tiada cawangan') . ' · ' . ($GLOBALS['st_pos_all'][$p['position'] ?? ''] ?? FmStaffProfiles::ROLES[$p['role']])) . '</span></div>'
-        . '<nav class="fm-rtabs fm-htabs" aria-label="Profil staf">';
+        . '<span class="fm-tech">' . fe(($p['branch_name'] ?? 'Tiada cawangan') . ' · ' . ($GLOBALS['st_pos_all'][$p['position'] ?? ''] ?? FmStaffProfiles::ROLES[$p['role']])) . '</span>'
+        . '<a class="btn ghost fm-print-link" href="' . fe($base . '&print=1') . '">Cetak rekod</a>'
+        . '</div><nav class="fm-rtabs fm-htabs" aria-label="Profil staf">';
     foreach ($tabs as $k => $label) $h .= '<a href="' . fe($base . '&section=' . $k) . '"' . ($k === $tab ? ' class="is-on" aria-current="page"' : '') . '>' . fe($label) . '</a>';
     $h .= '</nav>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($message !== '' ? '<p class="error" role="alert">' . fe($message) . '</p>' : '');
     $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '">';
@@ -92,7 +94,9 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     }
     $v = $old ?: [
         'full_name' => $p['full_name'] ?? '', 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
-        'position' => $p['position'] ?? '', 'employment_type' => $p['employment_type'] ?? '', 'start_date' => $p['start_date'] ?? '',
+        'position' => $p['position'] ?? '', 'employment_type' => $p['employment_type'] ?? '', 'start_date' => $p['start_date'] ?? '', 'appointed_date' => $p['appointed_date'] ?? '',
+        'postcode' => $p['postcode'] ?? '', 'state' => $p['state'] ?? '',
+        'allowance' => st_rm(isset($p['allowance_sen']) ? (int) $p['allowance_sen'] : null), 'attendance_allowance' => st_rm(isset($p['attendance_allowance_sen']) ? (int) $p['attendance_allowance_sen'] : null),
         'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '', 'address' => $p['address'] ?? '', 'emergency_name' => $p['emergency_name'] ?? '', 'emergency_phone' => $p['emergency_phone'] ?? '',
         'bank_name' => $p['bank_name'] ?? '', 'bank_acc' => $p['bank_acc'] ?? '', 'salary' => $p['salary_sen'] !== null ? number_format((int) $p['salary_sen'] / 100, 2, '.', '') : '',
         'commission' => $p['commission_bp'] !== null ? rtrim(rtrim(number_format((int) $p['commission_bp'] / 100, 2, '.', ''), '0'), '.') : '', 'epf_no' => $p['epf_no'] ?? '', 'socso_no' => $p['socso_no'] ?? '',
@@ -102,12 +106,15 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     $fields = match ($tab) {
         'personal' => st_in('Nama penuh', 'full_name', $v, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $v, $errors, 'text', 'maxlength="14"')
             . st_in('Tarikh lahir', 'dob', $v, $errors, 'date') . $sel('Jantina', 'gender', FmStaffProfiles::GENDERS) . $sel('Status perkahwinan', 'marital', FmStaffProfiles::MARITAL)
-            . st_in('Warganegara', 'nationality', $v, $errors, 'text', 'maxlength="40"'),
-        'employment' => $sel('Jawatan', 'position', $GLOBALS['st_pos'] + (isset($GLOBALS['st_pos_all'][$v['position'] ?? '']) ? [$v['position'] => $GLOBALS['st_pos_all'][$v['position']]] : [])) . $sel('Jenis pekerjaan', 'employment_type', FmStaffProfiles::EMPLOYMENT) . st_in('Tarikh mula', 'start_date', $v, $errors, 'date'),
+            . st_in('Warganegara', 'nationality', $v, $errors, 'text', 'maxlength="40"')
+            . '<label>Umur<input type="text" value="' . fe(($a = FmStaffProfiles::age($p['dob'] ?? null, $p['ic'] ?? null)) === null ? '-' : $a . ' tahun') . '" readonly disabled><span class="muted small">Dikira dari tarikh lahir atau No. IC</span></label>',
+        'employment' => $sel('Jawatan', 'position', $GLOBALS['st_pos'] + (isset($GLOBALS['st_pos_all'][$v['position'] ?? '']) ? [$v['position'] => $GLOBALS['st_pos_all'][$v['position']]] : [])) . $sel('Jenis pekerjaan', 'employment_type', FmStaffProfiles::EMPLOYMENT) . st_in('Tarikh sertai', 'start_date', $v, $errors, 'date') . st_in('Tarikh lantikan', 'appointed_date', $v, $errors, 'date'),
         'contact' => st_in('No. telefon', 'phone', $v, $errors, 'tel', 'maxlength="20"') . st_in('E-mel', 'email', $v, $errors, 'email', 'maxlength="120"')
-            . st_in('Alamat', 'address', $v, $errors, 'text', 'maxlength="255"') . st_in('Waris kecemasan', 'emergency_name', $v, $errors, 'text', 'maxlength="120"') . st_in('Telefon waris', 'emergency_phone', $v, $errors, 'tel', 'maxlength="20"'),
+            . st_in('Alamat', 'address', $v, $errors, 'text', 'maxlength="255"') . st_in('Poskod', 'postcode', $v, $errors, 'text', 'maxlength="5" inputmode="numeric"')
+            . $sel('Negeri', 'state', array_combine(FmStaffProfiles::STATES, FmStaffProfiles::STATES)) . st_in('Waris kecemasan', 'emergency_name', $v, $errors, 'text', 'maxlength="120"') . st_in('Telefon waris', 'emergency_phone', $v, $errors, 'tel', 'maxlength="20"'),
         'payroll' => st_in('Bank', 'bank_name', $v, $errors, 'text', 'maxlength="40" placeholder="cth. Maybank"') . st_in('No. akaun', 'bank_acc', $v, $errors, 'text', 'maxlength="24" inputmode="numeric"')
-            . st_in('Gaji pokok (RM)', 'salary', $v, $errors, 'text', 'inputmode="decimal"') . st_in('Komisen repair (%)', 'commission', $v, $errors, 'text', 'inputmode="decimal"')
+            . st_in('Gaji pokok (RM)', 'salary', $v, $errors, 'text', 'inputmode="decimal"') . st_in('Elaun (RM)', 'allowance', $v, $errors, 'text', 'inputmode="decimal"')
+            . st_in('Elaun kehadiran (RM)', 'attendance_allowance', $v, $errors, 'text', 'inputmode="decimal"') . st_in('Komisen repair (%)', 'commission', $v, $errors, 'text', 'inputmode="decimal"')
             . st_in('No. KWSP', 'epf_no', $v, $errors, 'text', 'maxlength="20"') . st_in('No. PERKESO', 'socso_no', $v, $errors, 'text', 'maxlength="20"'),
         default => $sel('Tahap pendidikan', 'edu_level', FmStaffProfiles::EDU) . st_in('Institusi', 'edu_institution', $v, $errors, 'text', 'maxlength="120"')
             . st_in('Bidang', 'edu_field', $v, $errors, 'text', 'maxlength="120"') . st_in('Tahun tamat', 'edu_year', $v, $errors, 'number', 'min="1950" max="2100"'),
@@ -119,11 +126,37 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
         $h .= '<section class="panel fm-card"><h3>Ringkasan</h3><div class="fm-mini-stats fm-inv-stats">'
             . '<div class="fm-mini"><span><span class="muted small">Tiket repair bulan ini</span><strong>' . (int) $p['tickets_month'] . '</strong></span></div>'
             . '<div class="fm-mini"><span><span class="muted small">Tiket aktif</span><strong>' . (int) $p['tickets_active'] . '</strong></span></div>'
-            . '<div class="fm-mini"><span><span class="muted small">Mula kerja</span><strong>' . fe($p['start_date'] ?? '-') . '</strong></span></div></div></section>';
+            . '<div class="fm-mini"><span><span class="muted small">Tarikh sertai</span><strong>' . fe($p['start_date'] ?? '-') . '</strong></span></div></div></section>';
     }
     return $h;
 }
 
+function st_record(array $p): string {
+    $row = fn (string $k, ?string $v) => '<div class="fm-rec-row"><dt>' . fe($k) . '</dt><dd>' . fe($v === null || $v === '' ? '-' : $v) . '</dd></div>';
+    $rm = fn ($sen) => $sen === null ? null : 'RM ' . number_format((int) $sen / 100, 2);
+    $opt = fn (array $o, $k) => $k === null ? null : ($o[$k] ?? $k);
+    $age = FmStaffProfiles::age($p['dob'] ?? null, $p['ic'] ?? null);
+    $sec = fn (string $t, string $rows) => '<section class="fm-rec-sec"><h2>' . fe($t) . '</h2><dl>' . $rows . '</dl></section>';
+    return '<div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>REKOD STAF</small></div><span>Dicetak ' . fe(date('d/m/Y')) . '</span></div>'
+        . $sec('Maklumat peribadi', $row('Nama pekerja', $p['full_name'] ?? null) . $row('Kad pengenalan', $p['ic'] ?? null) . $row('Tarikh lahir', $p['dob'] ?? null)
+            . $row('Umur', $age === null ? null : $age . ' tahun') . $row('Jantina', $opt(FmStaffProfiles::GENDERS, $p['gender'] ?? null)) . $row('Warganegara', $p['nationality'] ?? null)
+            . $row('E-mel', $p['email'] ?? null) . $row('No. telefon', $p['phone'] ?? null) . '<div class="fm-rec-row wide"><dt>Alamat</dt><dd>' . fe(($p['address'] ?? '') ?: '-') . '</dd></div>'
+            . $row('Poskod', $p['postcode'] ?? null) . $row('Negeri', $p['state'] ?? null)
+            . $row('Taraf pendidikan', $opt(FmStaffProfiles::EDU, $p['edu_level'] ?? null)) . $row('Status perkahwinan', $opt(FmStaffProfiles::MARITAL, $p['marital'] ?? null)))
+        . $sec('Maklumat kerja', $row('Skop kerja', $GLOBALS['st_pos_all'][$p['position'] ?? ''] ?? null) . $row('Jawatan', $opt(FmStaffProfiles::EMPLOYMENT, $p['employment_type'] ?? null))
+            . $row('Cawangan', $p['branch_name'] ?? null) . $row('Status', (int) $p['active'] === 1 ? 'Aktif' : 'Disekat')
+            . $row('Gaji basic', $rm($p['salary_sen'] ?? null)) . $row('Elaun', $rm($p['allowance_sen'] ?? null)) . $row('Elaun kehadiran', $rm($p['attendance_allowance_sen'] ?? null))
+            . $row('Tarikh sertai', $p['start_date'] ?? null) . $row('Tarikh lantikan', $p['appointed_date'] ?? null))
+        . $sec('Maklumat akaun', $row('No. akaun', $p['bank_acc'] ?? null) . $row('Bank', $p['bank_name'] ?? null) . $row('No. KWSP', $p['epf_no'] ?? null) . $row('No. PERKESO', $p['socso_no'] ?? null))
+        . $sec('Maklumat waris', $row('Nama waris', $p['emergency_name'] ?? null) . $row('No. telefon waris', $p['emergency_phone'] ?? null))
+        . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
+}
+function st_print(array $p): never {
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body class="fm-rec-body">
+<p class="fm-rec-bar"><a href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
+<main class="fm-rec"><?=st_record($p)?></main></body></html><?php
+    exit;
+}
 function st_positions(array $rows, string $notice, string $error): string {
     $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="position">';
     $h = '<p><a href="staff.php">&larr; Senarai staf</a></p><h2>Jawatan</h2>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
@@ -193,6 +226,7 @@ try {
     if (isset($_GET['u'])) {
         $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
         if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
+        if (isset($_GET['print'])) st_print($p);
         $tab = fm_section($_GET['section'] ?? null, fm_staff_sections(), 'personal');
         if ($tab === null) { http_response_code(404); exit; }
         st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));

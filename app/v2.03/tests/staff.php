@@ -76,6 +76,17 @@ try {
     check($sp->savePosition($own, 999999, 'ZZ Jawatan X', '', true)['ok'] === false, 'unknown position id rejected');
     $db->exec("UPDATE fm_v2_staff_profiles SET position = NULL WHERE position = " . $db->quote($code));
     $db->exec("DELETE FROM fm_v2_positions WHERE name LIKE 'ZZ Jawatan%'");
+    // Rekod penuh (V2.13)
+    check($sp->save($own, 'zz_sp_satu', 'contact', ['postcode' => '17030', 'state' => 'Kelantan'])['ok'], 'save postcode + state');
+    check($sp->save($own, 'zz_sp_satu', 'contact', ['postcode' => '1703'])['ok'] === false && $sp->save($own, 'zz_sp_satu', 'contact', ['state' => 'Narnia'])['ok'] === false, 'bad postcode/state rejected');
+    check($sp->save($own, 'zz_sp_satu', 'payroll', ['salary' => '1500', 'allowance' => '150.50', 'attendance_allowance' => '0'])['ok'], 'save allowances');
+    check($sp->save($own, 'zz_sp_satu', 'payroll', ['allowance' => 'abc'])['ok'] === false, 'bad allowance rejected');
+    check($sp->save($own, 'zz_sp_satu', 'employment', ['start_date' => '2024-05-15', 'appointed_date' => '2025-03-01'])['ok'], 'save appointed date');
+    $p = $sp->find($own, 'zz_sp_satu');
+    check($p['postcode'] === '17030' && $p['state'] === 'Kelantan' && (int) $p['allowance_sen'] === 15050 && (int) $p['attendance_allowance_sen'] === 0 && $p['appointed_date'] === '2025-03-01', 'record fields stored');
+    $today = new DateTimeImmutable('2026-12-10');
+    check(FmStaffProfiles::age('2000-12-11', null, $today) === 25 && FmStaffProfiles::age('2000-12-10', null, $today) === 26, 'age from DOB');
+    check(FmStaffProfiles::age(null, '990910-03-0000', $today) === 27 && FmStaffProfiles::age(null, '050101-03-0000', $today) === 21 && FmStaffProfiles::age(null, null, $today) === null && FmStaffProfiles::age(null, '991399-00-0000', $today) === null, 'age from IC');
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {
