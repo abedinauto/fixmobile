@@ -157,7 +157,7 @@ final class FmInventoryPages
     /** @param array{brand?:list<string>,colour?:list<string>} $sug */
     public static function newItem(string $csrf, bool $owner, array $branches, array $old = [], array $errors = [], array $sug = [], int $nextBarcode = 0): string
     {
-        $html = '<div class="row"><h2>Item baru</h2><a href="inventory.php">&larr; Stok</a></div><form method="post" action="inventory.php" enctype="multipart/form-data" class="panel fm-card fm-item-form">' . self::act('create', 0) . self::hidden($csrf);
+        $html = '<div class="row"><h2>Item baru</h2><a class="fm-back" href="inventory.php">&larr; Stok</a></div><form method="post" action="inventory.php" enctype="multipart/form-data" class="panel fm-card fm-item-form">' . self::act('create', 0) . self::hidden($csrf);
         foreach (['branch_id', 'qty'] as $k) {
             if (isset($errors[$k]) && ($owner || $k !== 'qty')) {
                 $html .= '<p class="error" role="alert">' . fe($errors[$k]) . '</p>';
@@ -170,7 +170,7 @@ final class FmInventoryPages
     {
         $manage = fm_can($user, 'parts.manage');
         $id = (int) $r['id'];
-        $html = '<p><a href="inventory.php">&larr; Stok</a></p><div class="fm-thead"><h2>' . fe($r['name']) . '</h2>' . self::level($r) . '<span class="fm-tech">' . fe($r['branch_name']) . '</span></div>'
+        $html = '<p><a class="fm-back" href="inventory.php">&larr; Stok</a></p><div class="fm-thead"><h2>' . fe($r['name']) . '</h2>' . self::level($r) . '<span class="fm-tech">' . fe($r['branch_name']) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . '<div class="fm-ticket"><div class="fm-tmain"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran</h3></div>'
             . (!empty($r['image']) ? '<img class="fm-item-img" src="inventory.php?img=' . $id . '" alt="Gambar ' . fe($r['name']) . '">' : '') . '<dl>'
@@ -247,7 +247,7 @@ final class FmInventoryPages
                 $b[(string) $br['id']] = (string) $br['name'];
             }
         }
-        $html = '<div class="row"><h2>Minta stok</h2><a href="inventory.php?view=transfers">&larr; Pindah stok</a></div>'
+        $html = '<div class="row"><h2>Minta stok</h2><a class="fm-back" href="inventory.php?view=transfers">&larr; Pindah stok</a></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . '<form method="get" action="inventory.php" class="panel fm-card inline"><input type="hidden" name="view" value="transfer_new">'
             . '<label class="grow">Minta dari cawangan' . self::select('from', $b, $from > 0 ? (string) $from : '') . '</label>';
@@ -281,7 +281,7 @@ final class FmInventoryPages
     {
         $id = (int) $t['id'];
         $acts = FmTransfers::actions($user, $t);
-        $html = '<p><a href="inventory.php?view=transfers">&larr; Pindah stok</a></p><div class="fm-thead"><h2>' . fe($t['transfer_no']) . '</h2>' . self::tstatus((string) $t['status'])
+        $html = '<p><a class="fm-back" href="inventory.php?view=transfers">&larr; Pindah stok</a></p><div class="fm-thead"><h2>' . fe($t['transfer_no']) . '</h2>' . self::tstatus((string) $t['status'])
             . '<span class="fm-tech">' . fe($t['from_name']) . ' → ' . fe($t['to_name']) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '');
         $steps = [['Diminta', $t['requested_name'], $t['requested_at']], ['Dihantar', $t['shipped_name'], $t['shipped_at']], ['Diterima', $t['received_name'], $t['received_at']]];

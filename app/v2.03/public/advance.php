@@ -31,7 +31,7 @@ function ad_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['advance.php', 'Menunggu'], 'approved' => ['advance.php?status=approved', 'Untuk dibayar'], 'all' => ['advance.php?status=all', 'Semua']]
         : ['mine' => ['advance.php', 'Permohonan saya'], 'advance' => ['advance.php?new=advance', 'Mohon advance'], 'loan' => ['advance.php?new=loan', 'Mohon pinjaman']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"><script src="fm.js" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.18.6"><script src="fm.js" defer></script></head><body>
 <?php fm_shell_start($u, 'advance', 'Advance & pinjaman / ' . $title); ?><div class="fm-repair fm-inv fm-adv"><nav class="fm-rtabs" aria-label="Advance & pinjaman"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -153,7 +153,7 @@ function ad_detail(array $u, array $r, string $error = ''): string {
     if (!$owner && $r['status'] === 'pending') {
         $h .= '<form class="fm-narrow" method="post" action="advance.php">' . $csrf . '<button class="ghost" type="submit" name="do" value="cancel">Batal permohonan</button></form>';
     }
-    return '<p><a href="advance.php">&larr; Senarai</a></p>' . $h;
+    return '<p><a class="fm-back" href="advance.php">&larr; Senarai</a></p>' . $h;
 }
 
 function ad_bulk(array $rows, string $back, string $error = ''): string {
@@ -163,12 +163,12 @@ function ad_bulk(array $rows, string $back, string $error = ''): string {
         . '<div class="fm-adv-auto"><div><span class="muted small">Bilangan</span><strong>' . count($rows) . ' permohonan</strong></div><div><span class="muted small">Jumlah</span><strong>' . ad_rm($total) . '</strong></div></div>'
         . '<table class="fm-list fm-bulk-list"><thead><tr><th>No.</th><th>Staf</th><th>Jenis</th><th>Jumlah</th></tr></thead><tbody>';
     foreach ($rows as $r) $h .= '<tr><td><input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</td><td>' . fe($r['full_name']) . '</td><td><span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td></tr>';
-    return '<p><a href="' . fe($back) . '">&larr; Senarai</a></p>' . $h . '</tbody></table><label>Cara bayaran (untuk semua)' . ad_pay_select() . '</label>'
+    return '<p><a class="fm-back" href="' . fe($back) . '">&larr; Senarai</a></p>' . $h . '</tbody></table><label>Cara bayaran (untuk semua)' . ad_pay_select() . '</label>'
         . '<div class="fm-btn-row"><button type="submit" name="do" value="bulk_paid">Sahkan bayar ' . count($rows) . ' permohonan</button><a class="btn ghost" href="' . fe($back) . '">Batal</a></div></form>';
 }
 function ad_edit(array $r, array $old = [], array $errors = []): string {
     $v = $old + ['amount' => number_format((int) $r['amount_sen'] / 100, 2, '.', ''), 'months' => (string) ($r['months'] ?? ''), 'note' => (string) ($r['note'] ?? '')];
-    $h = '<p><a href="advance.php?id=' . (int) $r['id'] . '">&larr; ' . fe(FmStaffRequests::no($r)) . '</a></p><form class="panel fm-card fm-narrow" method="post" action="advance.php">'
+    $h = '<p><a class="fm-back" href="advance.php?id=' . (int) $r['id'] . '">&larr; ' . fe(FmStaffRequests::no($r)) . '</a></p><form class="panel fm-card fm-narrow" method="post" action="advance.php">'
         . '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . (int) $r['id'] . '">'
         . '<h3>Edit ' . fe(FmStaffRequests::no($r)) . ' · ' . fe($r['full_name']) . '</h3>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
         . '<label>Jumlah (RM)<input name="amount" required inputmode="decimal" value="' . fe($v['amount']) . '"' . ($r['kind'] === 'loan' ? ' data-adv="amount"' : '') . '>' . ad_err($errors, 'amount') . '</label>';
