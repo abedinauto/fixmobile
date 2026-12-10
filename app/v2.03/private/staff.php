@@ -550,6 +550,18 @@ final class FmStaffRequests
         return array_map('intval', $r ?: []);
     }
 
+    /** Owner tanda beberapa permohonan diluluskan sebagai dibayar. @return array{done:list<int>,failed:list<int>} */
+    public function payMany(array $u, array $ids, string $payMethod): array
+    {
+        if (!self::canDecide($u) || !isset(self::PAY[$payMethod])) throw new DomainException('Akses ditolak.');
+        $done = $failed = [];
+        foreach (array_slice(array_values(array_unique(array_map('intval', $ids))), 0, 200) as $id) {
+            if ($id <= 0) continue;
+            if ($this->act($u, $id, 'paid', '', $payMethod)['ok']) $done[] = $id; else $failed[] = $id;
+        }
+        return ['done' => $done, 'failed' => $failed];
+    }
+
     /** Owner ubah jumlah / tempoh / catatan semasa masih menunggu. @return array{ok:bool,errors?:array<string,string>} */
     public function edit(array $u, int $id, array $in): array
     {

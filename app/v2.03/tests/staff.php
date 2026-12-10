@@ -130,6 +130,12 @@ try {
     check(count($rq->list($own, '', '', 0, 0, 'zz_sp_sat')) === 2 && $rq->list($own, '', '', 0, 0, 'zz_tiada_xx') === [] && $rq->list($own, '', '', 0, 0, '%') === [], 'search staff name (LIKE escaped)');
     $bid = (int) ($db->query('SELECT branch_id FROM fm_v2_users WHERE id = ' . (int) $su['id'])->fetchColumn() ?: 0);
     check($bid === 0 ? $rq->list($own, '', '', 0, 0, 'zz_sp_satu', 999999) === [] : count($rq->list($own, '', '', 0, 0, 'zz_sp_satu', $bid)) === 2, 'branch filter');
+    $b1 = $rq->submit($su, 'advance', ['amount' => '100', 'pay_method' => 'cash']);
+    $b2 = $rq->submit($su, 'advance', ['amount' => '50', 'pay_method' => 'cash']);
+    $rq->act($own, $b1['id'], 'approve'); $rq->act($own, $b2['id'], 'approve');
+    $denied = false; try { $rq->payMany($su, [$b1['id']], 'cash'); } catch (DomainException) { $denied = true; }
+    $pm = $rq->payMany($own, [$b1['id'], $b2['id'], $adv['id'], 0], 'cash');
+    check($denied && $pm['done'] === [$b1['id'], $b2['id']] && $pm['failed'] === [$adv['id']] && $rq->find($own, $b2['id'])['status'] === 'paid', 'bulk pay approved only');
     $l2 = $rq->submit($su, 'loan', ['amount' => '1500', 'months' => '6', 'reason' => 'motor', 'bank_name' => 'Bank Ujian', 'bank_acc' => '000011112222']);
     $denied = false; try { $rq->edit($su, $l2['id'], ['amount' => '100']); } catch (DomainException) { $denied = true; }
     check($l2['ok'] && $denied, 'staff cannot edit');

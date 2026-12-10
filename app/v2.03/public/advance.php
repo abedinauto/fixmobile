@@ -61,11 +61,17 @@ function ad_actions(array $r, string $back): string {
 }
 function ad_table(array $rows, bool $owner, string $back = 'advance.php'): string {
     if (!$rows) return '<section class="panel fm-card"><p class="muted">Tiada permohonan.</p></section>';
-    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list"><thead><tr><th>No.</th>' . ($owner ? '<th>Staf</th>' : '') . '<th>Jenis</th><th>Jumlah</th><th>Butiran</th><th>Status</th><th>Tarikh</th><th>' . ($owner ? 'Tindakan' : '') . '</th></tr></thead><tbody>';
+    $bulk = $owner && array_filter($rows, fn ($r) => $r['status'] === 'approved');
+    $h = '';
+    if ($bulk) {
+        $h .= '<form id="fm-bulk" class="fm-bulk" method="post" action="advance.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="back" value="' . fe($back) . '">'
+            . '<span class="muted small">Tandakan permohonan <strong>Diluluskan</strong> untuk dibayar sekali gus.</span><span class="fm-bulk-count" data-fm-count hidden></span><button type="submit" name="do" value="bulk_review">Bayar yang dipilih</button></form>';
+    }
+    $h .= '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list"><thead><tr>' . ($bulk ? '<th class="fm-chk"><input type="checkbox" data-fm-all="ids[]" aria-label="Pilih semua yang diluluskan"></th>' : '') . '<th>No.</th>' . ($owner ? '<th>Staf</th>' : '') . '<th>Jenis</th><th>Jumlah</th><th>Butiran</th><th>Status</th><th>Tarikh</th><th>' . ($owner ? 'Tindakan' : '') . '</th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $det = $r['kind'] === 'loan' ? (int) $r['months'] . ' bulan · ' . ad_rm($r['monthly_sen']) . '/bulan<span class="muted small">' . fe(FmStaffRequests::REASONS[$r['reason']] ?? '-') . ($r['reason_note'] ? ': ' . fe($r['reason_note']) : '') . '</span>'
             : fe($r['pay_method'] ? FmStaffRequests::PAY[$r['pay_method']] : 'Cara bayaran belum dipilih') . ($r['note'] ? '<span class="muted small">' . fe($r['note']) . '</span>' : '');
-        $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '"><td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
+        $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '">' . ($bulk ? '<td class="fm-chk">' . ($r['status'] === 'approved' ? '<input type="checkbox" name="ids[]" value="' . (int) $r['id'] . '" form="fm-bulk" data-sen="' . (int) $r['amount_sen'] . '" aria-label="Pilih ' . fe(FmStaffRequests::no($r)) . '">' : '') . '</td>' : '') . '<td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
             . ($owner ? '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>' : '')
             . '<td><span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td><td>' . $det . '</td><td>' . ad_pill((string) $r['status']) . '</td>'
             . '<td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td><td>' . ($owner ? ad_actions($r, $back) : '<a class="btn ghost" href="advance.php?id=' . (int) $r['id'] . '">Buka</a>') . '</td></tr>';
@@ -136,6 +142,18 @@ function ad_detail(array $u, array $r, string $error = ''): string {
     return '<p><a href="advance.php">&larr; Senarai</a></p>' . $h;
 }
 
+function ad_bulk(array $rows, string $back, string $error = ''): string {
+    $total = array_sum(array_map(fn ($r) => (int) $r['amount_sen'], $rows));
+    $h = '<form class="panel fm-card fm-narrow" method="post" action="advance.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="back" value="' . fe($back) . '">'
+        . '<h3>Sahkan bayaran sekali gus</h3>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+        . '<div class="fm-adv-auto"><div><span class="muted small">Bilangan</span><strong>' . count($rows) . ' permohonan</strong></div><div><span class="muted small">Jumlah</span><strong>' . ad_rm($total) . '</strong></div></div>'
+        . '<table class="fm-list fm-bulk-list"><thead><tr><th>No.</th><th>Staf</th><th>Jenis</th><th>Jumlah</th></tr></thead><tbody>';
+    foreach ($rows as $r) $h .= '<tr><td><input type="hidden" name="ids[]" value="' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</td><td>' . fe($r['full_name']) . '</td><td><span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td></tr>';
+    $sel = '<select name="pay_method" required><option value="">Pilih</option>';
+    foreach (FmStaffRequests::PAY as $k => $label) $sel .= '<option value="' . $k . '">' . fe($label) . '</option>';
+    return '<p><a href="' . fe($back) . '">&larr; Senarai</a></p>' . $h . '</tbody></table><label>Cara bayaran (untuk semua)' . $sel . '</select></label>'
+        . '<div class="fm-btn-row"><button type="submit" name="do" value="bulk_paid">Sahkan bayar ' . count($rows) . ' permohonan</button><a class="btn ghost" href="' . fe($back) . '">Batal</a></div></form>';
+}
 function ad_edit(array $r, array $old = [], array $errors = []): string {
     $v = $old + ['amount' => number_format((int) $r['amount_sen'] / 100, 2, '.', ''), 'months' => (string) ($r['months'] ?? ''), 'note' => (string) ($r['note'] ?? '')];
     $h = '<p><a href="advance.php?id=' . (int) $r['id'] . '">&larr; ' . fe(FmStaffRequests::no($r)) . '</a></p><form class="panel fm-card fm-narrow" method="post" action="advance.php">'
@@ -177,6 +195,21 @@ try {
             if (!$res['ok']) { http_response_code(422); ad_page($u, $kind === 'loan' ? 'Mohon pinjaman' : 'Mohon advance', ad_form($u, $kind, $me, $in, $res['errors']), $kind); }
             $_SESSION['adv_notice'] = 'Permohonan dihantar. Owner akan semak.';
             redirect('advance.php?id=' . $res['id']);
+        }
+        if ($do === 'bulk_review' || $do === 'bulk_paid') {
+            if (!$owner) fail_page(403);
+            $ids = array_values(array_filter(array_map(static fn ($v) => is_string($v) && ctype_digit($v) ? (int) $v : 0, is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [])));
+            $back = ad_back(ad_str($_POST, 'back', 300) ?: 'advance.php?status=approved');
+            $rows = array_values(array_filter(array_map(fn (int $i) => $svc->find($u, $i), array_slice(array_unique($ids), 0, 200)), fn ($r) => $r !== null && $r['status'] === 'approved'));
+            if (!$rows) { $_SESSION['adv_notice'] = 'Tiada permohonan diluluskan dipilih.'; redirect($back); }
+            if ($do === 'bulk_paid') {
+                $pm = ad_str($_POST, 'pay_method', 10);
+                if (!isset(FmStaffRequests::PAY[$pm])) { http_response_code(422); ad_page($u, 'Bayar sekali gus', ad_bulk($rows, $back, 'Pilih cara bayaran.'), 'approved'); }
+                $res = $svc->payMany($u, array_map(fn ($r) => (int) $r['id'], $rows), $pm);
+                $_SESSION['adv_notice'] = count($res['done']) . ' permohonan ditanda dibayar.' . ($res['failed'] ? ' ' . count($res['failed']) . ' gagal (status sudah berubah).' : '');
+                redirect($back);
+            }
+            ad_page($u, 'Bayar sekali gus', ad_bulk($rows, $back), 'approved');
         }
         $id = ctype_digit(ad_str($_POST, 'id', 12)) ? (int) $_POST['id'] : 0;
         if ($do === 'edit') {

@@ -179,3 +179,6 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 /* V2.16 waranti & tak dapat dibaiki */
 .fm-repair .s-rejected{background:#4a2f14;color:#ffc58a}.fm-subtabs{margin:-4px 0 12px}.fm-subtabs a{font-size:12px;padding:6px 12px}
 .fm-repair a.fm-act-pay{background:#16a34a;color:#fff;font-size:12px;font-weight:900;letter-spacing:.3px}.fm-repair a.fm-act-edit{color:#fff}.fm-repair a.fm-act-view{color:#f1f1f4}
+.fm-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 12px;padding:10px 14px;border:1px solid #1f5f3a;border-radius:12px;background:rgba(61,220,132,.06)}.fm-bulk .muted{flex:1;min-width:200px}.fm-repair .fm-bulk button{width:auto;margin:0;background:#16a34a;color:#fff;box-shadow:none}.fm-bulk-count{font-weight:800;color:#3ddc84}.fm-list th.fm-chk,.fm-list td.fm-chk{width:36px;padding-right:0;text-align:center}.fm-chk input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#3ddc84;cursor:pointer}
+.fm-repair table.fm-bulk-list{display:table;width:100%;max-width:100%;margin:14px 0;box-sizing:border-box}
+.fm-adv table.fm-bulk-list{min-width:0}
