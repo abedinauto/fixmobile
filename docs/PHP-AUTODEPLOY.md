@@ -57,3 +57,7 @@ No new runtime files. Adds `sql/testing-warranty.sql` (never run by the runner; 
 ## V2.17 POS runner update (pending owner review)
 
 Adds ONE new public entry `pos.php` (to `public`, `entries` and `files`; may be absent before first deploy), `private/pos.php`, `tests/pos.php`, and `sql/testing-pos.sql` (never run by the runner; creates `fm_v2_sales`, `fm_v2_sale_items`, `fm_v2_sale_payments`). Preflight also checks the V2.16 warranty columns/table and the POS tables. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`.
+
+## V2.18 Item baru (borang ADD ITEM lama) runner update
+
+No new public files. Adds `sql/testing-items.sql` (never run by the runner; new `fm_v2_parts` columns brand, colour, point, pointshop, warranty_months, promo_sen, image) and preflight checks those columns. Import the SQL manually first (after `testing-inventory.sql`), then reinstall the runner by hand and confirm `grep -c testing-items.sql ~/fixmobile-deploy/sync-php.sh` prints 1. Item pictures are stored OUTSIDE public in `<runtime>/uploads/items` (dir 0700, files 0600, random names, JPG/PNG/WEBP up to 2 MB, real type checked) and served only through `inventory.php?img=ID` to users who can see that item. CSP now adds `img-src 'self'`. `inventory.php` now loads `fm.js` (margin % and jumlah stok).

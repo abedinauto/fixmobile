@@ -10,7 +10,7 @@ function inv_page(array $u, string $title, string $body, string $tab = ''): neve
     if (fm_can($u, 'inventory.matrix')) $tabs['matrix'] = ['inventory.php?view=matrix', 'Matriks cawangan'];
     $tabs['transfers'] = ['inventory.php?view=transfers', 'Pindah stok'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -50,13 +50,15 @@ try {
         $do = q_str($_POST, 'do', 20);
         $id = q_int($_POST, 'id');
         $input = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
+        $img = $_FILES['image'] ?? null;
+        $img = is_array($img) && is_int($img['error'] ?? null) && is_string($img['tmp_name'] ?? null) ? $img : null;
         switch ($do) {
             case 'create':
-                $res = $p->create($u, $input);
-                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors']), 'stock'); }
+                $res = $p->create($u, $input, $img);
+                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors'], $p->suggestions(), $p->nextBarcode()), 'stock'); }
                 redirect('inventory.php?id=' . $res['id']);
             case 'update':
-                $res = $p->update($u, $id, $input);
+                $res = $p->update($u, $id, $input, $img);
                 if (!$res['ok']) inv_item($u, $p, $id, '', $res['errors'], $input);
                 redirect('inventory.php?id=' . $id);
             case 'stock_in':
@@ -92,6 +94,18 @@ try {
         if (!is_string($_GET['id']) || !ctype_digit($_GET['id'])) { http_response_code(404); exit; }
         inv_item($u, $p, (int) $_GET['id']);
     }
+    if (isset($_GET['img'])) {
+        // V2.18 gambar item: dari folder runtime (luar public), hanya untuk item dalam skop pengguna.
+        if (!is_string($_GET['img']) || !ctype_digit($_GET['img'])) { http_response_code(404); exit; }
+        $f = $p->imageFile($u, (int) $_GET['img']);
+        if ($f === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $f['mime']);
+        header('Content-Length: ' . filesize($f['path']));
+        header('Cache-Control: private, max-age=86400');
+        header('Content-Disposition: inline');
+        readfile($f['path']);
+        exit;
+    }
     if (isset($_GET['transfer'])) {
         if (!is_string($_GET['transfer']) || !ctype_digit($_GET['transfer'])) { http_response_code(404); exit; }
         inv_transfer($u, $t, (int) $_GET['transfer']);
@@ -100,7 +114,7 @@ try {
     $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1'];
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
-        inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u)), 'stock');
+        inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextBarcode()), 'stock');
     }
     if ($view === 'matrix') inv_page($u, 'Matriks cawangan', FmInventoryPages::matrix($p->matrix($u, $f), $f), 'matrix');
     if ($view === 'transfers') {

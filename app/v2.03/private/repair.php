@@ -972,19 +972,39 @@ final class FmParts
      * @param array<string,mixed> $input
      * @return array{ok:true,id:int}|array{ok:false,errors:array<string,string>}
      */
-    public function create(array $user, array $input): array
+    public function create(array $user, array $input, ?array $file = null): array
     {
         fm_require($user, 'parts.manage');
         $s = static fn (string $k): string => trim((string) ($input[$k] ?? ''));
         $errors = [];
-        $branchId = FmRepair::isAdmin($user) ? (int) $s('branch_id') : (int) ($user['branch_id'] ?? 0);
-        $st = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1');
-        $st->execute([$branchId]);
-        if (!$st->fetchColumn()) {
-            $errors['branch_id'] = 'Cawangan tidak sah.';
+        // Owner: stok awal setiap cawangan sekali gus (macam borang ADD ITEM lama). Lain: cawangan sendiri sahaja.
+        $qtys = [];
+        $multi = FmRepair::isAdmin($user) && array_filter(array_keys($input), static fn ($k): bool => str_starts_with((string) $k, 'qty_b')) !== [];
+        if ($multi) {
+            foreach ($this->db->query('SELECT id FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) {
+                $qtys[(int) $b['id']] = $s('qty_b' . (int) $b['id']);
+            }
+            if (!$qtys) {
+                $errors['qty'] = 'Tiada cawangan aktif.';
+            }
+        } else {
+            $branchId = FmRepair::isAdmin($user) ? (int) $s('branch_id') : (int) ($user['branch_id'] ?? 0);
+            $st = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1');
+            $st->execute([$branchId]);
+            if (!$st->fetchColumn()) {
+                $errors['branch_id'] = 'Cawangan tidak sah.';
+            }
+            $qtys[$branchId] = $s('qty');
+        }
+        foreach ($qtys as $bid => $q) {
+            $n = $q === '' ? 0 : (ctype_digit($q) ? (int) $q : -1);
+            if ($n < 0 || $n > 100000) {
+                $errors[$multi ? 'qty_b' . $bid : 'qty'] = 'Kuantiti tidak sah.';
+            }
+            $qtys[$bid] = max(0, $n);
         }
         $sku = strtoupper($s('sku'));
-        if (!preg_match('/^[A-Z0-9._-]{2,40}$/', $sku)) {
+        if ($sku !== '' && !preg_match('/^[A-Z0-9._-]{2,40}$/', $sku)) {
             $errors['sku'] = 'SKU tidak sah (2-40 aksara A-Z 0-9 . _ -).';
         }
         $name = $s('name');
@@ -999,38 +1019,182 @@ final class FmParts
         if ($price === null) {
             $errors['price'] = 'Harga tidak sah.';
         }
-        $qty = $s('qty') === '' ? 0 : (ctype_digit($s('qty')) ? (int) $s('qty') : -1);
-        if ($qty < 0 || $qty > 100000) {
-            $errors['qty'] = 'Kuantiti tidak sah.';
-        }
         [$category, $barcode, $minQty] = $this->extra($input, $errors);
+        $a = $this->attrs($input, $errors);
+        $active = $s('active') === '0' ? 0 : 1;
         if (!$errors) {
-            $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND sku = ?');
-            $st->execute([$branchId, $sku]);
-            if ($st->fetchColumn()) {
-                $errors['sku'] = 'SKU sudah wujud di cawangan ini.';
-            }
-            if ($barcode !== null && $this->barcodeTaken($branchId, $barcode, 0)) {
-                $errors['barcode'] = 'Barcode sudah digunakan di cawangan ini.';
-            }
+            $image = $this->storeImage($file, $errors);
         }
         if ($errors) {
             return ['ok' => false, 'errors' => $errors];
         }
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$branchId, $sku, $name, $cost, $price, $qty, $category, $barcode, $minQty]);
-            $id = (int) $this->db->lastInsertId();
-            if ($qty > 0) {
-                $this->log($id, $qty, 'stock_in', 'Stok awal', (int) $user['id']);
+            // Barcode auto bernombor (seperti sistem lama) bila dibiar kosong. Kunci supaya dua pengguna tidak dapat nombor sama.
+            $this->db->query("SELECT GET_LOCK('fm_v2_parts_barcode', 5)")->fetchColumn();
+            if ($barcode === null) {
+                $barcode = (string) $this->nextBarcode();
+            }
+            if ($sku === '') {
+                $sku = strtoupper($barcode);
+            }
+            foreach (array_keys($qtys) as $bid) {
+                $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND sku = ?');
+                $st->execute([$bid, $sku]);
+                if ($st->fetchColumn()) {
+                    $errors['sku'] = 'SKU sudah wujud' . (count($qtys) > 1 ? ' di salah satu cawangan.' : ' di cawangan ini.');
+                }
+                if ($this->barcodeTaken($bid, $barcode, 0)) {
+                    $errors['barcode'] = 'Barcode sudah digunakan' . (count($qtys) > 1 ? ' di salah satu cawangan.' : ' di cawangan ini.');
+                }
+            }
+            if ($errors) {
+                $this->db->query("SELECT RELEASE_LOCK('fm_v2_parts_barcode')")->fetchColumn();
+                $this->db->rollBack();
+                $this->dropImage($image);
+                return ['ok' => false, 'errors' => $errors];
+            }
+            $ins = $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty, active, brand, colour, point, pointshop, warranty_months, promo_sen, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $first = 0;
+            $firstStock = 0;
+            foreach ($qtys as $bid => $qty) {
+                $ins->execute([$bid, $sku, $name, $cost, $price, $qty, $category, $barcode, $minQty, $active, $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $a['promo_sen'], $image]);
+                $id = (int) $this->db->lastInsertId();
+                $first = $first ?: $id;
+                if ($qty > 0) {
+                    $firstStock = $firstStock ?: $id;
+                    $this->log($id, $qty, 'stock_in', 'Stok awal', (int) $user['id']);
+                }
             }
             $this->db->commit();
+            $this->db->query("SELECT RELEASE_LOCK('fm_v2_parts_barcode')")->fetchColumn();
         } catch (Throwable $e) {
-            $this->db->rollBack();
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $this->db->query("SELECT RELEASE_LOCK('fm_v2_parts_barcode')")->fetchColumn();
+            $this->dropImage($image);
             throw $e;
         }
-        return ['ok' => true, 'id' => $id];
+        return ['ok' => true, 'id' => $firstStock ?: $first];
+    }
+
+    public const IMG_MAX = 2097152;
+    private const IMG_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
+    /** Folder gambar item: di luar public, bawah folder runtime (sama tempat sessions). */
+    public static function imageDir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/items';
+    }
+
+    /**
+     * Simpan gambar yang dimuat naik (pilihan). Semak saiz, jenis sebenar (bukan nama fail) dan dimensi.
+     * @param array<string,mixed>|null $file entri $_FILES
+     */
+    public function storeImage(?array $file, array &$errors): ?string
+    {
+        if ($file === null || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::IMG_MAX) {
+            $errors['image'] = 'Gambar terlalu besar (maks 2 MB).';
+            return null;
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) {
+            $errors['image'] = 'Muat naik gambar gagal. Cuba lagi.';
+            return null;
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        $info = @getimagesize($tmp);
+        if (!isset(self::IMG_TYPES[$mime]) || !is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 8000 || $info[1] > 8000) {
+            $errors['image'] = 'Gambar mesti JPG, PNG atau WEBP.';
+            return null;
+        }
+        $dir = self::imageDir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new RuntimeException('Cannot create image dir');
+        }
+        if (is_link($dir)) {
+            throw new RuntimeException('Unsafe image dir');
+        }
+        $name = bin2hex(random_bytes(16)) . '.' . self::IMG_TYPES[$mime];
+        if (!move_uploaded_file($tmp, $dir . '/' . $name)) {
+            throw new RuntimeException('Cannot store image');
+        }
+        chmod($dir . '/' . $name, 0600);
+        return $name;
+    }
+
+    /** Buang fail gambar jika tiada item lain lagi menggunakannya. */
+    private function dropImage(?string $name): void
+    {
+        if ($name === null || !preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name)) {
+            return;
+        }
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE image = ? LIMIT 1');
+        $st->execute([$name]);
+        if (!$st->fetchColumn() && is_file(self::imageDir() . '/' . $name)) {
+            @unlink(self::imageDir() . '/' . $name);
+        }
+    }
+
+    /** Laluan fail gambar untuk item yang boleh dilihat pengguna. @return array{path:string,mime:string}|null */
+    public function imageFile(array $user, int $id): ?array
+    {
+        $r = $this->find($user, $id);
+        $name = (string) ($r['image'] ?? '');
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name, $m)) {
+            return null;
+        }
+        $path = self::imageDir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) {
+            return null;
+        }
+        return ['path' => $path, 'mime' => array_search($m[1], self::IMG_TYPES, true) ?: 'application/octet-stream'];
+    }
+
+    /** Nombor barcode auto seterusnya: nombor terbesar sedia ada + 1 (mula 10001). */
+    public function nextBarcode(): int
+    {
+        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(barcode AS UNSIGNED)), 0) FROM fm_v2_parts WHERE barcode REGEXP '^[0-9]{1,9}$'")->fetchColumn();
+        return max(10001, $max + 1);
+    }
+
+    /** Senarai brand / warna yang pernah digunakan (untuk cadangan dalam borang). @return array{brand:list<string>,colour:list<string>} */
+    public function suggestions(): array
+    {
+        $out = [];
+        foreach (['brand', 'colour'] as $c) {
+            $out[$c] = array_map('strval', $this->db->query("SELECT DISTINCT {$c} FROM fm_v2_parts WHERE {$c} IS NOT NULL AND {$c} <> '' ORDER BY {$c} LIMIT 300")->fetchAll(PDO::FETCH_COLUMN));
+        }
+        return $out;
+    }
+
+    /** Medan V2.18 (borang ADD ITEM lama). @return array{brand:?string,colour:?string,point:int,pointshop:int,warranty_months:int,promo_sen:int} */
+    private function attrs(array $input, array &$errors): array
+    {
+        $s = static fn (string $k): string => trim((string) ($input[$k] ?? ''));
+        $brand = mb_strtoupper($s('brand'));
+        $colour = mb_strtoupper($s('colour'));
+        if (mb_strlen($brand) > 40) {
+            $errors['brand'] = 'Brand terlalu panjang (maks 40).';
+        }
+        if (mb_strlen($colour) > 30) {
+            $errors['colour'] = 'Warna terlalu panjang (maks 30).';
+        }
+        $point = $s('point') === '' ? 0 : (ctype_digit($s('point')) && (int) $s('point') <= 100000 ? (int) $s('point') : -1);
+        if ($point < 0) {
+            $errors['point'] = 'Point tidak sah.';
+        }
+        $promo = $s('promo') === '' ? 0 : FmRepair::parseMoney($s('promo'));
+        if ($promo === null) {
+            $errors['promo'] = 'Harga promo tidak sah.';
+        }
+        return ['brand' => $brand === '' ? null : $brand, 'colour' => $colour === '' ? null : $colour, 'point' => max(0, $point),
+            'pointshop' => $s('pointshop') === '1' ? 1 : 0, 'warranty_months' => $s('warranty') === '12' ? 12 : 0, 'promo_sen' => (int) $promo];
     }
 
     /** Tambah stok (positif) atau pelarasan (negatif, perlu sebab). @return array{ok:bool,error?:string} */
@@ -1176,7 +1340,7 @@ final class FmParts
     }
 
     /** @return array{ok:true}|array{ok:false,errors:array<string,string>} Ubah butiran item (bukan kuantiti). */
-    public function update(array $user, int $id, array $input): array
+    public function update(array $user, int $id, array $input, ?array $file = null): array
     {
         fm_require($user, 'parts.manage');
         $item = $this->find($user, $id);
@@ -1200,15 +1364,27 @@ final class FmParts
         if ($barcode !== null && !isset($errors['barcode']) && $this->barcodeTaken((int) $item['branch_id'], $barcode, $id)) {
             $errors['barcode'] = 'Barcode sudah digunakan di cawangan ini.';
         }
+        $a = $this->attrs($input, $errors);
         $active = ($input['active'] ?? '1') === '0' ? 0 : 1;
         if ($active === 0 && (int) $item['reserved'] > 0) {
             $errors['active'] = 'Item masih ditempah tiket repair.';
         }
+        $image = $errors ? null : $this->storeImage($file, $errors);
         if ($errors) {
             return ['ok' => false, 'errors' => $errors];
         }
-        $this->db->prepare('UPDATE fm_v2_parts SET name = ?, cost_sen = ?, price_sen = ?, category = ?, barcode = ?, min_qty = ?, active = ? WHERE id = ?')
-            ->execute([$name, $cost, $price, $category, $barcode, $minQty, $active, $id]);
+        if ($image !== null) {
+            // Gambar dikongsi semua cawangan untuk SKU yang sama.
+            $old = $this->db->prepare('SELECT DISTINCT image FROM fm_v2_parts WHERE sku = ? AND image IS NOT NULL');
+            $old->execute([$item['sku']]);
+            $olds = $old->fetchAll(PDO::FETCH_COLUMN);
+            $this->db->prepare('UPDATE fm_v2_parts SET image = ? WHERE sku = ?')->execute([$image, $item['sku']]);
+            foreach ($olds as $o) {
+                $this->dropImage((string) $o);
+            }
+        }
+        $this->db->prepare('UPDATE fm_v2_parts SET name = ?, cost_sen = ?, price_sen = ?, category = ?, barcode = ?, min_qty = ?, active = ?, brand = ?, colour = ?, point = ?, pointshop = ?, warranty_months = ?, promo_sen = ? WHERE id = ?')
+            ->execute([$name, $cost, $price, $category, $barcode, $minQty, $active, $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $a['promo_sen'], $id]);
         return ['ok' => true];
     }
 
