@@ -216,6 +216,7 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-repair .fm-sc-parts{border-color:var(--yellow);color:var(--yellow);background:transparent}
 .fm-repair .fm-sc-wa{background:#14743b;border-color:#219653;color:white}
 .fm-repair .fm-sc-print{background:#194a78;border-color:#347ab5;color:white}
+.fm-repair .fm-sc-print[href$="&print=sticker"]{background:#b52c35;border-color:#db5059;color:white}
 .fm-repair .fm-sc-pay{background:#22733b;border-color:#3c9a56;color:white}
 .fm-repair .fm-shortcut:hover:not(:disabled){filter:brightness(1.18)}
 .fm-repair .fm-shortcut:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
