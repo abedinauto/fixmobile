@@ -105,7 +105,7 @@ final class FmRepair
         $special = ($package['kind'] ?? '') === 'special';
         $issue = trim(implode(', ', $picked) . ($picked && $detail !== '' ? ' — ' : '') . $detail);
         $errors = [];
-        if ($special && $picked !== []) {
+        if ($special && ($picked !== [] || $detail !== '')) {
             $errors['package_id'] = 'Pilih kerosakan atau Special Case sahaja, bukan kedua-duanya.';
         } elseif ($special && $issue === '') {
             $issue = (string) $package['name'];

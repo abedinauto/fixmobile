@@ -18,7 +18,7 @@ $intakeCases = [
     [['damage' => ['LCD', 'Bateri']], null, 'LCD, Bateri', null],
     [['damage' => ['LCD']], $special, 'LCD', 'package_id'],
     [[], $special, 'Upah Pasang', null],
-    [['issue' => 'Catatan tambahan'], $special, 'Catatan tambahan', null],
+    [['issue' => 'Catatan tambahan'], $special, 'Catatan tambahan', 'package_id'],
     [['damage' => ['Lain-lain']], null, 'Lain-lain', 'issue'],
     [['damage' => ['Lain-lain'], 'issue' => 'Retak'], null, 'Lain-lain — Retak', null],
     [[], null, '', 'issue'],
