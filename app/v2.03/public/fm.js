@@ -63,3 +63,26 @@
   b.hidden = false;
   b.addEventListener('click', function () { window.print(); });
 })();
+
+// V2.14.11: pilih semua + kiraan untuk bayar sekali gus.
+(function () {
+  var all = document.querySelector('[data-fm-all]');
+  var out = document.querySelector('[data-fm-count]');
+  if (!all) return;
+  var boxes = document.querySelectorAll('input[type="checkbox"][name="' + all.getAttribute('data-fm-all') + '"]');
+  function rm(sen) {
+    var s = String(Math.floor(sen / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var c = String(sen % 100);
+    return 'RM ' + s + '.' + (c.length < 2 ? '0' + c : c);
+  }
+  function upd() {
+    var n = 0, sen = 0;
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) { n++; sen += parseInt(boxes[i].getAttribute('data-sen'), 10) || 0; }
+    all.checked = n > 0 && n === boxes.length;
+    all.indeterminate = n > 0 && n < boxes.length;
+    if (out) { out.hidden = n === 0; out.textContent = n + ' dipilih · ' + rm(sen); }
+  }
+  all.addEventListener('change', function () { for (var i = 0; i < boxes.length; i++) boxes[i].checked = all.checked; upd(); });
+  for (var i = 0; i < boxes.length; i++) boxes[i].addEventListener('change', upd);
+  upd();
+})();
