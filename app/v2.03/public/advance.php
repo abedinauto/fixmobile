@@ -30,7 +30,7 @@ function ad_table(array $rows, bool $owner): string {
             : fe($r['pay_method'] ? FmStaffRequests::PAY[$r['pay_method']] : 'Cara bayaran belum dipilih') . ($r['note'] ? '<span class="muted small">' . fe($r['note']) . '</span>' : '');
         $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '"><td><a class="fm-tno" href="advance.php?id=' . (int) $r['id'] . '">' . fe(FmStaffRequests::no($r)) . '</a></td>'
             . ($owner ? '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>' : '')
-            . '<td>' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td><td>' . $det . '</td><td>' . ad_pill((string) $r['status']) . '</td>'
+            . '<td><span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></td><td><strong>' . ad_rm($r['amount_sen']) . '</strong></td><td>' . $det . '</td><td>' . ad_pill((string) $r['status']) . '</td>'
             . '<td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td><td><a class="btn ghost" href="advance.php?id=' . (int) $r['id'] . '">Buka</a></td></tr>';
     }
     return $h . '</tbody></table></div>';
@@ -67,7 +67,7 @@ function ad_detail(array $u, array $r, string $error = ''): string {
     $owner = FmStaffRequests::canDecide($u);
     $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . (int) $r['id'] . '">';
     $row = fn (string $k, string $v) => '<dt>' . fe($k) . '</dt><dd>' . $v . '</dd>';
-    $h = '<div class="fm-thead"><h2>' . fe(FmStaffRequests::no($r)) . '</h2>' . ad_pill((string) $r['status']) . '<span class="fm-tech">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></div>'
+    $h = '<div class="fm-thead"><h2>' . fe(FmStaffRequests::no($r)) . '</h2>' . ad_pill((string) $r['status']) . '<span class="fm-kind fm-k-' . fe($r['kind']) . '">' . fe(FmStaffRequests::KINDS[$r['kind']]) . '</span></div>'
         . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<section class="panel fm-card fm-narrow"><dl>' . $row('Nama', fe($r['full_name'])) . $row('Cawangan', fe($r['branch_name'] ?? '-'))
         . $row('Dihantar', fe(date('d/m/Y H:i', strtotime((string) $r['created_at'])))) . $row('Jumlah', '<strong>' . ad_rm($r['amount_sen']) . '</strong>');
@@ -154,7 +154,7 @@ try {
             . '<div class="fm-mini"><span><span class="muted small">Potongan pinjaman sebulan</span><strong>' . ad_rm($s['loan_monthly_sen']) . '</strong></span></div></div>';
         $base = 'advance.php?status=' . ($tab === 'pending' ? 'pending' : $tab);
         $filter = '<nav class="fm-filter" aria-label="Jenis">';
-        foreach (['' => 'Semua jenis'] + FmStaffRequests::KINDS as $k => $label) $filter .= '<a href="' . fe($base . ($k ? '&kind=' . $k : '')) . '"' . ($kind === $k || ($k === '' && !isset(FmStaffRequests::KINDS[$kind])) ? ' class="is-on"' : '') . '>' . fe($label) . '</a>';
+        foreach (['' => 'Semua jenis'] + FmStaffRequests::KINDS as $k => $label) $filter .= '<a href="' . fe($base . ($k ? '&kind=' . $k : '')) . '" class="' . ($k ? 'fm-kind-f fm-k-' . $k : '') . ($kind === $k || ($k === '' && !isset(FmStaffRequests::KINDS[$kind])) ? ' is-on' : '') . '">' . fe($label) . '</a>';
         $filter .= '</nav>';
         ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $tab === 'all' ? '' : $tab, $kind), true), $tab);
     }
