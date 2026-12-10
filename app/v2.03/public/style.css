@@ -188,3 +188,4 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-pos .fm-list{min-width:0;width:100%}.fm-pos .fm-list td,.fm-pos .fm-list th{padding:10px 12px}
 .fm-pos .fm-list form button{width:auto;margin:0;padding:8px 12px;white-space:nowrap}.fm-pos .fm-list td:nth-child(2){white-space:nowrap}
 .fm-pos .fm-list td:nth-child(3){min-width:0}.fm-pos .fm-list td:first-child{white-space:normal;overflow-wrap:anywhere}.fm-pos .fm-list td:last-child{width:1%;text-align:right}
+.fm-repair a.fm-act-pay{background:#16a34a;color:#fff;font-size:12px;font-weight:900;letter-spacing:.3px}.fm-repair a.fm-act-edit{color:#fff}.fm-repair a.fm-act-view{color:#f1f1f4}
