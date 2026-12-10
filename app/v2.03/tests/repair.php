@@ -12,6 +12,12 @@ check('akaun tidak aktif tiada kebenaran', !fm_can(['role' => 'owner', 'active' 
 check('peranan tidak dikenali ditolak', !fm_can(['role' => 'x', 'active' => 1], 'repair.view'));
 check('staff tidak boleh batal/refund/urus stok', !fm_can(['role' => 'staff', 'active' => 1], 'repair.cancel') && !fm_can(['role' => 'staff', 'active' => 1], 'payment.refund') && !fm_can(['role' => 'staff', 'active' => 1], 'parts.manage'));
 check('parseMoney', FmRepair::parseMoney('150.5') === 15050 && FmRepair::parseMoney('-5') === null);
+foreach (['received'=>'Pending','diagnosing'=>'Repair','waiting_parts'=>'Pending','repairing'=>'Repair','ready'=>'Complete','rejected'=>'Reject','collected'=>'Delivered','cancelled'=>'Cancelled'] as $st=>$label) {
+    check('display status ' . $st, FmRepair::displayStatus(['status'=>$st,'kind'=>'repair']) === $label);
+    check('display warranty ' . $st, FmRepair::displayStatus(['status'=>$st,'kind'=>'warranty']) === (in_array($st,FmRepair::FINAL,true) ? $label : 'Return'));
+}
+foreach (FmRepair::DISPLAY_STATUSES as $label) check('display filter ' . $label, FmRepair::displayStatusFilter($label) !== null);
+check('unknown display filter denied', FmRepair::displayStatusFilter('invalid') === null);
 $special = ['kind' => 'special', 'name' => 'Upah Pasang'];
 $normal = ['kind' => 'normal', 'name' => 'Pakej biasa'];
 $intakeCases = [

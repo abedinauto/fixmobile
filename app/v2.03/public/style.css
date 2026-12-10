@@ -233,3 +233,6 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-repair .fm-board-actions .fm-sc-status{background:#29292e;color:var(--fg);border-color:#4b4b50}
 .fm-repair .fm-board-actions .fm-sc-primary{background:var(--yellow);color:#111;border-color:var(--yellow)}
 @media(max-width:700px){.fm-repair .fm-board-actions .fm-shortcut{width:40px;height:40px;min-height:40px;flex-basis:40px}}
+
+/* Legacy display group for active warranty returns. */
+.fm-repair .s-return{background:#523c5f;color:#e8c9f5}
