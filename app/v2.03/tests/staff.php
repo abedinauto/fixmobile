@@ -101,6 +101,9 @@ try {
     $bad = $rq->submit($su, 'loan', ['amount' => '0', 'months' => '40', 'reason' => 'other', 'reason_note' => '', 'bank_name' => '', 'bank_acc' => '12']);
     check(isset($bad['errors']['amount'], $bad['errors']['months'], $bad['errors']['reason_note'], $bad['errors']['bank_name'], $bad['errors']['bank_acc']), 'loan validation');
     check(isset($rq->submit($su, 'advance', ['amount' => '6000'])['errors']['amount']), 'advance max');
+    check(FmStaffRequests::advanceMax(150000) === 75000 && FmStaffRequests::advanceMax(null) === null && FmStaffRequests::advanceMax(0) === null, 'advance max = half basic');
+    $sp->save($own, 'zz_sp_satu', 'payroll', ['salary' => '1500', 'bank_name' => 'Bank Ujian', 'bank_acc' => '000011112222']);
+    check(str_contains((string) ($rq->submit($su, 'advance', ['amount' => '750.01'])['errors']['amount'] ?? ''), 'RM 750.00'), 'advance above half basic rejected');
     $adv = $rq->submit($su, 'advance', ['amount' => '200', 'pay_method' => 'cash', 'note' => 'Ujian']);
     $loan = $rq->submit($su, 'loan', ['amount' => '1500', 'months' => '6', 'reason' => 'motor', 'bank_name' => 'Bank Ujian', 'bank_acc' => '0000-1111-2222']);
     check($adv['ok'] && $loan['ok'], 'submit advance + loan');

@@ -56,7 +56,9 @@ function ad_form(array $u, string $kind, array $me, array $old = [], array $erro
     } else {
         $sel = '<select name="pay_method"><option value="">Pilih</option>';
         foreach (FmStaffRequests::PAY as $k => $label) $sel .= '<option value="' . $k . '"' . ($v['pay_method'] === $k ? ' selected' : '') . '>' . fe($label) . '</option>';
-        $h .= $in('Jumlah advance (RM)', 'amount', 'required inputmode="decimal" placeholder="cth. 200"') . '<label>Cara bayaran' . $sel . '</select>' . ad_err($errors, 'pay_method') . '</label></div>'
+        $h .= '<label>Jumlah advance (RM)<input name="amount" value="' . fe($v['amount']) . '" required inputmode="decimal" placeholder="cth. 200">'
+            . (isset($errors['amount']) ? ad_err($errors, 'amount') : '<span class="muted small">Jumlah advance maksimum ialah separuh gaji basic' . (($cap = FmStaffRequests::advanceMax($me['salary_sen'])) !== null ? ' (RM ' . number_format($cap / 100, 2) . ')' : '') . '.</span>') . '</label>'
+            . '<label>Cara bayaran' . $sel . '</select>' . ad_err($errors, 'pay_method') . '</label></div>'
             . '<div class="fm-form-grid">' . $in('Catatan', 'note', 'maxlength="255" placeholder="cth. Kecemasan keluarga"') . '</div>'
             . '<p class="muted small">Status akan dikemas kini oleh owner selepas semakan.</p>';
     }

@@ -389,20 +389,26 @@ final class FmStaffRequests
         return ($r['kind'] === 'loan' ? 'PJM-' : 'ADV-') . str_pad((string) $r['id'], 4, '0', STR_PAD_LEFT);
     }
 
-    /** Nama penuh + bank dari profil sendiri (untuk isi automatik). @return array{name:string,bank_name:string,bank_acc:string} */
+    /** Nama penuh, bank & gaji basic dari profil sendiri. @return array{name:string,bank_name:string,bank_acc:string,salary_sen:?int} */
     public function me(array $u): array
     {
-        $q = $this->db->prepare('SELECT full_name, bank_name, bank_acc_enc FROM fm_v2_staff_profiles WHERE user_id = ?');
+        $q = $this->db->prepare('SELECT full_name, bank_name, bank_acc_enc, salary_sen FROM fm_v2_staff_profiles WHERE user_id = ?');
         $q->execute([(int) $u['id']]);
         $p = $q->fetch() ?: [];
         $acc = isset($p['bank_acc_enc']) && $p['bank_acc_enc'] !== null ? FmSecret::openFor((string) $p['bank_acc_enc'], 'fm-staff-bank:' . (int) $u['id']) : null;
-        return ['name' => (string) (($p['full_name'] ?? '') ?: $u['username']), 'bank_name' => (string) ($p['bank_name'] ?? ''), 'bank_acc' => (string) ($acc ?? '')];
+        return ['name' => (string) (($p['full_name'] ?? '') ?: $u['username']), 'bank_name' => (string) ($p['bank_name'] ?? ''), 'bank_acc' => (string) ($acc ?? ''), 'salary_sen' => isset($p['salary_sen']) ? (int) $p['salary_sen'] : null];
     }
 
     /**
      * Semak input permohonan. @return array{ok:bool,errors:array<string,string>,vals:array<string,mixed>}
      */
-    public function check(string $kind, array $in): array
+    /** Had advance: separuh gaji basic (null jika gaji belum diisi). */
+    public static function advanceMax(?int $salarySen): ?int
+    {
+        return $salarySen !== null && $salarySen > 0 ? intdiv($salarySen, 2) : null;
+    }
+
+    public function check(string $kind, array $in, ?int $salarySen = null): array
     {
         $errors = [];
         $s = static fn (string $k, int $max) => is_string($in[$k] ?? null) ? mb_substr(trim($in[$k]), 0, $max + 1) : '';
@@ -414,6 +420,8 @@ final class FmStaffRequests
         if (mb_strlen($note) > 255) $errors['note'] = 'Catatan terlalu panjang.';
         $v['note'] = $note === '' ? null : $note;
         if ($kind === 'advance') {
+            $cap = self::advanceMax($salarySen);
+            if ($cap !== null && $amt !== null && !isset($errors['amount']) && $amt > $cap) $errors['amount'] = 'Jumlah advance maksimum ialah separuh gaji basic (RM ' . number_format($cap / 100, 2) . ').';
             $pm = $s('pay_method', 10);
             if ($pm !== '' && !isset(self::PAY[$pm])) $errors['pay_method'] = 'Pilihan tidak sah.';
             $v['pay_method'] = $pm === '' ? null : $pm;
@@ -443,7 +451,7 @@ final class FmStaffRequests
     public function submit(array $u, string $kind, array $in): array
     {
         if (!self::canRequest($u)) throw new DomainException('Akses ditolak.');
-        $c = $this->check($kind, $in);
+        $c = $this->check($kind, $in, $this->me($u)['salary_sen']);
         if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors']];
         $v = $c['vals'];
         $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_staff_requests WHERE user_id = ? AND kind = ? AND status = 'pending'");
