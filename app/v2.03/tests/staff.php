@@ -127,6 +127,9 @@ try {
     check(count($rq->list($su, '', '', 0, 2019)) === 1 && (int) $rq->list($su, '', '', 0, 2019)[0]['id'] === $loan['id'] && count($rq->list($su, '', '', 0, $y)) === 1, 'filter by year');
     check($rq->list($own, '', 'advance', 0, 2019) === [] && count($rq->list($own, '', 'loan', 0, 2019)) >= 1, 'year + kind combined');
     check($rq->yearPaid($own, $y)['advance_sen'] >= 20000, 'paid in year');
+    check(count($rq->list($own, '', '', 0, 0, 'zz_sp_sat')) === 2 && $rq->list($own, '', '', 0, 0, 'zz_tiada_xx') === [] && $rq->list($own, '', '', 0, 0, '%') === [], 'search staff name (LIKE escaped)');
+    $bid = (int) ($db->query('SELECT branch_id FROM fm_v2_users WHERE id = ' . (int) $su['id'])->fetchColumn() ?: 0);
+    check($bid === 0 ? $rq->list($own, '', '', 0, 0, 'zz_sp_satu', 999999) === [] : count($rq->list($own, '', '', 0, 0, 'zz_sp_satu', $bid)) === 2, 'branch filter');
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {

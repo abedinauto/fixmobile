@@ -475,9 +475,16 @@ final class FmStaffRequests
     }
 
     /** Owner: semua; staf/admin: sendiri sahaja. @return list<array<string,mixed>> */
-    public function list(array $u, string $status = '', string $kind = '', int $id = 0, int $year = 0): array
+    public function list(array $u, string $status = '', string $kind = '', int $id = 0, int $year = 0, string $search = '', int $branch = 0): array
     {
         [$w, $p] = $this->scope($u);
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)';
+            array_push($p, $like, $like);
+        }
+        if ($branch > 0) { $w[] = 'u.branch_id = ?'; $p[] = $branch; }
         if (isset(self::STATUSES[$status])) { $w[] = 'r.status = ?'; $p[] = $status; }
         if (isset(self::KINDS[$kind])) { $w[] = 'r.kind = ?'; $p[] = $kind; }
         if ($id > 0) { $w[] = 'r.id = ?'; $p[] = $id; }
@@ -501,6 +508,12 @@ final class FmStaffRequests
     public static function validYear(int $year): bool
     {
         return $year >= 2000 && $year <= 2100;
+    }
+
+    /** Cawangan aktif untuk tapisan owner. @return list<array{id:int,name:string}> */
+    public function branches(): array
+    {
+        return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
     }
 
     /** Tahun yang ada permohonan (terbaru dahulu), ikut skop pengguna. @return list<int> */
