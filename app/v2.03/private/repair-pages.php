@@ -68,7 +68,7 @@ final class FmRepairPages
         $back = $mine ? 'mine' : 'board';
         $base = $mine ? 'repair.php?view=mine' : 'repair.php?view=board';
         $html = '<div class="row"><h2>' . ($mine ? 'Tiket saya' : 'Tiket aktif') . '</h2>'
-            . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Terima peranti</a>' : '') . '</div>';
+            . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Invoice</a>' : '') . '</div>';
         // Penapis kumpulan status dengan bilangan.
         $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($rows) . '</span></a>';
         $late = count(array_filter($rows, static fn (array $r): bool => !empty($r['late'])));
