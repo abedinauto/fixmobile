@@ -233,6 +233,97 @@ final class FmRepairPages
      * Skrin 3: tiket (kerja, alat ganti, bayar & serah).
      * @param array<string,mixed> $d history, parts, payments, summary, available, techs, views, passcode, notice
      */
+    /** V2.15: syarat pada invois servis (dari invois sistem lama). */
+    public const TERMS = [
+        'Saya bersetuju menyerahkan jagaan telefon saya di bawah kendalian syarikat.',
+        'Resit ini harus diserahkan semasa membuat tuntutan barangan yang dibaiki.',
+        'Barangan yang tidak dituntut dalam masa 2 bulan dari tarikh dimaklumkan akan dilupuskan tanpa notis bagi melunaskan kos pembaikan yang dikenakan ke atas barangan tersebut.',
+        'Jika tidak dituntut, wang atau barangan anda akan dikira hangus.',
+    ];
+    public const PRINTS = ['invoice' => 'Invois', 'receipt' => 'Resit', 'sticker' => 'Sticker'];
+
+    private static function prow(string $label, string $value): string
+    {
+        return '<div class="fm-pr-row"><dt>' . fe($label) . '</dt><dd>' . $value . '</dd></div>';
+    }
+
+    private static function pbrand(array $r, string $title): string
+    {
+        return '<header class="fm-pr-brand"><b>FIX MOBILE</b><span>SALE &amp; SERVICES</span><span>' . fe(strtoupper((string) $r['branch_name'])) . '</span></header>'
+            . '<h1 class="fm-pr-title">' . fe($title) . '</h1>';
+    }
+
+    /**
+     * Dokumen cetak: invois (slip terima peranti), resit (bayaran) atau sticker 50x25mm.
+     * Password telefon dan nota juruteknik TIDAK dicetak.
+     * @param array<string,mixed> $r
+     * @param array<string,mixed> $d summary, parts, payments
+     */
+    public static function printDoc(string $kind, array $r, array $d): string
+    {
+        $sum = $d['summary'];
+        $m = [self::class, 'm'];
+        $device = trim($r['device_brand'] . ' ' . $r['device_model']);
+        $created = (string) $r['created_at'];
+        if ($kind === 'sticker') {
+            return '<div class="fm-stk"><b>' . fe($r['ticket_no']) . '</b><span>' . fe(mb_strimwidth((string) $r['customer_name'], 0, 24, '…')) . ' · ' . fe($r['customer_phone']) . '</span>'
+                . '<span>' . fe(mb_strimwidth($device, 0, 30, '…')) . '</span><span>' . fe(mb_strimwidth(preg_replace('/\s+/', ' ', (string) $r['issue']), 0, 34, '…')) . '</span>'
+                . '<span>' . fe(date('d/m/Y', strtotime($created) ?: 0)) . ' · ' . fe($r['tech_name'] ?? '-') . '</span></div>';
+        }
+        $head = '<dl class="fm-pr-dl">' . self::prow('No. invois', '<b>' . fe($r['ticket_no']) . '</b>')
+            . self::prow('Tarikh', fe(date('d/m/Y', strtotime($created) ?: 0)))
+            . self::prow('Masa', fe(substr($created, 11, 5)))
+            . self::prow('Cawangan', fe($r['branch_name'])) . '</dl>';
+        if ($kind === 'invoice') {
+            $html = self::pbrand($r, 'INVOIS SERVIS SMARTPHONE / PC') . $head . '<dl class="fm-pr-dl fm-pr-box">'
+                . self::prow('Nama', fe($r['customer_name']))
+                . self::prow('No. telefon', fe($r['customer_phone']))
+                . self::prow('Model telefon', fe($device) . ($r['serial_imei'] !== null ? '<br><small>IMEI ' . fe($r['serial_imei']) . '</small>' : ''))
+                . self::prow('Kerosakan', '<span class="pre">' . fe($r['issue']) . '</span>')
+                . ($r['package_name'] !== null ? self::prow('Pakej', fe($r['package_name'])) : '')
+                . self::prow('Catatan', fe($r['customer_note'] ?? '-'))
+                . self::prow('Status', fe(FmRepair::STATUSES[$r['status']] ?? $r['status']))
+                . self::prow('Kos repair', $m((int) $r['estimate_sen']))
+                . self::prow('Deposit', $m((int) $sum['paid_sen']))
+                . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
+                . (!empty($r['due_at']) ? self::prow('Jangka siap', fe(date('d/m/Y H:i', strtotime((string) $r['due_at']) ?: 0))) : '')
+                . '</dl><section class="fm-pr-terms"><h2>PERINGATAN KERAS</h2><ol>';
+            foreach (self::TERMS as $t) {
+                $html .= '<li>' . fe($t) . '</li>';
+            }
+            return $html . '</ol></section><div class="fm-pr-sign"><span>Tandatangan pelanggan</span><span>Tandatangan syarikat</span></div>'
+                . '<p class="fm-pr-foot">YOUR SATISFACTION OUR PRIORITY</p>';
+        }
+        // Resit
+        $html = self::pbrand($r, 'RESIT BAYARAN SERVIS') . $head . '<dl class="fm-pr-dl">'
+            . self::prow('Nama', fe($r['customer_name'])) . self::prow('No. telefon', fe($r['customer_phone']))
+            . self::prow('Peranti', fe($device)) . '</dl>'
+            . '<table class="fm-pr-items"><thead><tr><th>Perkara</th><th>Qty</th><th>RM</th></tr></thead><tbody>';
+        if ((int) $sum['labour_sen'] > 0 || !$d['parts']) {
+            $html .= '<tr><td>Upah servis' . ($r['package_name'] !== null ? '<br><small>' . fe($r['package_name']) . '</small>' : '') . '</td><td>1</td><td>' . fe(number_format((int) $sum['labour_sen'] / 100, 2)) . '</td></tr>';
+        }
+        foreach ($d['parts'] as $p) {
+            $html .= '<tr><td>' . fe($p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td>' . fe(number_format((int) $p['qty'] * (int) $p['unit_price_sen'] / 100, 2)) . '</td></tr>';
+        }
+        $html .= '</tbody><tfoot><tr><th colspan="2">Jumlah</th><th>' . fe(number_format((int) $sum['total_sen'] / 100, 2)) . '</th></tr></tfoot></table>'
+            . '<table class="fm-pr-items"><thead><tr><th>Bayaran</th><th>Kaedah</th><th>RM</th></tr></thead><tbody>';
+        foreach ($d['payments'] as $pm) {
+            $refund = $pm['type'] === 'refund';
+            $html .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <b>Refund</b>' : '') . '</td><td>' . fe(FmRepair::METHODS[$pm['method']] ?? $pm['method']) . '</td><td>'
+                . ($refund ? '-' : '') . fe(number_format((int) $pm['amount_sen'] / 100, 2)) . '</td></tr>';
+        }
+        if (!$d['payments']) {
+            $html .= '<tr><td colspan="3">Tiada bayaran lagi</td></tr>';
+        }
+        $bal = (int) $sum['balance_sen'];
+        $html .= '</tbody><tfoot><tr><th colspan="2">Dibayar</th><th>' . fe(number_format((int) $sum['paid_sen'] / 100, 2)) . '</th></tr>'
+            . '<tr><th colspan="2">' . ($bal > 0 ? 'Baki perlu dibayar' : ($bal < 0 ? 'Lebihan bayaran' : 'Baki')) . '</th><th>' . fe(number_format(abs($bal) / 100, 2)) . '</th></tr></tfoot></table>'
+            . ($bal > 0 ? '<p class="fm-pr-due">BELUM LUNAS</p>' : '<p class="fm-pr-paid">LUNAS</p>')
+            . '<dl class="fm-pr-dl">' . self::prow('Status', fe(FmRepair::STATUSES[$r['status']] ?? $r['status'])) . self::prow('Juruteknik', fe($r['tech_name'] ?? '-')) . '</dl>'
+            . '<p class="fm-pr-foot">Terima kasih. Simpan resit ini untuk tuntutan.<br>YOUR SATISFACTION OUR PRIORITY</p>';
+        return $html;
+    }
+
     public static function show(array $user, array $r, array $d, string $csrf, string $error = ''): string
     {
         $id = (int) $r['id'];
@@ -242,7 +333,8 @@ final class FmRepairPages
 
         $html = '<p><a href="repair.php">&larr; Tiket aktif</a></p>'
             . '<div class="fm-thead"><h2>' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status']) . self::due($r)
-            . '<span class="fm-tech">' . fe($r['tech_name'] ?? 'Belum assign') . '</span></div>'
+            . '<span class="fm-tech">' . fe($r['tech_name'] ?? 'Belum assign') . '</span>'
+            . '<span class="fm-print-links">' . implode('', array_map(static fn (string $k, string $label): string => '<a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=' . $k . '">Cetak ' . fe(strtolower($label)) . '</a>', array_keys(self::PRINTS), self::PRINTS)) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . (($d['notice'] ?? '') !== '' ? '<p class="fm-notice" role="status">' . fe($d['notice']) . '</p>' : '')
             . '<div class="fm-ticket"><div class="fm-tmain">';

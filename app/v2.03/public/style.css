@@ -157,3 +157,22 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-repair .fm-acts .fm-act,.fm-repair .fm-acts details,.fm-repair .fm-acts form{margin:0;vertical-align:top}.fm-acts>details,.fm-acts>form,.fm-acts>a{width:34px;height:34px}.fm-repair .fm-pop[open]>form{display:block;margin:0}.fm-repair .fm-pop form label{display:block}.fm-repair .fm-pop form input{display:block;width:100%;margin-top:4px}.fm-repair .fm-pop form .fm-btn-no{display:block;width:100%;margin:8px 0 0}
 .fm-repair .fm-adv-wrap,.fm-adv-wrap{overflow:visible}.fm-adv-wrap table.fm-list{overflow:visible}.fm-act-no,.fm-act-edit{color:#fff}.fm-act-no{font-size:17px}
 .fm-mini>span>.muted:first-child,.fm-mini>div>.muted:first-child{color:#f1f1f4;font-weight:700;font-size:13.5px;letter-spacing:.1px}
+/* V2.15 cetak invois / resit (80 mm) dan sticker (50 x 25 mm) Repair */
+.fm-print-links{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.fm-print-links .btn{padding:6px 12px;font-size:13px}
+.fm-pr-body{background:#000;color:#eee}.fm-print-btn{padding:6px 16px}
+.fm-pr{width:80mm;margin:16px auto 40px;padding:5mm 4mm;background:#fff;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif;box-sizing:border-box}
+.fm-pr *{color:#000;letter-spacing:0}.fm-pr-brand{text-align:center;display:flex;flex-direction:column;gap:1px}.fm-pr-brand b{font-size:18px;letter-spacing:1px}.fm-pr-brand span{font-size:11px;font-weight:700}
+.fm-pr-title{font-size:12px;text-align:center;margin:8px 0 6px;padding:4px 0;border-top:1px dashed #000;border-bottom:1px dashed #000}
+.fm-pr-dl{margin:0 0 6px}.fm-pr-row{display:grid;grid-template-columns:28mm minmax(0,1fr);gap:4px;padding:2px 0}.fm-pr-row dt{font-weight:700}.fm-pr-row dd{margin:0;overflow-wrap:anywhere}
+.fm-pr-box .fm-pr-row{border:1px solid #000;border-top:0;padding:3px 4px}.fm-pr-box .fm-pr-row:first-child{border-top:1px solid #000}
+.fm-pr-terms h2{font-size:12px;text-align:center;border:1px solid #000;padding:3px;margin:8px 0 4px}.fm-pr-terms ol{margin:0;padding-left:16px;font-size:10px}
+.fm-pr-sign{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:14mm;font-size:10px;text-align:center}.fm-pr-sign span{border-top:1px solid #000;padding-top:3px}
+.fm-pr-foot{text-align:center;font-size:10px;font-weight:700;margin:8mm 0 0}
+.fm-pr-items{width:100%;border-collapse:collapse;margin:6px 0;font-size:11px}.fm-pr-items th,.fm-pr-items td{padding:2px 0;text-align:left;vertical-align:top;background:none;color:#000;border:0}
+.fm-pr-items th:nth-child(n+2),.fm-pr-items td:nth-child(n+2){text-align:right;white-space:nowrap;padding-left:6px}.fm-pr-items thead th{border-bottom:1px dashed #000}.fm-pr-items tfoot th{border-top:1px dashed #000}
+.fm-pr-items tfoot th:first-child{text-align:right}.fm-pr-items small{font-size:10px}
+.fm-pr-due,.fm-pr-paid{text-align:center;font-weight:700;font-size:14px;border:2px solid #000;padding:3px;margin:6px 0}
+.fm-pr-sticker .fm-pr{width:50mm;height:25mm;padding:1.5mm 2mm;margin-top:24px;overflow:hidden}
+.fm-stk{display:flex;flex-direction:column;font-size:7.5pt;line-height:1.2}.fm-stk b{font-size:9pt}.fm-stk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@page receipt{margin:3mm}@page sticker{size:50mm 25mm;margin:0}
+@media print{html,.fm-pr-body{background:#fff;margin:0;padding:0;min-height:0}.fm-pr-body .fm-rec-bar{display:none}.fm-pr{margin:0;page:receipt}.fm-pr-sticker .fm-pr{margin:0;page:sticker;height:24.5mm}.fm-pr-sticker .fm-pr-body{height:25mm;overflow:hidden}}
