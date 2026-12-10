@@ -190,23 +190,20 @@ final class FmRepairPages
             . $field('device_model', 'Model', 'required maxlength="80" placeholder="cth. Galaxy A54"')
             . $field('serial_imei', 'Serial / IMEI (pilihan)', 'maxlength="40"')
             . '</div>';
-        // Pakej: satu sahaja. Special Case hanya bila tiada pakej biasa yang sesuai.
-        $pk = '<option value="">Tiada pakej</option>';
-        foreach (FmPackages::KINDS as $kind => $kindLabel) {
-            $pk .= '<optgroup label="' . fe($kindLabel . ($kind === 'special' ? ' (jika tiada pakej biasa)' : '')) . '">';
-            foreach ($d['packages'] as $p) {
-                if ($p['kind'] !== $kind) {
-                    continue;
-                }
-                $price = (int) $p['price_sen'] > 0 ? ' · ' . FmRepair::formatMoney((int) $p['price_sen']) : '';
-                $pk .= '<option value="' . (int) $p['id'] . '"' . ((string) ($old['package_id'] ?? '') === (string) $p['id'] ? ' selected' : '') . '>' . fe($p['name'] . $price) . '</option>';
+        // Pakej: satu sahaja. Borang terima hanya senaraikan Special Case (arahan owner); pakej biasa tidak dipaparkan.
+        $pk = '<option value="">Tiada pakej</option><optgroup label="' . fe(FmPackages::KINDS['special']) . '">';
+        foreach ($d['packages'] as $p) {
+            if ($p['kind'] !== 'special') {
+                continue;
             }
-            $pk .= '</optgroup>';
+            $price = (int) $p['price_sen'] > 0 ? ' · ' . FmRepair::formatMoney((int) $p['price_sen']) : '';
+            $pk .= '<option value="' . (int) $p['id'] . '"' . ((string) ($old['package_id'] ?? '') === (string) $p['id'] ? ' selected' : '') . '>' . fe($p['name'] . $price) . '</option>';
         }
+        $pk .= '</optgroup>';
         $html .= ''
             . self::damageChips((array) ($old['damage'] ?? []))
             . '<label class="fm-issue"><span>Nyatakan kerosakan <span class="muted small">(wajib jika Lain-lain)</span></span><textarea name="issue" maxlength="1500" rows="3" placeholder="cth. Skrin retak penjuru kanan, sentuhan OK">' . $val('issue') . '</textarea>' . $err('issue') . '</label>'
-            . '<label>Pakej servis (pilih satu)<select name="package_id">' . $pk . '</select>' . $err('package_id') . '</label>'
+            . '<label>Special Case (pilihan)<select name="package_id">' . $pk . '</select>' . $err('package_id') . '</label>'
             . '<div class="fm-2"><label>Password telefon' . $sel('passcode_type', FmRepair::PASSCODE_TYPES, (string) ($old['passcode_type'] ?? 'none')) . '</label>'
             . ($d['can_passcode']
                 ? '<label>Password / corak<input name="passcode" maxlength="40" autocomplete="off" placeholder="cth. 1234 atau L-3-7-9">' . $err('passcode') . '<span class="muted small">Disimpan berenkripsi. Dipadam bila tiket ditutup.</span></label>'
