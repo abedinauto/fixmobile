@@ -1,0 +1,489 @@
+<?php
+declare(strict_types=1);
+// V2.17 POS jualan kaunter, ikut O-Pay sistem lama: pelanggan, item + IMEI, waranti (asas + tambahan
+// berbayar), potongan, kaedah bayaran, bayar/baki, nota dan refund. Stok cawangan ditolak semasa jualan.
+require_once __DIR__ . '/repair-pages.php';
+
+final class FmPos
+{
+    /** Kaedah bayaran sistem lama (Cash, Transfer, Credit Card, Debit, Boost, Touch N Go, Bank In, Loan, Cash & Transfer). */
+    public const METHODS = ['cash' => 'Tunai', 'transfer' => 'Transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit', 'boost' => 'Boost',
+                            'tng' => 'Touch N Go eWallet', 'bankin' => 'Bank in', 'loan' => 'Loan / ansuran', 'cash_tf' => 'Tunai & transfer'];
+    public const MAX_LINES = 30;
+    /** Stok tersedia = stok - ditempah tiket repair (belum ditolak). */
+    private const AVAILABLE = '(p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0))';
+
+    public function __construct(private PDO $db) {}
+
+    /** Cawangan jualan: owner pilih; admin/staff cawangan sendiri. null jika tidak sah. */
+    public function branchFor(array $user, int $requested): ?int
+    {
+        if (FmRepair::isAdmin($user)) {
+            $st = $this->db->prepare('SELECT id FROM fm_v2_branches WHERE id = ? AND active = 1');
+            $st->execute([$requested]);
+            return $st->fetchColumn() !== false ? $requested : null;
+        }
+        $b = (int) ($user['branch_id'] ?? 0);
+        return $b > 0 ? $b : null;
+    }
+
+    /** Cari item cawangan ikut nama, SKU atau barcode (barcode tepat didahulukan). @return list<array<string,mixed>> */
+    public function search(array $user, int $branch, string $q): array
+    {
+        fm_require($user, 'pos.view');
+        $q = trim($q);
+        if ($q === '') {
+            return [];
+        }
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $st = $this->db->prepare('SELECT p.id, p.sku, p.barcode, p.name, p.category, p.price_sen, ' . self::AVAILABLE . ' AS available
+            FROM fm_v2_parts p WHERE p.branch_id = ? AND p.active = 1 AND (p.barcode = ? OR p.sku = ? OR p.name LIKE ? OR p.sku LIKE ?)
+            ORDER BY (p.barcode = ?) DESC, p.name LIMIT 20');
+        $st->execute([$branch, $q, $q, $like, $like, $q]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Baris troli dari [part_id => qty] (hanya item aktif cawangan ini).
+     * @param array<int,int> $cart
+     * @return list<array<string,mixed>>
+     */
+    public function cartLines(int $branch, array $cart): array
+    {
+        $ids = array_values(array_filter(array_map('intval', array_keys($cart)), static fn (int $i): bool => $i > 0));
+        if (!$ids) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $this->db->prepare("SELECT p.id, p.sku, p.name, p.category, p.price_sen, p.cost_sen, " . self::AVAILABLE . " AS available
+            FROM fm_v2_parts p WHERE p.branch_id = ? AND p.active = 1 AND p.id IN ($in) ORDER BY p.name");
+        $st->execute([$branch, ...$ids]);
+        $rows = [];
+        foreach ($st->fetchAll() as $r) {
+            $r['qty'] = max(1, (int) ($cart[(int) $r['id']] ?? 1));
+            $rows[] = $r;
+        }
+        return $rows;
+    }
+
+    /**
+     * Jual. $input: customer_name, customer_phone, discount, method, tendered, reference, note,
+     * dan bagi setiap item: imei[id], wdays[id], wextra[id], wprice[id].
+     * @param array<int,int> $cart
+     * @return array{ok:true,id:int,change_sen:int}|array{ok:false,error:string}
+     */
+    public function checkout(array $user, int $branch, array $cart, array $input): array
+    {
+        fm_require($user, 'pos.sell');
+        $lines = $this->cartLines($branch, $cart);
+        if (!$lines) {
+            return ['ok' => false, 'error' => 'Troli kosong.'];
+        }
+        if (count($lines) > self::MAX_LINES) {
+            return ['ok' => false, 'error' => 'Terlalu banyak item dalam satu resit.'];
+        }
+        $s = static fn (string $k): string => is_string($input[$k] ?? null) ? trim($input[$k]) : '';
+        $arr = static fn (string $k, int $id): string => is_array($input[$k] ?? null) && is_string($input[$k][$id] ?? null) ? trim($input[$k][$id]) : '';
+        $name = $s('customer_name');
+        $phone = preg_replace('/\D/', '', $s('customer_phone')) ?? '';
+        if (mb_strlen($name) > 100 || ($phone !== '' && !preg_match('/^\d{9,12}$/', $phone))) {
+            return ['ok' => false, 'error' => 'Nama atau nombor telefon pelanggan tidak sah.'];
+        }
+        $note = $s('note');
+        $reference = $s('reference');
+        if (mb_strlen($note) > 255 || mb_strlen($reference) > 60) {
+            return ['ok' => false, 'error' => 'Nota atau rujukan terlalu panjang.'];
+        }
+        $method = $s('method');
+        if (!isset(self::METHODS[$method])) {
+            return ['ok' => false, 'error' => 'Kaedah bayaran tidak sah.'];
+        }
+        $items = [];
+        $subtotal = 0;
+        foreach ($lines as $l) {
+            $id = (int) $l['id'];
+            if ((int) $l['qty'] > 999) {
+                return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+            }
+            if ((int) $l['available'] < (int) $l['qty']) {
+                return ['ok' => false, 'error' => 'Stok tidak mencukupi untuk ' . $l['name'] . ' (ada ' . max(0, (int) $l['available']) . ').'];
+            }
+            $imei = $arr('imei', $id);
+            if ($imei !== '' && !preg_match('/^[A-Za-z0-9-]{6,40}$/', $imei)) {
+                return ['ok' => false, 'error' => 'IMEI / serial tidak sah untuk ' . $l['name'] . '.'];
+            }
+            $wd = $arr('wdays', $id);
+            $we = $arr('wextra', $id);
+            $wdays = ctype_digit($wd) ? (int) $wd : 0;
+            $wextra = ctype_digit($we) ? (int) $we : 0;
+            if (!isset(FmRepair::WARRANTY[$wdays]) || !isset(FmRepair::WARRANTY_EXTRA[$wextra])) {
+                return ['ok' => false, 'error' => 'Pilihan waranti tidak sah.'];
+            }
+            $wprice = $wextra > 0 ? FmRepair::parseMoney($arr('wprice', $id)) : 0;
+            if ($wprice === null || $wprice > 500000) {
+                return ['ok' => false, 'error' => 'Harga waranti tambahan tidak sah.'];
+            }
+            $line = (int) $l['qty'] * (int) $l['price_sen'] + $wprice;
+            $subtotal += $line;
+            $items[] = ['l' => $l, 'imei' => $imei, 'wdays' => $wdays, 'wextra' => $wextra, 'wprice' => $wprice];
+        }
+        $discount = FmRepair::parseMoney($s('discount'));
+        if ($discount === null || $discount > $subtotal) {
+            return ['ok' => false, 'error' => 'Potongan tidak sah.'];
+        }
+        if ($discount > 0) {
+            fm_require($user, 'pos.discount');
+        }
+        $total = $subtotal - $discount;
+        $tendered = $s('tendered') === '' ? $total : FmRepair::parseMoney($s('tendered'));
+        if ($tendered === null || $tendered < $total || ($method !== 'cash' && $tendered !== $total)) {
+            return ['ok' => false, 'error' => $method === 'cash' ? 'Wang diterima kurang dari jumlah.' : 'Amaun bayaran mesti sama dengan jumlah.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT INTO fm_v2_sales (branch_id, customer_name, customer_phone, subtotal_sen, discount_sen, total_sen, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$branch, $name === '' ? null : $name, $phone === '' ? null : $phone, $subtotal, $discount, $total, $note === '' ? null : $note, (int) $user['id']]);
+            $id = (int) $this->db->lastInsertId();
+            $this->db->prepare('UPDATE fm_v2_sales SET sale_no = ? WHERE id = ?')->execute([sprintf('S%s-%06d', date('y'), $id), $id]);
+            foreach ($items as $it) {
+                $l = $it['l'];
+                $qty = (int) $l['qty'];
+                // Tolak stok secara atomik: gagal jika stok tersedia (tolak tempahan repair) tidak cukup.
+                $st = $this->db->prepare('UPDATE fm_v2_parts p SET p.qty = p.qty - ? WHERE p.id = ? AND p.branch_id = ? AND ' . self::AVAILABLE . ' >= ?');
+                $st->execute([$qty, (int) $l['id'], $branch, $qty]);
+                if ($st->rowCount() !== 1) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Stok tidak mencukupi untuk ' . $l['name'] . '. Muat semula.'];
+                }
+                $this->db->prepare('INSERT INTO fm_v2_sale_items (sale_id, part_id, name, qty, unit_price_sen, unit_cost_sen, imei, warranty_days, warranty_extra_days, warranty_extra_sen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$id, (int) $l['id'], (string) $l['name'], $qty, (int) $l['price_sen'], (int) $l['cost_sen'], $it['imei'] === '' ? null : $it['imei'], $it['wdays'], $it['wextra'], $it['wprice']]);
+                $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([(int) $l['id'], -$qty, 'sale', sprintf('S%s-%06d', date('y'), $id), (int) $user['id']]);
+            }
+            if ($total > 0) {
+                $this->db->prepare('INSERT INTO fm_v2_sale_payments (sale_id, type, method, amount_sen, tendered_sen, reference, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$id, 'payment', $method, $total, $tendered, $reference === '' ? null : $reference, (int) $user['id']]);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'id' => $id, 'change_sen' => $tendered - $total];
+    }
+
+    public function find(array $user, int $id): ?array
+    {
+        fm_require($user, 'pos.view');
+        [$where, $params] = FmRepair::scope($user, 's.branch_id');
+        $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, u.username AS cashier, ru.username AS refunded_name FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users ru ON ru.id = s.refunded_by WHERE s.id = ? AND {$where}");
+        $st->execute([$id, ...$params]);
+        return $st->fetch() ?: null;
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function items(int $saleId): array
+    {
+        $st = $this->db->prepare('SELECT i.*, p.sku, p.category FROM fm_v2_sale_items i JOIN fm_v2_parts p ON p.id = i.part_id WHERE i.sale_id = ? ORDER BY i.id');
+        $st->execute([$saleId]);
+        return $st->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function payments(int $saleId): array
+    {
+        $st = $this->db->prepare('SELECT pm.*, u.username FROM fm_v2_sale_payments pm JOIN fm_v2_users u ON u.id = pm.created_by WHERE pm.sale_id = ? ORDER BY pm.id');
+        $st->execute([$saleId]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Jualan satu hari (laporan juruwang harian) + ringkasan ikut kaedah bayaran.
+     * @return array{rows:list<array<string,mixed>>,by_method:array<string,int>,total_sen:int,refund_sen:int,count:int}
+     */
+    public function day(array $user, string $date, int $branch = 0, string $q = ''): array
+    {
+        fm_require($user, 'pos.view');
+        [$where, $params] = FmRepair::scope($user, 's.branch_id');
+        $where .= ' AND s.created_at >= ? AND s.created_at < ? + INTERVAL 1 DAY';
+        array_push($params, $date, $date);
+        if ($branch > 0) {
+            $where .= ' AND s.branch_id = ?';
+            $params[] = $branch;
+        }
+        $q = trim($q);
+        if ($q !== '') {
+            $where .= ' AND (s.sale_no LIKE ? OR s.customer_phone LIKE ? OR s.customer_name LIKE ? OR EXISTS (SELECT 1 FROM fm_v2_sale_items i WHERE i.sale_id = s.id AND i.imei LIKE ?))';
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            array_push($params, $like, $like, $like, $like);
+        }
+        $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, u.username AS cashier,
+                (SELECT GROUP_CONCAT(i.name ORDER BY i.id SEPARATOR ', ') FROM fm_v2_sale_items i WHERE i.sale_id = s.id) AS item_names,
+                (SELECT pm.method FROM fm_v2_sale_payments pm WHERE pm.sale_id = s.id AND pm.type = 'payment' ORDER BY pm.id LIMIT 1) AS method
+            FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by
+            WHERE {$where} ORDER BY s.id DESC LIMIT 500");
+        $st->execute($params);
+        $rows = $st->fetchAll();
+        $by = [];
+        $total = 0;
+        $refund = 0;
+        foreach ($rows as $r) {
+            if ($r['status'] === 'refunded') {
+                $refund += (int) $r['total_sen'];
+                continue;
+            }
+            $m = (string) ($r['method'] ?? 'cash');
+            $by[$m] = ($by[$m] ?? 0) + (int) $r['total_sen'];
+            $total += (int) $r['total_sen'];
+        }
+        return ['rows' => $rows, 'by_method' => $by, 'total_sen' => $total, 'refund_sen' => $refund, 'count' => count($rows)];
+    }
+
+    /**
+     * Refund penuh (admin/owner): stok dipulangkan, bayaran balik direkod, sebab wajib.
+     * @return array{ok:bool,error?:string}
+     */
+    public function refund(array $user, int $id, string $reason, string $method): array
+    {
+        fm_require($user, 'pos.refund');
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 255) {
+            return ['ok' => false, 'error' => 'Sebab refund diperlukan (maks 255 aksara).'];
+        }
+        if (!isset(self::METHODS[$method])) {
+            return ['ok' => false, 'error' => 'Kaedah refund tidak sah.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $s = $this->find($user, $id);
+            if ($s === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
+            }
+            $st = $this->db->prepare("UPDATE fm_v2_sales SET status = 'refunded', refunded_by = ?, refunded_at = CURRENT_TIMESTAMP, refund_reason = ? WHERE id = ? AND status = 'paid'");
+            $st->execute([(int) $user['id'], $reason, $id]);
+            if ($st->rowCount() !== 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Jualan ini sudah direfund.'];
+            }
+            foreach ($this->items($id) as $it) {
+                $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([(int) $it['qty'], (int) $it['part_id']]);
+                $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([(int) $it['part_id'], (int) $it['qty'], 'sale_refund', (string) $s['sale_no'], (int) $user['id']]);
+            }
+            if ((int) $s['total_sen'] > 0) {
+                $this->db->prepare('INSERT INTO fm_v2_sale_payments (sale_id, type, method, amount_sen, reference, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$id, 'refund', $method, (int) $s['total_sen'], null, (int) $user['id']]);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+}
+
+/** HTML POS. Semua output di-escape. */
+final class FmPosPages
+{
+    private static function m(int $sen): string
+    {
+        return fe(FmRepair::formatMoney($sen));
+    }
+
+    private static function hidden(string $csrf, string $do): string
+    {
+        return '<input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="' . fe($do) . '">';
+    }
+
+    private static function opts(array $list, string|int $cur): string
+    {
+        $o = '';
+        foreach ($list as $k => $label) {
+            $o .= '<option value="' . fe($k) . '"' . ((string) $k === (string) $cur ? ' selected' : '') . '>' . fe($label) . '</option>';
+        }
+        return $o;
+    }
+
+    /**
+     * Skrin jualan: pilih cawangan (owner), cari/scan item, troli, bayar.
+     * @param list<array<string,mixed>> $branches
+     * @param list<array<string,mixed>> $results
+     * @param list<array<string,mixed>> $lines
+     */
+    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = ''): string
+    {
+        $h = ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . ($notice !== '' ? '<p class="fm-notice" role="status">' . $notice . '</p>' : '');
+        if (FmRepair::isAdmin($user)) {
+            $h .= '<form method="get" action="pos.php" class="panel fm-card inline"><label class="grow">Cawangan jualan<select name="branch" required><option value="">Pilih cawangan</option>';
+            foreach ($branches as $b) {
+                $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
+            }
+            $h .= '</select></label><button type="submit" class="ghost">Pilih</button></form>';
+        }
+        if ($branch === null) {
+            return $h . '<p class="muted">' . (FmRepair::isAdmin($user) ? 'Pilih cawangan untuk mula menjual.' : 'Akaun anda tiada cawangan. Hubungi owner.') . '</p>';
+        }
+        // Cari / scan
+        $h .= '<div class="fm-pos"><div class="fm-pos-left"><form method="get" action="pos.php" class="panel fm-card inline">' . (FmRepair::isAdmin($user) ? '<input type="hidden" name="branch" value="' . $branch . '">' : '')
+            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button></form>';
+        if ($q !== '') {
+            if (!$results) {
+                $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
+            } else {
+                $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Harga</th><th>Stok</th><th></th></tr></thead><tbody>';
+                foreach ($results as $r) {
+                    $avail = (int) $r['available'];
+                    $h .= '<tr><td>' . fe($r['name']) . '<br><span class="muted small">' . fe($r['sku']) . ($r['barcode'] !== null ? ' · ' . fe($r['barcode']) : '') . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</span></td><td>' . self::m((int) $r['price_sen']) . '</td><td>' . $avail . '</td><td>'
+                        . ($avail > 0 ? '<form method="post" action="pos.php">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . (int) $r['id'] . '"><button type="submit" class="ghost">+ Tambah</button></form>' : '<span class="muted small">Habis</span>')
+                        . '</td></tr>';
+                }
+                $h .= '</tbody></table></div>';
+            }
+        }
+        $h .= '</div><div class="fm-pos-right"><form method="post" action="pos.php"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><section class="panel fm-card"><div class="fm-section-head"><h3>Troli</h3>'
+            . ($lines ? '<span><button type="submit" name="do" value="update" class="ghost fm-pos-upd" formnovalidate>Kemas kini troli</button> <button type="submit" name="do" value="clear" class="link" formnovalidate>Kosongkan</button></span>' : '') . '</div>';
+        if (!$lines) {
+            return $h . '<p class="muted small">Belum ada item. Scan atau cari item di sebelah.</p></section></form></div></div>';
+        }
+        $v = static fn (string $k, int $id, string $def = ''): string => is_array($old[$k] ?? null) && is_string($old[$k][$id] ?? null) ? $old[$k][$id] : $def;
+        $o = static fn (string $k, string $def = ''): string => is_string($old[$k] ?? null) ? $old[$k] : $def;
+        $sub = 0;
+        foreach ($lines as $l) {
+            $id = (int) $l['id'];
+            $line = (int) $l['qty'] * (int) $l['price_sen'];
+            $sub += $line;
+            $h .= '<div class="fm-pos-line"><div class="fm-pos-lhead"><b>' . fe($l['name']) . '</b><span>' . self::m($line) . '</span></div>'
+                . '<div class="fm-pos-lrow"><label>Qty<input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" class="fm-qty"></label>'
+                . '<span class="muted small">' . self::m((int) $l['price_sen']) . ' seunit · stok ' . (int) $l['available'] . '</span>'
+                . '<button type="submit" name="remove" value="' . $id . '" class="link" formnovalidate>Buang</button></div>'
+                . '<div class="fm-pos-lrow">'
+                . '<label>' . ($l['category'] === 'phone' ? 'IMEI' : 'IMEI / serial (pilihan)') . '<input name="imei[' . $id . ']" maxlength="40" value="' . fe($v('imei', $id)) . '"></label>'
+                . '<label>Waranti<select name="wdays[' . $id . ']">' . self::opts(FmRepair::WARRANTY, $v('wdays', $id, '0')) . '</select></label>'
+                . '<label>Tambahan<select name="wextra[' . $id . ']">' . self::opts(FmRepair::WARRANTY_EXTRA, $v('wextra', $id, '0')) . '</select></label>'
+                . '<label>Harga tambahan (RM)<input name="wprice[' . $id . ']" inputmode="decimal" class="fm-qty" value="' . fe($v('wprice', $id, '0.00')) . '"></label>'
+                . '</div></div>';
+        }
+        $canDisc = fm_can($user, 'pos.discount');
+        $h .= '<div class="fm-line fm-grand"><span>Jumlah item</span><b>' . self::m($sub) . '</b></div>'
+            . '<p class="muted small">Tekan Enter atau Kemas kini troli selepas tukar kuantiti. Harga waranti tambahan dan potongan dikira semasa bayar.</p></section>'
+            . '<section class="panel fm-card"><div class="fm-section-head"><h3>Bayaran</h3></div><div class="fm-pos-pay">'
+            . '<label>Nama pelanggan<input name="customer_name" maxlength="100" value="' . fe($o('customer_name')) . '"></label>'
+            . '<label>No. telefon<input name="customer_phone" inputmode="tel" maxlength="20" value="' . fe($o('customer_phone')) . '"></label>'
+            . ($canDisc ? '<label>Potongan (RM)<input name="discount" inputmode="decimal" value="' . fe($o('discount', '0.00')) . '"></label>' : '')
+            . '<label>Kaedah bayaran<select name="method">' . self::opts(FmPos::METHODS, $o('method', 'cash')) . '</select></label>'
+            . '<label>Wang diterima (RM)<input name="tendered" inputmode="decimal" placeholder="Kosong = jumlah tepat" value="' . fe($o('tendered')) . '"></label>'
+            . '<label>Terminal / akaun / rujukan<input name="reference" maxlength="60" value="' . fe($o('reference')) . '"></label>'
+            . '<label class="wide">Nota<input name="note" maxlength="255" value="' . fe($o('note')) . '"></label>'
+            . '</div><button type="submit" name="do" value="checkout" class="fm-big-btn">Bayar &amp; simpan</button></section></form></div></div>';
+        return $h;
+    }
+
+    /** @param array<string,mixed> $day */
+    public static function sales(array $user, array $day, string $date, int $branch, string $q, array $branches): string
+    {
+        $h = '<form method="get" action="pos.php" class="panel fm-card inline" data-fm-auto><input type="hidden" name="view" value="sales">'
+            . '<label>Tarikh<input type="date" name="date" value="' . fe($date) . '"></label>';
+        if (FmRepair::isAdmin($user)) {
+            $h .= '<label>Cawangan<select name="branch"><option value="0">Semua cawangan</option>';
+            foreach ($branches as $b) {
+                $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
+            }
+            $h .= '</select></label>';
+        }
+        $h .= '<label class="grow">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Tapis</button></form>';
+        $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
+        $h .= '<div class="fm-mini-stats fm-inv-stats">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
+        foreach ($day['by_method'] as $m => $sen) {
+            $h .= $card(FmPos::METHODS[$m] ?? $m, self::m($sen));
+        }
+        if ($day['refund_sen'] > 0) {
+            $h .= $card('Refund', self::m($day['refund_sen']));
+        }
+        $h .= '</div>';
+        if (!$day['rows']) {
+            return $h . '<p class="muted">Tiada jualan pada tarikh ini.</p>';
+        }
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th></tr></thead><tbody>';
+        foreach ($day['rows'] as $r) {
+            $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
+                . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . fe(mb_strimwidth((string) $r['item_names'], 0, 60, '…')) . '</td>'
+                . '<td>' . fe(FmPos::METHODS[$r['method'] ?? ''] ?? '-') . '</td><td><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td></tr>';
+        }
+        return $h . '</tbody></table></div>';
+    }
+
+    /** @param list<array<string,mixed>> $items @param list<array<string,mixed>> $pays */
+    public static function show(array $user, array $s, array $items, array $pays, string $csrf, string $error = '', string $notice = ''): string
+    {
+        $id = (int) $s['id'];
+        $h = '<p><a href="pos.php?view=sales&amp;date=' . fe(substr((string) $s['created_at'], 0, 10)) . '">&larr; Senarai jualan</a></p>'
+            . '<div class="fm-thead"><h2>' . fe($s['sale_no']) . '</h2>' . ($s['status'] === 'refunded' ? '<span class="fm-pill fm-bad">Refund</span>' : '<span class="fm-pill fm-ok">Dibayar</span>')
+            . '<span class="fm-print-links"><a class="btn ghost" href="pos.php?id=' . $id . '&amp;print=1">Cetak resit</a></span></div>'
+            . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
+            . '<div class="fm-ticket"><div class="fm-tmain"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran</h3><span class="muted small">' . fe($s['branch_name']) . ' · ' . fe(substr((string) $s['created_at'], 0, 16)) . ' · ' . fe($s['cashier']) . '</span></div><dl>'
+            . '<dt>Pelanggan</dt><dd>' . fe($s['customer_name'] ?? '-') . ($s['customer_phone'] !== null ? ' · ' . fe($s['customer_phone']) : '') . '</dd>'
+            . '<dt>Nota</dt><dd>' . fe($s['note'] ?? '-') . '</dd>'
+            . ($s['status'] === 'refunded' ? '<dt>Refund</dt><dd>' . fe(substr((string) $s['refunded_at'], 0, 16) . ' oleh ' . $s['refunded_name'] . ': ' . $s['refund_reason']) . '</dd>' : '')
+            . '</dl></section><section class="panel fm-card"><div class="fm-section-head"><h3>Item</h3></div><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>IMEI</th><th>Qty</th><th>Harga</th><th>Waranti</th><th>Jumlah</th></tr></thead><tbody>';
+        $created = strtotime((string) $s['created_at']) ?: time();
+        foreach ($items as $it) {
+            $wd = (int) $it['warranty_days'] + (int) $it['warranty_extra_days'];
+            $h .= '<tr><td>' . fe($it['name']) . '<br><span class="muted small">' . fe($it['sku']) . '</span></td><td>' . fe($it['imei'] ?? '-') . '</td><td>' . (int) $it['qty'] . '</td><td>' . self::m((int) $it['unit_price_sen']) . '</td>'
+                . '<td>' . fe(FmRepairPages::warrantyText($it)) . ($wd > 0 ? '<br><span class="muted small">sehingga ' . fe(date('d/m/Y', $created + $wd * 86400)) . '</span>' : '') . ((int) $it['warranty_extra_sen'] > 0 ? '<br><span class="muted small">+' . self::m((int) $it['warranty_extra_sen']) . '</span>' : '') . '</td>'
+                . '<td>' . self::m((int) $it['qty'] * (int) $it['unit_price_sen'] + (int) $it['warranty_extra_sen']) . '</td></tr>';
+        }
+        $h .= '</tbody></table></div></section></div><div class="fm-tside"><section class="panel fm-card fm-bill"><div class="fm-section-head"><h3>Bayaran</h3></div>'
+            . '<div class="fm-line"><span>Jumlah kecil</span><b>' . self::m((int) $s['subtotal_sen']) . '</b></div>'
+            . ((int) $s['discount_sen'] > 0 ? '<div class="fm-line"><span>Potongan</span><b>− ' . self::m((int) $s['discount_sen']) . '</b></div>' : '')
+            . '<div class="fm-line fm-grand"><span>Jumlah</span><b>' . self::m((int) $s['total_sen']) . '</b></div>';
+        foreach ($pays as $p) {
+            $h .= '<div class="fm-line muted"><span>' . fe(($p['type'] === 'refund' ? 'Refund' : 'Bayaran') . ' · ' . (FmPos::METHODS[$p['method']] ?? $p['method']) . ($p['reference'] !== null ? ' · ' . $p['reference'] : '')) . '</span><b>' . ($p['type'] === 'refund' ? '− ' : '') . self::m((int) $p['amount_sen']) . '</b></div>';
+            if ($p['type'] === 'payment' && $p['tendered_sen'] !== null && (int) $p['tendered_sen'] > (int) $p['amount_sen']) {
+                $h .= '<div class="fm-line muted"><span>Diterima ' . self::m((int) $p['tendered_sen']) . '</span><b>Baki ' . self::m((int) $p['tendered_sen'] - (int) $p['amount_sen']) . '</b></div>';
+            }
+        }
+        if ($s['status'] === 'paid' && fm_can($user, 'pos.refund')) {
+            $h .= '<details><summary>Refund jualan</summary><form method="post" action="pos.php" class="inline"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund"><input type="hidden" name="id" value="' . $id . '">'
+                . '<label>Kaedah<select name="method">' . self::opts(FmPos::METHODS, 'cash') . '</select></label><label class="grow">Sebab<input name="reason" maxlength="255" required></label>'
+                . '<button type="submit" class="ghost">Refund ' . self::m((int) $s['total_sen']) . '</button></form><p class="muted small">Semua item dipulangkan ke stok.</p></details>';
+        }
+        return $h . '</section></div></div>';
+    }
+
+    /** Resit 80 mm. */
+    public static function receipt(array $s, array $items, array $pays): string
+    {
+        $row = static fn (string $l, string $v): string => '<div class="fm-pr-row"><dt>' . fe($l) . '</dt><dd>' . $v . '</dd></div>';
+        $created = strtotime((string) $s['created_at']) ?: time();
+        $h = '<header class="fm-pr-brand"><b>FIX MOBILE</b><span>SALE &amp; SERVICES</span><span>' . fe(strtoupper((string) $s['branch_name'])) . '</span></header>'
+            . '<h1 class="fm-pr-title">' . ($s['status'] === 'refunded' ? 'RESIT JUALAN (REFUND)' : 'RESIT JUALAN') . '</h1><dl class="fm-pr-dl">'
+            . $row('No. resit', '<b>' . fe($s['sale_no']) . '</b>') . $row('Tarikh', fe(date('d/m/Y H:i', $created))) . $row('Juruwang', fe($s['cashier']))
+            . ($s['customer_name'] !== null || $s['customer_phone'] !== null ? $row('Pelanggan', fe(trim(($s['customer_name'] ?? '') . ' ' . ($s['customer_phone'] ?? '')))) : '')
+            . '</dl><table class="fm-pr-items"><thead><tr><th>Item</th><th>Qty</th><th>RM</th></tr></thead><tbody>';
+        foreach ($items as $it) {
+            $wd = (int) $it['warranty_days'] + (int) $it['warranty_extra_days'];
+            $h .= '<tr><td>' . fe($it['name']) . ($it['imei'] !== null ? '<br><small>IMEI ' . fe($it['imei']) . '</small>' : '')
+                . ($wd > 0 ? '<br><small>Waranti ' . fe(FmRepairPages::warrantyText($it)) . ' (sehingga ' . fe(date('d/m/Y', $created + $wd * 86400)) . ')</small>' : '') . '</td>'
+                . '<td>' . (int) $it['qty'] . '</td><td>' . fe(number_format((int) $it['qty'] * (int) $it['unit_price_sen'] / 100, 2)) . '</td></tr>';
+            if ((int) $it['warranty_extra_sen'] > 0) {
+                $h .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $it['warranty_extra_days']] ?? '') . '</td><td>1</td><td>' . fe(number_format((int) $it['warranty_extra_sen'] / 100, 2)) . '</td></tr>';
+            }
+        }
+        $h .= '</tbody><tfoot><tr><th colspan="2">Jumlah kecil</th><th>' . fe(number_format((int) $s['subtotal_sen'] / 100, 2)) . '</th></tr>'
+            . ((int) $s['discount_sen'] > 0 ? '<tr><th colspan="2">Potongan</th><th>-' . fe(number_format((int) $s['discount_sen'] / 100, 2)) . '</th></tr>' : '')
+            . '<tr><th colspan="2">JUMLAH</th><th>' . fe(number_format((int) $s['total_sen'] / 100, 2)) . '</th></tr>';
+        foreach ($pays as $p) {
+            if ($p['type'] === 'payment') {
+                $tendered = (int) ($p['tendered_sen'] ?? $p['amount_sen']);
+                $h .= '<tr><th colspan="2">Bayar (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</th><th>' . fe(number_format($tendered / 100, 2)) . '</th></tr>'
+                    . '<tr><th colspan="2">Baki</th><th>' . fe(number_format(($tendered - (int) $p['amount_sen']) / 100, 2)) . '</th></tr>';
+            } else {
+                $h .= '<tr><th colspan="2">Refund (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</th><th>-' . fe(number_format((int) $p['amount_sen'] / 100, 2)) . '</th></tr>';
+            }
+        }
+        return $h . '</tfoot></table>' . ($s['note'] !== null ? '<p class="small">Nota: ' . fe($s['note']) . '</p>' : '')
+            . '<p class="fm-pr-foot">Terima kasih. Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
+    }
+}
