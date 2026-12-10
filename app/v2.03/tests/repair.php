@@ -37,9 +37,11 @@ check('payment shortcut disabled without parts', str_contains($buttons, 'disable
 $row['part_qty'] = 2;
 $buttons = FmRepairPages::boardShortcuts($owner, $row);
 check('payment shortcut enabled with parts', str_contains($buttons, '&amp;focus=payment#fm-repair-payment'));
-check('five icon-only shortcuts', substr_count($buttons, '<svg class="fm-action-icon"') === 5 && trim(strip_tags($buttons)) === '');
-check('accessible shortcut names', substr_count($buttons, 'aria-label=') === 5);
-foreach (['receipt','invoice','sticker'] as $kind) check('print shortcut ' . $kind, str_contains($buttons, '&amp;print=' . $kind));
+check('four icon-only shortcuts', substr_count($buttons, '<svg class="fm-action-icon"') === 4 && trim(strip_tags($buttons)) === '');
+check('accessible shortcut names', substr_count($buttons, 'aria-label=') === 4);
+foreach (['invoice','sticker'] as $kind) check('print shortcut ' . $kind, str_contains($buttons, '&amp;print=' . $kind));
+check('receipt excluded from active board', !str_contains($buttons, 'print=receipt'));
+check('receipt print retained', isset(FmRepairPages::PRINTS['receipt']));
 check('WhatsApp local phone', str_starts_with(FmRepairPages::statusWhatsApp($row) ?? '', 'https://wa.me/60123456789?text='));
 check('WhatsApp no internal notes or passcode', !str_contains($buttons,'SECRET') && !str_contains($buttons,'PRIVATE') && str_contains($buttons,'noopener noreferrer'));
 $row['customer_phone'] = '+6591234567';

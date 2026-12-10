@@ -103,7 +103,7 @@ final class FmRepairPages
         $h = '<div class="fm-ticket-shortcuts">';
         if ($wa !== null) $h .= '<a class="fm-shortcut fm-sc-wa" href="' . fe($wa) . '" target="_blank" rel="noopener noreferrer" title="Kemas kini status melalui WhatsApp" aria-label="Kemas kini status melalui WhatsApp">' . self::actionIcon('whatsapp') . '</a>';
         else $h .= '<button type="button" class="fm-shortcut" disabled title="Nombor telefon tidak sah" aria-label="WhatsApp: nombor telefon tidak sah">' . self::actionIcon('whatsapp') . '</button>';
-        foreach (['receipt'=>'Resit', 'invoice'=>'Invois', 'sticker'=>'Sticker'] as $kind => $label) {
+        foreach (['invoice'=>'Invois', 'sticker'=>'Sticker'] as $kind => $label) {
             $h .= '<a class="fm-shortcut fm-sc-print" href="' . fe($url . '&print=' . $kind) . '" title="Cetak ' . fe($label) . '" aria-label="Cetak ' . fe($label) . '">' . self::actionIcon($kind) . '</a>';
         }
         if (fm_can($user, 'payment.create')) {
