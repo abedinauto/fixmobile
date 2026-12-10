@@ -1074,7 +1074,7 @@ final class FmParts
     public const CATEGORIES = ['part' => 'Alat ganti', 'accessory' => 'Aksesori', 'phone' => 'Telefon', 'other' => 'Lain-lain'];
     public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
                             'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk',
-                            'sale' => 'Jualan POS', 'sale_refund' => 'Refund POS'];
+                            'sale' => 'Jualan Opay', 'sale_refund' => 'Refund Opay'];
     /** Stok yang ditempah tiket repair (belum ditolak). */
     private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
 
