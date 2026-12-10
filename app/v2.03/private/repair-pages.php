@@ -8,7 +8,7 @@ final class FmRepairPages
 {
     public const DURATIONS = [60 => '1 jam', 120 => '2 jam', 180 => '3 jam', 360 => '6 jam', 1440 => '1 hari', 2880 => '2 hari', 4320 => '3 hari', 10080 => '1 minggu'];
     /** Lajur papan tiket: label => status. */
-    private const COLUMNS = ['Baru' => ['received'], 'Sedang dibaiki' => ['diagnosing', 'repairing'], 'Tunggu part' => ['waiting_parts'], 'Siap' => ['ready']];
+    private const COLUMNS = ['Baru' => ['received'], 'Sedang dibaiki' => ['diagnosing', 'repairing'], 'Tunggu part' => ['waiting_parts'], 'Siap' => ['ready', 'rejected']];
 
     private static function badge(string $status): string
     {
@@ -37,7 +37,7 @@ final class FmRepairPages
 
     private static function due(array $r): string
     {
-        if (empty($r['due_at'])) {
+        if (empty($r['due_at']) || in_array($r['status'] ?? '', [...FmRepair::FINAL, 'rejected'], true)) {
             return '<span class="muted small">-</span>';
         }
         $label = 'Siap ' . substr((string) $r['due_at'], 8, 2) . '/' . substr((string) $r['due_at'], 5, 2) . ' ' . substr((string) $r['due_at'], 11, 5);
@@ -93,6 +93,7 @@ final class FmRepairPages
                 'diagnosing', 'repairing' => self::quick($csrf, $id, 'ready', 'Siap', $back, true) . self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back),
                 'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
                 'ready' => '<a class="btn" href="repair.php?id=' . $id . '">Bayar &amp; serah</a>',
+                'rejected' => '<a class="btn ghost" href="repair.php?id=' . $id . '">Pulangkan</a>',
                 default => '',
             };
             $html .= '<tr' . (!empty($r['late']) ? ' class="is-late"' : '') . '>'
@@ -242,6 +243,22 @@ final class FmRepairPages
     ];
     public const PRINTS = ['invoice' => 'Invois', 'receipt' => 'Resit', 'sticker' => 'Sticker'];
 
+    /** "1 bulan + 2 bulan" atau "Tiada waranti". */
+    public static function warrantyText(array $r): string
+    {
+        $base = (int) ($r['warranty_days'] ?? 0);
+        $extra = (int) ($r['warranty_extra_days'] ?? 0);
+        if ($base + $extra === 0) {
+            return 'Tiada waranti';
+        }
+        return trim(($base > 0 ? FmRepair::WARRANTY[$base] ?? $base . ' hari' : '') . ($extra > 0 ? ' ' . (FmRepair::WARRANTY_EXTRA[$extra] ?? '+' . $extra . ' hari') : ''));
+    }
+
+    private static function dmy(?string $date): string
+    {
+        return $date === null ? '-' : date('d/m/Y', strtotime($date) ?: 0);
+    }
+
     private static function prow(string $label, string $value): string
     {
         return '<div class="fm-pr-row"><dt>' . fe($label) . '</dt><dd>' . $value . '</dd></div>';
@@ -305,6 +322,9 @@ final class FmRepairPages
         foreach ($d['parts'] as $p) {
             $html .= '<tr><td>' . fe($p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td>' . fe(number_format((int) $p['qty'] * (int) $p['unit_price_sen'] / 100, 2)) . '</td></tr>';
         }
+        if ((int) ($sum['warranty_sen'] ?? 0) > 0) {
+            $html .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</td><td>1</td><td>' . fe(number_format((int) $sum['warranty_sen'] / 100, 2)) . '</td></tr>';
+        }
         $html .= '</tbody><tfoot><tr><th colspan="2">Jumlah</th><th>' . fe(number_format((int) $sum['total_sen'] / 100, 2)) . '</th></tr></tfoot></table>'
             . '<table class="fm-pr-items"><thead><tr><th>Bayaran</th><th>Kaedah</th><th>RM</th></tr></thead><tbody>';
         foreach ($d['payments'] as $pm) {
@@ -319,9 +339,90 @@ final class FmRepairPages
         $html .= '</tbody><tfoot><tr><th colspan="2">Dibayar</th><th>' . fe(number_format((int) $sum['paid_sen'] / 100, 2)) . '</th></tr>'
             . '<tr><th colspan="2">' . ($bal > 0 ? 'Baki perlu dibayar' : ($bal < 0 ? 'Lebihan bayaran' : 'Baki')) . '</th><th>' . fe(number_format(abs($bal) / 100, 2)) . '</th></tr></tfoot></table>'
             . ($bal > 0 ? '<p class="fm-pr-due">BELUM LUNAS</p>' : '<p class="fm-pr-paid">LUNAS</p>')
-            . '<dl class="fm-pr-dl">' . self::prow('Status', fe(FmRepair::STATUSES[$r['status']] ?? $r['status'])) . self::prow('Juruteknik', fe($r['tech_name'] ?? '-')) . '</dl>'
+            . '<dl class="fm-pr-dl">' . self::prow('Status', fe(FmRepair::STATUSES[$r['status']] ?? $r['status'])) . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
+            . self::prow('Waranti', fe(self::warrantyText($r)) . (($r['warranty_until'] ?? null) !== null ? '<br><small>sehingga ' . fe(self::dmy($r['warranty_until'])) . '</small>' : (((int) $r['warranty_days'] + (int) $r['warranty_extra_days']) > 0 ? '<br><small>bermula tarikh peranti diambil</small>' : '')))
+            . (($r['parent_no'] ?? null) !== null ? self::prow('Tuntutan untuk', fe($r['parent_no'])) : '') . '</dl>'
             . '<p class="fm-pr-foot">Terima kasih. Simpan resit ini untuk tuntutan.<br>YOUR SATISFACTION OUR PRIORITY</p>';
         return $html;
+    }
+
+    private static function assignLog(array $rows): string
+    {
+        if (!$rows) {
+            return '';
+        }
+        $h = '<p class="muted small">Sejarah tukar juruteknik</p><ul class="history">';
+        foreach ($rows as $a) {
+            $h .= '<li><span class="muted">' . fe(substr((string) $a['changed_at'], 0, 16)) . '</span> ' . fe($a['from_name'] ?? 'Belum assign') . ' &rarr; <b>' . fe($a['to_name'] ?? 'Belum assign') . '</b> oleh ' . fe($a['by_name'])
+                . ($a['reason'] !== null ? ': ' . fe($a['reason']) : '') . '</li>';
+        }
+        return $h . '</ul>';
+    }
+
+    private static function warrantyBox(array $user, array $r, array $d, string $csrf): string
+    {
+        $id = (int) $r['id'];
+        $until = $r['warranty_until'] ?? null;
+        $active = $until !== null && $until >= date('Y-m-d');
+        $head = '<span class="muted small">' . fe(self::warrantyText($r)) . '</span>';
+        $h = '<section class="panel fm-card"><div class="fm-section-head"><h3>Waranti</h3>' . $head . '</div>';
+        $editable = !in_array($r['status'], [...FmRepair::FINAL, 'rejected'], true) && fm_can($user, 'repair.charge');
+        if ($editable) {
+            $opt = static function (array $list, int $cur): string {
+                $o = '';
+                foreach ($list as $k => $label) {
+                    $o .= '<option value="' . (int) $k . '"' . ((int) $k === $cur ? ' selected' : '') . '>' . fe($label) . '</option>';
+                }
+                return $o;
+            };
+            $h .= '<form method="post" action="repair.php" class="inline">' . self::act('warranty', $id) . self::hidden($csrf)
+                . '<label>Waranti<select name="warranty_days">' . $opt(FmRepair::WARRANTY, (int) $r['warranty_days']) . '</select></label>'
+                . ($r['kind'] !== 'warranty' ? '<label>Tambahan<select name="extra_days">' . $opt(FmRepair::WARRANTY_EXTRA, (int) $r['warranty_extra_days']) . '</select></label>'
+                    . '<label>Harga tambahan (RM)<input name="extra_price" inputmode="decimal" class="fm-qty" value="' . fe(number_format((int) $r['warranty_extra_sen'] / 100, 2, '.', '')) . '"></label>' : '<input type="hidden" name="extra_days" value="0">')
+                . '<button type="submit" class="ghost">Simpan waranti</button></form><p class="muted small">Tempoh waranti bermula pada tarikh peranti diambil. Harga tambahan masuk ke jumlah bayaran.</p>';
+        } elseif ($until !== null) {
+            $h .= '<p>' . ($active ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tamat</span>') . ' sehingga <b>' . fe(self::dmy($until)) . '</b></p>';
+        } else {
+            $h .= '<p class="muted small">' . ($r['status'] === 'collected' ? 'Tiket ini tiada waranti.' : 'Waranti tidak berkenaan.') . '</p>';
+        }
+        foreach ($d['claims'] ?? [] as $c) {
+            $h .= '<p class="small">Tuntutan: <a href="repair.php?id=' . (int) $c['id'] . '">' . fe($c['ticket_no']) . '</a> ' . self::badge((string) $c['status']) . ' <span class="muted">' . fe(substr((string) $c['created_at'], 0, 10)) . ' · ' . fe($c['tech_name'] ?? '-') . '</span></p>';
+        }
+        if ($active && $r['status'] === 'collected' && fm_can($user, 'repair.create') && empty($d['open_claim'])) {
+            $o = '<option value="">Juruteknik asal (' . fe($r['tech_name'] ?? 'belum assign') . ')</option>';
+            foreach ($d['techs'] as $t) {
+                if ((int) $t['branch_id'] === (int) $r['branch_id']) {
+                    $o .= '<option value="' . (int) $t['id'] . '">' . fe($t['username']) . '</option>';
+                }
+            }
+            $h .= '<details><summary>Buat tuntutan waranti</summary><form method="post" action="repair.php">' . self::act('claim', $id) . self::hidden($csrf)
+                . '<label>Masalah yang dituntut<textarea name="defect" rows="2" maxlength="1000" required></textarea></label>'
+                . '<label>Juruteknik<select name="tech">' . $o . '</select></label>'
+                . '<button type="submit">Buka tiket tuntutan (upah RM0)</button></form></details>';
+        }
+        return $h . '</section>';
+    }
+
+    /** @param list<array<string,mixed>> $rows */
+    public static function warrantyList(array $rows, string $q, bool $claims): string
+    {
+        $h = '<div class="fm-rtabs fm-subtabs"><a href="repair.php?view=warranty"' . (!$claims ? ' class="is-on"' : '') . '>Waranti aktif</a><a href="repair.php?view=warranty&amp;claims=1"' . ($claims ? ' class="is-on"' : '') . '>Tuntutan waranti</a></div>'
+            . '<form method="get" action="repair.php" class="panel fm-card inline" data-fm-auto><input type="hidden" name="view" value="warranty">' . ($claims ? '<input type="hidden" name="claims" value="1">' : '')
+            . '<label class="grow">Cari no tiket, telefon atau nama<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Cari</button></form>';
+        if (!$rows) {
+            return $h . '<p class="muted">' . ($claims ? 'Tiada tuntutan waranti.' : 'Tiada waranti aktif.') . '</p>';
+        }
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Pelanggan</th><th>Peranti</th>'
+            . ($claims ? '<th>Tiket asal</th><th>Juruteknik asal</th><th>Juruteknik baiki</th><th>Status</th>' : '<th>Waranti</th><th>Diambil</th><th>Sehingga</th><th>Juruteknik</th>')
+            . '<th>Cawangan</th></tr></thead><tbody>';
+        foreach ($rows as $r) {
+            $h .= '<tr><td><a href="repair.php?id=' . (int) $r['id'] . '">' . fe($r['ticket_no']) . '</a></td><td>' . fe($r['customer_name']) . '<br><span class="muted small">' . fe($r['customer_phone']) . '</span></td><td>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</td>'
+                . ($claims
+                    ? '<td>' . ($r['parent_id_ref'] !== null ? '<a href="repair.php?id=' . (int) $r['parent_id_ref'] . '">' . fe($r['parent_no']) . '</a>' : '-') . '</td><td>' . fe($r['parent_tech'] ?? '-') . '</td><td>' . fe($r['tech_name'] ?? '-') . '</td><td>' . self::badge((string) $r['status']) . '</td>'
+                    : '<td>' . fe(self::warrantyText($r)) . ((int) $r['warranty_extra_sen'] > 0 ? '<br><span class="muted small">' . self::m((int) $r['warranty_extra_sen']) . '</span>' : '') . '</td><td>' . fe(self::dmy($r['collected_at'])) . '</td><td><b>' . fe(self::dmy($r['warranty_until'])) . '</b></td><td>' . fe($r['tech_name'] ?? '-') . '</td>')
+                . '<td>' . fe($r['branch_name']) . '</td></tr>';
+        }
+        return $h . '</tbody></table></div>';
     }
 
     public static function show(array $user, array $r, array $d, string $csrf, string $error = ''): string
@@ -334,6 +435,7 @@ final class FmRepairPages
         $html = '<p><a href="repair.php">&larr; Tiket aktif</a></p>'
             . '<div class="fm-thead"><h2>' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status']) . self::due($r)
             . '<span class="fm-tech">' . fe($r['tech_name'] ?? 'Belum assign') . '</span>'
+            . (($r['kind'] ?? '') === 'warranty' ? '<span class="fm-pill fm-warn">Tuntutan waranti' . (($r['parent_no'] ?? null) !== null ? ' · <a href="repair.php?id=' . (int) $r['parent_id'] . '">' . fe($r['parent_no']) . '</a>' : '') . '</span>' : '')
             . '<span class="fm-print-links">' . implode('', array_map(static fn (string $k, string $label): string => '<a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=' . $k . '">Cetak ' . fe(strtolower($label)) . '</a>', array_keys(self::PRINTS), self::PRINTS)) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . (($d['notice'] ?? '') !== '' ? '<p class="fm-notice" role="status">' . fe($d['notice']) . '</p>' : '')
@@ -426,7 +528,7 @@ final class FmRepairPages
             if ($o !== '') {
                 $html .= '<form method="post" action="repair.php" class="inline">' . self::act('status', $id) . self::hidden($csrf)
                     . '<label>Tukar ke<select name="status" required>' . $o . '</select></label>'
-                    . '<label class="grow">Nota (wajib jika batal)<input name="note" maxlength="500"></label>'
+                    . '<label class="grow">Nota (wajib jika batal / tak dapat dibaiki)<input name="note" maxlength="500"></label>'
                     . '<button type="submit" class="ghost">Kemas kini</button></form>';
             }
         }
@@ -444,6 +546,9 @@ final class FmRepairPages
             $html .= '<div class="fm-line"><span>' . fe($p['name']) . ' × ' . (int) $p['qty'] . '</span><b>' . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</b></div>';
         }
         $html .= '<div class="fm-line"><span>Upah' . ($r['package_name'] !== null ? ' · ' . fe($r['package_name']) : '') . '</span><b>' . $m($sum['labour_sen']) . '</b></div>';
+        if ((int) ($sum['warranty_sen'] ?? 0) > 0) {
+            $html .= '<div class="fm-line"><span>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</span><b>' . $m((int) $sum['warranty_sen']) . '</b></div>';
+        }
         $types = ['deposit' => 'Deposit', 'payment' => 'Bayaran', 'refund' => 'Refund'];
         foreach ($d['payments'] as $p) {
             $sign = $p['type'] === 'refund' ? '+ ' : '− ';
@@ -457,14 +562,15 @@ final class FmRepairPages
                 . '<label class="grow">Upah (RM)<input name="labour" inputmode="decimal" value="' . fe(number_format($sum['labour_sen'] / 100, 2, '.', '')) . '"></label>'
                 . '<button type="submit" class="ghost">Simpan upah</button></form>';
         }
-        if ($r['status'] === 'ready' && fm_can($user, 'repair.update') && $bal >= 0) {
+        if (in_array($r['status'], FmRepair::WAITING, true) && fm_can($user, 'repair.update') && $bal >= 0) {
             $methods = '';
             foreach (FmRepair::METHODS as $k => $label) {
                 $methods .= '<label class="fm-chip"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
             }
             $html .= '<form method="post" action="repair.php" class="fm-settle">' . self::act('settle', $id) . self::hidden($csrf)
                 . ($bal > 0 ? '<p class="muted small">Kaedah bayaran</p><div class="fm-chips">' . $methods . '</div><label>Rujukan (pilihan)<input name="reference" maxlength="60"></label>' : '<input type="hidden" name="method" value="cash">')
-                . '<button type="submit" class="fm-big-btn">' . ($bal > 0 ? 'Bayar &amp; serah · ' . $m($bal) : 'Serah kepada pelanggan') . '</button></form>';
+                . '<button type="submit" class="fm-big-btn">' . ($bal > 0 ? 'Bayar &amp; serah · ' . $m($bal) : ($r['status'] === 'rejected' ? 'Pulangkan kepada pelanggan' : 'Serah kepada pelanggan')) . '</button></form>'
+                . ($r['status'] === 'rejected' ? '<p class="muted small">Tak dapat dibaiki: set upah kepada caj semakan (atau RM0) dan refund deposit jika perlu sebelum pulangkan.</p>' : '');
         } elseif ($r['status'] !== 'cancelled' && $r['status'] !== 'collected' && $bal > 0 && fm_can($user, 'payment.create')) {
             $html .= '<details><summary>Terima bayaran awal</summary><form method="post" action="repair.php" class="inline">' . self::act('payment', $id) . self::hidden($csrf)
                 . '<input type="hidden" name="type" value="payment">'
@@ -491,8 +597,12 @@ final class FmRepairPages
                 $o .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($r['assigned_to'] ?? 0) ? ' selected' : '') . '>' . fe($t['username'] . ' (' . $t['open_count'] . ' aktif)') . '</option>';
             }
             $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Juruteknik</h3></div><form method="post" action="repair.php" class="inline">' . self::act('assign', $id) . self::hidden($csrf)
-                . '<label class="grow">Assign kepada<select name="assigned_to">' . $o . '</select></label><button type="submit" class="ghost">Tukar</button></form></section>';
+                . '<label class="grow">Assign kepada<select name="assigned_to">' . $o . '</select></label><label class="grow">Sebab tukar (pilihan)<input name="reason" maxlength="255"></label><button type="submit" class="ghost">Tukar</button></form>';
+            $html .= self::assignLog($d['assignments'] ?? []) . '</section>';
+        } elseif (!empty($d['assignments'])) {
+            $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Juruteknik</h3></div>' . self::assignLog($d['assignments']) . '</section>';
         }
+        $html .= self::warrantyBox($user, $r, $d, $csrf);
         return $html . '</div></div>';
     }
 

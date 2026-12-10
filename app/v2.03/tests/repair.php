@@ -16,7 +16,7 @@ try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integras
 $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';
     $rp = "SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br)";
-    foreach (["DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
+    foreach (["UPDATE fm_v2_repairs SET parent_id = NULL WHERE branch_id IN ($br)", "DELETE FROM fm_v2_repair_assignments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
               "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_passcode_views WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($rp)",
               "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
               "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
@@ -188,6 +188,43 @@ check('cetak: invois ada no tiket, pelanggan & syarat', str_contains($inv, (stri
 check('cetak: password & nota juruteknik tidak dicetak', !str_contains($inv . $rec . $stk, '482915') && !str_contains($inv . $rec . $stk, 'Bezel kemek'));
 check('cetak: resit tunjuk baki / lunas', str_contains($rec, 'LUNAS') && str_contains($rec, 'Jumlah'));
 check('cetak: sticker ada no tiket', str_contains($stk, (string) $tD['ticket_no']));
+// V2.16 waranti, tak dapat dibaiki, log tukar juruteknik
+$w = $svc->create($a, ['deposit' => '0', 'assigned_to' => (string) $a['id']] + $valid);
+$idW = $w['id'];
+check('waranti: pilihan tidak sah ditolak', !$svc->setWarranty($mgr, $idW, '45', '0', '')['ok']);
+check('waranti: staff tidak boleh set waranti (caj)', $forbidden(fn () => $svc->setWarranty($weird, $idW, '30', '0', '')));
+check('waranti: admin set 1 bulan + 2 bulan RM30', $svc->setWarranty($mgr, $idW, '30', '60', '30')['ok']);
+check('waranti: caj tambahan masuk jumlah', $svc->summary($idW)['warranty_sen'] === 3000 && $svc->summary($idW)['total_sen'] === 3000);
+check('waranti: belum aktif sebelum diambil', $svc->find($a, $idW)['warranty_until'] === null);
+check('waranti: tiada tuntutan sebelum diambil', !$svc->claimWarranty($a, $idW, 'Skrin berkelip', null)['ok']);
+$svc->changeStatus($a, $idW, 'repairing');
+$svc->changeStatus($a, $idW, 'ready');
+check('waranti: serah selepas bayar', $svc->settle($a, $idW, 'cash')['ok']);
+$tW = $svc->find($a, $idW);
+check('waranti: tarikh tamat = diambil + 90 hari', $tW['warranty_until'] === date('Y-m-d', strtotime('+90 days')) && $tW['collected_at'] !== null);
+check('waranti: tidak boleh ubah selepas diambil', !$svc->setWarranty($mgr, $idW, '0', '0', '')['ok']);
+check('waranti: senarai aktif ada tiket', in_array($idW, array_map('intval', array_column($svc->warrantyList($a, (string) $tW['ticket_no']), 'id')), true));
+check('waranti: cawangan lain tidak nampak', !in_array($idW, array_map('intval', array_column($svc->warrantyList($b), 'id')), true));
+check('tuntutan: masalah wajib', !$svc->claimWarranty($a, $idW, ' ', null)['ok']);
+$c = $svc->claimWarranty($a, $idW, 'Skrin berkelip', null);
+check('tuntutan: tiket baru dibuka', $c['ok'] === true);
+$tC = $svc->find($a, $c['id']);
+check('tuntutan: jenis warranty, pautan asal, juruteknik asal, RM0', $tC['kind'] === 'warranty' && (int) $tC['parent_id'] === $idW && (int) $tC['assigned_to'] === $a['id'] && $svc->summary($c['id'])['total_sen'] === 0 && str_contains((string) $tC['issue'], (string) $tW['ticket_no']));
+check('tuntutan: tidak boleh dua serentak', !$svc->claimWarranty($a, $idW, 'Lagi', null)['ok']);
+check('tuntutan: tidak boleh caj waranti tambahan', !$svc->setWarranty($mgr, $c['id'], '30', '30', '20')['ok']);
+check('tuntutan: senarai tuntutan', in_array($c['id'], array_map('intval', array_column($svc->warrantyList($a, '', true), 'id')), true));
+$x = $svc->create($a, $valid);
+check('tak dapat dibaiki: perlu sebab', !$svc->changeStatus($a, $x['id'], 'rejected')['ok'] && $svc->changeStatus($a, $x['id'], 'diagnosing')['ok'] && !$svc->changeStatus($a, $x['id'], 'rejected')['ok']);
+check('tak dapat dibaiki: dengan sebab', $svc->changeStatus($a, $x['id'], 'rejected', 'Board rosak teruk')['ok']);
+check('tak dapat dibaiki: boleh dipulangkan', in_array('collected', FmRepair::nextStatuses('rejected'), true) && $svc->addPayment($mgr, $x['id'], 'refund', 'cash', '50.50', '', 'Pulang deposit')['ok'] && $svc->settle($a, $x['id'], 'cash')['ok']);
+check('tak dapat dibaiki: tiada waranti', $svc->find($a, $x['id'])['warranty_until'] === null);
+$y = $svc->create($mgr, $valid);
+check('tukar juruteknik: dilog dengan sebab', $svc->assign($mgr, $y['id'], $a['id'], 'Cuti')['ok'] && $svc->assign($mgr, $y['id'], $mgr['id'], '')['ok']);
+$log = $svc->assignments($y['id']);
+check('tukar juruteknik: 2 rekod, dari/kepada betul', count($log) === 2 && $log[0]['from_user'] === null && (int) $log[0]['to_user'] === $a['id'] && $log[0]['reason'] === 'Cuti' && (int) $log[1]['from_user'] === $a['id']);
+check('tukar juruteknik: sama = tiada log', $svc->assign($mgr, $y['id'], $mgr['id'])['ok'] && count($svc->assignments($y['id'])) === 2);
+$rW = FmRepairPages::printDoc('receipt', $svc->find($a, $idW), ['summary' => $svc->summary($idW), 'parts' => $svc->parts($idW), 'payments' => $svc->payments($idW)]);
+check('resit: waranti & caj tambahan dicetak', str_contains($rW, 'Waranti tambahan') && str_contains($rW, date('d/m/Y', strtotime('+90 days'))));
 } finally {
     $cleanup();
 }

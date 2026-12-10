@@ -8,9 +8,10 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function repair_page(array $u, string $title, string $body, string $tab = ''): never {
     $tabs = ['board' => ['repair.php', 'Tiket aktif'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
     if (fm_can($u, 'parts.view')) $tabs['parts'] = ['inventory.php', 'Stok (Inventori)'];
+    $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
-<?php fm_shell_start($u, 'repair', 'Repair / ' . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
 function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null): never {
@@ -22,6 +23,7 @@ function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?stri
         'history' => $svc->history($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id),
         'summary' => $svc->summary($id), 'available' => $svc->availableParts($r), 'techs' => $svc->technicians($u),
         'views' => $svc->passcodeViews($id), 'passcode' => $passcode,
+        'assignments' => $svc->assignments($id), 'claims' => $svc->claims($id), 'open_claim' => $svc->openClaim($id),
     ], csrf(), $error));
 }
 function repair_form(array $u, FmRepair $svc, string $phone, array $old = [], array $errors = []): never {
@@ -63,6 +65,11 @@ try {
             if (!$res['ok']) { http_response_code(422); unset($input['passcode']); repair_form($u, $svc, post_str('customer_phone'), $input, $res['errors']); }
             redirect('repair.php?id=' . $res['id']);
         }
+        if ($do === 'claim') {
+            $res = $svc->claimWarranty($u, $id, post_str('defect'), ctype_digit(post_str('tech')) ? (int)post_str('tech') : null);
+            if (!$res['ok']) repair_show($u, $svc, $id, $res['error']);
+            redirect('repair.php?id=' . $res['id']);
+        }
         if ($do === 'passcode') {
             $res = $svc->revealPasscode($u, $id);
             repair_show($u, $svc, $id, $res['ok'] ? '' : $res['error'], $res['ok'] ? $res['passcode'] : null);
@@ -84,7 +91,8 @@ try {
             'status' => $svc->changeStatus($u, $id, post_str('status'), post_str('note')),
             'labour' => $svc->setLabour($u, $id, post_str('labour')),
             'notes' => $svc->setTechNotes($u, $id, post_str('tech_notes')),
-            'assign' => $svc->assign($u, $id, ctype_digit(post_str('assigned_to')) ? (int)post_str('assigned_to') : null),
+            'assign' => $svc->assign($u, $id, ctype_digit(post_str('assigned_to')) ? (int)post_str('assigned_to') : null, post_str('reason')),
+            'warranty' => $svc->setWarranty($u, $id, post_str('warranty_days'), post_str('extra_days'), post_str('extra_price')),
             'settle' => $svc->settle($u, $id, post_str('method'), post_str('reference')),
             'part_add' => $svc->addPart($u, $id, (int)post_str('part_id'), (int)post_str('qty')),
             'part_remove' => $svc->removePart($u, $id, (int)post_str('rp')),
@@ -112,6 +120,11 @@ try {
     if ($view === 'parts') {
         $q = get_str('q');
         repair_page($u, 'Stok alat ganti', FmRepairPages::parts($u, $parts->list($u, $q), $q, csrf(), $svc->branches($u)), 'parts');
+    }
+    if ($view === 'warranty') {
+        $q = get_str('q');
+        $claims = get_str('claims', 1) === '1';
+        repair_page($u, $claims ? 'Tuntutan waranti' : 'Waranti aktif', FmRepairPages::warrantyList($svc->warrantyList($u, $q, $claims), $q, $claims), 'warranty');
     }
     if ($view === 'packages') repair_page($u, 'Pakej servis', FmRepairPages::packages($u, $svc->packages(fm_can($u, 'packages.manage')), csrf()), 'packages');
     if ($view === 'all') {
