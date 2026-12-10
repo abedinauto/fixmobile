@@ -122,3 +122,13 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-demo-banner{background:#0f0e08;border-color:#3d340f}
 .kicker,.fm-col h4 span{color:#ffd21a;text-shadow:0 0 12px rgba(255,210,26,.35)}
 .fm-big,.fm-mini strong{color:#fff}
+/* V2.13 Rekod staf penuh + cetak */
+.fm-thead .fm-print-link{margin-left:auto;padding:8px 14px;font-size:13px}
+.fm-rec-body{background:#070708}.fm-rec-bar{max-width:860px;margin:20px auto 0;padding:0 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.fm-rec-bar a{color:var(--yellow)}
+.fm-rec{max-width:860px;margin:16px auto 40px;padding:32px 36px;background:#fff;color:#111;border-radius:14px}
+.fm-rec-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #111;padding-bottom:12px;margin-bottom:8px;font-size:12px;color:#444}.fm-rec-head .brand{color:#111}.fm-rec-head .brand b{color:#c99a00}.fm-rec-head .brand small{color:#555}
+.fm-rec-sec h2{font-size:14px;letter-spacing:.6px;text-transform:uppercase;margin:22px 0 8px;padding-bottom:4px;border-bottom:1px solid #bbb;color:#111}
+.fm-rec-sec dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;margin:0}.fm-rec-row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;padding:5px 0;font-size:13px;border-bottom:1px dotted #ddd}.fm-rec-row.wide{grid-column:1/-1}.fm-rec-row dt{color:#555;font-weight:600}.fm-rec-row dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.fm-rec-foot{margin-top:28px;font-size:11px;color:#777;text-align:center}
+@media(max-width:700px){.fm-rec{padding:20px}.fm-rec-sec dl{grid-template-columns:1fr}}
+@media print{@page{size:A4;margin:14mm}.fm-rec-body{background:#fff}.fm-rec-bar{display:none}.fm-rec{margin:0;padding:0;max-width:none;border-radius:0}}

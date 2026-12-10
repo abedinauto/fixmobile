@@ -91,16 +91,33 @@ final class FmStaffProfiles
     public const EMPLOYMENT = ['permanent' => 'Tetap', 'contract' => 'Kontrak', 'part_time' => 'Sambilan', 'intern' => 'Praktikal'];
     public const EDU = ['spm' => 'SPM', 'skm' => 'SKM / Sijil', 'diploma' => 'Diploma', 'degree' => 'Ijazah', 'other' => 'Lain-lain'];
     public const ROLES = ['staff' => 'Staf', 'admin' => 'Admin cawangan'];
+    public const STATES = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu', 'WP Kuala Lumpur', 'WP Labuan', 'WP Putrajaya'];
     /** Medan yang boleh disimpan bagi setiap tab profil. */
     public const TABS = [
         'personal' => ['full_name', 'ic', 'dob', 'gender', 'marital', 'nationality'],
-        'employment' => ['position', 'employment_type', 'start_date'],
-        'contact' => ['phone', 'email', 'address', 'emergency_name', 'emergency_phone'],
-        'payroll' => ['bank_name', 'bank_acc', 'salary', 'commission', 'epf_no', 'socso_no'],
+        'employment' => ['position', 'employment_type', 'start_date', 'appointed_date'],
+        'contact' => ['phone', 'email', 'address', 'postcode', 'state', 'emergency_name', 'emergency_phone'],
+        'payroll' => ['bank_name', 'bank_acc', 'salary', 'allowance', 'attendance_allowance', 'commission', 'epf_no', 'socso_no'],
         'education' => ['edu_level', 'edu_institution', 'edu_field', 'edu_year'],
     ];
 
     public function __construct(private PDO $db) {}
+
+    /** Umur (tahun) dari tarikh lahir; jika kosong, dari 6 digit awal No. IC (YYMMDD). */
+    public static function age(?string $dob, ?string $ic, ?DateTimeImmutable $today = null): ?int
+    {
+        $today ??= new DateTimeImmutable('today');
+        $d = null;
+        if ($dob !== null && $dob !== '') {
+            $d = DateTimeImmutable::createFromFormat('!Y-m-d', $dob) ?: null;
+        } elseif ($ic !== null && preg_match('/^(\d{2})(\d{2})(\d{2})/', $ic, $m)) {
+            $yy = (int) $m[1];
+            $year = $yy + ($yy > (int) $today->format('y') ? 1900 : 2000);
+            if (checkdate((int) $m[2], (int) $m[3], $year)) $d = new DateTimeImmutable(sprintf('%04d-%s-%s', $year, $m[2], $m[3]));
+        }
+        if ($d === null || $d > $today) return null;
+        return $d->diff($today)->y;
+    }
 
     /** Senarai jawatan: kod => nama. @return array<string,string> */
     public function positions(bool $activeOnly = true): array
@@ -295,7 +312,17 @@ final class FmStaffProfiles
                 case 'email':
                     if (!$null && (mb_strlen($v) > 120 || filter_var($v, FILTER_VALIDATE_EMAIL) === false)) $errors[$f] = 'E-mel tidak sah.';
                     $out[$f] = $null ? null : $v; break;
-                case 'dob': case 'start_date':
+                case 'postcode':
+                    if (!$null && !preg_match('/^\d{5}$/', $v)) $errors[$f] = 'Poskod mesti 5 digit.';
+                    $out[$f] = $null ? null : $v; break;
+                case 'state':
+                    if (!$null && !in_array($v, self::STATES, true)) $errors[$f] = 'Pilihan tidak sah.';
+                    $out[$f] = $null ? null : $v; break;
+                case 'allowance': case 'attendance_allowance':
+                    $sen = $null ? null : FmRepair::parseMoney($v);
+                    if (!$null && ($sen === null || $sen > 100000000)) $errors[$f] = 'Jumlah tidak sah.';
+                    $out[$f . '_sen'] = $sen; break;
+                case 'dob': case 'start_date': case 'appointed_date':
                     $d = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
                     if (!$null && ($d === false || $d->format('Y-m-d') !== $v || (int) $d->format('Y') < 1940 || (int) $d->format('Y') > 2100)) $errors[$f] = 'Tarikh tidak sah.';
                     $out[$f] = $null ? null : $v; break;
