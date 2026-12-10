@@ -34,6 +34,7 @@ final class FmRepair
         'waiting_parts' => 'Tunggu alat ganti',
         'repairing' => 'Sedang dibaiki',
         'ready' => 'Siap untuk diambil',
+        'rejected' => 'Tak dapat dibaiki',
         'collected' => 'Sudah diambil',
         'cancelled' => 'Dibatalkan',
     ];
@@ -41,10 +42,11 @@ final class FmRepair
     /** Peralihan status yang dibenarkan. collected dan cancelled adalah muktamad. */
     private const TRANSITIONS = [
         'received' => ['repairing', 'diagnosing', 'waiting_parts', 'cancelled'],
-        'diagnosing' => ['waiting_parts', 'repairing', 'cancelled'],
-        'waiting_parts' => ['repairing', 'cancelled'],
-        'repairing' => ['ready', 'waiting_parts', 'cancelled'],
+        'diagnosing' => ['waiting_parts', 'repairing', 'rejected', 'cancelled'],
+        'waiting_parts' => ['repairing', 'rejected', 'cancelled'],
+        'repairing' => ['ready', 'waiting_parts', 'rejected', 'cancelled'],
         'ready' => ['collected', 'repairing'],
+        'rejected' => ['collected', 'repairing'],
         'collected' => [],
         'cancelled' => [],
     ];
@@ -54,6 +56,11 @@ final class FmRepair
     /** Anggaran masa repair. Nilai = minit; 'pkg' ikut pakej; 'today' = hari ini jam 9 malam. */
     public const DUE = ['pkg' => 'Ikut pakej', '60' => '1 jam', '180' => '3 jam', 'today' => 'Hari ini', '1440' => '1 hari', '4320' => '3 hari', '10080' => '1 minggu'];
     public const DAMAGES = ['LCD', 'Bateri', 'Port cas', 'Kamera', 'Speaker / mic', 'Butang', 'Software', 'Lain-lain'];
+    /** V2.16 waranti asas (hari) dan tambahan berbayar (hari), ikut pilihan sistem lama. */
+    public const WARRANTY = [0 => 'Tiada waranti', 7 => '1 minggu', 30 => '1 bulan', 90 => '3 bulan', 180 => '6 bulan'];
+    public const WARRANTY_EXTRA = [0 => 'Tiada tambahan', 30 => '+1 bulan', 60 => '+2 bulan', 90 => '+3 bulan', 180 => '+6 bulan', 365 => '+12 bulan'];
+    /** Status di mana peranti menunggu diambil (tidak dikira lewat / beban juruteknik). */
+    public const WAITING = ['ready', 'rejected'];
     public const PASSCODE_TYPES = ['none' => 'Tiada password', 'pin' => 'PIN / kata laluan', 'pattern' => 'Corak (pattern)'];
 
     public function __construct(private PDO $db) {}
@@ -243,7 +250,7 @@ final class FmRepair
             array_push($params, $like, $like, $like, $like);
         }
         $limit = max(1, min($limit, 500));
-        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, t.username AS tech_name, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE {$where} ORDER BY r.id DESC LIMIT {$limit}");
+        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, t.username AS tech_name, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE {$where} ORDER BY r.id DESC LIMIT {$limit}");
         $st->execute($params);
         return $st->fetchAll();
     }
@@ -257,7 +264,7 @@ final class FmRepair
     {
         fm_require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
-        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, p.kind AS package_kind, t.username AS tech_name, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE r.id = ? AND {$where}");
+        $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, p.kind AS package_kind, t.username AS tech_name, pr.ticket_no AS parent_no, IF(r.collected_at IS NOT NULL AND r.warranty_days + r.warranty_extra_days > 0, DATE(r.collected_at + INTERVAL (r.warranty_days + r.warranty_extra_days) DAY), NULL) AS warranty_until, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to LEFT JOIN fm_v2_repairs pr ON pr.id = r.parent_id WHERE r.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
         return $st->fetch() ?: null;
     }
@@ -300,6 +307,10 @@ final class FmRepair
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Sebab pembatalan diperlukan.'];
             }
+            if ($to === 'rejected' && $note === '') {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Nyatakan sebab tidak dapat dibaiki.'];
+            }
             if ($to === 'collected' && $this->summary($id)['balance_sen'] !== 0) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Baki mesti RM 0.00 sebelum peranti diambil.'];
@@ -320,6 +331,17 @@ final class FmRepair
                 }
             }
             $this->logStatus($id, $from, $to, $note === '' ? null : $note, (int) $user['id']);
+            if ($to === 'collected') {
+                $this->db->prepare('UPDATE fm_v2_repairs SET collected_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$id]);
+            }
+            if ($to === 'rejected') {
+                // Alat ganti yang belum ditolak dari stok dilepaskan semula.
+                foreach ($this->parts($id) as $rp) {
+                    if ((int) $rp['deducted'] === 0) {
+                        $this->returnPart($rp, (int) $user['id']);
+                    }
+                }
+            }
             if ($to === 'cancelled') {
                 // Pulangkan semua alat ganti ke stok.
                 foreach ($this->parts($id) as $rp) {
@@ -344,14 +366,16 @@ final class FmRepair
         $st = $this->db->prepare('SELECT COALESCE(SUM(qty * unit_price_sen), 0) FROM fm_v2_repair_parts WHERE repair_id = ?');
         $st->execute([$repairId]);
         $parts = (int) $st->fetchColumn();
-        $st = $this->db->prepare('SELECT labour_sen FROM fm_v2_repairs WHERE id = ?');
+        $st = $this->db->prepare('SELECT labour_sen, warranty_extra_sen FROM fm_v2_repairs WHERE id = ?');
         $st->execute([$repairId]);
-        $labour = (int) $st->fetchColumn();
+        $row = $st->fetch() ?: ['labour_sen' => 0, 'warranty_extra_sen' => 0];
+        $labour = (int) $row['labour_sen'];
+        $warranty = (int) $row['warranty_extra_sen'];
         $st = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END), 0) FROM fm_v2_repair_payments WHERE repair_id = ?");
         $st->execute([$repairId]);
         $paid = (int) $st->fetchColumn();
-        $total = $parts + $labour;
-        return ['parts_sen' => $parts, 'labour_sen' => $labour, 'total_sen' => $total, 'paid_sen' => $paid, 'balance_sen' => $total - $paid];
+        $total = $parts + $labour + $warranty;
+        return ['parts_sen' => $parts, 'labour_sen' => $labour, 'warranty_sen' => $warranty, 'total_sen' => $total, 'paid_sen' => $paid, 'balance_sen' => $total - $paid];
     }
 
     /** @return list<array<string,mixed>> */
@@ -587,14 +611,18 @@ final class FmRepair
     public function technicians(array $user): array
     {
         [$where, $params] = self::scope($user, 'u.branch_id');
-        $st = $this->db->prepare("SELECT u.id, u.username, u.branch_id, (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.status NOT IN ('ready','collected','cancelled')) AS open_count FROM fm_v2_users u WHERE u.active = 1 AND u.role IN ('staff','admin') AND {$where} ORDER BY u.username");
+        $st = $this->db->prepare("SELECT u.id, u.username, u.branch_id, (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS open_count FROM fm_v2_users u WHERE u.active = 1 AND u.role IN ('staff','admin') AND {$where} ORDER BY u.username");
         $st->execute($params);
         return $st->fetchAll();
     }
 
     /** @return array{ok:bool,error?:string} Admin/owner tukar juruteknik tiket. */
-    public function assign(array $user, int $id, ?int $techId): array
+    public function assign(array $user, int $id, ?int $techId, string $reason = ''): array
     {
+        $reason = trim($reason);
+        if (mb_strlen($reason) > 255) {
+            return ['ok' => false, 'error' => 'Sebab terlalu panjang.'];
+        }
         fm_require($user, 'repair.assign');
         $repair = $this->find($user, $id);
         if ($repair === null) {
@@ -606,8 +634,142 @@ final class FmRepair
         if ($techId !== null && !$this->isTechnician($techId, (int) $repair['branch_id'])) {
             return ['ok' => false, 'error' => 'Juruteknik tidak sah untuk cawangan ini.'];
         }
-        $this->db->prepare('UPDATE fm_v2_repairs SET assigned_to = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$techId, $id]);
+        $from = $repair['assigned_to'] !== null ? (int) $repair['assigned_to'] : null;
+        if ($from === $techId) {
+            return ['ok' => true];
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('UPDATE fm_v2_repairs SET assigned_to = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$techId, $id]);
+            $this->db->prepare('INSERT INTO fm_v2_repair_assignments (repair_id, from_user, to_user, reason, changed_by) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$id, $from, $techId, $reason === '' ? null : $reason, (int) $user['id']]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
         return ['ok' => true];
+    }
+
+    /** Log tukar juruteknik untuk satu tiket. @return list<array<string,mixed>> */
+    public function assignments(int $repairId): array
+    {
+        $st = $this->db->prepare('SELECT a.*, f.username AS from_name, t.username AS to_name, c.username AS by_name FROM fm_v2_repair_assignments a LEFT JOIN fm_v2_users f ON f.id = a.from_user LEFT JOIN fm_v2_users t ON t.id = a.to_user JOIN fm_v2_users c ON c.id = a.changed_by WHERE a.repair_id = ? ORDER BY a.id');
+        $st->execute([$repairId]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Tetapkan waranti asas dan tambahan berbayar (caj tambahan masuk jumlah). Hanya sebelum peranti diambil.
+     * @return array{ok:bool,error?:string}
+     */
+    public function setWarranty(array $user, int $id, string $days, string $extraDays, string $extraPrice): array
+    {
+        fm_require($user, 'repair.charge');
+        $base = ctype_digit($days) ? (int) $days : -1;
+        $extra = ctype_digit($extraDays) ? (int) $extraDays : -1;
+        if (!isset(self::WARRANTY[$base]) || !isset(self::WARRANTY_EXTRA[$extra])) {
+            return ['ok' => false, 'error' => 'Pilihan waranti tidak sah.'];
+        }
+        $price = $extra > 0 ? self::parseMoney($extraPrice) : 0;
+        if ($price === null || $price > 500000) {
+            return ['ok' => false, 'error' => 'Harga waranti tambahan tidak sah.'];
+        }
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        if (in_array($repair['status'], [...self::FINAL, 'rejected'], true)) {
+            return ['ok' => false, 'error' => 'Waranti tidak boleh diubah untuk tiket ini.'];
+        }
+        if ($repair['kind'] === 'warranty' && $price > 0) {
+            return ['ok' => false, 'error' => 'Tuntutan waranti tidak boleh dicaj waranti tambahan.'];
+        }
+        $this->db->prepare('UPDATE fm_v2_repairs SET warranty_days = ?, warranty_extra_days = ?, warranty_extra_sen = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            ->execute([$base, $extra, $price, $id]);
+        return ['ok' => true];
+    }
+
+    /** Tuntutan waranti terbuka (belum ditutup) bagi tiket asal, atau null. */
+    public function openClaim(int $parentId): ?array
+    {
+        $st = $this->db->prepare("SELECT id, ticket_no FROM fm_v2_repairs WHERE parent_id = ? AND status NOT IN ('collected','cancelled') ORDER BY id DESC LIMIT 1");
+        $st->execute([$parentId]);
+        return $st->fetch() ?: null;
+    }
+
+    /** @return list<array<string,mixed>> Semua tuntutan waranti bagi tiket asal. */
+    public function claims(int $parentId): array
+    {
+        $st = $this->db->prepare('SELECT r.id, r.ticket_no, r.status, r.created_at, t.username AS tech_name FROM fm_v2_repairs r LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE r.parent_id = ? ORDER BY r.id');
+        $st->execute([$parentId]);
+        return $st->fetchAll();
+    }
+
+    /**
+     * Buka tiket tuntutan waranti (upah RM0) dari tiket asal yang sudah diambil dan masih dalam tempoh waranti.
+     * @return array{ok:true,id:int}|array{ok:false,error:string}
+     */
+    public function claimWarranty(array $user, int $id, string $defect, ?int $techId): array
+    {
+        fm_require($user, 'repair.create');
+        $defect = trim($defect);
+        if ($defect === '' || mb_strlen($defect) > 1000) {
+            return ['ok' => false, 'error' => 'Nyatakan masalah yang dituntut (maks 1000 aksara).'];
+        }
+        $p = $this->find($user, $id);
+        if ($p === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        if ($p['status'] !== 'collected' || $p['warranty_until'] === null || $p['warranty_until'] < date('Y-m-d')) {
+            return ['ok' => false, 'error' => 'Tiket ini tiada waranti aktif.'];
+        }
+        if ($this->openClaim($id) !== null) {
+            return ['ok' => false, 'error' => 'Tuntutan waranti untuk tiket ini masih dibuka.'];
+        }
+        $tech = $techId ?? ($p['assigned_to'] !== null ? (int) $p['assigned_to'] : null);
+        if ($tech !== null && !$this->isTechnician($tech, (int) $p['branch_id'])) {
+            if ($techId !== null) {
+                return ['ok' => false, 'error' => 'Juruteknik tidak sah untuk cawangan ini.'];
+            }
+            $tech = null;
+        }
+        $res = $this->create($user, [
+            'branch_id' => (string) $p['branch_id'], 'customer_name' => (string) $p['customer_name'], 'customer_phone' => (string) $p['customer_phone'],
+            'device_brand' => (string) $p['device_brand'], 'device_model' => (string) $p['device_model'], 'serial_imei' => (string) ($p['serial_imei'] ?? ''),
+            'issue' => 'Tuntutan waranti ' . $p['ticket_no'] . ': ' . $defect, 'estimate' => '0', 'deposit' => '0', 'due' => '1440',
+            'assigned_to' => $tech !== null ? (string) $tech : '', 'passcode_type' => 'none',
+        ]);
+        if (!$res['ok']) {
+            return ['ok' => false, 'error' => implode(' ', $res['errors'])];
+        }
+        $this->db->prepare("UPDATE fm_v2_repairs SET kind = 'warranty', parent_id = ? WHERE id = ?")->execute([$id, $res['id']]);
+        return ['ok' => true, 'id' => $res['id']];
+    }
+
+    /**
+     * Senarai waranti: tiket diambil yang waranti masih aktif, dan tuntutan waranti.
+     * @return list<array<string,mixed>>
+     */
+    public function warrantyList(array $user, string $search = '', bool $claims = false): array
+    {
+        fm_require($user, 'repair.view');
+        [$where, $params] = $this->scope($user);
+        $until = 'DATE(r.collected_at + INTERVAL (r.warranty_days + r.warranty_extra_days) DAY)';
+        $where .= $claims ? " AND r.kind = 'warranty'" : " AND r.status = 'collected' AND r.warranty_days + r.warranty_extra_days > 0 AND {$until} >= CURDATE()";
+        $search = trim($search);
+        if ($search !== '') {
+            $where .= ' AND (r.ticket_no LIKE ? OR r.customer_phone LIKE ? OR r.customer_name LIKE ?)';
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            array_push($params, $like, '%' . addcslashes(preg_replace('/\D/', '', $search) ?: $search, '%_\\') . '%', $like);
+        }
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.warranty_days, r.warranty_extra_days, r.warranty_extra_sen, r.collected_at, r.created_at,
+                IF(r.collected_at IS NULL, NULL, {$until}) AS warranty_until, b.name AS branch_name, t.username AS tech_name, pr.ticket_no AS parent_no, pr.id AS parent_id_ref, pt.username AS parent_tech
+            FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
+            LEFT JOIN fm_v2_repairs pr ON pr.id = r.parent_id LEFT JOIN fm_v2_users pt ON pt.id = pr.assigned_to
+            WHERE {$where} ORDER BY " . ($claims ? 'r.id DESC' : 'warranty_until, r.id') . ' LIMIT 300');
+        $st->execute($params);
+        return $st->fetchAll();
     }
 
     /** @return array{ok:bool,error?:string} */
@@ -679,8 +841,8 @@ final class FmRepair
         if ($repair === null) {
             return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
         }
-        if ($repair['status'] !== 'ready') {
-            return ['ok' => false, 'error' => 'Tiket mesti Siap sebelum diserah.'];
+        if (!in_array($repair['status'], self::WAITING, true)) {
+            return ['ok' => false, 'error' => 'Tiket mesti Siap (atau Tak dapat dibaiki) sebelum diserah.'];
         }
         $balance = $this->summary($id)['balance_sen'];
         if ($balance < 0) {
@@ -692,7 +854,7 @@ final class FmRepair
                 return $res;
             }
         }
-        return $this->changeStatus($user, $id, 'collected', 'Dibayar & diserah');
+        return $this->changeStatus($user, $id, 'collected', $repair['status'] === 'rejected' ? 'Dipulangkan (tak dapat dibaiki)' : 'Dibayar & diserah');
     }
 
     /**
@@ -728,7 +890,7 @@ final class FmRepair
         $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
                 TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min,
-                (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status <> 'ready') AS late
+                (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected')) AS late, r.kind
             FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
             LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
             WHERE r.status NOT IN ('collected','cancelled') AND {$where}
