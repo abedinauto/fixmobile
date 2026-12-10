@@ -64,16 +64,10 @@ function fm_bar_chart(array $rows, array $series): string {
     $max = 0.0; foreach ($rows as [, $v]) $max = max($max, array_sum($v)); $max = ceil($max / 4) * 4;
     $w = 720; $h = 240; $pad = 30; $top = 10; $slot = ($w - $pad) / count($rows); $bw = $slot * .42;
     $svg = '<svg class="fm-chart" viewBox="0 -'.$top.' '.$w.' '.($h+24+$top).'" role="img" aria-label="Jualan bulanan contoh mengikut kategori">';
-    // Gradien mendatar (kilat di kiri, gelap di kanan) beri rupa bar 3D berkilat: kuning, jingga, putih/kelabu.
-    $svg .= '<defs>';
-    foreach ([['#fff3a6', '#ffd21a', '#e0a800'], ['#ffc078', '#ff8a1f', '#d95f00'], ['#ffffff', '#eceef1', '#b9bdc4']] as $k => [$a, $m, $z]) {
-        $svg .= '<linearGradient id="fm-g'.$k.'" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="'.$m.'"/><stop offset=".28" stop-color="'.$a.'"/><stop offset=".55" stop-color="'.$m.'"/><stop offset="1" stop-color="'.$z.'"/></linearGradient>';
-    }
-    $svg .= '</defs>';
     for ($i = 0; $i <= 4; $i++) { $y = round($h - $h * $i / 4, 1); $svg .= '<line class="fm-grid" x1="'.$pad.'" x2="'.$w.'" y1="'.$y.'" y2="'.$y.'"/><text class="fm-axis" x="0" y="'.($y+4).'">'.round($max*$i/4).'k</text>'; }
     foreach ($rows as $i => [$label, $vals]) {
         $x = round($pad + $slot * $i + ($slot - $bw) / 2, 1); $y = $h;
-        foreach ($vals as $k => $v) { $bh = round($h * $v / $max, 1); $y -= $bh; $svg .= '<rect class="fm-s'.$k.' fm-b'.$k.'" x="'.$x.'" y="'.round($y,1).'" width="'.round($bw,1).'" height="'.$bh.'" rx="4"><title>'.e($label.' · '.$series[$k].': RM '.number_format($v*1000)).'</title></rect>'; }
+        foreach ($vals as $k => $v) { $bh = round($h * $v / $max, 1); $y -= $bh; $svg .= '<rect class="fm-s'.$k.'" x="'.$x.'" y="'.round($y,1).'" width="'.round($bw,1).'" height="'.$bh.'" rx="4"><title>'.e($label.' · '.$series[$k].': RM '.number_format($v*1000)).'</title></rect>'; }
         $svg .= '<text class="fm-axis" x="'.round($x+$bw/2,1).'" y="'.($h+18).'" text-anchor="middle">'.e($label).'</text>';
     }
     return $svg.'</svg>';

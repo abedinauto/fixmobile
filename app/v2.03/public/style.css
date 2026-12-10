@@ -147,8 +147,6 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-k-advance{--k:#b48cff;--k-bg:rgba(180,140,255,.15)}.fm-k-loan{--k:#ff9f43;--k-bg:rgba(255,159,67,.15)}
 .fm-kind{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:3px 10px;white-space:nowrap;color:var(--k);background:var(--k-bg);border:1px solid var(--k)}
 .fm-repair .fm-filter a.fm-kind-f{color:var(--k);border-color:var(--k);background:transparent}.fm-repair .fm-filter a.fm-kind-f.is-on{color:#111;background:var(--k);border-color:var(--k);box-shadow:0 0 12px var(--k-bg)}
-/* V2.14.5 Carta jualan: bar 3D berkilat kuning / jingga / putih (gradien dalam SVG) */
-.fm-s1{fill:#ff8a1f}.fm-s2{fill:#eceef1}
-.fm-chart .fm-b0{fill:url(#fm-g0);filter:drop-shadow(0 0 6px rgba(255,210,26,.45))}.fm-chart .fm-b1{fill:url(#fm-g1);filter:none}.fm-chart .fm-b2{fill:url(#fm-g2);filter:none}
-.fm-chart .fm-b0,.fm-chart .fm-b1,.fm-chart .fm-b2{stroke:#141417;stroke-width:1.5}
-.fm-bg0{background:linear-gradient(90deg,#fff3a6,#ffd21a 50%,#e0a800)}.fm-bg1{background:linear-gradient(90deg,#ffc078,#ff8a1f 50%,#d95f00)}.fm-bg2{background:linear-gradient(90deg,#fff,#eceef1 50%,#b9bdc4)}
+/* V2.14.5 Carta jualan: warna rata kuning / jingga / putih-kelabu (tanpa kilat) */
+.fm-s0{fill:#ffd21a;filter:none}.fm-s1{fill:#ff8a1f}.fm-s2{fill:#e4e6ea}
+.fm-bg0{background:#ffd21a}.fm-bg1{background:#ff8a1f}.fm-bg2{background:#e4e6ea}
