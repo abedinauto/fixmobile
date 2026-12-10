@@ -86,7 +86,9 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/style.css private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/style.css private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php)
+# Every public entry wrapper must have its release file, or the page fails with HTTP 500.
+for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
   [[ $(git ls-tree "$release" -- "$base/$f") == "100644 blob "* ]] || stop "unsafe release file $f"
   git show "$release:$base/$f" > "$work/app/$f"
