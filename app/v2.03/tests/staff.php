@@ -130,6 +130,19 @@ try {
     check(count($rq->list($own, '', '', 0, 0, 'zz_sp_sat')) === 2 && $rq->list($own, '', '', 0, 0, 'zz_tiada_xx') === [] && $rq->list($own, '', '', 0, 0, '%') === [], 'search staff name (LIKE escaped)');
     $bid = (int) ($db->query('SELECT branch_id FROM fm_v2_users WHERE id = ' . (int) $su['id'])->fetchColumn() ?: 0);
     check($bid === 0 ? $rq->list($own, '', '', 0, 0, 'zz_sp_satu', 999999) === [] : count($rq->list($own, '', '', 0, 0, 'zz_sp_satu', $bid)) === 2, 'branch filter');
+    $l2 = $rq->submit($su, 'loan', ['amount' => '1500', 'months' => '6', 'reason' => 'motor', 'bank_name' => 'Bank Ujian', 'bank_acc' => '000011112222']);
+    $denied = false; try { $rq->edit($su, $l2['id'], ['amount' => '100']); } catch (DomainException) { $denied = true; }
+    check($l2['ok'] && $denied, 'staff cannot edit');
+    check(isset($rq->edit($own, $l2['id'], ['amount' => '0', 'months' => '4'])['errors']['amount']), 'edit validates amount');
+    $e = $rq->edit($own, $l2['id'], ['amount' => '1200', 'months' => '4', 'note' => 'Diubah owner']);
+    $f = $rq->find($own, $l2['id']);
+    check($e['ok'] && (int) $f['amount_sen'] === 120000 && (int) $f['monthly_sen'] === 30000 && $f['note'] === 'Diubah owner' && $f['bank_acc'] === '000011112222', 'owner edits pending (monthly recalculated)');
+    check($rq->edit($own, $adv['id'], ['amount' => '100'])['ok'] === false, 'cannot edit non-pending');
+    check($rq->act($own, $adv['id'], 'delete')['ok'] === false && $rq->act($su, $l2['id'], 'delete')['ok'] === false, 'paid not deletable; staff cannot delete');
+    check($rq->act($own, $l2['id'], 'delete', 'salah masuk')['ok'], 'owner soft-deletes');
+    $ids = fn (array $rows) => array_map(fn ($x) => (int) $x['id'], $rows);
+    check(!in_array($l2['id'], $ids($rq->list($own)), true) && !in_array($l2['id'], $ids($rq->list($su)), true) && in_array($l2['id'], $ids($rq->list($own, 'deleted')), true) && $rq->find($su, $l2['id']) === null, 'deleted hidden, owner can filter');
+    check(str_contains((string) $rq->find($own, $l2['id'])['decision_note'], 'salah masuk') && (int) $db->query('SELECT COUNT(*) FROM fm_v2_staff_requests WHERE id = ' . (int) $l2['id'])->fetchColumn() === 1, 'delete keeps record + note');
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {
