@@ -63,6 +63,8 @@ Stok alat ganti kini **ditolak semasa tiket Siap**, bukan semasa ditambah (stok 
 
 **Jawatan (V2.11):** owner urus senarai jawatan (tambah, tukar nama, susunan, aktif/tidak) di *Staf → Urus jawatan*; jadual `fm_v2_positions` (`sql/testing-staff-positions.sql`).
 
+**Advance & pinjaman (V2.14):** `public/advance.php`. Staf/admin mohon untuk diri sendiri (nama, tarikh, masa auto; bank diisi dari profil; pinjaman: tempoh 1-36 bulan, RM/bulan dikira, sebab). Owner nampak semua, lulus/tolak (sebab wajib), kemudian tanda dibayar (tunai/pindahan). Jadual `fm_v2_staff_requests` (`sql/testing-staff-requests.sql`); no. akaun encrypted. Potongan gaji belum automatik.
+
 **Rekod staf penuh (V2.13):** poskod, negeri, elaun, elaun kehadiran, tarikh lantikan (`sql/testing-staff-record.sql`, import selepas `testing-staff-profiles.sql`); umur dikira dari tarikh lahir atau No. IC; *Cetak rekod* (`staff.php?u=…&print=1`) untuk cetak/PDF. Owner sahaja.
 
 **Langkah owner sebelum deploy:** import `sql/testing-staff-profiles.sql`, semak dan pasang semula runner. Ujian: `php tests/staff.php`.

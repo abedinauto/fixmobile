@@ -25,11 +25,14 @@ check(rejects(fn()=>staff_manage($pdo,$staff,['action'=>'create']),DomainExcepti
 check(rejects(fn()=>staff_list($pdo,$staff),DomainException::class),'staff cannot list accounts');
 check(rejects(fn()=>staff_manage($pdo,$owner,['username'=>'staff.demo','action'=>'owner']),InvalidArgumentException::class),'invalid action rejected');
 check(password_verify('Admin-123456', staff_hash('Admin-123456', 'Admin-123456', 'admin')) && rejects(fn()=>staff_hash('Admin123','Admin123','admin'),InvalidArgumentException::class), 'admin password needs 12');
+check(FmStaffRequests::monthly(150000, 6) === 25000 && FmStaffRequests::monthly(100000, 3) === 33334 && FmStaffRequests::no(['kind' => 'loan', 'id' => 7]) === 'PJM-0007', 'loan monthly + numbering');
+check(FmStaffRequests::canRequest(['role' => 'staff', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'owner', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'staff', 'active' => 0]) && !FmStaffRequests::canDecide(['role' => 'admin', 'active' => 1]), 'request roles');
 check(rejects(fn()=>(new FmStaffProfiles($pdo))->create($staff, []),DomainException::class) && rejects(fn()=>(new FmStaffProfiles($pdo))->find($staff, 'x'),DomainException::class), 'staff cannot use profiles');
 
 // Integrasi profil staf (DB TESTING sahaja, data rekaan "zz_sp_", dibuang semula)
 try { $db = db(); } catch (RuntimeException $ex) { echo "SKIP integrasi profil staf: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
+    $db->exec("DELETE FROM fm_v2_staff_requests WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
     $db->exec("DELETE FROM fm_v2_staff_profiles WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
     $db->exec("DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%'");
     $db->exec("DELETE FROM fm_v2_branches WHERE name = 'ZZ SP Cawangan'");
@@ -87,6 +90,34 @@ try {
     $today = new DateTimeImmutable('2026-12-10');
     check(FmStaffProfiles::age('2000-12-11', null, $today) === 25 && FmStaffProfiles::age('2000-12-10', null, $today) === 26, 'age from DOB');
     check(FmStaffProfiles::age(null, '990910-03-0000', $today) === 27 && FmStaffProfiles::age(null, '050101-03-0000', $today) === 21 && FmStaffProfiles::age(null, null, $today) === null && FmStaffProfiles::age(null, '991399-00-0000', $today) === null, 'age from IC');
+    // Advance & pinjaman (V2.14)
+    $rq = new FmStaffRequests($db);
+    $su = $db->query("SELECT * FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetch();
+    $su['id'] = (int) $su['id']; $su['active'] = 1;
+    $sp->save($own, 'zz_sp_satu', 'payroll', ['bank_name' => 'Bank Ujian', 'bank_acc' => '000011112222']);
+    $me = $rq->me($su);
+    check($me['name'] === 'ZZ Ujian Baru' && $me['bank_acc'] === '000011112222' && $me['bank_name'] === 'Bank Ujian', 'request prefill from own profile');
+    check(rejects(fn()=>$rq->submit($own, 'advance', ['amount' => '100']), DomainException::class), 'owner cannot submit');
+    $bad = $rq->submit($su, 'loan', ['amount' => '0', 'months' => '40', 'reason' => 'other', 'reason_note' => '', 'bank_name' => '', 'bank_acc' => '12']);
+    check(isset($bad['errors']['amount'], $bad['errors']['months'], $bad['errors']['reason_note'], $bad['errors']['bank_name'], $bad['errors']['bank_acc']), 'loan validation');
+    check(isset($rq->submit($su, 'advance', ['amount' => '6000'])['errors']['amount']), 'advance max');
+    $adv = $rq->submit($su, 'advance', ['amount' => '200', 'pay_method' => 'cash', 'note' => 'Ujian']);
+    $loan = $rq->submit($su, 'loan', ['amount' => '1500', 'months' => '6', 'reason' => 'motor', 'bank_name' => 'Bank Ujian', 'bank_acc' => '0000-1111-2222']);
+    check($adv['ok'] && $loan['ok'], 'submit advance + loan');
+    $l = $rq->find($own, $loan['id']);
+    check((int) $l['monthly_sen'] === 25000 && $l['bank_acc'] === '000011112222' && $l['bank_acc_last4'] === '2222' && $l['status'] === 'pending', 'loan stored (encrypted bank)');
+    check(count($rq->list($su)) === 2 && count($rq->list($own, 'pending')) >= 2, 'staff sees own, owner sees all');
+    check($rq->act($su, $adv['id'], 'approve')['ok'] === false, 'staff cannot approve');
+    check($rq->act($own, $adv['id'], 'paid', '', 'cash')['ok'] === false, 'cannot pay before approve');
+    check($rq->act($own, $adv['id'], 'reject')['ok'] === false, 'reject needs reason');
+    check($rq->act($own, $adv['id'], 'approve')['ok'] && $rq->act($own, $adv['id'], 'paid', '', 'bank')['ok'] === false && $rq->act($own, $adv['id'], 'paid', '', 'transfer')['ok'], 'approve then pay');
+    check($rq->find($su, $adv['id'])['status'] === 'paid' && $rq->find($su, $adv['id'])['pay_method'] === 'transfer', 'status back to staff');
+    check($rq->act($su, $loan['id'], 'cancel')['ok'] && $rq->act($own, $loan['id'], 'approve')['ok'] === false, 'staff cancels pending');
+    $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role) VALUES ('zz_sp_lain', 'x', 'staff')")->execute();
+    $other = ['id' => (int) $db->lastInsertId(), 'role' => 'staff', 'active' => 1];
+    check($rq->find($other, $adv['id']) === null && $rq->list($other) === [] && $rq->act($other, $loan['id'], 'cancel')['ok'] === false, 'other staff cannot see');
+    $st = $rq->stats($own);
+    check($st['advance_month_sen'] >= 20000 && isset($st['pending'], $st['loan_monthly_sen']), 'owner stats');
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {
