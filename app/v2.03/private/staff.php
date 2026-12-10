@@ -363,7 +363,9 @@ final class FmStaffRequests
     public const KINDS = ['advance' => 'Advance', 'loan' => 'Pinjaman'];
     public const REASONS = ['motor' => 'Beli motor', 'car' => 'Beli kereta', 'pawn' => 'Gadaian', 'phone' => 'Beli phone', 'other' => 'Lain-lain'];
     public const PAY = ['cash' => 'Tunai', 'transfer' => 'Pindahan bank'];
-    public const STATUSES = ['pending' => 'Menunggu', 'approved' => 'Diluluskan', 'paid' => 'Dibayar', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan'];
+    public const STATUSES = ['pending' => 'Menunggu', 'approved' => 'Diluluskan', 'paid' => 'Dibayar', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', 'deleted' => 'Dipadam'];
+    /** Status yang owner boleh padam (rekod kekal sebagai 'deleted'; yang sudah dibayar tidak boleh dipadam). */
+    public const DELETABLE = ['pending', 'approved', 'rejected', 'cancelled'];
     public const MAX_SEN = ['advance' => 500000, 'loan' => 5000000];
     public const MAX_MONTHS = 36;
 
@@ -486,6 +488,8 @@ final class FmStaffRequests
         }
         if ($branch > 0) { $w[] = 'u.branch_id = ?'; $p[] = $branch; }
         if (isset(self::STATUSES[$status])) { $w[] = 'r.status = ?'; $p[] = $status; }
+        elseif ($id <= 0) $w[] = "r.status <> 'deleted'";
+        if (!self::canDecide($u)) $w[] = "r.status <> 'deleted'";
         if (isset(self::KINDS[$kind])) { $w[] = 'r.kind = ?'; $p[] = $kind; }
         if ($id > 0) { $w[] = 'r.id = ?'; $p[] = $id; }
         if (self::validYear($year)) { $w[] = 'r.created_at >= ? AND r.created_at < ?'; $p[] = $year . '-01-01'; $p[] = ($year + 1) . '-01-01'; }
@@ -520,7 +524,8 @@ final class FmStaffRequests
     public function years(array $u): array
     {
         [$w, $p] = $this->scope($u);
-        $q = $this->db->prepare('SELECT DISTINCT YEAR(r.created_at) AS y FROM fm_v2_staff_requests r' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY y DESC');
+        $w[] = "r.status <> 'deleted'";
+        $q = $this->db->prepare('SELECT DISTINCT YEAR(r.created_at) AS y FROM fm_v2_staff_requests r WHERE ' . implode(' AND ', $w) . ' ORDER BY y DESC');
         $q->execute($p);
         return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
     }
@@ -543,6 +548,27 @@ final class FmStaffRequests
             SUM(status='approved') AS approved, SUM(status='rejected' AND decided_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS rejected_month, COALESCE(SUM(CASE WHEN status='paid' AND kind='advance' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount_sen END),0) AS advance_month_sen,
             COALESCE(SUM(CASE WHEN status='paid' AND kind='loan' THEN monthly_sen END),0) AS loan_monthly_sen FROM fm_v2_staff_requests")->fetch();
         return array_map('intval', $r ?: []);
+    }
+
+    /** Owner ubah jumlah / tempoh / catatan semasa masih menunggu. @return array{ok:bool,errors?:array<string,string>} */
+    public function edit(array $u, int $id, array $in): array
+    {
+        if (!self::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'errors' => ['amount' => 'Permohonan tidak dijumpai.']];
+        if ($r['status'] !== 'pending') return ['ok' => false, 'errors' => ['amount' => 'Hanya permohonan yang menunggu boleh diubah.']];
+        $q = $this->db->prepare('SELECT salary_sen FROM fm_v2_staff_profiles WHERE user_id = ?');
+        $q->execute([(int) $r['user_id']]);
+        $sal = $q->fetchColumn();
+        // Guna nilai sedia ada untuk medan yang tidak diubah supaya semakan sama seperti permohonan baru.
+        $base = ['reason' => (string) $r['reason'], 'reason_note' => (string) $r['reason_note'], 'pay_method' => (string) $r['pay_method'], 'bank_name' => (string) $r['bank_name'], 'bank_acc' => (string) ($r['bank_acc'] ?? '')];
+        $c = $this->check((string) $r['kind'], array_merge($base, array_intersect_key($in, ['amount' => 1, 'months' => 1, 'note' => 1])), $sal === false || $sal === null ? null : (int) $sal);
+        $errs = array_intersect_key($c['errors'], ['amount' => 1, 'months' => 1, 'note' => 1]);
+        if ($errs) return ['ok' => false, 'errors' => $errs];
+        $v = $c['vals'];
+        $up = $this->db->prepare("UPDATE fm_v2_staff_requests SET amount_sen = ?, months = ?, monthly_sen = ?, note = ? WHERE id = ? AND status = 'pending'");
+        $up->execute([$v['amount_sen'], $v['months'], $v['monthly_sen'], $v['note'], $id]);
+        return ['ok' => true];
     }
 
     /** @return array<string,mixed>|null dengan no. akaun penuh untuk owner atau pemohon */
@@ -570,6 +596,7 @@ final class FmStaffRequests
             $action === 'approve' && $owner => ['pending', "status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
             $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
             $action === 'paid' && $owner => ['approved', "status = 'paid', paid_by = ?, paid_at = NOW(), pay_method = ?", [(int) $u['id'], $payMethod]],
+            $action === 'delete' && $owner && in_array($r['status'], self::DELETABLE, true) => [(string) $r['status'], "status = 'deleted', decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255)", ['Dipadam oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i') . ($note !== '' ? ': ' . $note : '')]],
             default => [null, '', []],
         };
         if ($from === null) return ['ok' => false, 'error' => 'Tindakan tidak dibenarkan.'];
