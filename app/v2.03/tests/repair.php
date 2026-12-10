@@ -31,6 +31,22 @@ foreach ($intakeCases as $i => [$input, $pkg, $issue, $error]) {
     $r = FmRepair::intakeIssue($input, $pkg);
     check('kerosakan/Special Case ' . ($i + 1), $r['issue'] === $issue && ($error === null ? $r['errors'] === [] : isset($r['errors'][$error])));
 }
+$row = ['id'=>3, 'customer_phone'=>'0123456789', 'status'=>'ready', 'ticket_no'=>'ZZ-TEST', 'device_brand'=>'Test <brand>', 'device_model'=>'Model', 'part_qty'=>0, 'passcode'=>'SECRET', 'tech_notes'=>'PRIVATE'];
+$buttons = FmRepairPages::boardShortcuts($owner, $row);
+check('payment shortcut disabled without parts', str_contains($buttons, 'disabled title="Tambah alat ganti dahulu">Payment') && !str_contains($buttons, 'focus=payment'));
+$row['part_qty'] = 2;
+$buttons = FmRepairPages::boardShortcuts($owner, $row);
+check('payment shortcut enabled with parts', str_contains($buttons, '&amp;focus=payment#fm-repair-payment'));
+foreach (['receipt','invoice','sticker'] as $kind) check('print shortcut ' . $kind, str_contains($buttons, '&amp;print=' . $kind));
+check('WhatsApp local phone', str_starts_with(FmRepairPages::statusWhatsApp($row) ?? '', 'https://wa.me/60123456789?text='));
+check('WhatsApp no internal notes or passcode', !str_contains($buttons,'SECRET') && !str_contains($buttons,'PRIVATE') && str_contains($buttons,'noopener noreferrer'));
+$row['customer_phone'] = '+6591234567';
+check('WhatsApp international phone', str_starts_with(FmRepairPages::statusWhatsApp($row) ?? '', 'https://wa.me/6591234567?text='));
+$row['customer_phone'] = 'javascript:alert(1)';
+check('WhatsApp invalid phone rejected', FmRepairPages::statusWhatsApp($row) === null);
+check('inactive user no shortcuts', FmRepairPages::boardShortcuts(['role'=>'owner','active'=>0], $row) === '');
+$row['status'] = 'collected';
+check('closed ticket payment disabled', !str_contains(FmRepairPages::boardShortcuts($owner, $row), 'focus=payment'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';
