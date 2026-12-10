@@ -181,3 +181,28 @@
   ps.addEventListener('change', upd);
   upd();
 })();
+
+// Repair intake: damage choices and Special Case are mutually exclusive.
+(function () {
+  var f = document.querySelector('form.fm-intake');
+  if (!f) return;
+  var boxes = f.querySelectorAll('.fm-dmg input[type="checkbox"][name="damage[]"]');
+  var special = f.querySelector('select[name="package_id"]');
+  var hint = f.querySelector('[data-fm-intake-hint]');
+  if (!boxes.length || !special) return;
+  function sync() {
+    var damage = Array.prototype.some.call(boxes, function (b) { return b.checked; });
+    var hasSpecial = special.value !== '';
+    var conflict = damage && hasSpecial;
+    // If a restored/invalid submission has both, leave both editable to resolve it.
+    special.disabled = damage && !hasSpecial;
+    for (var i = 0; i < boxes.length; i++) boxes[i].disabled = hasSpecial && !damage;
+    special.setCustomValidity(conflict ? 'Pilih kerosakan atau Special Case sahaja.' : '');
+    if (hint) hint.textContent = conflict ? 'Buang salah satu pilihan untuk teruskan.' : damage ? 'Buang semua pilihan kerosakan untuk aktifkan Special Case.' : hasSpecial ? 'Pilih Tiada pakej untuk aktifkan kerosakan semula. Catatan pilihan.' : 'Pilih kerosakan atau Special Case sahaja.';
+  }
+  for (var i = 0; i < boxes.length; i++) boxes[i].addEventListener('change', sync);
+  special.addEventListener('change', sync);
+  f.addEventListener('reset', function () { setTimeout(sync, 0); });
+  window.addEventListener('pageshow', sync);
+  sync();
+})();
