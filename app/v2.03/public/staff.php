@@ -24,23 +24,24 @@ function st_page(array $actor, string $title, string $body): never {
 }
 function st_branch_opts(array $branches): array { $o = []; foreach ($branches as $b) $o[(string) $b['id']] = (string) $b['name']; return $o; }
 
-function st_list(array $rows, array $f, array $branches, string $notice): string {
+function st_list(array $rows, array $f, array $branches, string $notice, array $pos): string {
     $active = count(array_filter($rows, fn ($r) => (int) $r['active'] === 1));
     $tech = count(array_filter($rows, fn ($r) => $r['position'] === 'technician'));
-    $h = '<div class="row"><h2>Staf</h2><a class="btn" href="staff.php?new=1">+ Staf baru</a></div>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
+    $allPos = $GLOBALS['st_pos_all'];
+    $h = '<div class="row"><h2>Staf</h2><span class="fm-btn-row"><a class="btn ghost" href="staff.php?view=positions">Urus jawatan</a><a class="btn" href="staff.php?new=1">+ Staf baru</a></span></div>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
         . '<div class="fm-mini-stats fm-inv-stats"><div class="fm-mini"><span><span class="muted small">Staf (paparan ini)</span><strong>' . count($rows) . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Aktif</span><strong>' . $active . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Juruteknik</span><strong>' . $tech . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Cawangan</span><strong>' . count($branches) . '</strong></span></div></div>'
         . '<form class="filters" method="get" action="staff.php"><input name="q" placeholder="Cari nama, ID atau telefon" maxlength="60" value="' . fe($f['q']) . '">'
         . st_sel('branch', st_branch_opts($branches), $f['branch'] > 0 ? (string) $f['branch'] : '', 'Semua cawangan')
-        . st_sel('position', FmStaffProfiles::POSITIONS, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button></form>';
+        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button></form>';
     if (!$rows) return $h . '<p class="muted">Tiada staf.</p>';
     $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Jawatan</th><th>Telefon</th><th>Status</th><th></th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $url = 'staff.php?u=' . rawurlencode((string) $r['username']);
         $h .= '<tr><td><a href="' . fe($url) . '"><strong>' . fe($r['full_name'] ?? $r['username']) . '</strong></a><span class="muted small">@' . fe($r['username']) . ($r['role'] === 'admin' ? ' · Admin' : '') . '</span></td>'
-            . '<td>' . fe($r['branch_name'] ?? 'Tiada cawangan') . '</td><td>' . fe(FmStaffProfiles::POSITIONS[$r['position'] ?? ''] ?? '-') . '</td><td>' . fe($r['phone'] ?? '-') . '</td>'
+            . '<td>' . fe($r['branch_name'] ?? 'Tiada cawangan') . '</td><td>' . fe($allPos[$r['position'] ?? ''] ?? '-') . '</td><td>' . fe($r['phone'] ?? '-') . '</td>'
             . '<td>' . ((int) $r['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>') . '</td>'
             . '<td><a class="btn" href="' . fe($url) . '">Buka profil</a></td></tr>';
     }
@@ -48,13 +49,14 @@ function st_list(array $rows, array $f, array $branches, string $notice): string
 }
 
 function st_new(array $branches, array $old = [], array $errors = []): string {
+    $pos = $GLOBALS['st_pos'];
     return '<p><a href="staff.php">&larr; Senarai staf</a></p><h2>Staf baru</h2>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
         . '<form class="panel fm-card" method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="create">'
         . '<h3>Maklumat asas</h3><div class="fm-form-grid">'
         . st_in('Nama penuh', 'full_name', $old, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $old, $errors, 'text', 'maxlength="14" placeholder="950101-03-5521"')
         . st_in('No. telefon', 'phone', $old, $errors, 'tel', 'maxlength="20"')
         . '<label>Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($old['branch_id'] ?? ''), 'Pilih cawangan', 'required') . st_err($errors, 'branch_id') . '</label>'
-        . '<label>Jawatan' . st_sel('position', FmStaffProfiles::POSITIONS, (string) ($old['position'] ?? 'technician')) . st_err($errors, 'position') . '</label>'
+        . '<label>Jawatan' . st_sel('position', $pos, (string) ($old['position'] ?? 'technician')) . st_err($errors, 'position') . '</label>'
         . st_in('Tarikh mula', 'start_date', $old, $errors, 'date') . '</div>'
         . '<h3>Akaun login</h3><div class="fm-form-grid">'
         . '<label>Peranan' . st_sel('role', FmStaffProfiles::ROLES, (string) ($old['role'] ?? 'staff')) . st_err($errors, 'role') . '</label>'
@@ -71,7 +73,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     $base = 'staff.php?u=' . rawurlencode($u);
     $h = '<p><a href="staff.php">&larr; Senarai staf</a></p><div class="fm-thead"><h2>' . fe($p['full_name'] ?? $u) . '</h2>'
         . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>')
-        . '<span class="fm-tech">' . fe(($p['branch_name'] ?? 'Tiada cawangan') . ' · ' . (FmStaffProfiles::POSITIONS[$p['position'] ?? ''] ?? FmStaffProfiles::ROLES[$p['role']])) . '</span></div>'
+        . '<span class="fm-tech">' . fe(($p['branch_name'] ?? 'Tiada cawangan') . ' · ' . ($GLOBALS['st_pos_all'][$p['position'] ?? ''] ?? FmStaffProfiles::ROLES[$p['role']])) . '</span></div>'
         . '<nav class="fm-rtabs fm-htabs" aria-label="Profil staf">';
     foreach ($tabs as $k => $label) $h .= '<a href="' . fe($base . '&section=' . $k) . '"' . ($k === $tab ? ' class="is-on" aria-current="page"' : '') . '>' . fe($label) . '</a>';
     $h .= '</nav>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($message !== '' ? '<p class="error" role="alert">' . fe($message) . '</p>' : '');
@@ -101,7 +103,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
         'personal' => st_in('Nama penuh', 'full_name', $v, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $v, $errors, 'text', 'maxlength="14"')
             . st_in('Tarikh lahir', 'dob', $v, $errors, 'date') . $sel('Jantina', 'gender', FmStaffProfiles::GENDERS) . $sel('Status perkahwinan', 'marital', FmStaffProfiles::MARITAL)
             . st_in('Warganegara', 'nationality', $v, $errors, 'text', 'maxlength="40"'),
-        'employment' => $sel('Jawatan', 'position', FmStaffProfiles::POSITIONS) . $sel('Jenis pekerjaan', 'employment_type', FmStaffProfiles::EMPLOYMENT) . st_in('Tarikh mula', 'start_date', $v, $errors, 'date'),
+        'employment' => $sel('Jawatan', 'position', $GLOBALS['st_pos'] + (isset($GLOBALS['st_pos_all'][$v['position'] ?? '']) ? [$v['position'] => $GLOBALS['st_pos_all'][$v['position']]] : [])) . $sel('Jenis pekerjaan', 'employment_type', FmStaffProfiles::EMPLOYMENT) . st_in('Tarikh mula', 'start_date', $v, $errors, 'date'),
         'contact' => st_in('No. telefon', 'phone', $v, $errors, 'tel', 'maxlength="20"') . st_in('E-mel', 'email', $v, $errors, 'email', 'maxlength="120"')
             . st_in('Alamat', 'address', $v, $errors, 'text', 'maxlength="255"') . st_in('Waris kecemasan', 'emergency_name', $v, $errors, 'text', 'maxlength="120"') . st_in('Telefon waris', 'emergency_phone', $v, $errors, 'tel', 'maxlength="20"'),
         'payroll' => st_in('Bank', 'bank_name', $v, $errors, 'text', 'maxlength="40" placeholder="cth. Maybank"') . st_in('No. akaun', 'bank_acc', $v, $errors, 'text', 'maxlength="24" inputmode="numeric"')
@@ -122,6 +124,22 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     return $h;
 }
 
+function st_positions(array $rows, string $notice, string $error): string {
+    $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="position">';
+    $h = '<p><a href="staff.php">&larr; Senarai staf</a></p><h2>Jawatan</h2>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+        . '<form class="panel fm-card inline" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="id" value="0"><label class="grow">Jawatan baru<input name="name" required maxlength="60" placeholder="cth. Penyelia stok"></label>'
+        . '<label>Susunan<input name="sort" class="fm-qty" inputmode="numeric" value="100"></label><button type="submit">+ Tambah jawatan</button></form>'
+        . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama jawatan</th><th>Susunan</th><th>Aktif</th><th>Staf</th><th></th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $fid = 'pos-' . (int) $r['id'];
+        $h .= '<tr><td><input form="' . $fid . '" name="name" required maxlength="60" value="' . fe($r['name']) . '" aria-label="Nama jawatan"></td>'
+            . '<td><input form="' . $fid . '" class="fm-qty" name="sort" inputmode="numeric" value="' . (int) $r['sort'] . '" aria-label="Susunan"></td>'
+            . '<td><label class="fm-chip"><input form="' . $fid . '" type="checkbox" name="active" value="1"' . ((int) $r['active'] === 1 ? ' checked' : '') . '> Aktif</label></td>'
+            . '<td>' . (int) $r['staff_count'] . '</td><td><form id="' . $fid . '" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="id" value="' . (int) $r['id'] . '"><button type="submit" class="ghost">Simpan</button></form></td></tr>';
+    }
+    return $h . '</tbody></table></div><p class="muted small">Jawatan tidak aktif tidak dipaparkan dalam borang staf baru, tetapi staf sedia ada kekal dengan jawatan itu.</p>';
+}
+
 try {
     $pdo = db();
     $actor = current_user($pdo);
@@ -129,6 +147,8 @@ try {
     if (!can_manage_staff($actor)) fail_page(403);
     $svc = new FmStaffProfiles($pdo);
     $branches = staff_branches($pdo);
+    $GLOBALS['st_pos'] = $svc->positions();
+    $GLOBALS['st_pos_all'] = $svc->positions(false);
     $notice = $_SESSION['staff_notice'] ?? '';
     unset($_SESSION['staff_notice']);
 
@@ -141,6 +161,12 @@ try {
             if (!$res['ok']) { http_response_code(422); unset($in['password'], $in['confirm']); st_page($actor, 'Staf baru', st_new($branches, $in, $res['errors'])); }
             $_SESSION['staff_notice'] = 'Staf baru dicipta.';
             redirect('staff.php?u=' . rawurlencode($res['username']));
+        }
+        if ($do === 'position') {
+            $res = $svc->savePosition($actor, ctype_digit(st_str($_POST, 'id', 9)) ? (int) $_POST['id'] : 0, st_str($_POST, 'name', 60), st_str($_POST, 'sort', 6), st_str($_POST, 'active', 1) === '1' || st_str($_POST, 'id', 9) === '0');
+            if (!$res['ok']) { http_response_code(422); st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), '', $res['error'])); }
+            $_SESSION['staff_notice'] = 'Jawatan disimpan.';
+            redirect('staff.php?view=positions');
         }
         $username = st_str($_POST, 'username', 64);
         $p = $username !== '' ? $svc->find($actor, strtolower($username)) : null;
@@ -162,6 +188,7 @@ try {
         }
     }
 
+    if (st_str($_GET, 'view', 20) === 'positions') st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), $notice, ''));
     if (isset($_GET['new'])) st_page($actor, 'Staf baru', st_new($branches));
     if (isset($_GET['u'])) {
         $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
@@ -170,8 +197,8 @@ try {
         if ($tab === null) { http_response_code(404); exit; }
         st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));
     }
-    $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset(FmStaffProfiles::POSITIONS[st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : ''];
-    st_page($actor, 'Senarai staf', st_list(staff_list($pdo, $actor, $f), $f, $branches, $notice));
+    $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset($GLOBALS['st_pos_all'][st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : ''];
+    st_page($actor, 'Senarai staf', st_list(staff_list($pdo, $actor, $f), $f, $branches, $notice, $GLOBALS['st_pos_all']));
 } catch (Throwable $ex) {
     error_log('Fix Mobile testing staff management unavailable: ' . $ex::class);
     fail_page(503);

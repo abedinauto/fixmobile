@@ -62,6 +62,20 @@ try {
     check(count(staff_list($db, $own, ['q' => 'ZZ Ujian Baru'])) === 1 && count(staff_list($db, $own, ['position' => 'technician', 'q' => 'zz_sp'])) === 1, 'list filters');
     FmSecret::useTestKey(null);
     if (FmSecret::key() === null) check(isset($sp->save($own, 'zz_sp_satu', 'personal', ['full_name' => 'X', 'ic' => '950101035521'])['errors']['ic']), 'no key: IC refused');
+    // Jawatan (V2.11)
+    $db->exec("DELETE FROM fm_v2_positions WHERE name LIKE 'ZZ Jawatan%'");
+    check(isset($sp->positions()['technician']) && $sp->positions()['technician'] === 'Juruteknik', 'default positions seeded');
+    check($sp->savePosition($own, 0, 'ZZ Jawatan Stok', '50', true)['ok'], 'add position');
+    $code = array_search('ZZ Jawatan Stok', $sp->positions(), true);
+    check(is_string($code) && str_starts_with($code, 'pos'), 'position code generated');
+    check($sp->savePosition($own, 0, 'ZZ Jawatan Stok', '', true)['ok'] === false && $sp->savePosition($own, 0, '', '', true)['ok'] === false, 'duplicate/empty position rejected');
+    check($sp->save($own, 'zz_sp_satu', 'employment', ['position' => $code])['ok'] && $sp->find($own, 'zz_sp_satu')['position'] === $code, 'staff gets custom position');
+    $pid = (int) $db->query("SELECT id FROM fm_v2_positions WHERE code = " . $db->quote($code))->fetchColumn();
+    check($sp->savePosition($own, $pid, 'ZZ Jawatan Stok Baru', '50', false)['ok'] && !isset($sp->positions()[$code]) && $sp->positions(false)[$code] === 'ZZ Jawatan Stok Baru', 'rename + deactivate');
+    check(isset((new FmStaffProfiles($db))->create($own, ['username' => 'zz_sp_empat', 'password' => 'Empat123', 'confirm' => 'Empat123', 'branch_id' => $br, 'full_name' => 'Empat', 'position' => $code])['errors']['position']), 'inactive position not selectable');
+    check($sp->savePosition($own, 999999, 'ZZ Jawatan X', '', true)['ok'] === false, 'unknown position id rejected');
+    $db->exec("UPDATE fm_v2_staff_profiles SET position = NULL WHERE position = " . $db->quote($code));
+    $db->exec("DELETE FROM fm_v2_positions WHERE name LIKE 'ZZ Jawatan%'");
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {
