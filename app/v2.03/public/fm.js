@@ -55,3 +55,11 @@
     if (key === q.name) { q.focus(); var n = q.value.length; try { q.setSelectionRange(n, n); } catch (e) {} }
   })(forms[i]);
 })();
+
+// V2.15: butang Cetak pada invois / resit / sticker Repair.
+(function () {
+  var b = document.querySelector('[data-fm-print]');
+  if (!b) return;
+  b.hidden = false;
+  b.addEventListener('click', function () { window.print(); });
+})();

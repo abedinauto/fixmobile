@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Repair, stok dan bayaran. Ujian kebenaran tanpa DB; ujian penuh hanya pada DB TESTING
 // (perlu private/config.local.json). Data rekaan "ZZ" dicipta dan dibuang semula.
 ob_start();
-require dirname(__DIR__) . '/private/repair.php';
+require dirname(__DIR__) . '/private/repair-pages.php';
 $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 $owner = ['id' => 1, 'role' => 'owner', 'branch_id' => null, 'active' => 1];
@@ -178,6 +178,16 @@ $r = $svc->create($a, ['damage' => ['Bateri', 'LCD', 'Bukan sah'], 'issue' => 'r
 check('kerosakan: butang + catatan digabung, nilai tidak sah dibuang', $r['ok'] && $svc->find($a, $r['id'])['issue'] === 'LCD, Bateri — retak');
 FmSecret::useTestKey(null);
 
+// V2.15 cetak invois / resit / sticker
+$tD = $svc->find($a, $idD);
+$dD = ['summary' => $svc->summary($idD), 'parts' => $svc->parts($idD), 'payments' => $svc->payments($idD)];
+$inv = FmRepairPages::printDoc('invoice', $tD, $dD);
+$rec = FmRepairPages::printDoc('receipt', $tD, $dD);
+$stk = FmRepairPages::printDoc('sticker', $tD, $dD);
+check('cetak: invois ada no tiket, pelanggan & syarat', str_contains($inv, (string) $tD['ticket_no']) && str_contains($inv, 'PERINGATAN KERAS') && str_contains($inv, e((string) $tD['customer_name'])));
+check('cetak: password & nota juruteknik tidak dicetak', !str_contains($inv . $rec . $stk, '482915') && !str_contains($inv . $rec . $stk, 'Bezel kemek'));
+check('cetak: resit tunjuk baki / lunas', str_contains($rec, 'LUNAS') && str_contains($rec, 'Jumlah'));
+check('cetak: sticker ada no tiket', str_contains($stk, (string) $tD['ticket_no']));
 } finally {
     $cleanup();
 }

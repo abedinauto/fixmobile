@@ -32,6 +32,15 @@ function repair_form(array $u, FmRepair $svc, string $phone, array $old = [], ar
         'lookup' => $lookup, 'phone' => $phone, 'can_passcode' => FmSecret::key() !== null,
     ], $old, $errors), 'board');
 }
+function repair_print(FmRepair $svc, array $r, string $kind): never {
+    $id = (int) $r['id'];
+    $d = ['summary' => $svc->summary($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id)];
+    $label = FmRepairPages::PRINTS[$kind];
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
+<p class="fm-rec-bar"><a href="repair.php?id=<?=$id?>">&larr; Kembali ke tiket</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small"><?=$kind === 'sticker' ? 'Label 50 x 25 mm.' : 'Kertas resit 80 mm.'?> Tekan Ctrl+P untuk cetak.</span></p>
+<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js"></script></body></html><?php
+    exit;
+}
 function post_str(string $k): string { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; }
 function get_str(string $k, int $max = 60): string { return is_string($_GET[$k] ?? null) ? mb_substr($_GET[$k], 0, $max) : ''; }
 
@@ -91,6 +100,12 @@ try {
     $view = get_str('view', 20);
     if (isset($_GET['id'])) {
         if (!is_string($_GET['id']) || !ctype_digit($_GET['id'])) { http_response_code(404); exit; }
+        if (isset($_GET['print'])) {
+            $kind = get_str('print', 10);
+            $r = isset(FmRepairPages::PRINTS[$kind]) ? $svc->find($u, (int)$_GET['id']) : null;
+            if ($r === null) { http_response_code(404); exit; }
+            repair_print($svc, $r, $kind);
+        }
         repair_show($u, $svc, (int)$_GET['id']);
     }
     if ($view === 'new') repair_form($u, $svc, get_str('phone', 20));
