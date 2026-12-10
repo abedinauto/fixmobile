@@ -114,6 +114,16 @@ final class FmRepairPages
         return $h . '</div>';
     }
 
+    public static function boardParts(array $user, array $r): string
+    {
+        $qty = max(0, (int) ($r['part_qty'] ?? 0));
+        $label = $qty > 0 ? $qty . ' unit' : 'Kosong';
+        if (!fm_can($user, 'repair.parts')) {
+            return '<span class="fm-pill ' . ($qty > 0 ? 'fm-ok' : 'fm-bad') . '">' . fe($label) . '</span>';
+        }
+        return '<a class="fm-shortcut fm-sc-parts ' . ($qty > 0 ? 'fm-sc-parts-filled' : 'fm-sc-parts-empty') . '" href="repair.php?id=' . (int) $r['id'] . '#fm-repair-parts" title="Kemas kini alat ganti" aria-label="' . fe('Kemas kini alat ganti: ' . $label) . '">' . fe($label) . '</a>';
+    }
+
     /** @param list<array<string,mixed>> $rows */
     public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = ''): string
     {
@@ -153,8 +163,7 @@ final class FmRepairPages
                 . '<td><strong>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 50, '…')) . '</span></td>'
                 . '<td>' . fe($r['customer_name']) . '</td>'
                 . '<td>' . ($r['tech_name'] !== null ? fe($r['tech_name']) : '<span class="fm-pill fm-bad">Belum assign</span>') . '</td>'
-                . '<td><div class="fm-part-cell"><span class="fm-pill ' . ((int) ($r['part_qty'] ?? 0) > 0 ? 'fm-ok' : 'fm-bad') . '">' . ((int) ($r['part_qty'] ?? 0) > 0 ? (int) $r['part_qty'] . ' unit' : 'Kosong') . '</span>'
-                . (fm_can($user, 'repair.parts') ? '<a class="fm-shortcut fm-sc-parts" href="repair.php?id=' . $id . '#fm-repair-parts">Kemas kini</a>' : '') . '</div></td>'
+                . '<td><div class="fm-part-cell">' . self::boardParts($user, $r) . '</div></td>'
                 . '<td>' . self::badge((string) $r['status']) . '</td>'
                 . '<td>' . self::due($r) . '</td>'
                 . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';

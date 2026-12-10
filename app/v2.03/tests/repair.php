@@ -32,6 +32,11 @@ foreach ($intakeCases as $i => [$input, $pkg, $issue, $error]) {
     check('kerosakan/Special Case ' . ($i + 1), $r['issue'] === $issue && ($error === null ? $r['errors'] === [] : isset($r['errors'][$error])));
 }
 $row = ['id'=>3, 'customer_phone'=>'0123456789', 'status'=>'ready', 'ticket_no'=>'ZZ-TEST', 'device_brand'=>'Test <brand>', 'device_model'=>'Model', 'part_qty'=>0, 'passcode'=>'SECRET', 'tech_notes'=>'PRIVATE'];
+$emptyParts = FmRepairPages::boardParts($owner, $row);
+check('single empty parts button', str_contains($emptyParts, 'fm-sc-parts-empty') && str_contains($emptyParts, '>Kosong</a>') && substr_count($emptyParts, '<a ') === 1 && !str_contains($emptyParts, '<span'));
+check('empty parts link', str_contains($emptyParts, 'repair.php?id=3#fm-repair-parts'));
+check('filled parts button', str_contains(FmRepairPages::boardParts($owner, array_replace($row, ['part_qty'=>2])), '>2 unit</a>') && str_contains(FmRepairPages::boardParts($owner, array_replace($row, ['part_qty'=>2])), 'fm-sc-parts-filled'));
+check('no parts edit link without permission', !str_contains(FmRepairPages::boardParts(['role'=>'owner','active'=>0], $row), 'href='));
 $buttons = FmRepairPages::boardShortcuts($owner, $row);
 check('payment shortcut disabled without parts', str_contains($buttons, 'disabled title="Tambah alat ganti dahulu" aria-label="Payment: tambah alat ganti dahulu"') && !str_contains($buttons, 'focus=payment'));
 $row['part_qty'] = 2;
