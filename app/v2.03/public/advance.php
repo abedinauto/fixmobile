@@ -156,7 +156,8 @@ try {
     if (!$owner && isset(FmStaffRequests::KINDS[$new])) ad_page($u, $new === 'loan' ? 'Mohon pinjaman' : 'Mohon advance', ad_form($u, $new, $svc->me($u)), $new);
     if ($owner) {
         $st = ad_str($_GET, 'status', 10);
-        $tab = $st === 'approved' ? 'approved' : ($st === 'all' ? 'all' : 'pending');
+        $status = isset(FmStaffRequests::STATUSES[$st]) || $st === 'all' ? $st : 'pending';
+        $tab = in_array($status, ['pending', 'approved', 'all'], true) ? $status : '';
         $kind = ad_str($_GET, 'kind', 8);
         $kind = isset(FmStaffRequests::KINDS[$kind]) ? $kind : '';
         $years = $svc->years($u);
@@ -177,7 +178,6 @@ try {
         $branches = $svc->branches();
         $branch = (int) ad_str($_GET, 'branch', 9);
         if (!in_array($branch, array_map(fn ($b) => (int) $b['id'], $branches), true)) $branch = 0;
-        $status = $tab === 'pending' ? 'pending' : $tab;
         $url = static function (array $over) use ($status, $kind, $year, $search, $branch): string {
             $q = array_filter(array_merge(['status' => $status, 'kind' => $kind, 'year' => $year ?: '', 'q' => $search, 'branch' => $branch ?: ''], $over), fn ($v) => $v !== '' && $v !== 0);
             return 'advance.php?' . http_build_query($q);
@@ -187,11 +187,13 @@ try {
         $filter .= '</nav>';
         $opts = '<option value="">Semua cawangan</option>';
         foreach ($branches as $b) $opts .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
-        $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php"><input type="hidden" name="status" value="' . fe($status) . '">'
+        $sopts = '<option value="all">Semua status</option>';
+        foreach (FmStaffRequests::STATUSES as $k => $label) $sopts .= '<option value="' . $k . '"' . ($k === $status ? ' selected' : '') . '>' . fe($label) . '</option>';
+        $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php">'
             . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '')
-            . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
-            . ($search !== '' || $branch || $year ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => ''])) . '">Kosongkan</a>' : '') . '</form>';
-        ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $tab === 'all' ? '' : $tab, $kind, 0, $year, $search, $branch), true), $tab);
+            . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select><select name="status" aria-label="Status">' . $sopts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
+            . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Kosongkan</a>' : '') . '</form>';
+        ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $status === 'all' ? '' : $status, $kind, 0, $year, $search, $branch), true), $tab);
     }
     $years = $svc->years($u);
     $year = ad_year($years);
