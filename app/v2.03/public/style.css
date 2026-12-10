@@ -205,5 +205,6 @@ a.fm-back{position:relative;display:inline-flex;align-items:center;justify-conte
 a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
 
 /* Repair intake: show unavailable choices without changing other controls. */
-.fm-intake .fm-dmg label.fm-chip:has(input:disabled),.fm-intake select[name="package_id"]:disabled{opacity:.45;cursor:not-allowed}
+.fm-intake .fm-dmg label.fm-chip:has(input:disabled),.fm-intake select[name="package_id"]:disabled,.fm-intake .fm-issue:has(textarea:disabled){opacity:.45;cursor:not-allowed}
+.fm-intake .fm-issue textarea:disabled{cursor:not-allowed}
 .fm-intake [data-fm-intake-hint]{margin:6px 0 12px}

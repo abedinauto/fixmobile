@@ -188,6 +188,7 @@
   if (!f) return;
   var boxes = f.querySelectorAll('.fm-dmg input[type="checkbox"][name="damage[]"]');
   var special = f.querySelector('select[name="package_id"]');
+  var issue = f.querySelector('textarea[name="issue"]');
   var hint = f.querySelector('[data-fm-intake-hint]');
   if (!boxes.length || !special) return;
   function sync() {
@@ -197,8 +198,9 @@
     // If a restored/invalid submission has both, leave both editable to resolve it.
     special.disabled = damage && !hasSpecial;
     for (var i = 0; i < boxes.length; i++) boxes[i].disabled = hasSpecial && !damage;
+    if (issue) issue.disabled = hasSpecial;
     special.setCustomValidity(conflict ? 'Pilih kerosakan atau Special Case sahaja.' : '');
-    if (hint) hint.textContent = conflict ? 'Buang salah satu pilihan untuk teruskan.' : damage ? 'Buang semua pilihan kerosakan untuk aktifkan Special Case.' : hasSpecial ? 'Pilih Tiada pakej untuk aktifkan kerosakan semula. Catatan pilihan.' : 'Pilih kerosakan atau Special Case sahaja.';
+    if (hint) hint.textContent = conflict ? 'Buang salah satu pilihan untuk teruskan.' : damage ? 'Buang semua pilihan kerosakan untuk aktifkan Special Case.' : hasSpecial ? 'Pilih Tiada pakej untuk aktifkan kerosakan dan ruangan nyatakan kerosakan semula.' : 'Pilih kerosakan atau Special Case sahaja.';
   }
   for (var i = 0; i < boxes.length; i++) boxes[i].addEventListener('change', sync);
   special.addEventListener('change', sync);
