@@ -7,12 +7,14 @@ function fe(mixed $v): string { return e((string) $v); }
 final class FmRepairPages
 {
     public const DURATIONS = [60 => '1 jam', 120 => '2 jam', 180 => '3 jam', 360 => '6 jam', 1440 => '1 hari', 2880 => '2 hari', 4320 => '3 hari', 10080 => '1 minggu'];
-    /** Lajur papan tiket: label => status. */
-    private const COLUMNS = ['Baru' => ['received'], 'Sedang dibaiki' => ['diagnosing', 'repairing'], 'Tunggu part' => ['waiting_parts'], 'Siap' => ['ready', 'rejected']];
+    /** Active board only; Delivered and Cancelled remain in Semua tiket. */
+    private const COLUMNS = ['Pending', 'Repair', 'Complete', 'Reject', 'Return'];
 
-    private static function badge(string $status): string
+    private static function badge(string $status, string $kind = ''): string
     {
-        return '<span class="badge s-' . fe($status) . '">' . fe(FmRepair::STATUSES[$status] ?? $status) . '</span>';
+        $label = FmRepair::displayStatus(['status' => $status, 'kind' => $kind]);
+        $detail = $label === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $status]) : '';
+        return '<span class="badge s-' . fe($label === 'Return' ? 'return' : $status) . '" title="' . fe(FmRepair::STATUSES[$status] ?? $status) . '">' . fe($label . $detail) . '</span>';
     }
 
     private static function act(string $do, int $id): string
@@ -70,8 +72,9 @@ final class FmRepairPages
         elseif (preg_match('/^60[1-9][0-9]{7,9}$/D', $raw)) $phone = $raw;
         elseif (preg_match('/^\+[1-9][0-9]{8,14}$/D', $raw)) $phone = substr($raw, 1);
         else return null;
-        $status = FmRepair::STATUSES[$r['status'] ?? ''] ?? null;
-        if ($status === null) return null;
+        if (!isset(FmRepair::STATUSES[$r['status'] ?? ''])) return null;
+        $status = FmRepair::displayStatus($r);
+        if ($status === 'Return') $status .= ' · ' . FmRepair::displayStatus(['status' => $r['status']]);
         $msg = 'Salam, ini kemas kini Fix Mobile bagi tiket ' . (string) $r['ticket_no'] . ' (' . trim((string) $r['device_brand'] . ' ' . (string) $r['device_model']) . '). Status: ' . $status . '. Terima kasih.';
         return 'https://wa.me/' . $phone . '?text=' . rawurlencode($msg);
     }
@@ -134,15 +137,16 @@ final class FmRepairPages
         // Penapis kumpulan status dengan bilangan.
         $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($rows) . '</span></a>';
         $late = count(array_filter($rows, static fn (array $r): bool => !empty($r['late'])));
-        foreach (self::COLUMNS as $label => $statuses) {
-            $n = count(array_filter($rows, static fn (array $r): bool => in_array($r['status'], $statuses, true)));
+        $group = ['Baru'=>'Pending', 'Sedang dibaiki'=>'Repair', 'Tunggu part'=>'Pending', 'Siap'=>'Complete'][$group] ?? $group;
+        foreach (self::COLUMNS as $label) {
+            $n = count(array_filter($rows, static fn (array $r): bool => FmRepair::displayStatus($r) === $label));
             $html .= '<a href="' . fe($base . '&g=' . rawurlencode($label)) . '"' . ($group === $label ? ' class="is-on"' : '') . '>' . fe($label) . ' <span>' . $n . '</span></a>';
         }
         $html .= '<a href="' . fe($base . '&g=Lewat') . '"' . ($group === 'Lewat' ? ' class="is-on"' : '') . '>Lewat <span class="' . ($late ? 'bad' : '') . '">' . $late . '</span></a></nav>';
         if ($group === 'Lewat') {
             $rows = array_values(array_filter($rows, static fn (array $r): bool => !empty($r['late'])));
-        } elseif (isset(self::COLUMNS[$group])) {
-            $rows = array_values(array_filter($rows, static fn (array $r): bool => in_array($r['status'], self::COLUMNS[$group], true)));
+        } elseif (in_array($group, self::COLUMNS, true)) {
+            $rows = array_values(array_filter($rows, static fn (array $r): bool => FmRepair::displayStatus($r) === $group));
         }
         if (!$rows) {
             return $html . '<p class="muted">Tiada tiket.</p>';
@@ -164,7 +168,7 @@ final class FmRepairPages
                 . '<td>' . fe($r['customer_name']) . '</td>'
                 . '<td>' . ($r['tech_name'] !== null ? fe($r['tech_name']) : '<span class="fm-pill fm-bad">Belum assign</span>') . '</td>'
                 . '<td><div class="fm-part-cell">' . self::boardParts($user, $r) . '</div></td>'
-                . '<td>' . self::badge((string) $r['status']) . '</td>'
+                . '<td>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
                 . '<td>' . self::due($r) . '</td>'
                 . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';
         }
@@ -175,8 +179,12 @@ final class FmRepairPages
     public static function list(array $rows, ?string $status, string $search): string
     {
         $opts = '<option value="">Semua status</option>';
-        foreach (FmRepair::STATUSES as $k => $label) {
+        foreach (FmRepair::DISPLAY_STATUSES as $label) {
+            $k = 'group:' . $label;
             $opts .= '<option value="' . fe($k) . '"' . ($k === $status ? ' selected' : '') . '>' . fe($label) . '</option>';
+        }
+        if ($status !== null && isset(FmRepair::STATUSES[$status])) {
+            $opts .= '<option value="' . fe($status) . '" selected>' . fe(FmRepair::displayStatus(['status' => $status]) . ' · ' . FmRepair::STATUSES[$status]) . '</option>';
         }
         $html = '<div class="row"><h2>Semua tiket</h2></div>'
             . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="all">'
@@ -192,7 +200,7 @@ final class FmRepairPages
                 . '<td>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</td>'
                 . '<td>' . fe($r['package_name'] ?? '-') . '</td>'
                 . '<td>' . fe($r['tech_name'] ?? '-') . '</td>'
-                . '<td>' . self::badge((string) $r['status']) . '</td>'
+                . '<td>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
                 . '<td>' . fe($r['branch_name']) . '</td>'
                 . '<td>' . fe(substr((string) $r['created_at'], 0, 16)) . '</td></tr>';
         }
@@ -363,7 +371,7 @@ final class FmRepairPages
                 . self::prow('Kerosakan', '<span class="pre">' . fe($r['issue']) . '</span>')
                 . ($r['package_name'] !== null ? self::prow('Pakej', fe($r['package_name'])) : '')
                 . self::prow('Catatan', fe($r['customer_note'] ?? '-'))
-                . self::prow('Status', fe(FmRepair::STATUSES[$r['status']] ?? $r['status']))
+                . self::prow('Status', fe(FmRepair::displayStatus($r) . (FmRepair::displayStatus($r) === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $r['status']]) : '')))
                 . self::prow('Kos repair', $m((int) $r['estimate_sen']))
                 . self::prow('Deposit', $m((int) $sum['paid_sen']))
                 . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
@@ -403,7 +411,7 @@ final class FmRepairPages
         $html .= '</tbody><tfoot><tr><th colspan="2">Dibayar</th><th>' . fe(number_format((int) $sum['paid_sen'] / 100, 2)) . '</th></tr>'
             . '<tr><th colspan="2">' . ($bal > 0 ? 'Baki perlu dibayar' : ($bal < 0 ? 'Lebihan bayaran' : 'Baki')) . '</th><th>' . fe(number_format(abs($bal) / 100, 2)) . '</th></tr></tfoot></table>'
             . ($bal > 0 ? '<p class="fm-pr-due">BELUM LUNAS</p>' : '<p class="fm-pr-paid">LUNAS</p>')
-            . '<dl class="fm-pr-dl">' . self::prow('Status', fe(FmRepair::STATUSES[$r['status']] ?? $r['status'])) . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
+            . '<dl class="fm-pr-dl">' . self::prow('Status', fe(FmRepair::displayStatus($r) . (FmRepair::displayStatus($r) === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $r['status']]) : ''))) . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
             . self::prow('Waranti', fe(self::warrantyText($r)) . (($r['warranty_until'] ?? null) !== null ? '<br><small>sehingga ' . fe(self::dmy($r['warranty_until'])) . '</small>' : (((int) $r['warranty_days'] + (int) $r['warranty_extra_days']) > 0 ? '<br><small>bermula tarikh peranti diambil</small>' : '')))
             . (($r['parent_no'] ?? null) !== null ? self::prow('Tuntutan untuk', fe($r['parent_no'])) : '') . '</dl>'
             . '<p class="fm-pr-foot">Terima kasih. Simpan resit ini untuk tuntutan.<br>YOUR SATISFACTION OUR PRIORITY</p>';
@@ -482,7 +490,7 @@ final class FmRepairPages
         foreach ($rows as $r) {
             $h .= '<tr><td><a href="repair.php?id=' . (int) $r['id'] . '">' . fe($r['ticket_no']) . '</a></td><td>' . fe($r['customer_name']) . '<br><span class="muted small">' . fe($r['customer_phone']) . '</span></td><td>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</td>'
                 . ($claims
-                    ? '<td>' . ($r['parent_id_ref'] !== null ? '<a href="repair.php?id=' . (int) $r['parent_id_ref'] . '">' . fe($r['parent_no']) . '</a>' : '-') . '</td><td>' . fe($r['parent_tech'] ?? '-') . '</td><td>' . fe($r['tech_name'] ?? '-') . '</td><td>' . self::badge((string) $r['status']) . '</td>'
+                    ? '<td>' . ($r['parent_id_ref'] !== null ? '<a href="repair.php?id=' . (int) $r['parent_id_ref'] . '">' . fe($r['parent_no']) . '</a>' : '-') . '</td><td>' . fe($r['parent_tech'] ?? '-') . '</td><td>' . fe($r['tech_name'] ?? '-') . '</td><td>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
                     : '<td>' . fe(self::warrantyText($r)) . ((int) $r['warranty_extra_sen'] > 0 ? '<br><span class="muted small">' . self::m((int) $r['warranty_extra_sen']) . '</span>' : '') . '</td><td>' . fe(self::dmy($r['collected_at'])) . '</td><td><b>' . fe(self::dmy($r['warranty_until'])) . '</b></td><td>' . fe($r['tech_name'] ?? '-') . '</td>')
                 . '<td>' . fe($r['branch_name']) . '</td></tr>';
         }
@@ -497,7 +505,7 @@ final class FmRepairPages
         $m = [self::class, 'm'];
 
         $html = '<p><a class="fm-back" href="repair.php">&larr; Tiket aktif</a></p>'
-            . '<div class="fm-thead"><h2>' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status']) . self::due($r)
+            . '<div class="fm-thead"><h2>' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . self::due($r)
             . '<span class="fm-tech">' . fe($r['tech_name'] ?? 'Belum assign') . '</span>'
             . (($r['kind'] ?? '') === 'warranty' ? '<span class="fm-pill fm-warn">Tuntutan waranti' . (($r['parent_no'] ?? null) !== null ? ' · <a href="repair.php?id=' . (int) $r['parent_id'] . '">' . fe($r['parent_no']) . '</a>' : '') . '</span>' : '')
             . '<span class="fm-print-links">' . implode('', array_map(static fn (string $k, string $label): string => '<a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=' . $k . '">Cetak ' . fe(strtolower($label)) . '</a>', array_keys(self::PRINTS), self::PRINTS)) . '</span></div>'
@@ -587,7 +595,7 @@ final class FmRepairPages
                 if ($st === 'collected') {
                     continue; // guna Bayar & serah
                 }
-                $o .= '<option value="' . fe($st) . '">' . fe(FmRepair::STATUSES[$st]) . '</option>';
+                $o .= '<option value="' . fe($st) . '">' . fe(FmRepair::displayStatus(['status' => $st]) . ' · ' . FmRepair::STATUSES[$st]) . '</option>';
             }
             if ($o !== '') {
                 $html .= '<form method="post" action="repair.php" class="inline">' . self::act('status', $id) . self::hidden($csrf)

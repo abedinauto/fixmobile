@@ -39,6 +39,34 @@ final class FmRepair
         'cancelled' => 'Dibatalkan',
     ];
 
+    public const DISPLAY_STATUSES = ['Delivered', 'Complete', 'Reject', 'Repair', 'Pending', 'Return', 'Cancelled'];
+    public static function displayStatus(array $r): string
+    {
+        $status = (string) ($r['status'] ?? '');
+        if (($r['kind'] ?? '') === 'warranty' && in_array($status, ['received', 'diagnosing', 'waiting_parts', 'repairing', 'ready', 'rejected'], true)) return 'Return';
+        return match ($status) {
+            'collected' => 'Delivered', 'ready' => 'Complete', 'rejected' => 'Reject',
+            'diagnosing', 'repairing' => 'Repair', 'received', 'waiting_parts' => 'Pending',
+            'cancelled' => 'Cancelled', default => $status,
+        };
+    }
+
+    /** Fixed SQL predicates, never interpolate request input. */
+    public static function displayStatusFilter(string $group): ?string
+    {
+        $normal = "(r.kind IS NULL OR r.kind <> 'warranty')";
+        return match ($group) {
+            'Delivered' => "r.status = 'collected'",
+            'Complete' => "r.status = 'ready' AND {$normal}",
+            'Reject' => "r.status = 'rejected' AND {$normal}",
+            'Repair' => "r.status IN ('diagnosing','repairing') AND {$normal}",
+            'Pending' => "r.status IN ('received','waiting_parts') AND {$normal}",
+            'Return' => "r.kind = 'warranty' AND r.status IN ('received','diagnosing','waiting_parts','repairing','ready','rejected')",
+            'Cancelled' => "r.status = 'cancelled'",
+            default => null,
+        };
+    }
+
     /** Peralihan status yang dibenarkan. collected dan cancelled adalah muktamad. */
     private const TRANSITIONS = [
         'received' => ['repairing', 'diagnosing', 'waiting_parts', 'cancelled'],
@@ -252,7 +280,10 @@ final class FmRepair
     {
         fm_require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
-        if ($status !== null && isset(self::STATUSES[$status])) {
+        if ($status !== null && str_starts_with($status, 'group:')) {
+            $filter = self::displayStatusFilter(substr($status, 6));
+            $where .= $filter !== null ? ' AND (' . $filter . ')' : ' AND 1 = 0';
+        } elseif ($status !== null && isset(self::STATUSES[$status])) {
             $where .= ' AND r.status = ?';
             $params[] = $status;
         }
@@ -776,7 +807,7 @@ final class FmRepair
             $like = '%' . addcslashes($search, '%_\\') . '%';
             array_push($params, $like, '%' . addcslashes(preg_replace('/\D/', '', $search) ?: $search, '%_\\') . '%', $like);
         }
-        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.warranty_days, r.warranty_extra_days, r.warranty_extra_sen, r.collected_at, r.created_at,
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.warranty_days, r.warranty_extra_days, r.warranty_extra_sen, r.collected_at, r.created_at,
                 IF(r.collected_at IS NULL, NULL, {$until}) AS warranty_until, b.name AS branch_name, t.username AS tech_name, pr.ticket_no AS parent_no, pr.id AS parent_id_ref, pt.username AS parent_tech
             FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
             LEFT JOIN fm_v2_repairs pr ON pr.id = r.parent_id LEFT JOIN fm_v2_users pt ON pt.id = pr.assigned_to
