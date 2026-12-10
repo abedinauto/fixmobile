@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/private/auth.php';
 function verify(bool $v,string $name):void {if(!$v)throw new RuntimeException($name);echo "PASS $name\n";}
 $o=fm_navigation('owner');$a=fm_navigation('admin');$s=fm_navigation('staff');
-verify(count($o)===10 && $o['advance'][1]==='Pengurusan' && isset($o['staff'],$o['finance'],$o['settings']),'owner navigation');
+verify(count($o)===10 && $o['advance'][1]==='Pengurusan' && array_search('advance',array_keys($o))===array_search('staff',array_keys($o))+1 && isset($o['advance'][2]) && !isset($a['advance'][2]) && isset($o['staff'],$o['finance'],$o['settings']),'owner navigation');
 verify(count($a)===7 && $a['advance'][1]==='Saya' && !isset($a['staff'],$a['finance'],$a['settings']) && $a['reports'][0]==='Laporan operasi','admin navigation');
 verify(array_keys($s)===['repair','pos','inventory','advance'],'staff navigation restricted');
 verify(fm_navigation('unknown')===[],'unknown role');
