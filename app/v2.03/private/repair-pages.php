@@ -117,6 +117,58 @@ final class FmRepairPages
         return $h . '</div>';
     }
 
+    public static function pickerUrl(int $id, string $layout = 'grid', string $q = '', int $page = 1): string
+    {
+        return 'repair.php?' . http_build_query(['id'=>$id, 'focus'=>'parts', 'layout'=>$layout === 'list' ? 'list' : 'grid', 'q'=>$q, 'pg'=>max(1, min(500, $page))], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public static function partPicker(array $u, array $r, array $selected, array $catalog, string $csrf, string $layout, string $q, int $page, string $error = ''): string
+    {
+        if (!fm_can($u, 'repair.parts') || in_array($r['status'], FmRepair::FINAL, true)) return '<p class="error">Tiket tidak boleh dikemas kini.</p>';
+        $id = (int) $r['id'];
+        $layout = $layout === 'list' ? 'list' : 'grid';
+        $page = max(1, min(500, $page));
+        $keep = '<input type="hidden" name="back" value="picker"><input type="hidden" name="layout" value="' . fe($layout) . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '">';
+        $url = static fn(string $mode, int $pg): string => fe(self::pickerUrl($id, $mode, $q, $pg));
+        $h = '<div class="fm-picker"><div class="fm-picker-head"><div><a class="fm-back" href="repair.php">&larr; Tiket aktif</a><h2>Pilih alat ganti</h2><p class="muted small">' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</p></div><div class="fm-picker-branch"><span class="muted small">Cawangan tiket</span><strong>' . fe($r['branch_name']) . '</strong></div></div>'
+            . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input name="q" aria-label="Cari alat ganti" placeholder="Cari nama, SKU, barcode, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button></form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
+        foreach (['grid'=>'Grid View', 'list'=>'List View'] as $mode=>$label) {
+            $h .= '<a class="' . ($mode === $layout ? 'is-on' : '') . '" href="' . $url($mode, $page) . '"' . ($mode === $layout ? ' aria-current="page"' : '') . '>' . $label . '</a>';
+        }
+        $h .= '</nav></div><p class="muted small">Harga jual semasa · stok tersedia selepas tempahan</p><div class="fm-picker-items fm-picker-' . $layout . '">';
+        foreach ($catalog['rows'] as $p) {
+            $pid = (int) $p['id'];
+            $qty = max(0, (int) $p['qty']);
+            $image = !empty($p['has_image']) && fm_can($u, 'parts.view')
+                ? '<img loading="lazy" src="inventory.php?img=' . $pid . '" alt="Gambar ' . fe($p['name']) . '">'
+                : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg>';
+            $meta = implode(' · ', array_filter([(string) $p['sku'], (string) ($p['barcode'] ?? ''), (string) ($p['brand'] ?? ''), (string) ($p['category'] ?? '')], static fn($v) => $v !== ''));
+            $h .= '<article class="fm-picker-item"><div class="fm-picker-pic">' . $image . '</div><div class="fm-picker-name"><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($meta) . '</span><span class="muted small">Waranti item: ' . ((int) ($p['warranty_months'] ?? 0) > 0 ? (int) $p['warranty_months'] . ' bulan' : 'Tiada') . '</span></div><div class="fm-picker-price"><b>' . self::m((int) $p['price_sen']) . '</b><span class="fm-pill ' . ($qty > 2 ? 'fm-ok' : ($qty > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($qty > 0 ? $qty . ' stok' : 'Habis') . '</span></div>';
+            if ($qty > 0) {
+                $h .= '<form method="post" action="repair.php" class="fm-picker-add">' . self::act('part_add', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="number" name="qty" min="1" max="' . min(100, $qty) . '" value="1" required aria-label="Kuantiti ' . fe($p['name']) . '"><button type="submit">+ Tambah</button></form>';
+            } else {
+                $h .= '<button type="button" disabled class="fm-picker-unavailable">Stok habis</button>';
+            }
+            $h .= '</article>';
+        }
+        if (!$catalog['rows']) $h .= '<p class="muted">Tiada item dijumpai.</p>';
+        $h .= '</div><nav class="fm-picker-pages" aria-label="Halaman katalog">';
+        if ($page > 1) $h .= '<a class="fm-back" href="' . $url($layout, $page - 1) . '">&larr; Sebelum</a>';
+        $h .= '<span class="muted small">Halaman ' . $page . '</span>';
+        if (!empty($catalog['more'])) $h .= '<a class="btn ghost" href="' . $url($layout, $page + 1) . '">Seterusnya &rarr;</a>';
+        $h .= '</nav></section><aside class="fm-picker-cart" aria-label="Item dipilih"><h3>Item dipilih</h3><p class="muted small">' . fe($r['customer_name']) . ' · ' . fe($r['ticket_no']) . '</p>';
+        $total = 0; $units = 0;
+        foreach ($selected as $p) {
+            $n = (int) $p['qty'];
+            $sum = $n * (int) $p['unit_price_sen'];
+            $units += $n; $total += $sum;
+            $h .= '<div class="fm-picker-line"><div><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . $n . ' unit × ' . self::m((int) $p['unit_price_sen']) . '</span><span class="muted small">' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span><b>' . self::m($sum) . '</b></div><form method="post" action="repair.php">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form></div>';
+        }
+        if (!$selected) $h .= '<p class="muted">Belum ada item dipilih.</p>';
+        return $h . '<div class="fm-picker-total"><span>' . $units . ' unit</span><strong>' . self::m($total) . '</strong></div><p class="muted small">Tambah atau Buang terus menyimpan perubahan. Jumlah alat ganti sahaja; upah dan bayaran di detail tiket.</p><a class="btn fm-picker-done" href="repair.php">Selesai · Tiket aktif</a><a class="fm-picker-detail" href="repair.php?id=' . $id . '">Lihat detail tiket</a></aside></div></div>';
+    }
+
     public static function boardParts(array $user, array $r): string
     {
         $qty = max(0, (int) ($r['part_qty'] ?? 0));
@@ -124,7 +176,7 @@ final class FmRepairPages
         if (!fm_can($user, 'repair.parts')) {
             return '<span class="fm-pill ' . ($qty > 0 ? 'fm-ok' : 'fm-bad') . '">' . fe($label) . '</span>';
         }
-        return '<a class="fm-shortcut fm-sc-parts ' . ($qty > 0 ? 'fm-sc-parts-filled' : 'fm-sc-parts-empty') . '" href="repair.php?id=' . (int) $r['id'] . '#fm-repair-parts" title="Kemas kini alat ganti" aria-label="' . fe('Kemas kini alat ganti: ' . $label) . '">' . fe($label) . '</a>';
+        return '<a class="fm-shortcut fm-sc-parts ' . ($qty > 0 ? 'fm-sc-parts-filled' : 'fm-sc-parts-empty') . '" href="repair.php?id=' . (int) $r['id'] . '&amp;focus=parts" title="Kemas kini alat ganti" aria-label="' . fe('Kemas kini alat ganti: ' . $label) . '">' . fe($label) . '</a>';
     }
 
     /** @param list<array<string,mixed>> $rows */
@@ -568,18 +620,7 @@ final class FmRepairPages
             $html .= '<p class="muted small">Tiada alat ganti.</p>';
         }
         if ($open && fm_can($user, 'repair.parts')) {
-            if ($d['available']) {
-                $o = '';
-                foreach ($d['available'] as $p) {
-                    $o .= '<option value="' . (int) $p['id'] . '">' . fe($p['name'] . ' · ' . FmRepair::formatMoney((int) $p['price_sen']) . ' · stok ' . $p['qty']) . '</option>';
-                }
-                $html .= '<form method="post" action="repair.php" class="inline">' . self::act('part_add', $id) . self::hidden($csrf)
-                    . '<label class="grow">Tambah alat ganti<select name="part_id" required>' . $o . '</select></label>'
-                    . '<label>Qty<input name="qty" type="number" min="1" max="100" value="1" required class="fm-qty"></label>'
-                    . '<button type="submit" class="ghost">Tambah</button></form>';
-            } else {
-                $html .= '<p class="muted small">Tiada stok alat ganti di cawangan ini.</p>';
-            }
+            $html .= '<p><a class="btn" href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a></p>';
         }
         $html .= '</section>';
 

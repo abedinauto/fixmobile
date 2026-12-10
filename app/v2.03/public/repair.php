@@ -10,7 +10,7 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     if (fm_can($u, 'parts.view')) $tabs['parts'] = ['inventory.php', 'Stok (Inventori)'];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.18.15"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.18.16"></head><body>
 <?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.18.8"></script></body></html><?php
     exit;
 }
@@ -33,6 +33,14 @@ function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?stri
         'views' => $svc->passcodeViews($id), 'passcode' => $passcode,
         'assignments' => $svc->assignments($id), 'claims' => $svc->claims($id), 'open_claim' => $svc->openClaim($id),
     ], csrf(), $error));
+}
+function repair_picker(array $u, FmRepair $svc, int $id, string $layout, string $q, int $pg, string $error = ''): never {
+    fm_require($u, 'repair.parts');
+    $r = $svc->find($u, $id);
+    if ($r === null) { http_response_code(404); repair_page($u, 'Tidak dijumpai', '<p class="muted">Tiket tidak dijumpai.</p>'); }
+    if (in_array($r['status'], FmRepair::FINAL, true)) { http_response_code(409); repair_page($u, 'Tiket ditutup', '<p class="error">Tiket sudah ditutup.</p>'); }
+    if ($error !== '') http_response_code(422);
+    repair_page($u, 'Pilih alat ganti', FmRepairPages::partPicker($u, $r, $svc->parts($id), $svc->pickerCatalog($u, $id, $q, $pg), csrf(), $layout, $q, $pg, $error), 'board');
 }
 function repair_form(array $u, FmRepair $svc, string $phone, array $old = [], array $errors = []): never {
     fm_require($u, 'repair.create');
@@ -108,6 +116,13 @@ try {
             default => null,
         };
         if ($res === null) { http_response_code(400); exit; }
+        if (in_array($do, ['part_add','part_remove'], true) && post_str('back') === 'picker') {
+            $layout = post_str('layout') === 'list' ? 'list' : 'grid';
+            $q = mb_substr(post_str('q'), 0, 60);
+            $pg = max(1, min(500, (int) post_str('pg')));
+            if (!$res['ok']) repair_picker($u, $svc, $id, $layout, $q, $pg, $res['error'] ?? 'Ralat.');
+            redirect(FmRepairPages::pickerUrl($id, $layout, $q, $pg));
+        }
         if (!$res['ok']) repair_show($u, $svc, $id, $res['error'] ?? 'Ralat.');
         $back = post_str('back');
         redirect($back === 'board' ? 'repair.php' : ($back === 'mine' ? 'repair.php?view=mine' : 'repair.php?id=' . $id));
@@ -122,6 +137,7 @@ try {
             if ($r === null) { http_response_code(404); exit; }
             repair_print($svc, $r, $kind);
         }
+        if (get_str('focus', 12) === 'parts') repair_picker($u, $svc, (int) $_GET['id'], get_str('layout', 10), get_str('q'), max(1, min(500, (int) get_str('pg', 4))));
         repair_show($u, $svc, (int)$_GET['id'], '', null, get_str('focus', 12) === 'payment');
     }
     if ($view === 'new') repair_form($u, $svc, get_str('phone', 20));
