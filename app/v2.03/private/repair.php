@@ -450,6 +450,34 @@ final class FmRepair
         return $st->fetchAll();
     }
 
+    public const PICKER_PAGE_SIZE = 48;
+
+    /** Inventory from the scoped ticket branch; stock excludes all outstanding reservations. */
+    public function pickerCatalog(array $user, int $id, string $q = '', int $page = 1): array
+    {
+        fm_require($user, 'repair.parts');
+        $r = $this->find($user, $id);
+        if ($r === null || in_array($r['status'], self::FINAL, true)) throw new FmForbidden('repair.parts');
+        $q = trim($q);
+        $page = max(1, min(500, $page));
+        $offset = ($page - 1) * self::PICKER_PAGE_SIZE;
+        $limit = self::PICKER_PAGE_SIZE + 1;
+        $where = 'p.branch_id = ? AND p.active = 1';
+        $params = [(int) $r['branch_id']];
+        if ($q !== '') {
+            $where .= ' AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.brand LIKE ? OR p.category LIKE ?)';
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            array_push($params, $like, $like, $like, $like, $like);
+        }
+        $st = $this->db->prepare("SELECT p.id, p.sku, p.name, p.barcode, p.brand, p.category, p.price_sen, p.warranty_months,
+            (p.image IS NOT NULL AND p.image <> '') AS has_image,
+            p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty
+            FROM fm_v2_parts p WHERE {$where} ORDER BY p.name, p.id LIMIT {$limit} OFFSET {$offset}");
+        $st->execute($params);
+        $rows = $st->fetchAll();
+        return ['rows' => array_slice($rows, 0, self::PICKER_PAGE_SIZE), 'more' => count($rows) > self::PICKER_PAGE_SIZE && $page < 500];
+    }
+
     /** @return array{ok:bool,error?:string} */
     public function setLabour(array $user, int $id, string $amount): array
     {

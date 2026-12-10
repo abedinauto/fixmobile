@@ -40,7 +40,7 @@ foreach ($intakeCases as $i => [$input, $pkg, $issue, $error]) {
 $row = ['id'=>3, 'customer_phone'=>'0123456789', 'status'=>'ready', 'ticket_no'=>'ZZ-TEST', 'device_brand'=>'Test <brand>', 'device_model'=>'Model', 'part_qty'=>0, 'passcode'=>'SECRET', 'tech_notes'=>'PRIVATE'];
 $emptyParts = FmRepairPages::boardParts($owner, $row);
 check('single empty parts button', str_contains($emptyParts, 'fm-sc-parts-empty') && str_contains($emptyParts, '>Kosong</a>') && substr_count($emptyParts, '<a ') === 1 && !str_contains($emptyParts, '<span'));
-check('empty parts link', str_contains($emptyParts, 'repair.php?id=3#fm-repair-parts'));
+check('empty parts link', str_contains($emptyParts, 'repair.php?id=3&amp;focus=parts'));
 check('filled parts button', str_contains(FmRepairPages::boardParts($owner, array_replace($row, ['part_qty'=>2])), '>2 unit</a>') && str_contains(FmRepairPages::boardParts($owner, array_replace($row, ['part_qty'=>2])), 'fm-sc-parts-filled'));
 check('no parts edit link without permission', !str_contains(FmRepairPages::boardParts(['role'=>'owner','active'=>0], $row), 'href='));
 $buttons = FmRepairPages::boardShortcuts($owner, $row);
@@ -62,6 +62,22 @@ check('WhatsApp invalid phone rejected', FmRepairPages::statusWhatsApp($row) ===
 check('inactive user no shortcuts', FmRepairPages::boardShortcuts(['role'=>'owner','active'=>0], $row) === '');
 $row['status'] = 'collected';
 check('closed ticket payment disabled', !str_contains(FmRepairPages::boardShortcuts($owner, $row), 'focus=payment'));
+$ticket = ['id'=>3,'status'=>'repairing','ticket_no'=>'ZZ-3','device_brand'=>'Test','device_model'=>'<script>x</script>','branch_name'=>'A','customer_name'=>'Test & user'];
+$catalog = ['rows'=>[
+    ['id'=>5,'sku'=>'LCD1','name'=>'<script>Part</script>','barcode'=>'AB123','brand'=>'Test','category'=>'LCD','price_sen'=>15000,'qty'=>2,'has_image'=>1,'warranty_months'=>12],
+    ['id'=>6,'sku'=>'BAT1','name'=>'Battery','barcode'=>null,'brand'=>null,'category'=>'Battery','price_sen'=>5000,'qty'=>0,'has_image'=>0,'warranty_months'=>0],
+], 'more'=>true];
+$selected = [['id'=>9,'name'=>'LCD','sku'=>'LCD1','qty'=>2,'unit_price_sen'=>15000,'deducted'=>0]];
+$picker = FmRepairPages::partPicker($owner, $ticket, $selected, $catalog, 'fake-csrf', 'grid', 'AB&123', 1);
+check('picker grid and list toggle', str_contains($picker,'fm-picker-grid') && str_contains($picker,'layout=list') && str_contains($picker,'AB%26123'));
+check('picker escapes labels', !str_contains($picker,'<script>') && str_contains($picker,'&lt;script&gt;Part&lt;/script&gt;'));
+check('picker add only in-stock', substr_count($picker,'name="part_id"') === 1 && str_contains($picker,'max="2"') && str_contains($picker,'Stok habis'));
+check('picker image uses existing route', str_contains($picker,'inventory.php?img=5') && !str_contains($picker,'inventory.php?img=6'));
+check('picker selected total and removal', str_contains($picker,'300.00') && str_contains($picker,'name="rp" value="9"') && str_contains($picker,'fake-csrf'));
+check('picker list mode', str_contains(FmRepairPages::partPicker($owner,$ticket,[],$catalog,'fake','list','',1),'fm-picker-list'));
+check('picker forbidden controls', !str_contains(FmRepairPages::partPicker(['role'=>'owner','active'=>0],$ticket,[],$catalog,'fake','grid','',1),'<form'));
+check('picker closed controls', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'collected']),[],$catalog,'fake','grid','',1),'<form'));
+check('picker URL clamps layout and page', FmRepairPages::pickerUrl(3,'bad','a&b',999) === 'repair.php?id=3&focus=parts&layout=grid&q=a%26b&pg=500');
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';
