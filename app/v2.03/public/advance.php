@@ -11,6 +11,21 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function ad_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
 function ad_rm(int|string|null $sen): string { return $sen === null ? '-' : 'RM ' . number_format((int) $sen / 100, 2); }
 function ad_err(array $e, string $k): string { return isset($e[$k]) ? '<span class="error">' . fe($e[$k]) . '</span>' : ''; }
+/** Tahun dipilih (?year=), hanya jika ada dalam senarai. */
+function ad_year(array $years): int {
+    $y = (int) ad_str($_GET, 'year', 4);
+    return in_array($y, $years, true) ? $y : 0;
+}
+
+/** Butang tapis tahun: Semua tahun + setiap tahun yang ada permohonan. */
+function ad_years(array $years, int $year, string $base): string {
+    if (!$years) return '';
+    $sep = str_ends_with($base, '?') ? '' : '&';
+    $h = '<nav class="fm-filter fm-years" aria-label="Tahun"><a href="' . fe(rtrim($base, '?&') ?: 'advance.php') . '" class="' . ($year ? '' : 'is-on') . '">Semua tahun</a>';
+    foreach ($years as $y) $h .= '<a href="' . fe($base . $sep . 'year=' . $y) . '" class="' . ($y === $year ? 'is-on' : '') . '">' . $y . '</a>';
+    return $h . '</nav>';
+}
+
 function ad_pill(string $st): string {
     return '<span class="fm-pill fm-st fm-st-' . fe($st) . '">' . fe(FmStaffRequests::STATUSES[$st] ?? $st) . '</span>';
 }
@@ -145,20 +160,30 @@ try {
         $st = ad_str($_GET, 'status', 10);
         $tab = $st === 'approved' ? 'approved' : ($st === 'all' ? 'all' : 'pending');
         $kind = ad_str($_GET, 'kind', 8);
+        $kind = isset(FmStaffRequests::KINDS[$kind]) ? $kind : '';
+        $years = $svc->years($u);
+        $year = ad_year($years);
         $s = $svc->stats($u);
         $cards = '<div class="fm-mini-stats fm-inv-stats">'
             . '<div class="fm-mini fm-st-card fm-st-pending"><span><span class="muted small">Menunggu keputusan</span><strong>' . $s['pending'] . '</strong><span class="muted small">' . ad_rm($s['pending_sen']) . '</span></span></div>'
             . '<div class="fm-mini fm-st-card fm-st-approved"><span><span class="muted small">Diluluskan, belum bayar</span><strong>' . $s['approved'] . '</strong></span></div>'
             . '<div class="fm-mini fm-st-card fm-st-rejected"><span><span class="muted small">Ditolak bulan ini</span><strong>' . $s['rejected_month'] . '</strong></span></div>'
             . '<div class="fm-mini fm-st-card fm-st-paid"><span><span class="muted small">Advance dibayar bulan ini</span><strong>' . ad_rm($s['advance_month_sen']) . '</strong></span></div>'
-            . '<div class="fm-mini"><span><span class="muted small">Potongan pinjaman sebulan</span><strong>' . ad_rm($s['loan_monthly_sen']) . '</strong></span></div></div>';
+            . '<div class="fm-mini"><span><span class="muted small">Potongan pinjaman sebulan</span><strong>' . ad_rm($s['loan_monthly_sen']) . '</strong></span></div>';
+        if ($year) {
+            $yp = $svc->yearPaid($u, $year);
+            $cards .= '<div class="fm-mini fm-st-card fm-st-paid"><span><span class="muted small">Dibayar tahun ' . $year . '</span><strong>' . ad_rm($yp['advance_sen'] + $yp['loan_sen']) . '</strong><span class="muted small">Advance ' . ad_rm($yp['advance_sen']) . ' · Pinjaman ' . ad_rm($yp['loan_sen']) . '</span></span></div>';
+        }
+        $cards .= '</div>';
         $base = 'advance.php?status=' . ($tab === 'pending' ? 'pending' : $tab);
         $filter = '<nav class="fm-filter" aria-label="Jenis">';
-        foreach (['' => 'Semua jenis'] + FmStaffRequests::KINDS as $k => $label) $filter .= '<a href="' . fe($base . ($k ? '&kind=' . $k : '')) . '" class="' . ($k ? 'fm-kind-f fm-k-' . $k : '') . ($kind === $k || ($k === '' && !isset(FmStaffRequests::KINDS[$kind])) ? ' is-on' : '') . '">' . fe($label) . '</a>';
-        $filter .= '</nav>';
-        ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $tab === 'all' ? '' : $tab, $kind), true), $tab);
+        foreach (['' => 'Semua jenis'] + FmStaffRequests::KINDS as $k => $label) $filter .= '<a href="' . fe($base . ($k ? '&kind=' . $k : '') . ($year ? '&year=' . $year : '')) . '" class="' . ($k ? 'fm-kind-f fm-k-' . $k : '') . ($kind === $k ? ' is-on' : '') . '">' . fe($label) . '</a>';
+        $filter .= '</nav>' . ad_years($years, $year, $base . ($kind ? '&kind=' . $kind : ''));
+        ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $tab === 'all' ? '' : $tab, $kind, 0, $year), true), $tab);
     }
-    ad_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="advance.php?new=advance">+ Advance</a><a class="btn" href="advance.php?new=loan">+ Pinjaman</a></div></div>' . ad_table($svc->list($u), false), 'mine');
+    $years = $svc->years($u);
+    $year = ad_year($years);
+    ad_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="advance.php?new=advance">+ Advance</a><a class="btn" href="advance.php?new=loan">+ Pinjaman</a></div></div>' . ad_years($years, $year, 'advance.php?') . ad_table($svc->list($u, '', '', 0, $year), false), 'mine');
 } catch (Throwable $ex) {
     error_log('Fix Mobile testing staff requests unavailable: ' . $ex::class);
     fail_page(503);
