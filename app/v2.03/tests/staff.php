@@ -121,6 +121,15 @@ try {
     check($rq->find($other, $adv['id']) === null && $rq->list($other) === [] && $rq->act($other, $loan['id'], 'cancel')['ok'] === false, 'other staff cannot see');
     $st = $rq->stats($own);
     check($st['advance_month_sen'] >= 20000 && isset($st['pending'], $st['loan_monthly_sen']), 'owner stats');
+    $db->prepare("UPDATE fm_v2_staff_requests SET created_at = '2019-03-05 10:00:00' WHERE id = ?")->execute([$loan['id']]);
+    $y = (int) date('Y');
+    check(in_array(2019, $rq->years($su), true) && in_array($y, $rq->years($su), true) && $rq->years($other) === [], 'years from data, own scope');
+    check(count($rq->list($su, '', '', 0, 2019)) === 1 && (int) $rq->list($su, '', '', 0, 2019)[0]['id'] === $loan['id'] && count($rq->list($su, '', '', 0, $y)) === 1, 'filter by year');
+    check($rq->list($own, '', 'advance', 0, 2019) === [] && count($rq->list($own, '', 'loan', 0, 2019)) >= 1, 'year + kind combined');
+    check($rq->yearPaid($own, $y)['advance_sen'] >= 20000, 'paid in year');
+    check(count($rq->list($own, '', '', 0, 0, 'zz_sp_sat')) === 2 && $rq->list($own, '', '', 0, 0, 'zz_tiada_xx') === [] && $rq->list($own, '', '', 0, 0, '%') === [], 'search staff name (LIKE escaped)');
+    $bid = (int) ($db->query('SELECT branch_id FROM fm_v2_users WHERE id = ' . (int) $su['id'])->fetchColumn() ?: 0);
+    check($bid === 0 ? $rq->list($own, '', '', 0, 0, 'zz_sp_satu', 999999) === [] : count($rq->list($own, '', '', 0, 0, 'zz_sp_satu', $bid)) === 2, 'branch filter');
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {

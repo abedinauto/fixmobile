@@ -475,24 +475,64 @@ final class FmStaffRequests
     }
 
     /** Owner: semua; staf/admin: sendiri sahaja. @return list<array<string,mixed>> */
-    public function list(array $u, string $status = '', string $kind = '', int $id = 0): array
+    public function list(array $u, string $status = '', string $kind = '', int $id = 0, int $year = 0, string $search = '', int $branch = 0): array
     {
-        $w = [];
-        $p = [];
-        if (!self::canDecide($u)) {
-            if (!self::canRequest($u)) throw new DomainException('Akses ditolak.');
-            $w[] = 'r.user_id = ?';
-            $p[] = (int) $u['id'];
+        [$w, $p] = $this->scope($u);
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)';
+            array_push($p, $like, $like);
         }
+        if ($branch > 0) { $w[] = 'u.branch_id = ?'; $p[] = $branch; }
         if (isset(self::STATUSES[$status])) { $w[] = 'r.status = ?'; $p[] = $status; }
         if (isset(self::KINDS[$kind])) { $w[] = 'r.kind = ?'; $p[] = $kind; }
         if ($id > 0) { $w[] = 'r.id = ?'; $p[] = $id; }
+        if (self::validYear($year)) { $w[] = 'r.created_at >= ? AND r.created_at < ?'; $p[] = $year . '-01-01'; $p[] = ($year + 1) . '-01-01'; }
         $q = $this->db->prepare('SELECT r.id, r.user_id, r.kind, r.amount_sen, r.months, r.monthly_sen, r.reason, r.reason_note, r.note, r.pay_method, r.bank_name, r.bank_acc_last4, r.status, r.decision_note, r.created_at, r.decided_at, r.paid_at,
                 u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name
             FROM fm_v2_staff_requests r JOIN fm_v2_users u ON u.id = r.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id'
             . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY r.id DESC LIMIT 300');
         $q->execute($p);
         return $q->fetchAll();
+    }
+
+    /** @return array{0:list<string>,1:list<mixed>} owner: semua; staf/admin: sendiri sahaja */
+    private function scope(array $u): array
+    {
+        if (self::canDecide($u)) return [[], []];
+        if (!self::canRequest($u)) throw new DomainException('Akses ditolak.');
+        return [['r.user_id = ?'], [(int) $u['id']]];
+    }
+
+    public static function validYear(int $year): bool
+    {
+        return $year >= 2000 && $year <= 2100;
+    }
+
+    /** Cawangan aktif untuk tapisan owner. @return list<array{id:int,name:string}> */
+    public function branches(): array
+    {
+        return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+    }
+
+    /** Tahun yang ada permohonan (terbaru dahulu), ikut skop pengguna. @return list<int> */
+    public function years(array $u): array
+    {
+        [$w, $p] = $this->scope($u);
+        $q = $this->db->prepare('SELECT DISTINCT YEAR(r.created_at) AS y FROM fm_v2_staff_requests r' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY y DESC');
+        $q->execute($p);
+        return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Jumlah dibayar dalam setahun (owner). @return array{advance_sen:int,loan_sen:int,count:int} */
+    public function yearPaid(array $u, int $year): array
+    {
+        if (!self::canDecide($u) || !self::validYear($year)) throw new DomainException('Akses ditolak.');
+        $q = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN kind='advance' THEN amount_sen END),0) AS advance_sen, COALESCE(SUM(CASE WHEN kind='loan' THEN amount_sen END),0) AS loan_sen, COUNT(*) AS count
+            FROM fm_v2_staff_requests WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?");
+        $q->execute([$year . '-01-01', ($year + 1) . '-01-01']);
+        return array_map('intval', $q->fetch() ?: ['advance_sen' => 0, 'loan_sen' => 0, 'count' => 0]);
     }
 
     /** @return array<string,int> bilangan & jumlah untuk kad ringkasan owner */
