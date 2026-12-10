@@ -151,3 +151,5 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 .fm-s0{fill:#ff8a1f;filter:none}.fm-s1{fill:#ffd21a}.fm-s2{fill:#e4e6ea}
 .fm-bg0{background:#ff8a1f}.fm-bg1{background:#ffd21a}.fm-bg2{background:#e4e6ea}
 .fm-chart rect{shape-rendering:crispEdges}
+/* V2.14.6 Latar hitam penuh #000000 (sidebar + halaman) */
+:root{--bg:#000}body{background:#000}.fm-sidebar{background:#000}.fm-rec-body{background:#000}
