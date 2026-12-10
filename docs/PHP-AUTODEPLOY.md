@@ -49,3 +49,11 @@ No new runtime files. Adds `sql/testing-staff-record.sql` (`931d9657…f03ea`, n
 ## V2.11 Jawatan staf runner update (pending owner review)
 
 No new runtime files. Adds `sql/testing-staff-positions.sql` (`b03a9ca3…c2d9`, never run by the runner; seeds the five original job titles with the same codes) and preflight checks `fm_v2_positions`. Import the SQL manually first (after `testing-staff-profiles.sql`), then reinstall the runner by hand, `--check`, `--apply`.
+
+## V2.16 Waranti runner update
+
+No new runtime files. Adds `sql/testing-warranty.sql` (never run by the runner; new `fm_v2_repairs` columns kind, parent_id, warranty_days, warranty_extra_days, warranty_extra_sen, collected_at and table `fm_v2_repair_assignments`). Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`. (Preflight checks for these were added in V2.17.)
+
+## V2.17 POS runner update (pending owner review)
+
+Adds ONE new public entry `pos.php` (to `public`, `entries` and `files`; may be absent before first deploy), `private/pos.php`, `tests/pos.php`, and `sql/testing-pos.sql` (never run by the runner; creates `fm_v2_sales`, `fm_v2_sale_items`, `fm_v2_sale_payments`). Preflight also checks the V2.16 warranty columns/table and the POS tables. Import the SQL manually first, then reinstall the runner by hand, `--check`, `--apply`.

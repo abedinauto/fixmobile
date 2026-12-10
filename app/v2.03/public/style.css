@@ -178,3 +178,13 @@ form input:focus,select:focus,textarea:focus{border-color:#7a6410;box-shadow:0 0
 @media print{html,.fm-pr-body{background:#fff;margin:0;padding:0;min-height:0}.fm-pr-body .fm-rec-bar{display:none}.fm-pr{margin:0;page:receipt}.fm-pr-sticker .fm-pr{margin:0;page:sticker;height:24.5mm}.fm-pr-sticker .fm-pr-body{height:25mm;overflow:hidden}}
 /* V2.16 waranti & tak dapat dibaiki */
 .fm-repair .s-rejected{background:#4a2f14;color:#ffc58a}.fm-subtabs{margin:-4px 0 12px}.fm-subtabs a{font-size:12px;padding:6px 12px}
+/* V2.17 POS */
+.fm-pos{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}.fm-pos-left,.fm-pos-right{min-width:0}
+.fm-pos-line{border-bottom:1px solid var(--line);padding:10px 0}.fm-pos-lhead{display:flex;justify-content:space-between;gap:10px}.fm-pos-lrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-top:6px}
+.fm-pos-lrow label{margin:0;font-size:12px}.fm-pos-lrow input,.fm-pos-lrow select{padding:7px 9px}.fm-pos-lrow form{margin:0}
+.fm-pos-pay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.fm-pos-pay .wide{grid-column:1/-1}.fm-pos-pay label{margin:8px 0 4px;font-size:13px}
+@media(max-width:1000px){.fm-pos{grid-template-columns:1fr}}@media(max-width:600px){.fm-pos-pay{grid-template-columns:1fr}}
+.fm-pos-upd{padding:6px 12px;font-size:12px}
+.fm-pos .fm-list{min-width:0;width:100%}.fm-pos .fm-list td,.fm-pos .fm-list th{padding:10px 12px}
+.fm-pos .fm-list form button{width:auto;margin:0;padding:8px 12px;white-space:nowrap}.fm-pos .fm-list td:nth-child(2){white-space:nowrap}
+.fm-pos .fm-list td:nth-child(3){min-width:0}.fm-pos .fm-list td:first-child{white-space:normal;overflow-wrap:anywhere}.fm-pos .fm-list td:last-child{width:1%;text-align:right}

@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+// POS (V2.17). Ujian kebenaran tanpa DB; ujian penuh hanya pada DB TESTING (data rekaan "ZZ", dibuang semula).
+ob_start();
+require dirname(__DIR__) . '/private/pos.php';
+$failures = 0;
+function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
+check('staff boleh jual, tidak boleh potongan/refund', fm_can(['role' => 'staff', 'active' => 1], 'pos.sell') && !fm_can(['role' => 'staff', 'active' => 1], 'pos.discount') && !fm_can(['role' => 'staff', 'active' => 1], 'pos.refund'));
+check('admin boleh potongan & refund', fm_can(['role' => 'admin', 'active' => 1], 'pos.discount') && fm_can(['role' => 'admin', 'active' => 1], 'pos.refund'));
+check('peranan lain tiada POS', !fm_can(['role' => 'x', 'active' => 1], 'pos.view'));
+try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi POS: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
+$cleanup = static function () use ($db): void {
+    $br = "SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ Pos%'";
+    $sl = "SELECT id FROM fm_v2_sales WHERE branch_id IN ($br)";
+    foreach (["DELETE FROM fm_v2_sale_payments WHERE sale_id IN ($sl)", "DELETE FROM fm_v2_sale_items WHERE sale_id IN ($sl)", "DELETE FROM fm_v2_sales WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))", "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_pos\\_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Pos%'"] as $sql) $db->exec($sql);
+};
+$cleanup();
+try {
+$db->exec("INSERT INTO fm_v2_branches (name) VALUES ('ZZ Pos A'), ('ZZ Pos B')");
+$B1 = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ Pos A'")->fetchColumn();
+$B2 = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ Pos B'")->fetchColumn();
+$mk = static function (string $name, string $role, ?int $branch) use ($db): array {
+    $db->prepare('INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES (?, ?, ?, ?)')->execute([$name, 'x', $role, $branch]);
+    return ['id' => (int) $db->lastInsertId(), 'role' => $role, 'branch_id' => $branch, 'active' => 1];
+};
+$owner = $mk('zz_pos_owner', 'owner', null);
+$a = $mk('zz_pos_staffa', 'staff', $B1);
+$b = $mk('zz_pos_staffb', 'staff', $B2);
+$adm = $mk('zz_pos_admina', 'admin', $B1);
+$part = static function (int $branch, string $sku, string $name, string $cat, int $price, int $qty, ?string $barcode = null) use ($db): int {
+    $db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, category, cost_sen, price_sen, qty, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$branch, $sku, $name, $cat, intdiv($price, 2), $price, $qty, $barcode]);
+    return (int) $db->lastInsertId();
+};
+$case = $part($B1, 'ZZ-CASE', 'ZZ Casing iPhone 13', 'accessory', 2500, 5, '9555000000011');
+$phone = $part($B1, 'ZZ-PH', 'ZZ Redmi 12', 'phone', 59900, 1);
+$other = $part($B2, 'ZZ-CASE', 'ZZ Casing B', 'accessory', 2500, 5);
+$pos = new FmPos($db);
+check('cawangan: staff ikut cawangan sendiri', $pos->branchFor($a, $B2) === $B1);
+check('cawangan: owner pilih, tidak wujud ditolak', $pos->branchFor($owner, $B2) === $B2 && $pos->branchFor($owner, 999999) === null);
+check('cari ikut barcode tepat', ($pos->search($a, $B1, '9555000000011')[0]['id'] ?? 0) == $case);
+check('cari tidak nampak cawangan lain', !in_array($other, array_map('intval', array_column($pos->search($a, $B1, 'ZZ'), 'id')), true));
+check('troli abaikan item cawangan lain', count($pos->cartLines($B1, [$case => 1, $other => 1])) === 1);
+$base = ['method' => 'cash', 'customer_name' => 'ZZ Ali', 'customer_phone' => '012-3456789'];
+check('troli kosong ditolak', !$pos->checkout($a, $B1, [], $base)['ok']);
+check('stok tidak cukup ditolak', !$pos->checkout($a, $B1, [$case => 6], $base)['ok']);
+check('staff tidak boleh beri potongan', (function () use ($pos, $a, $B1, $case, $base): bool { try { $pos->checkout($a, $B1, [$case => 1], ['discount' => '1'] + $base); return false; } catch (FmForbidden) { return true; } })());
+check('tunai kurang ditolak', !$pos->checkout($a, $B1, [$case => 2], ['tendered' => '49'] + $base)['ok']);
+check('bukan tunai mesti tepat', !$pos->checkout($a, $B1, [$case => 2], ['method' => 'card', 'tendered' => '60'] + $base)['ok']);
+check('IMEI tidak sah ditolak', !$pos->checkout($a, $B1, [$phone => 1], ['imei' => [$phone => 'x"<']] + $base)['ok']);
+$r = $pos->checkout($a, $B1, [$case => 2, $phone => 1], ['tendered' => '750', 'imei' => [$phone => '861234567890123'], 'wdays' => [$phone => '180', $case => '7'], 'wextra' => [$phone => '365'], 'wprice' => [$phone => '100']] + $base);
+check('jualan berjaya', $r['ok'] === true);
+$s = $pos->find($a, $r['id']);
+check('jumlah = 2x25 + 599 + waranti 100', (int) $s['total_sen'] === 74900);
+check('baki wang dikira', $r['change_sen'] === 100);
+check('no resit & telefon dinormalkan', (bool) preg_match('/^S\d{2}-0+' . $r['id'] . '$/', (string) $s['sale_no']) && $s['customer_phone'] === '0123456789');
+check('stok ditolak', (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 3 && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $phone")->fetchColumn() === 0);
+check('pergerakan stok direkod', (int) $db->query("SELECT COUNT(*) FROM fm_v2_part_movements WHERE reason = 'sale' AND part_id IN ($case, $phone)")->fetchColumn() === 2);
+$items = $pos->items($r['id']);
+check('item simpan IMEI, waranti & kos', count($items) === 2 && in_array('861234567890123', array_column($items, 'imei'), true) && array_sum(array_map(static fn ($i) => (int) $i['unit_cost_sen'], $items)) > 0);
+check('cawangan lain tidak nampak jualan', $pos->find($b, $r['id']) === null);
+$d = $pos->day($a, date('Y-m-d'));
+check('laporan harian: jumlah & kaedah', $d['total_sen'] === (int) $s['total_sen'] && ($d['by_method']['cash'] ?? 0) === (int) $s['total_sen']);
+check('laporan cari IMEI', count($pos->day($a, date('Y-m-d'), 0, '86123456')['rows']) === 1);
+$r2 = $pos->checkout($adm, $B1, [$case => 1], ['discount' => '5', 'method' => 'tng', 'tendered' => '20', 'reference' => 'TNG123'] + $base);
+check('admin potongan + e-wallet', $r2['ok'] && (int) $pos->find($adm, $r2['id'])['total_sen'] === 2000);
+check('potongan lebih dari jumlah ditolak', !$pos->checkout($adm, $B1, [$case => 1], ['discount' => '30'] + $base)['ok']);
+check('staff tidak boleh refund', (function () use ($pos, $a, $r2): bool { try { $pos->refund($a, $r2['id'], 'x', 'cash'); return false; } catch (FmForbidden) { return true; } })());
+check('refund perlu sebab', !$pos->refund($adm, $r2['id'], ' ', 'cash')['ok']);
+check('refund berjaya, stok pulang', $pos->refund($adm, $r2['id'], 'Rosak', 'tng')['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 3);
+check('refund dua kali ditolak', !$pos->refund($adm, $r2['id'], 'Lagi', 'cash')['ok']);
+$d = $pos->day($adm, date('Y-m-d'));
+check('laporan: refund diasingkan', $d['refund_sen'] === 2000 && $d['total_sen'] === (int) $s['total_sen']);
+$rec = FmPosPages::receipt($pos->find($adm, $r2['id']), $pos->items($r2['id']), $pos->payments($r2['id']));
+check('resit: no, potongan, refund', str_contains($rec, (string) $pos->find($adm, $r2['id'])['sale_no']) && str_contains($rec, 'Potongan') && str_contains($rec, 'REFUND'));
+$rec1 = FmPosPages::receipt($s, $pos->items($r['id']), $pos->payments($r['id']));
+check('resit: IMEI & waranti', str_contains($rec1, '861234567890123') && str_contains($rec1, 'Waranti 6 bulan +12 bulan'));
+} finally {
+    $cleanup();
+}
+exit($failures === 0 ? 0 : 1);
