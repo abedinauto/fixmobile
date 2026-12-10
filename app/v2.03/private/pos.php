@@ -418,7 +418,7 @@ final class FmPosPages
     public static function show(array $user, array $s, array $items, array $pays, string $csrf, string $error = '', string $notice = ''): string
     {
         $id = (int) $s['id'];
-        $h = '<p><a href="pos.php?view=sales&amp;date=' . fe(substr((string) $s['created_at'], 0, 10)) . '">&larr; Senarai jualan</a></p>'
+        $h = '<p><a class="fm-back" href="pos.php?view=sales&amp;date=' . fe(substr((string) $s['created_at'], 0, 10)) . '">&larr; Senarai jualan</a></p>'
             . '<div class="fm-thead"><h2>' . fe($s['sale_no']) . '</h2>' . ($s['status'] === 'refunded' ? '<span class="fm-pill fm-bad">Refund</span>' : '<span class="fm-pill fm-ok">Dibayar</span>')
             . '<span class="fm-print-links"><a class="btn ghost" href="pos.php?id=' . $id . '&amp;print=1">Cetak resit</a></span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')

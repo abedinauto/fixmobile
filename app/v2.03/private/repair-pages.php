@@ -144,7 +144,7 @@ final class FmRepairPages
      */
     public static function form(string $csrf, bool $isOwner, array $d, array $old = [], array $errors = []): string
     {
-        $html = '<div class="row"><h2>Invois</h2><a href="repair.php">&larr; Tiket aktif</a></div>';
+        $html = '<div class="row"><h2>Invois</h2><a class="fm-back" href="repair.php">&larr; Tiket aktif</a></div>';
         if (!$d['branches']) {
             return $html . '<p class="error">Akaun anda tiada cawangan. Hubungi admin.</p>';
         }
@@ -432,7 +432,7 @@ final class FmRepairPages
         $sum = $d['summary'];
         $m = [self::class, 'm'];
 
-        $html = '<p><a href="repair.php">&larr; Tiket aktif</a></p>'
+        $html = '<p><a class="fm-back" href="repair.php">&larr; Tiket aktif</a></p>'
             . '<div class="fm-thead"><h2>' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status']) . self::due($r)
             . '<span class="fm-tech">' . fe($r['tech_name'] ?? 'Belum assign') . '</span>'
             . (($r['kind'] ?? '') === 'warranty' ? '<span class="fm-pill fm-warn">Tuntutan waranti' . (($r['parent_no'] ?? null) !== null ? ' · <a href="repair.php?id=' . (int) $r['parent_id'] . '">' . fe($r['parent_no']) . '</a>' : '') . '</span>' : '')
