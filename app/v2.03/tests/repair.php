@@ -78,6 +78,14 @@ check('picker list mode', str_contains(FmRepairPages::partPicker($owner,$ticket,
 check('picker forbidden controls', !str_contains(FmRepairPages::partPicker(['role'=>'owner','active'=>0],$ticket,[],$catalog,'fake','grid','',1),'<form'));
 check('picker closed controls', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'collected']),[],$catalog,'fake','grid','',1),'<form'));
 check('picker URL clamps layout and page', FmRepairPages::pickerUrl(3,'bad','a&b',999) === 'repair.php?id=3&focus=parts&layout=grid&q=a%26b&pg=500');
+$smart = FmRepairPages::smartStatus($owner,$ticket,'fake-csrf');
+check('smart status uses real allowed transitions', str_contains($smart,'value="ready"') && str_contains($smart,'value="waiting_parts"') && str_contains($smart,'value="rejected"') && !str_contains($smart,'value="collected"'));
+check('smart status safe labels and csrf', !str_contains($smart,'<script>') && str_contains($smart,'fake-csrf') && str_contains($smart,'name="expected" value="repairing"'));
+check('smart status staff cannot cancel', !str_contains(FmRepairPages::smartStatus(['role'=>'staff','active'=>1],$ticket,'fake'),'value="cancelled"'));
+check('smart status closed or inactive denied', FmRepairPages::statusChoices($owner,array_replace($ticket,['status'=>'collected'])) === [] && FmRepairPages::statusChoices(['role'=>'owner','active'=>0],$ticket) === []);
+check('smart report allowlist and dedupe', FmRepair::smartReport('ready',['TEST OK','TEST OK','INVALID'],'Done')['note'] === 'TEST OK — Done');
+check('smart reject needs real reason', !FmRepair::smartReport('rejected',['TEST OK'],' ')['ok']);
+check('smart report length guarded', !FmRepair::smartReport('ready',['TEST OK'],str_repeat('a',500))['ok']);
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';
@@ -170,6 +178,7 @@ check('staff lain tidak boleh bayar (IDOR)', $svc->addPayment($b, $idA, 'payment
 // Status
 check('staff lain tidak boleh tukar status (IDOR)', $svc->changeStatus($b, $idA, 'diagnosing')['ok'] === false);
 check('lompat status ditolak', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
+check('smart status stale state rejected', !$svc->changeStatus($a,$idA,'repairing','Test','diagnosing')['ok'] && $svc->find($a,$idA)['status'] === 'received');
 check('status sah diterima', $svc->changeStatus($a, $idA, 'diagnosing')['ok'] && $svc->changeStatus($a, $idA, 'repairing')['ok']);
 check('Siap ditolak jika stok tidak cukup', $svc->changeStatus($a, $idA, 'ready')['ok'] === false && $svc->find($a, $idA)['status'] === 'repairing' && $qty($p1['id']) === 1);
 $psvc->adjust($mgr, $p1['id'], 2, '');
