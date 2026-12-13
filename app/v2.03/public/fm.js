@@ -338,3 +338,40 @@
   });
   window.addEventListener('hashchange', function () { var k = fromHash(); if (k) show(k); });
 })();
+
+// Item sticker print date: refresh before print (including Ctrl+P after midnight).
+(function () {
+  var dates = document.querySelectorAll('[data-fm-sticker-date]');
+  if (!dates.length) return;
+  function updateDate() {
+    try {
+      var value = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kuala_Lumpur', day:'2-digit', month:'2-digit', year:'numeric'}).format(new Date());
+      for (var i=0; i<dates.length; i++) dates[i].textContent = value;
+    } catch (e) { /* Keep server-rendered date if Intl is unavailable. */ }
+  }
+  window.addEventListener('beforeprint', updateDate);
+  updateDate();
+})();
+
+// Fit the full name into the remaining label space without resizing code, price or date.
+(function () {
+  var names = document.querySelectorAll('[data-fm-sticker-fit]');
+  if (!names.length) return;
+  function fitNames() {
+    for (var i = 0; i < names.length; i++) {
+      var name = names[i], frame = name.parentElement;
+      if (!frame || !frame.clientHeight || !frame.clientWidth) continue;
+      var size = 10;
+      name.style.fontSize = size + 'pt';
+      // Measure actual wrapped text. Reserve one CSS pixel for rounding in print engines.
+      while ((name.getBoundingClientRect().height > frame.clientHeight - 1 || name.scrollWidth > frame.clientWidth) && size > 3.5) {
+        size -= 0.25;
+        name.style.fontSize = size + 'pt';
+      }
+    }
+  }
+  fitNames();
+  window.addEventListener('resize', fitNames);
+  window.addEventListener('beforeprint', fitNames);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNames);
+})();

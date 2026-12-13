@@ -7,6 +7,27 @@ require_once __DIR__ . '/repair-pages.php';
 final class FmInventoryPages
 {
     private static function m(int $sen): string { return fe(FmRepair::formatMoney($sen)); }
+
+    /** Malaysia date for the sticker preview; browser also refreshes it just before printing. */
+    public static function stickerDate(?DateTimeImmutable $now = null): string
+    {
+        return ($now ?? new DateTimeImmutable('now'))->setTimezone(new DateTimeZone('Asia/Kuala_Lumpur'))->format('d/m/Y');
+    }
+
+    public static function stickerLabel(array $r, bool $price): string
+    {
+        return '<section class="fm-item-sticker-label"><strong class="fm-item-sticker-brand">FIX MOBILE</strong><div class="fm-item-sticker-name"><span data-fm-sticker-fit>' . fe((string) $r['name']) . '</span></div>'
+            . '<div class="fm-item-sticker-code">' . fe((string) $r['sku']) . '</div>'
+            . ($price ? '<strong class="fm-item-sticker-price">' . self::m((int) $r['price_sen']) . '</strong>' : '')
+            . '<div class="fm-item-sticker-date">Tarikh cetak: <span data-fm-sticker-date>' . self::stickerDate() . '</span></div></section>';
+    }
+
+    private static function stickerLink(int $id, bool $icon = false): string
+    {
+        return '<a class="' . ($icon ? 'fm-act' : 'btn ghost') . '" href="inventory.php?id=' . $id . '&amp;sticker=1" title="Cetak sticker" aria-label="Cetak sticker">'
+            . ($icon ? '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 7V2h10v5M5 14H2V7h16v7h-3M5 11h10v7H5z"/></svg>' : 'Cetak sticker') . '</a>';
+    }
+
     /** Margin = harga jual - kos; % = margin / harga jual (sama seperti borang Item baru). Dikira, tidak disimpan. */
     public static function marginPct(int $cost, int $price): ?float { return $price > 0 ? round(($price - $cost) * 100 / $price, 1) : null; }
     private static function margin(array $r): string
@@ -192,7 +213,7 @@ final class FmInventoryPages
                 . '<td>' . ((int) ($r['active'] ?? 1) ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tidak aktif</span>') . '</td>'
                 . ($manage ? '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?id=' . $pid . '#fm-ubah" title="Ubah item" aria-label="Ubah item">&#9998;</a>'
                     . '<a class="fm-act" href="inventory.php?id=' . $pid . '#fm-stok-masuk" title="Stok masuk" aria-label="Stok masuk">&#43;</a>'
-                    . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Pindah stok" aria-label="Pindah stok">&#8644;</a></td>' : '')
+                    . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Pindah stok" aria-label="Pindah stok">&#8644;</a>' . self::stickerLink($pid, true) . '</td>' : '')
                 . '</tr>';
             $dialogs .= '<dialog class="fm-modal fm-branch-modal" id="fm-br-' . $n . '" aria-labelledby="fm-br-h' . $n . '"><div class="fm-section-head"><h3 id="fm-br-h' . $n . '">' . fe((string) $r['name']) . '</h3>'
                 . '<button type="button" class="ghost" data-fm-br-close aria-label="Tutup">&#10005;</button></div>'
@@ -338,7 +359,7 @@ final class FmInventoryPages
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . '<section class="panel fm-card fm-item-hero">'
             . '<div class="fm-item-pic">' . (!empty($r['image']) ? '<img src="inventory.php?img=' . $id . '" alt="Gambar ' . fe($r['name']) . '">' : '<span class="muted small">Tiada gambar</span>') . '</div>'
-            . '<div class="fm-item-head"><h2>' . fe($r['name']) . '</h2><p class="muted">' . fe(implode(' · ', $meta)) . '</p>'
+             . '<div class="fm-item-head"><h2>' . fe($r['name']) . '</h2>' . self::stickerLink($id) . '<p class="muted">' . fe(implode(' · ', $meta)) . '</p>'
             . '<div class="fm-item-pills">' . ((int) ($r['active'] ?? 1) ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tidak aktif</span>') . self::level($r)
             . '<span class="fm-tech">' . fe($r['branch_name']) . '</span>'
             . ((int) ($r['pointshop'] ?? 0) ? '<span class="fm-pill fm-ok">Pointshop · ' . (int) ($r['point'] ?? 0) . ' point</span>' : '')
