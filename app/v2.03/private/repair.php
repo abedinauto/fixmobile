@@ -1527,7 +1527,7 @@ final class FmParts
     }
 
     /** Item induk setiap halaman senarai Stok (V2.19.7 paging: 12k+ item dari sistem lama). */
-    public const PER_PAGE = 50;
+    public const PER_PAGE = 25;
 
     /**
      * Senarai inventori dengan stok ditempah dan tersedia, satu halaman item induk (semua baris cawangan item itu).
