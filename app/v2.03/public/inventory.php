@@ -115,12 +115,15 @@ try {
         inv_transfer($u, $t, (int) $_GET['transfer']);
     }
     $view = q_str($_GET, 'view', 20);
-    $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1'];
+    $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1', 'page' => max(1, q_int($_GET, 'page'))];
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
         inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');
     }
-    if ($view === 'matrix') inv_page($u, 'Matriks cawangan', FmInventoryPages::matrix($p->matrix($u, $f), $f), 'matrix');
+    if ($view === 'matrix') {
+        $mx = $p->matrix($u, $f);
+        inv_page($u, 'Matriks cawangan', FmInventoryPages::matrix($mx, $f) . FmInventoryPages::pager($f + ['view' => 'matrix'], $mx['page']), 'matrix');
+    }
     if ($view === 'transfers') {
         $st = q_str($_GET, 'status', 12);
         $st = isset(FmTransfers::STATUSES[$st]) ? $st : null;
@@ -133,7 +136,8 @@ try {
         $ok = $from > 0 && $to > 0 && $from !== $to;
         inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, $to, $ok ? $t->sourceItems($u, $from) : [], ($from > 0 && $from === $to) ? 'Cawangan pengirim dan penerima mesti berbeza.' : ''), 'transfers');
     }
-    inv_page($u, 'Stok', FmInventoryPages::list($u, $p->inventory($u, $f), $p->stats($u), $f, $t->allBranches()), 'stock');
+    $pg = $p->inventoryPage($u, $f);
+    inv_page($u, 'Stok', FmInventoryPages::list($u, $pg['rows'], $p->stats($u), $f, $t->allBranches()) . FmInventoryPages::pager($f, $pg), 'stock');
 } catch (FmForbidden $ex) {
     fail_page(403);
 } catch (Throwable $ex) {

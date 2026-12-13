@@ -280,3 +280,6 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-defect{color:#f5a25d!important;font-weight:700}.fm-branch-list td.fm-num.fm-defect{color:#f5a25d}.fm-branch-modal{width:min(620px,94vw)}.fm-branch-list td:first-child .muted{margin-left:4px}
 .fm-branch-list td:first-child .muted{display:inline!important}.fm-branch-list td.fm-num{font-weight:400}.fm-branch-list td.fm-num.fm-defect{font-weight:700}.fm-branch-list td{padding-top:6px;padding-bottom:6px}
 .fm-list.fm-branch-list td:first-child strong{display:inline;margin-right:6px}
+/* V2.19.7 paging senarai Stok / Matriks */
+.fm-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0}
+.fm-pager .fm-off{opacity:.35;pointer-events:none}

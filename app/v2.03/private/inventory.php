@@ -66,12 +66,13 @@ final class FmTransfers
         return $st->fetchAll();
     }
 
-    /** Item aktif cawangan pengirim untuk borang permintaan. @return list<array<string,mixed>> */
+    /** Item aktif cawangan pengirim yang ada stok tersedia (V2.19.7: bukan 12k baris kosong). @return list<array<string,mixed>> */
     public function sourceItems(array $user, int $fromBranch): array
     {
         fm_require($user, 'transfer.request');
         $st = $this->db->prepare('SELECT p.id, it.sku, it.name, p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0) AS available
-            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 ORDER BY it.name');
+            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1
+              AND p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0) > 0 ORDER BY it.name');
         $st->execute([$fromBranch]);
         return $st->fetchAll();
     }
