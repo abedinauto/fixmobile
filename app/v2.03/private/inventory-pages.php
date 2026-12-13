@@ -25,7 +25,7 @@ final class FmInventoryPages
     {
         return match (FmParts::level((int) $r['available'])) {
             'zero' => '<span class="fm-pill fm-zero">Tiada stok</span>',
-            'low' => '<span class="fm-pill fm-warn">Rendah</span>',
+            'low' => '<span class="fm-pill fm-bad">Rendah</span>',
             default => '<span class="fm-pill fm-ok">OK</span>',
         };
     }
@@ -55,7 +55,7 @@ final class FmInventoryPages
             . '<div class="fm-mini"><span><span class="muted small">Item</span><strong>' . (int) $stats['items'] . '</strong></span></div>'
             . '<div class="fm-mini"><span><span class="muted small">Unit dalam stok</span><strong>' . (int) $stats['units'] . '</strong></span></div>'
             . ($manage ? '<div class="fm-mini"><span><span class="muted small">Nilai stok (kos)</span><strong>' . self::m($stats['value_sen']) . '</strong></span></div>' : '')
-            . '<a class="fm-mini" href="inventory.php?low=1"><span><span class="muted small">Stok rendah</span><strong class="fm-warn-t">' . (int) $stats['low'] . '</strong></span></a>'
+            . '<a class="fm-mini" href="inventory.php?low=1"><span><span class="muted small">Stok rendah</span><strong class="fm-bad-t">' . (int) $stats['low'] . '</strong></span></a>'
             . ($manage ? '<div class="fm-mini"><span><span class="muted small">Rosak (unit)</span><strong class="fm-defect">' . (int) ($stats['defect'] ?? 0) . '</strong></span></div>' : '')
             . '<div class="fm-mini"><span><span class="muted small">Tiada stok</span><strong>' . (int) $stats['out'] . '</strong></span></div>'
             . '</div>';
@@ -120,7 +120,7 @@ final class FmInventoryPages
 
     /**
      * Owner, semua cawangan: satu baris setiap item (ikut SKU), stok tersedia setiap cawangan dalam lajur sendiri.
-     * Klik nombor cawangan untuk buka item di cawangan itu. Kuning = bawah minimum, merah = habis, "–" = tiada di cawangan itu.
+     * Klik nombor cawangan untuk buka item di cawangan itu. Merah = tinggal 1 unit (bawah 2), kelabu 0 = tiada stok, "–" = tiada di cawangan itu.
      * @param list<array<string,mixed>> $rows @param list<array<string,mixed>> $branches
      */
     private static function listByItem(array $rows, array $branches, bool $manage = false): string
@@ -170,7 +170,7 @@ final class FmInventoryPages
                 . '<table class="fm-list fm-matrix fm-branch-list"><thead><tr><th>Cawangan</th><th>Tersedia</th><th>Ditempah</th><th>Rosak</th></tr></thead><tbody>' . $list . '</tbody></table></dialog>';
         }
         $html .= '</tbody></table></div>' . $dialogs . ($manage ? self::cellModal() : '');
-        return $html . '<p class="muted small">Klik nombor Jumlah untuk lihat stok setiap cawangan. Kuning = tinggal 1 unit (bawah 2), 0 = tiada stok. Pilih satu cawangan di tapisan untuk lihat item yang ada stok di cawangan itu sahaja.</p>';
+        return $html . '<p class="muted small">Klik nombor Jumlah untuk lihat stok setiap cawangan. Merah = tinggal 1 unit (bawah 2), 0 = tiada stok. Pilih satu cawangan di tapisan untuk lihat item yang ada stok di cawangan itu sahaja.</p>';
     }
 
     /**
@@ -204,7 +204,7 @@ final class FmInventoryPages
     /** @param array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>} $mx */
     public static function matrix(array $mx, array $f): string
     {
-        $html = '<div class="row"><h2>Matriks stok cawangan</h2></div><p class="muted small">Kuantiti tersedia (tolak tempahan repair). Kuning = tinggal 1 unit (bawah 2), 0 = tiada stok, "–" = tiada item di cawangan itu.</p>'
+        $html = '<div class="row"><h2>Matriks stok cawangan</h2></div><p class="muted small">Kuantiti tersedia (tolak tempahan repair). Merah = tinggal 1 unit (bawah 2), 0 = tiada stok, "–" = tiada item di cawangan itu.</p>'
             . '<form class="filters" method="get" action="inventory.php"><input type="hidden" name="view" value="matrix"><input name="q" placeholder="Cari nama atau kod item" maxlength="60" value="' . fe($f['q'] ?? '') . '">'
             . self::select('category', ['' => 'Semua kategori'] + FmParts::CATEGORIES, (string) ($f['category'] ?? '')) . '<button type="submit">Tapis</button></form>';
         if (!$mx['rows']) {
