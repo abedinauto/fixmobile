@@ -285,3 +285,5 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-pager .fm-off{opacity:.35;pointer-events:none}
 /* V2.19.9 Jumlah = pautan pop-up cawangan */
 .fm-total-link{display:inline-block;min-width:34px;text-align:center;font-weight:800;color:var(--yellow);text-decoration:underline dotted;text-underline-offset:3px;border:1px solid #3a3a40;border-radius:999px;padding:3px 10px}.fm-total-link:hover{border-color:var(--yellow)}
+/* V2.19.11 stok rendah (tinggal 1, bawah 2) = merah; 0 kekal kelabu */
+.fm-matrix td.low{background:#432828}.fm-matrix td.low a{color:#ffb0b0;font-weight:800}
