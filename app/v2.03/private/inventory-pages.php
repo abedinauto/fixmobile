@@ -39,7 +39,7 @@ final class FmInventoryPages
             .($data['error']!==''?'<p class="error">'.fe($data['error']).'</p>':'')
             .'<p><strong>'.(int)$data['total'].' rekod · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Kos/unit</th><th>Staf</th></tr></thead><tbody>';
         foreach($data['rows'] as $r){
-            $source=$r['purchase_id']!==null?'<a href="inventory.php?purchase='.(int)$r['purchase_id'].'">'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']):'Manual / lama'.(!empty($r['note'])?' · '.fe($r['note']):'');
+            $source=$r['purchase_id']!==null?'<a href="inventory.php?purchase='.(int)$r['purchase_id'].'">'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · Tarikh invoice: '.fe((string)$r['invoice_date']):'Manual / lama'.(!empty($r['note'])?' · '.fe($r['note']):'');
             $html.='<tr><td>'.fe($r['created_at']).'</td><td>'.fe($r['branch_name']).'</td><td><a href="inventory.php?id='.(int)$r['part_id'].'">'.fe($r['sku'].' · '.$r['name']).'</a></td><td>+'.(int)$r['qty_change'].'</td><td>'.$source.'</td><td>'.($r['purchase_id']!==null?self::m((int)$r['cost_sen']):'–').'</td><td>'.fe($r['username']).'</td></tr>';
         }
         $html.=(!$data['rows']?'<tr><td colspan="7">Tiada rekod stok masuk.</td></tr>':'').'</tbody></table></div><p class="muted small">Kos bagi stok masuk manual/lama tidak direka. Rekod pindah stok dan pelarasan negatif tidak termasuk.</p><div class="row">';
@@ -305,7 +305,7 @@ final class FmInventoryPages
             . '<p class="muted small" data-fm-c-sub></p>'
             . '<div class="fm-adv-auto"><div><span class="muted small">Stok</span><strong data-fm-c-qty></strong></div><div><span class="muted small">Tersedia</span><strong data-fm-c-avail></strong></div><div><span class="muted small">Ditempah repair</span><strong data-fm-c-res></strong></div><div><span class="muted small">Rosak</span><strong data-fm-c-def></strong></div></div>'
             . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="stock_in">' . $h . '<h4>Stok masuk</h4>'
-            . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invois<input name="invoice" maxlength="40"></label></div>'
+            . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invoice<input name="invoice" maxlength="40"></label></div><label>Tarikh invoice<input type="date" name="invoice_date"></label>'
             . '<label>Pembekal<input name="supplier" maxlength="80"></label><button type="submit">Tambah stok</button></form>'
             . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="adjust">' . $h . '<h4>Pelarasan <span class="muted small">rosak, hilang, kiraan</span></h4>'
             . '<div class="fm-2"><label>Tambah / tolak<input name="change" type="number" min="-100000" max="100000" required placeholder="cth. -1"></label><label>Sebab<input name="note" maxlength="200" required></label></div>'
@@ -471,7 +471,7 @@ final class FmInventoryPages
         if (fm_can($user,'parts.receive')) {
             $html .= '<div class="fm-item-acts">'
                 . '<section class="panel fm-card" id="fm-stok-masuk"><div class="fm-section-head"><h3>Stok masuk</h3><span class="muted small">' . fe($r['branch_name']) . '</span></div><form method="post" action="inventory.php">' . self::act('stock_in', $id) . self::hidden($csrf)
-                . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invois<input name="invoice" maxlength="40"></label></div>'
+                . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invoice<input name="invoice" maxlength="40"></label></div><label>Tarikh invoice<input type="date" name="invoice_date"></label>'
                 . '<label>Pembekal<input name="supplier" maxlength="80"></label><button type="submit">Tambah stok</button></form></section>'
                 . ($manage ? '<section class="panel fm-card"><div class="fm-section-head"><h3>Pelarasan</h3><span class="muted small">Hilang, kiraan</span></div><form method="post" action="inventory.php">' . self::act('adjust', $id) . self::hidden($csrf)
                 . '<div class="fm-2"><label>Tambah / tolak<input name="change" type="number" min="-100000" max="100000" required placeholder="cth. -1"></label><label>Sebab<input name="note" maxlength="200" required></label></div>'
