@@ -276,32 +276,28 @@
     var tags = Array.from(f.querySelectorAll('[name="report[]"]'));
     var reset = f.querySelector('[data-fm-report-reset]');
     function lines() { return note.value.split(/\r\n|\r|\n/); }
+    function isTag(line) { return tags.some(function (tag) { return tag.value === line.trim(); }); }
     function sync() {
       var s = f.querySelector('[name="status"]:checked');
       note.required = !!s && (s.value === 'rejected' || s.value === 'cancelled');
-      var text = lines().map(function (line) { return line.trim(); });
-      tags.forEach(function (tag) { tag.checked = text.indexOf(tag.value) !== -1; });
+      var selected = lines().filter(isTag).pop();
+      tags.forEach(function (tag) { tag.checked = !!selected && selected.trim() === tag.value; });
     }
-    // Preserve selections after a server validation error, including non-JS submissions.
-    tags.forEach(function (tag) {
-      if (tag.checked && lines().map(function (l) { return l.trim(); }).indexOf(tag.value) === -1) {
-        var merged = (note.value.trimEnd() ? note.value.trimEnd() + '\n' : '') + tag.value;
-        if (merged.length > note.maxLength) return;
-        note.value = merged;
+    function choose(tag) {
+      var manual = lines().filter(function (line) { return !isTag(line); }).join('\n').trimEnd();
+      var next = (manual ? manual + '\n' : '') + tag.value;
+      if (next.length > note.maxLength) {
+        sync(); note.focus(); return;
       }
-      // Textarea is the sole submitted report when JavaScript is enabled.
-      tag.removeAttribute('name');
-      tag.addEventListener('change', function () {
-        var next = lines().filter(function (line) { return line.trim() !== tag.value; }).join('\n');
-        if (tag.checked) next = (next.trimEnd() ? next.trimEnd() + '\n' : '') + tag.value;
-        if (next.length > note.maxLength) {
-          tag.checked = false;
-          note.focus();
-          return;
-        }
-        note.value = next;
-        sync();
-      });
+      note.value = next;
+      sync();
+    }
+    // Native radios enforce one selection, including without JavaScript.
+    // Rehydrate a server-side selection after validation errors.
+    var initial = tags.filter(function (tag) { return tag.checked; }).pop();
+    if (initial) choose(initial);
+    tags.forEach(function (tag) {
+      tag.addEventListener('change', function () { if (tag.checked) choose(tag); });
     });
     if (reset) {
       reset.hidden = false;
