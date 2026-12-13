@@ -384,7 +384,7 @@ final class FmPurchases
         $join=' FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id=m.part_id JOIN fm_v2_items it ON it.id=p.item_id JOIN fm_v2_branches b ON b.id=p.branch_id JOIN fm_v2_users u ON u.id=m.created_by LEFT JOIN fm_v2_purchase_lines l ON l.movement_id=m.id AND l.part_id=p.id LEFT JOIN fm_v2_purchase_invoices h ON h.id=l.invoice_id AND h.branch_id=p.branch_id AND h.status=\'received\' WHERE '.$w;
         $s=$this->db->prepare('SELECT COUNT(*) AS total,COALESCE(SUM(m.qty_change),0) AS units'.$join);$s->execute($a);$tot=$s->fetch();
         $pages=max(1,(int)ceil((int)$tot['total']/50));$page=min($pages,max(1,(int)($f['page']??1)));
-        $s=$this->db->prepare('SELECT m.id,m.part_id,m.created_at,m.qty_change,m.note,it.sku,it.name,b.name AS branch_name,u.username,h.id AS purchase_id,h.invoice_no,h.supplier,l.cost_sen'.$join.' ORDER BY m.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
+        $s=$this->db->prepare('SELECT m.id,m.part_id,m.created_at,m.qty_change,m.note,it.sku,it.name,b.name AS branch_name,u.username,h.id AS purchase_id,h.invoice_no,h.invoice_date,h.supplier,l.cost_sen'.$join.' ORDER BY m.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
         $s->execute($a);
         return ['rows'=>$s->fetchAll(),'units'=>(int)$tot['units'],'total'=>(int)$tot['total'],'pages'=>$pages,'page'=>$page,'error'=>''];
     }
