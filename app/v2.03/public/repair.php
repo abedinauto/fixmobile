@@ -10,7 +10,7 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     if (fm_can($u, 'parts.view')) $tabs['parts'] = ['inventory.php', 'Stok (Inventori)'];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=repair-red-x-5"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=repair-status-click-6"></head><body>
 <?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=smart-report-3"></script></body></html><?php
     exit;
 }
@@ -42,13 +42,18 @@ function repair_picker(array $u, FmRepair $svc, int $id, string $layout, string 
     if ($error !== '') http_response_code(422);
     repair_page($u, 'Pilih alat ganti', FmRepairPages::partPicker($u, $r, $svc->parts($id), $svc->pickerCatalog($u, $id, $q, $pg), csrf(), $layout, $q, $pg, $error), 'board');
 }
-function repair_status(array $u, FmRepair $svc, int $id, string $back = 'board', string $g = '', string $error = '', array $old = []): never {
+function repair_status_return(int $id, string $back, string $g, string $search): string {
+    if ($back === 'detail') return 'repair.php?id=' . $id;
+    $params = $back === 'all' ? ['view'=>'all','status'=>$g,'q'=>$search] : ['view'=>$back === 'mine' ? 'mine' : 'board','g'=>$g];
+    return 'repair.php?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+}
+function repair_status(array $u, FmRepair $svc, int $id, string $back = 'board', string $g = '', string $error = '', array $old = [], string $search = ''): never {
     fm_require($u, 'repair.update');
     $r = $svc->find($u, $id);
     if ($r === null) { http_response_code(404); repair_page($u, 'Tidak dijumpai', '<p class="muted">Tiket tidak dijumpai.</p>'); }
     if ($error !== '') http_response_code(422);
-    $url = $back === 'detail' ? 'repair.php?id=' . $id : 'repair.php?' . http_build_query(['view'=>$back === 'mine' ? 'mine' : 'board','g'=>$g], '', '&', PHP_QUERY_RFC3986);
-    repair_page($u, 'Update status', '<p><a class="fm-back" href="' . fe($url) . '">&larr; Kembali</a></p><section class="panel fm-card fm-smart-page"><h2>Update status</h2>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . FmRepairPages::smartStatus($u, $r, csrf(), $back, $g, $old) . '</section>', $back === 'mine' ? 'mine' : 'board');
+    $url = repair_status_return($id, $back, $g, $search);
+    repair_page($u, 'Update status', '<p><a class="fm-back" href="' . fe($url) . '">&larr; Kembali</a></p><section class="panel fm-card fm-smart-page"><h2>Update status</h2>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . FmRepairPages::smartStatus($u, $r, csrf(), $back, $g, $old, $search) . '</section>', in_array($back, ['mine','all'], true) ? $back : 'board');
 }
 function repair_form(array $u, FmRepair $svc, string $phone, array $old = [], array $errors = []): never {
     fm_require($u, 'repair.create');
@@ -113,8 +118,9 @@ try {
         }
         if ($do === 'smart_status') {
             fm_require($u, 'repair.update');
-            $back = in_array(post_str('back'), ['board','mine','detail'], true) ? post_str('back') : 'board';
+            $back = in_array(post_str('back'), ['board','mine','detail','all'], true) ? post_str('back') : 'board';
             $g = mb_substr(post_str('g'), 0, 20);
+            $search = mb_substr(post_str('return_q'), 0, 60);
             $to = post_str('status');
             $tags = is_array($_POST['report'] ?? null) ? array_values(array_filter($_POST['report'], 'is_string')) : [];
             $note = post_str('note');
@@ -122,11 +128,11 @@ try {
             $r = $svc->find($u, $id);
             if ($r === null) fail_page(404);
             $report = FmRepair::smartReport($to, $tags, $note);
-            if (!in_array($to, FmRepairPages::statusChoices($u, $r), true)) repair_status($u, $svc, $id, $back, $g, 'Pertukaran status tidak dibenarkan.', $old);
-            if (!$report['ok']) repair_status($u, $svc, $id, $back, $g, $report['error'], $old);
+            if (!in_array($to, FmRepairPages::statusChoices($u, $r), true)) repair_status($u, $svc, $id, $back, $g, 'Pertukaran status tidak dibenarkan.', $old, $search);
+            if (!$report['ok']) repair_status($u, $svc, $id, $back, $g, $report['error'], $old, $search);
             $res = $svc->changeStatus($u, $id, $to, $report['note'], post_str('expected'));
-            if (!$res['ok']) repair_status($u, $svc, $id, $back, $g, $res['error'], $old);
-            redirect($back === 'detail' ? 'repair.php?id=' . $id : 'repair.php?' . http_build_query(['view'=>$back === 'mine' ? 'mine' : 'board','g'=>$g], '', '&', PHP_QUERY_RFC3986));
+            if (!$res['ok']) repair_status($u, $svc, $id, $back, $g, $res['error'], $old, $search);
+            redirect(repair_status_return($id, $back, $g, $search));
         }
         $res = match ($do) {
             'status' => $svc->changeStatus($u, $id, post_str('status'), post_str('note')),
@@ -163,7 +169,7 @@ try {
             if ($r === null) { http_response_code(404); exit; }
             repair_print($svc, $r, $kind);
         }
-        if (get_str('focus', 12) === 'status') repair_status($u, $svc, (int) $_GET['id'], get_str('back', 10), get_str('g', 20));
+        if (get_str('focus', 12) === 'status') repair_status($u, $svc, (int) $_GET['id'], get_str('back', 10), get_str('g', 20), '', [], get_str('q'));
         if (get_str('focus', 12) === 'parts') repair_picker($u, $svc, (int) $_GET['id'], get_str('layout', 10), get_str('q'), max(1, min(500, (int) get_str('pg', 4))));
         repair_show($u, $svc, (int)$_GET['id'], '', null, get_str('focus', 12) === 'payment');
     }
@@ -181,7 +187,7 @@ try {
     if ($view === 'all') {
         $status = get_str('status', 20) ?: null;
         $q = get_str('q');
-        repair_page($u, 'Semua tiket', FmRepairPages::list($svc->list($u, $status, $q), $status, $q), 'all');
+        repair_page($u, 'Semua tiket', FmRepairPages::list($svc->list($u, $status, $q), $status, $q, $u, csrf()), 'all');
     }
     $mine = $view === 'mine';
     repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', FmRepairPages::board($u, $svc->board($u, $mine), $mine, csrf(), get_str('g', 20)), $mine ? 'mine' : 'board');
