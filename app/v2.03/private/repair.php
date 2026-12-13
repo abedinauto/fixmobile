@@ -1526,12 +1526,24 @@ final class FmParts
         return (bool) $st->fetchColumn();
     }
 
+    /** Item induk setiap halaman senarai Stok (V2.19.7 paging: 12k+ item dari sistem lama). */
+    public const PER_PAGE = 50;
+
     /**
-     * Senarai inventori dengan stok ditempah dan tersedia.
-     * @param array{q?:string,category?:string,branch?:int,low?:bool,inactive?:bool} $f
+     * Senarai inventori dengan stok ditempah dan tersedia, satu halaman item induk (semua baris cawangan item itu).
+     * @param array{q?:string,category?:string,branch?:int,low?:bool,inactive?:bool,page?:int} $f
      * @return list<array<string,mixed>>
      */
     public function inventory(array $user, array $f = []): array
+    {
+        return $this->inventoryPage($user, $f)['rows'];
+    }
+
+    /**
+     * @param array{q?:string,category?:string,branch?:int,low?:bool,inactive?:bool,page?:int} $f
+     * @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int}
+     */
+    public function inventoryPage(array $user, array $f = []): array
     {
         fm_require($user, 'parts.view');
         [$where, $params] = FmRepair::scope($user, 'p.branch_id');
@@ -1552,31 +1564,44 @@ final class FmParts
             $where .= ' AND p.branch_id = ?';
             $params[] = (int) $f['branch'];
         }
-        $having = !empty($f['low']) ? ' HAVING available > 0 AND available < ' . self::LOW : '';
+        $avail = '(p.qty - ' . self::RESERVED . ')';
+        $low = !empty($f['low']);
+        if ($low) {
+            $where .= " AND {$avail} > 0 AND {$avail} < " . self::LOW;
+        }
+        $base = ' FROM ' . self::FROM . " WHERE {$where}";
+        $cnt = $this->db->prepare('SELECT COUNT(DISTINCT p.item_id)' . $base);
+        $cnt->execute($params);
+        $total = (int) $cnt->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, (int) ($f['page'] ?? 1)), $pages);
+        $ids = $this->db->prepare('SELECT p.item_id' . $base . ' GROUP BY p.item_id ORDER BY MIN(it.name), p.item_id LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $ids->execute($params);
+        $idList = array_map('intval', $ids->fetchAll(PDO::FETCH_COLUMN));
+        if (!$idList) {
+            return ['rows' => [], 'page' => $page, 'pages' => $pages, 'total' => $total];
+        }
+        $in = implode(',', $idList);
         $st = $this->db->prepare('SELECT ' . self::COLS . ', b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
-            FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE {$where}{$having} ORDER BY it.name, b.name LIMIT 1000");
+            FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.item_id IN ({$in}) AND {$where} ORDER BY it.name, it.id, b.name");
         $st->execute($params);
-        return $st->fetchAll();
+        return ['rows' => $st->fetchAll(), 'page' => $page, 'pages' => $pages, 'total' => $total];
     }
 
-    /** @return array{items:int,units:int,value_sen:int,retail_sen:int,low:int,out:int} */
+    /** Ringkasan seluruh stok dalam skop (dikira dalam SQL, bukan dari satu halaman). @return array{items:int,units:int,value_sen:int,retail_sen:int,low:int,out:int,defect:int} */
     public function stats(array $user): array
     {
-        $rows = $this->inventory($user);
-        // Item = bilangan item induk (bukan baris stok cawangan).
-        $out = ['items' => count(array_unique(array_column($rows, 'item_id'))), 'units' => 0, 'value_sen' => 0, 'retail_sen' => 0, 'low' => 0, 'out' => 0, 'defect' => 0];
-        foreach ($rows as $r) {
-            $out['units'] += (int) $r['qty'];
-            $out['defect'] += (int) ($r['defect_qty'] ?? 0);
-            $out['value_sen'] += (int) $r['qty'] * (int) $r['cost_sen'];
-            $out['retail_sen'] += (int) $r['qty'] * (int) $r['price_sen'];
-            if ((int) $r['available'] <= 0) {
-                $out['out']++;
-            } elseif ((int) $r['available'] < self::LOW) {
-                $out['low']++;
-            }
-        }
-        return $out;
+        fm_require($user, 'parts.view');
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $st = $this->db->prepare('SELECT COUNT(DISTINCT s.item_id) AS items, COALESCE(SUM(s.qty), 0) AS units, COALESCE(SUM(s.qty * s.cost_sen), 0) AS value_sen,
+                COALESCE(SUM(s.qty * s.price_sen), 0) AS retail_sen, COALESCE(SUM(s.available <= 0), 0) AS out_n,
+                COALESCE(SUM(s.available > 0 AND s.available < ' . self::LOW . '), 0) AS low_n, COALESCE(SUM(s.defect_qty), 0) AS defect
+            FROM (SELECT p.item_id, p.qty, p.defect_qty, it.cost_sen, it.price_sen, p.qty - ' . self::RESERVED . ' AS available
+                  FROM ' . self::FROM . " WHERE p.active = 1 AND it.active = 1 AND {$where}) s");
+        $st->execute($params);
+        $r = $st->fetch() ?: [];
+        return ['items' => (int) ($r['items'] ?? 0), 'units' => (int) ($r['units'] ?? 0), 'value_sen' => (int) ($r['value_sen'] ?? 0),
+            'retail_sen' => (int) ($r['retail_sen'] ?? 0), 'low' => (int) ($r['low_n'] ?? 0), 'out' => (int) ($r['out_n'] ?? 0), 'defect' => (int) ($r['defect'] ?? 0)];
     }
 
     /** @return array<string,mixed>|null Null jika tiada atau di luar skop. */
@@ -1670,20 +1695,21 @@ final class FmParts
 
     /**
      * Matriks stok owner: satu baris setiap SKU, kuantiti tersedia setiap cawangan.
-     * @return array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>}
+     * @return array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>,page:array{page:int,pages:int,total:int}}
      */
     public function matrix(array $user, array $f = []): array
     {
         fm_require($user, 'inventory.matrix');
         $branches = $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY ' . FmParts::BRANCH_ORDER)->fetchAll();
         $rows = [];
-        foreach ($this->inventory($user, $f) as $r) {
+        $pg = $this->inventoryPage($user, $f);
+        foreach ($pg['rows'] as $r) {
             $k = (string) $r['sku'];
             $rows[$k] ??= ['sku' => $k, 'name' => $r['name'], 'category' => $r['category'], 'price_sen' => (int) $r['price_sen'], 'total' => 0, 'cells' => []];
             $rows[$k]['cells'][(int) $r['branch_id']] = ['id' => (int) $r['id'], 'available' => (int) $r['available'], 'min' => (int) $r['min_qty']];
             $rows[$k]['total'] += (int) $r['available'];
         }
-        return ['branches' => $branches, 'rows' => array_values($rows)];
+        return ['branches' => $branches, 'rows' => array_values($rows), 'page' => ['page' => $pg['page'], 'pages' => $pg['pages'], 'total' => $pg['total']]];
     }
 }
 

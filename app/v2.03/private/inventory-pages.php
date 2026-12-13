@@ -89,6 +89,35 @@ final class FmInventoryPages
     }
 
     /**
+     * V2.19.7 paging: "Sebelum / Halaman N dari M (X item) / Seterusnya", kekalkan penapis semasa.
+     * @param array<string,mixed> $f @param array{page:int,pages:int,total:int} $pg
+     */
+    public static function pager(array $f, array $pg): string
+    {
+        $page = (int) $pg['page'];
+        $pages = (int) $pg['pages'];
+        $total = (int) $pg['total'];
+        if ($total === 0) {
+            return '';
+        }
+        $keep = [];
+        foreach (['view', 'q', 'category', 'branch'] as $k) {
+            if (($f[$k] ?? '') !== '' && ($f[$k] ?? 0) !== 0) {
+                $keep[$k] = (string) $f[$k];
+            }
+        }
+        if (!empty($f['low'])) {
+            $keep['low'] = '1';
+        }
+        $url = static fn (int $n): string => 'inventory.php?' . http_build_query($keep + ['page' => $n]);
+        $html = '<nav class="fm-pager">';
+        $html .= $page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>';
+        $html .= '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . number_format($total) . ' item)</span>';
+        $html .= $page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>';
+        return $html . '</nav>';
+    }
+
+    /**
      * Owner, semua cawangan: satu baris setiap item (ikut SKU), stok tersedia setiap cawangan dalam lajur sendiri.
      * Klik nombor cawangan untuk buka item di cawangan itu. Kuning = bawah minimum, merah = habis, "–" = tiada di cawangan itu.
      * @param list<array<string,mixed>> $rows @param list<array<string,mixed>> $branches
