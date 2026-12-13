@@ -1,0 +1,73 @@
+name: V2.20 purchase invoice branch regression
+on:
+  push:
+    branches: [test-v220-purchase-invoice]
+permissions:
+  contents: read
+jobs:
+  repair-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install local test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server php-cli php-mysql php-mbstring php-xml
+          sudo systemctl start mariadb
+      - name: PHP lint and synthetic database tests
+        working-directory: app/v2.03
+        run: |
+          set -euo pipefail
+          node --check public/fm.js
+          php -v
+          find public private tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/unit.php
+          php tests/navigation.php
+          pw=$(openssl rand -hex 24)
+          sudo mariadb -e "CREATE DATABASE fixmobil_ai_test; CREATE USER 'fixmobil_ai_user'@'localhost' IDENTIFIED BY '$pw'; GRANT SELECT,INSERT,UPDATE,DELETE ON fixmobil_ai_test.* TO 'fixmobil_ai_user'@'localhost';"
+          for s in auth repair repair-flow inventory staff-profiles staff-record staff-positions staff-requests warranty pos items item-master defect store purchase-invoices; do
+            sudo mariadb fixmobil_ai_test < "sql/testing-$s.sql"
+          done
+          umask 077
+          key=$(openssl rand -base64 32)
+          printf '{"database":"fixmobil_ai_test","username":"fixmobil_ai_user","password":"%s","passcode_key":"%s"}' "$pw" "$key" > private/config.local.json
+          php -r 'require "private/repair.php"; if (FmSecret::key() === null) exit(1); echo "Synthetic encryption key OK\n";'
+          trap 'rm -f private/config.local.json' EXIT
+          for t in repair inventory pos staff purchases; do
+            php "tests/$t.php" | tee "/tmp/fm-$t.log"
+            if grep -q 'SKIP integrasi' "/tmp/fm-$t.log"; then exit 1; fi
+          done
+
+      - name: Browser layout check for real 50x25 label
+        working-directory: app/v2.03
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          cp public/style.css public/fm.js "$dir/"
+          php -r 'require "private/inventory-pages.php"; echo "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"style.css\"></head><body class=\"fm-item-sticker-body\"><div class=\"fm-item-sticker-sheet\">"; foreach (["LCD IPHONE", "LCD IPHONE 13 PRO MAX OLED ORIGINAL QUALITY WITH FRAME BLACK", str_repeat("W",120)] as $i=>$name) echo FmInventoryPages::stickerLabel(["name"=>$name,"sku"=>$i===2?str_repeat("W",40):"LAP0001","price_sen"=>35000]); echo FmInventoryPages::stickerLabel(["name"=>str_repeat("W",120),"sku"=>"ABC","price_sen"=>35000]); echo "</div><script src=\"fm.js\"></script>";' > "$dir/label.html"
+          cat >> "$dir/label.html" <<'HTML'
+          <script>
+          window.dispatchEvent(new Event('beforeprint'));
+          const labels=[...document.querySelectorAll('.fm-item-sticker-label')];
+          const sizes=labels.map(l=>parseFloat(getComputedStyle(l.querySelector('[data-fm-sticker-fit]')).fontSize));
+          const ok=labels.length===4 && labels.every(l=>l.querySelector('.fm-item-sticker-price')?.textContent.includes('350.00')) && sizes[0]>sizes[2] && labels.every(l=>{
+            const n=l.querySelector('[data-fm-sticker-fit]'), f=n.parentElement, a=n.getBoundingClientRect(), b=f.getBoundingClientRect(), d=l.querySelector('.fm-item-sticker-date').getBoundingClientRect(), c=l.getBoundingClientRect();
+            return a.height<=b.height && a.top>=b.top-0.1 && a.bottom<=b.bottom+0.1 && n.scrollWidth<=f.clientWidth && d.bottom<=c.bottom && Math.abs(c.width-50*96/25.4)<1 && Math.abs(c.height-25*96/25.4)<1;
+          });
+          document.body.setAttribute('data-fit-test',ok?'PASS':'FAIL');
+          document.body.setAttribute('data-font-sizes',sizes.join(','));
+          </script></body></html>
+          HTML
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --dump-dom "file://$dir/label.html" > "$dir/result.html"
+          grep -o 'data-fit-test="[^"]*"\|data-font-sizes="[^"]*"' "$dir/result.html"
+          grep -q 'data-fit-test="PASS"' "$dir/result.html"
+          echo "PASS sticker browser auto fit with 120-character names, long SKU and fixed date"
+
+      - name: Sticker return link
+        working-directory: app/v2.03
+        run: |
+          sed -n '/^function inv_sticker(/,/^function inv_transfer(/p' public/inventory.php > /tmp/fm-sticker-route.txt
+          grep -Fq 'href="inventory.php">Kembali ke jadual inventori</a>' /tmp/fm-sticker-route.txt
+          ! grep -Fq 'Kembali ke item' /tmp/fm-sticker-route.txt
+          echo "PASS sticker returns directly to stock table"
