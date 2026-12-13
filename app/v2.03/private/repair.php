@@ -337,6 +337,7 @@ final class FmRepair
         }
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null) {
                 $this->db->rollBack();
@@ -506,6 +507,7 @@ final class FmRepair
         }
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null || in_array($repair['status'], self::FINAL, true)) {
                 $this->db->rollBack();
@@ -548,11 +550,63 @@ final class FmRepair
     }
 
     /** @return array{ok:bool,error?:string} */
+    /** Change only the sale price of an existing ticket line, never inventory. */
+    public function setPartPrice(array $user, int $id, int $repairPartId, string $amount): array
+    {
+        fm_require($user, 'repair.parts');
+        fm_require($user, 'repair.charge');
+        $sen = trim($amount) === '' ? null : self::parseMoney($amount);
+        if ($sen === null || $sen < 0) return ['ok'=>false, 'error'=>'Harga unit tidak sah.'];
+        $this->db->beginTransaction();
+        try {
+            $this->lockRepair($user, $id);
+            $r = $this->find($user, $id);
+            if ($r === null || in_array($r['status'], [...self::FINAL, 'rejected'], true)) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Tiket tidak boleh dikemas kini.'];
+            }
+            $st = $this->db->prepare('SELECT id, qty, unit_price_sen FROM fm_v2_repair_parts WHERE id = ? AND repair_id = ? FOR UPDATE');
+            $st->execute([$repairPartId, $id]);
+            $line = $st->fetch();
+            if (!$line) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Alat ganti tidak dijumpai.'];
+            }
+            $old = (int) $line['unit_price_sen'];
+            $sum = $this->summary($id);
+            $total = $sum['total_sen'] + ($sen - $old) * (int) $line['qty'];
+            if ($total < $sum['paid_sen']) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Jumlah baharu kurang daripada bayaran diterima. Buat refund dahulu.'];
+            }
+            if ($old !== $sen) {
+                $this->db->prepare('UPDATE fm_v2_repair_parts SET unit_price_sen = ? WHERE id = ? AND repair_id = ?')->execute([$sen, $repairPartId, $id]);
+                $this->logStatus($id, $r['status'], $r['status'], 'Harga unit item #' . $repairPartId . ': ' . self::formatMoney($old) . ' → ' . self::formatMoney($sen), (int) $user['id']);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok'=>true];
+    }
+
+    /** Serialize ticket-price, payment, status and part mutations within branch scope. */
+    private function lockRepair(array $user, int $id): void
+    {
+        [$where, $params] = $this->scope($user);
+        $st = $this->db->prepare("SELECT r.id FROM fm_v2_repairs r WHERE r.id = ? AND {$where} FOR UPDATE");
+        $st->execute([$id, ...$params]);
+        $st->fetchColumn();
+        $st->closeCursor();
+    }
+
     public function removePart(array $user, int $id, int $repairPartId): array
     {
         fm_require($user, 'repair.parts');
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null || in_array($repair['status'], self::FINAL, true)) {
                 $this->db->rollBack();
@@ -598,6 +652,7 @@ final class FmRepair
         }
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null) {
                 $this->db->rollBack();
