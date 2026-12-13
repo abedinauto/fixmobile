@@ -1105,7 +1105,7 @@ final class FmParts
      * fm_v2_parts = stok item itu di satu cawangan (kuantiti, minimum). Id fm_v2_parts kekal id stok cawangan.
      */
     public const FROM = 'fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id';
-    public const COLS = 'p.id, p.branch_id, p.item_id, p.qty, p.min_qty, p.created_at, it.sku, it.barcode, it.name, it.category, it.cost_sen, it.price_sen, it.promo_sen,
+    public const COLS = 'p.id, p.branch_id, p.item_id, p.qty, p.defect_qty, p.min_qty, p.created_at, it.sku, it.barcode, it.name, it.category, it.cost_sen, it.price_sen, it.promo_sen,
         it.brand, it.colour, it.point, it.pointshop, it.warranty_months, it.image, it.active';
 
     public function __construct(private PDO $db) {}
@@ -1424,6 +1424,41 @@ final class FmParts
         return ['ok' => true];
     }
 
+    /**
+     * V2.19.4 Defect: 'mark' pindah unit dari stok tersedia ke defect (tidak boleh dijual/guna); 'writeoff' buang unit defect.
+     * @return array{ok:bool,error?:string}
+     */
+    public function defect(array $user, int $id, string $action, int $qty, string $note): array
+    {
+        fm_require($user, 'parts.manage');
+        $note = trim($note);
+        if (!in_array($action, ['mark', 'writeoff'], true) || $qty < 1 || $qty > 100000) {
+            return ['ok' => false, 'error' => 'Kuantiti defect tidak sah.'];
+        }
+        if ($note === '' || mb_strlen($note) > 200) {
+            return ['ok' => false, 'error' => 'Nyatakan sebab (maks 200 aksara).'];
+        }
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $this->db->beginTransaction();
+        try {
+            $sql = $action === 'mark'
+                ? 'UPDATE fm_v2_parts p SET p.qty = p.qty - ?, p.defect_qty = p.defect_qty + ? WHERE p.id = ? AND p.qty - ' . self::RESERVED . " >= ? AND {$where}"
+                : "UPDATE fm_v2_parts p SET p.defect_qty = p.defect_qty - ? WHERE p.id = ? AND p.defect_qty >= ? AND {$where}";
+            $st = $this->db->prepare($sql);
+            $st->execute($action === 'mark' ? [$qty, $qty, $id, $qty, ...$params] : [$qty, $id, $qty, ...$params]);
+            if ($st->rowCount() !== 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => $action === 'mark' ? 'Stok tersedia tidak cukup.' : 'Unit defect tidak cukup.'];
+            }
+            $this->log($id, -$qty, $action === 'mark' ? 'defect' : 'defect_out', $note, (int) $user['id']);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+
     private function log(int $partId, int $change, string $reason, ?string $note, int $userId): void
     {
         $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
@@ -1457,7 +1492,8 @@ final class FmParts
     public const CATEGORIES = ['part' => 'Alat ganti', 'accessory' => 'Aksesori', 'phone' => 'Telefon', 'other' => 'Lain-lain'];
     public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
                             'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk',
-                            'sale' => 'Jualan Opay', 'sale_refund' => 'Refund Opay'];
+                            'sale' => 'Jualan Opay', 'sale_refund' => 'Refund Opay',
+                            'defect' => 'Tanda rosak (ke Defect)', 'defect_out' => 'Defect dibuang'];
     /** Stok yang ditempah tiket repair (belum ditolak). */
     private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
 
@@ -1525,9 +1561,10 @@ final class FmParts
     {
         $rows = $this->inventory($user);
         // Item = bilangan item induk (bukan baris stok cawangan).
-        $out = ['items' => count(array_unique(array_column($rows, 'item_id'))), 'units' => 0, 'value_sen' => 0, 'retail_sen' => 0, 'low' => 0, 'out' => 0];
+        $out = ['items' => count(array_unique(array_column($rows, 'item_id'))), 'units' => 0, 'value_sen' => 0, 'retail_sen' => 0, 'low' => 0, 'out' => 0, 'defect' => 0];
         foreach ($rows as $r) {
             $out['units'] += (int) $r['qty'];
+            $out['defect'] += (int) ($r['defect_qty'] ?? 0);
             $out['value_sen'] += (int) $r['qty'] * (int) $r['cost_sen'];
             $out['retail_sen'] += (int) $r['qty'] * (int) $r['price_sen'];
             if ((int) $r['available'] <= 0) {

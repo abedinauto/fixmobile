@@ -67,6 +67,10 @@ try {
                     : $p->adjust($u, $id, q_int($_POST, 'change'), q_str($_POST, 'note', 200));
                 if (!$res['ok']) inv_item($u, $p, $id, $res['error'] ?? 'Ralat.');
                 redirect(q_str($_POST, 'back', 4) === 'list' ? 'inventory.php' : 'inventory.php?id=' . $id);
+            case 'defect':
+                $res = $p->defect($u, $id, q_str($_POST, 'act', 10), q_int($_POST, 'qty'), q_str($_POST, 'note', 200));
+                if (!$res['ok']) inv_item($u, $p, $id, $res['error'] ?? 'Ralat.');
+                redirect(q_str($_POST, 'back', 4) === 'list' ? 'inventory.php' : 'inventory.php?id=' . $id);
             case 'request':
                 $res = $t->request($u, q_int($_POST, 'from'), q_int($_POST, 'to'), q_map(), q_str($_POST, 'note', 255));
                 if (!$res['ok']) {

@@ -133,6 +133,14 @@ check('V2.19.2 penapis rendah: hanya stok 1 (bukan 0)', count(array_filter($p->i
 check('V2.19 SKU sama tidak boleh dicipta dua kali', isset($p->create($adB, ['sku' => 'ZZ-LCD', 'name' => 'Lain', 'cost' => '1', 'price' => '2'])['errors']['sku']));
 check('V2.19.1 margin % = (jual - kos) / jual', FmInventoryPages::marginPct(3000, 8500) === 64.7 && FmInventoryPages::marginPct(100, 0) === null && FmInventoryPages::marginPct(2000, 1000) === -100.0);
 check('V2.19.3 kod cawangan ringkas', FmParts::branchCode('Kubang Kerian') === 'KBK' && FmParts::branchCode('Kuala Krai') === 'KK' && FmParts::branchCode('Cheras') === 'CHR' && FmParts::branchCode('Bukit Mertajam') === 'BM' && FmParts::branchCode('Xiaomi') === 'XIA');
+$dq = static fn (int $id): array => array_map('intval', $db->query('SELECT qty, defect_qty FROM fm_v2_parts WHERE id = ' . $id)->fetch(PDO::FETCH_NUM));
+[$q0, $d0] = $dq((int) $byB[$A]['id']);
+check('V2.19.4 tanda rosak: stok -> defect', $p->defect($adA, (int) $byB[$A]['id'], 'mark', 2, 'LCD pecah')['ok'] && $dq((int) $byB[$A]['id']) === [$q0 - 2, $d0 + 2]);
+check('V2.19.4 defect perlu sebab & tidak lebih stok', !$p->defect($adA, (int) $byB[$A]['id'], 'mark', 1, '')['ok'] && !$p->defect($adA, (int) $byB[$A]['id'], 'mark', 9999, 'x')['ok']);
+check('V2.19.4 admin cawangan lain tidak boleh', !$p->defect($adB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && $forbidden(fn () => $p->defect($stB, (int) $byB[$B]['id'], 'mark', 1, 'x')));
+check('V2.19.4 buang defect', $p->defect($adA, (int) $byB[$A]['id'], 'writeoff', 1, 'Buang')['ok'] && $dq((int) $byB[$A]['id']) === [$q0 - 2, $d0 + 1]
+    && !$p->defect($adA, (int) $byB[$A]['id'], 'writeoff', 5, 'x')['ok'] && $p->movements((int) $byB[$A]['id'])[0]['reason'] === 'defect_out');
+check('V2.19.4 statistik defect', $p->stats($owner)['defect'] >= 1);
 check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);
 check('V2.18 fail bukan gambar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_OK, 'tmp_name' => __FILE__, 'size' => 100], $e); return isset($e['image']); })());
 check('V2.18 gambar terlalu besar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_INI_SIZE, 'tmp_name' => '', 'size' => 0], $e); return ($e['image'] ?? '') === 'Gambar terlalu besar (maks 2 MB).'; })());
