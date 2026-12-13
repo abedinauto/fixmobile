@@ -219,6 +219,8 @@
     var a = e.currentTarget, id = a.getAttribute('data-id');
     if (!/^\d+$/.test(id || '')) return;
     e.preventDefault();
+    var pd = a.closest('dialog');
+    if (pd && pd.open) pd.close();
     q('[data-fm-c-title]').textContent = a.getAttribute('data-item') || '';
     q('[data-fm-c-sub]').textContent = (a.getAttribute('data-branch') || '') + ' · ' + (a.getAttribute('data-sku') || '');
     q('[data-fm-c-qty]').textContent = a.getAttribute('data-qty') || '0';
@@ -236,4 +238,22 @@
   });
   q('[data-fm-c-close]').addEventListener('click', function () { dlg.close(); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+})();
+// V2.18.9 Stok owner: klik "N cawangan" buka pop-up senarai stok setiap cawangan untuk item itu. Tanpa JS pautan ke Matriks cawangan.
+(function () {
+  var btns = document.querySelectorAll('a[data-fm-branches]');
+  for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', function (e) {
+    var id = e.currentTarget.getAttribute('data-fm-branches') || '';
+    if (!/^fm-br-\d+$/.test(id)) return;
+    var d = document.getElementById(id);
+    if (!d || typeof d.showModal !== 'function') return;
+    e.preventDefault();
+    d.showModal();
+  });
+  var ds = document.querySelectorAll('dialog.fm-branch-modal');
+  for (var j = 0; j < ds.length; j++) (function (d) {
+    var c = d.querySelector('[data-fm-br-close]');
+    if (c) c.addEventListener('click', function () { d.close(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  })(ds[j]);
 })();
