@@ -46,6 +46,17 @@ try {
     pc('Purchase cancel draft releases number without touching stock',$draft['ok'] && $svc->cancel($u,$draft['id'])['ok'] && $svc->create($u,$a,'ZZ Sup','INV-2','2026-12-13',[$line[0]])['ok'] && $qty($p1)===13);
     $html=FmInventoryPages::purchase($svc->find($o,$id),'test-token');
     pc('Purchase received view shows correct supplier totals and no receive button',str_contains($html,'ZZ Sup') && str_contains($html,'625.00') && !str_contains($html,'confirm_receipt'));
+    $manual=new FmParts($db);
+    pc('Stock history manual receipt succeeds',$manual->stockIn($v,$otherPart,2,'ZZ Supplier B','MAN-1')['ok']);
+    $hist=$svc->stockHistory($o,['q'=>'ZZ-PUR-']);
+    pc('Stock history owner sees 3 receipt lines and 17 units',$hist['total']===3 && $hist['units']===17);
+    $hA=$svc->stockHistory($u,['source'=>'invoice']);
+    pc('Stock history exact purchase link and cost, branch scoped',$hA['total']===2 && $hA['units']===15 && count(array_filter($hA['rows'],fn($x)=>(int)$x['purchase_id']===$id && (int)$x['cost_sen']>0))===2);
+    $hB=$svc->stockHistory($v,['source'=>'manual']);
+    pc('Stock history manual cost unknown and other branch isolated',$hB['total']===1 && $hB['rows'][0]['purchase_id']===null && $hB['rows'][0]['cost_sen']===null && $svc->stockHistory($v,['branch'=>$a])['total']===0);
+    pc('Stock history date and text filters',$svc->stockHistory($o,['from'=>'1900-01-01','to'=>'1900-01-02'])['total']===0 && $svc->stockHistory($o,['q'=>'INV-1'])['total']===2 && $svc->stockHistory($o,['from'=>'2026-02-30'])['error']!=='');
+    $historyHtml=FmInventoryPages::stockHistory($hA,[],[['id'=>$a,'name'=>'ZZ A']]);
+    pc('Stock history table links invoice and renders quantity',str_contains($historyHtml,'purchase='.$id) && str_contains($historyHtml,'15 unit masuk'));
     $form=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[$line[0]],[['sku'=>'ZZ-PUR-A','name'=>'<LCD>']]);
     pc('Purchase form has search, multiple item arrays and escaped results',str_contains($form,'purchase_search') && str_contains($form,'name="sku[]"') && str_contains($form,'data-fm-purchase-template') && str_contains($form,'&lt;LCD&gt;'));
 } finally {
