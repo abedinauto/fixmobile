@@ -23,14 +23,21 @@ verify(!preg_match('/\sstyle=/',$home),'no inline styles (CSP style-src self)');
 $owner=['username'=>'owner','role'=>'owner','active'=>1];
 $staff=['username'=>'staff','role'=>'staff','active'=>1,'branch_id'=>2];
 $admin=['username'=>'admin','role'=>'admin','active'=>1,'branch_id'=>2];
-verify(array_keys(fm_inventory_navigation($owner))===['stock','matrix','purchases','stock_history','transfers'],'owner inventory submenu order');
+verify(array_keys(fm_inventory_navigation($owner))===['stock','purchases','stock_history','transfers'],'owner inventory submenu order with matrix hidden');
 verify(array_keys(fm_inventory_navigation($staff))===['stock','purchases','stock_history','transfers'] && fm_inventory_navigation($admin)===fm_inventory_navigation($staff),'staff/admin inventory submenu excludes owner matrix');
 verify(fm_inventory_navigation(array_replace($staff,['active'=>0]))===[] && fm_inventory_navigation(['role'=>'unknown','active'=>1])===[],'inactive and unknown inventory submenu denied');
 foreach([$owner,$staff,$admin] as $actor){
     ob_start();fm_shell_start($actor,'inventory','Inventori / Tambah Stok','purchases');fm_shell_end();$out=ob_get_clean();
-    verify(str_contains($out,'class="fm-inventory-menu"') && str_contains($out,'class="fm-inventory-subnav"') && str_contains($out,'href="inventory.php?view=purchase_new" class="fm-link fm-sub is-active" aria-current="page"') && substr_count($out,'aria-current="page"')===1,'inventory submenu selected for '.$actor['role']);
-    verify((str_contains($out,'href="inventory.php?view=matrix"'))===($actor['role']==='owner'),'matrix sidebar role '.$actor['role']);
+    verify(str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'<summary class="fm-link is-parent">Inventori') && str_contains($out,'class="fm-inventory-subnav"') && str_contains($out,'href="inventory.php?view=purchase_new" class="fm-link fm-sub is-active" aria-current="page"') && substr_count($out,'aria-current="page"')===1,'inventory submenu selected for '.$actor['role']);
+    verify(!str_contains($out,'href="inventory.php?view=matrix"'),'matrix sidebar hidden for '.$actor['role']);
 }
 ob_start();fm_shell_start($owner,'staff','Staf & HR');fm_shell_end();$out=ob_get_clean();
 verify(str_contains($out,'href="advance.php" class="fm-link fm-sub"') && str_contains($out,'href="staff.php" class="fm-link is-active"'),'Advance submenu unchanged');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),'class="fm-rtabs" aria-label="Inventori"'),'old inventory horizontal tabs removed');
+
+verify(fm_can($owner,'inventory.matrix') && !fm_can($staff,'inventory.matrix') && !fm_can($admin,'inventory.matrix'),'matrix backend permission retained');
+verify(str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),"\$view === 'matrix'" ) || str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),"\$view==='matrix'"),'matrix route retained');
+
+ob_start();fm_shell_start($owner,'home','Dashboard');fm_shell_end();$closed=ob_get_clean();
+verify(str_contains($closed,'<details class="fm-inventory-menu"><summary class="fm-link">Inventori') && !str_contains($closed,'<details class="fm-inventory-menu" open>'),'inventory submenu collapsed outside inventory');
+verify(str_contains($closed,'class="fm-inventory-arrow" aria-hidden="true"'),'inventory toggle uses native details with arrow');

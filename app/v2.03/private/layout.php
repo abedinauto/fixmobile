@@ -24,7 +24,9 @@ function fm_inventory_navigation(array $user): array {
     require_once __DIR__.'/repair.php';
     if (!fm_can($user,'parts.view')) return [];
     $links=['stock'=>['inventory.php','Stok']];
-    if (fm_can($user,'inventory.matrix')) $links['matrix']=['inventory.php?view=matrix','Matriks cawangan'];
+    // Matriks disembunyikan sementara atas arahan owner; route dan permission asal dikekalkan.
+    // To restore the menu, re-enable the original owner-only link:
+    // if (fm_can($user,'inventory.matrix')) $links['matrix']=['inventory.php?view=matrix','Matriks cawangan'];
     if (fm_can($user,'parts.receive')) {
         $links['purchases']=['inventory.php?view=purchase_new','Tambah Stok'];
         $links['stock_history']=['inventory.php?view=stock_history','Sejarah Stok Masuk'];
@@ -39,8 +41,8 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
 <p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='advance'?'advance.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?'pos.php':'dashboard.php?module='.$id))))); ?>
 <?php if ($id==='inventory'): $inventoryLinks=fm_inventory_navigation($user); ?>
-<div class="fm-inventory-menu"><a href="<?=e($url)?>" class="fm-link<?=$active==='inventory'?' is-parent':''?>"<?=$active==='inventory'?' aria-current="true"':''?>><?=e($item[0])?></a>
-<div class="fm-inventory-subnav" role="group" aria-label="Submenu Inventori"><?php foreach($inventoryLinks as $key=>[$href,$label]): $selected=$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock')); ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($label)?></a><?php endforeach; ?></div></div>
+<details class="fm-inventory-menu"<?=$active==='inventory'?' open':''?>><summary class="fm-link<?=$active==='inventory'?' is-parent':''?>"><?=e($item[0])?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
+<div class="fm-inventory-subnav" role="group" aria-label="Submenu Inventori"><?php foreach($inventoryLinks as $key=>[$href,$label]): $selected=$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock')); ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($label)?></a><?php endforeach; ?></div></details>
 <?php else: ?><a href="<?=e($url)?>" class="fm-link<?=isset($item[2])?' fm-sub':''?><?=$active===$id?' is-active':''?>"<?=$active===$id?' aria-current="page"':''?>><?=e($item[0])?></a><?php endif; endforeach; endforeach; ?>
 </nav></details><div class="fm-account"><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(ucfirst($user['role']))?> · Testing</span><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><button class="ghost" type="submit">Log keluar</button></form></div></aside><main class="fm-main dashboard"><div class="fm-breadcrumb">Fix Mobile / <?=e($title)?></div>
 <?php
