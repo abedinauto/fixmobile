@@ -172,6 +172,12 @@ final class FmInventoryPages
             . '<dt>Point · Pointshop · Waranti</dt><dd>' . (int) ($r['point'] ?? 0) . ' · ' . ((int) ($r['pointshop'] ?? 0) ? 'Ya' : 'Tidak') . ' · ' . ((int) ($r['warranty_months'] ?? 0) ? (int) $r['warranty_months'] . ' bulan' : 'Tiada') . '</dd>' . ($manage ? '<dt>Kos</dt><dd>' . self::m((int) $r['cost_sen']) . '</dd>' : '')
             . '<dt>Stok</dt><dd><strong>' . (int) $r['qty'] . '</strong> <span class="muted small">(' . (int) $r['reserved'] . ' ditempah repair · ' . (int) $r['available'] . ' tersedia · min ' . (int) $r['min_qty'] . ')</span></dd></dl></section>';
         $types = FmParts::REASONS;
+        // Stok masuk di lajur kiri, atas Sejarah pergerakan (permintaan owner 2026-12-13).
+        if ($manage) {
+            $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Stok masuk</h3></div><form method="post" action="inventory.php">' . self::act('stock_in', $id) . self::hidden($csrf)
+                . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invois<input name="invoice" maxlength="40"></label></div>'
+                . '<label>Pembekal<input name="supplier" maxlength="80"></label><button type="submit">Tambah stok</button></form></section>';
+        }
         $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Sejarah pergerakan</h3></div>';
         if ($moves) {
             $html .= '<table class="fm-list"><thead><tr><th>Tarikh</th><th>Jenis</th><th>Kuantiti</th><th>Nota</th><th>Oleh</th></tr></thead><tbody>';
@@ -187,10 +193,7 @@ final class FmInventoryPages
         }
         $html .= '</section></div><div class="fm-tside">';
         if ($manage) {
-            $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Stok masuk</h3></div><form method="post" action="inventory.php">' . self::act('stock_in', $id) . self::hidden($csrf)
-                . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invois<input name="invoice" maxlength="40"></label></div>'
-                . '<label>Pembekal<input name="supplier" maxlength="80"></label><button type="submit">Tambah stok</button></form></section>'
-                . '<section class="panel fm-card"><div class="fm-section-head"><h3>Pelarasan</h3><span class="muted small">Rosak, hilang, kiraan</span></div><form method="post" action="inventory.php">' . self::act('adjust', $id) . self::hidden($csrf)
+            $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Pelarasan</h3><span class="muted small">Rosak, hilang, kiraan</span></div><form method="post" action="inventory.php">' . self::act('adjust', $id) . self::hidden($csrf)
                 . '<div class="fm-2"><label>Tambah / tolak<input name="change" type="number" min="-100000" max="100000" required placeholder="cth. -1"></label><label>Sebab<input name="note" maxlength="200" required></label></div>'
                 . '<button type="submit" class="ghost">Laraskan</button></form></section>'
                 . '<section class="panel fm-card"><div class="fm-section-head"><h3>Ubah item</h3></div><form method="post" action="inventory.php" enctype="multipart/form-data">' . self::act('update', $id) . self::hidden($csrf)
