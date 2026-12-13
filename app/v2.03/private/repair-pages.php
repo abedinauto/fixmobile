@@ -163,7 +163,12 @@ final class FmRepairPages
             $n = (int) $p['qty'];
             $sum = $n * (int) $p['unit_price_sen'];
             $units += $n; $total += $sum;
-            $h .= '<div class="fm-picker-line"><div><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . $n . ' unit × ' . self::m((int) $p['unit_price_sen']) . '</span><span class="muted small">' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span><b>' . self::m($sum) . '</b></div><form method="post" action="repair.php">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form></div>';
+            $priceForm = '';
+            if (fm_can($u, 'repair.charge') && $r['status'] !== 'rejected') {
+                $priceForm = '<form class="fm-picker-price-edit" method="post" action="repair.php">' . self::act('part_price', $id) . self::hidden($csrf) . $keep
+                    . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><label>Harga unit (RM)<input type="number" name="unit_price" min="0" max="9999999.99" step="0.01" required value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '"></label><button type="submit" class="ghost">Simpan harga</button></form>';
+            }
+            $h .= '<div class="fm-picker-line"><div><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . $n . ' unit × ' . self::m((int) $p['unit_price_sen']) . '</span><span class="muted small">' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span><b>' . self::m($sum) . '</b>' . $priceForm . '</div><form method="post" action="repair.php">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form></div>';
         }
         if (!$selected) $h .= '<p class="muted">Belum ada item dipilih.</p>';
         return $h . '<div class="fm-picker-total"><span>' . $units . ' unit</span><strong>' . self::m($total) . '</strong></div><p class="muted small">Tambah atau Buang terus menyimpan perubahan. Jumlah alat ganti sahaja; upah dan bayaran di detail tiket.</p><a class="btn fm-picker-done" href="repair.php">Selesai · Tiket aktif</a><a class="fm-picker-detail" href="repair.php?id=' . $id . '">Lihat detail tiket</a></aside></div></div>';
