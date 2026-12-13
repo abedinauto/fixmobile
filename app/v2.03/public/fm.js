@@ -273,10 +273,42 @@
   });
   document.querySelectorAll('[data-fm-smart-form]').forEach(function (f) {
     var note = f.querySelector('[name="note"]');
+    var tags = Array.from(f.querySelectorAll('[name="report[]"]'));
+    var reset = f.querySelector('[data-fm-report-reset]');
+    function lines() { return note.value.split(/\r\n|\r|\n/); }
     function sync() {
       var s = f.querySelector('[name="status"]:checked');
       note.required = !!s && (s.value === 'rejected' || s.value === 'cancelled');
+      var text = lines().map(function (line) { return line.trim(); });
+      tags.forEach(function (tag) { tag.checked = text.indexOf(tag.value) !== -1; });
     }
-    f.addEventListener('change', sync); sync();
+    // Preserve selections after a server validation error, including non-JS submissions.
+    tags.forEach(function (tag) {
+      if (tag.checked && lines().map(function (l) { return l.trim(); }).indexOf(tag.value) === -1) {
+        var merged = (note.value.trimEnd() ? note.value.trimEnd() + '\n' : '') + tag.value;
+        if (merged.length > note.maxLength) return;
+        note.value = merged;
+      }
+      // Textarea is the sole submitted report when JavaScript is enabled.
+      tag.removeAttribute('name');
+      tag.addEventListener('change', function () {
+        var next = lines().filter(function (line) { return line.trim() !== tag.value; }).join('\n');
+        if (tag.checked) next = (next.trimEnd() ? next.trimEnd() + '\n' : '') + tag.value;
+        if (next.length > note.maxLength) {
+          tag.checked = false;
+          note.focus();
+          return;
+        }
+        note.value = next;
+        sync();
+      });
+    });
+    if (reset) {
+      reset.hidden = false;
+      reset.addEventListener('click', function () { note.value = ''; sync(); });
+    }
+    note.addEventListener('input', sync);
+    f.addEventListener('change', sync);
+    sync();
   });
 })();

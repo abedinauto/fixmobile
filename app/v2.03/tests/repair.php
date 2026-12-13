@@ -87,6 +87,11 @@ check('smart status staff cannot cancel', !str_contains(FmRepairPages::smartStat
 check('smart status closed or inactive denied', FmRepairPages::statusChoices($owner,array_replace($ticket,['status'=>'collected'])) === [] && FmRepairPages::statusChoices(['role'=>'owner','active'=>0],$ticket) === []);
 check('smart report allowlist and dedupe', FmRepair::smartReport('ready',['TEST OK','TEST OK','INVALID'],'Done')['note'] === 'TEST OK — Done');
 check('smart reject needs real reason', !FmRepair::smartReport('rejected',['TEST OK'],' ')['ok']);
+check('waiting parts can complete directly', in_array('ready', FmRepairPages::statusChoices($owner,array_replace($ticket,['status'=>'waiting_parts'])),true));
+check('report reset button is non-submit', str_contains($smart,'type="button" class="ghost fm-smart-reset" data-fm-report-reset'));
+check('quick report in text not duplicated', FmRepair::smartReport('ready',[],"LCD SET\nTEST OK")['note'] === "LCD SET\nTEST OK");
+check('reject quick report alone is not reason', !FmRepair::smartReport('rejected',[],"LCD SET\nTEST OK")['ok']);
+check('reject accepts manual reason plus tag', FmRepair::smartReport('rejected',[],"LCD SET\nPart unavailable")['ok']);
 check('smart report length guarded', !FmRepair::smartReport('ready',['TEST OK'],str_repeat('a',500))['ok']);
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
@@ -190,7 +195,8 @@ check('staff lain tidak boleh tukar status (IDOR)', $svc->changeStatus($b, $idA,
 check('lompat status ditolak', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
 check('smart status stale state rejected', !$svc->changeStatus($a,$idA,'repairing','Test','diagnosing')['ok'] && $svc->find($a,$idA)['status'] === 'received');
 check('status sah diterima', $svc->changeStatus($a, $idA, 'diagnosing')['ok'] && $svc->changeStatus($a, $idA, 'repairing')['ok']);
-check('Siap ditolak jika stok tidak cukup', $svc->changeStatus($a, $idA, 'ready')['ok'] === false && $svc->find($a, $idA)['status'] === 'repairing' && $qty($p1['id']) === 1);
+check('tunggu part sebelum Complete', $svc->changeStatus($a,$idA,'waiting_parts')['ok']);
+check('Siap ditolak jika stok tidak cukup', $svc->changeStatus($a, $idA, 'ready')['ok'] === false && $svc->find($a, $idA)['status'] === 'waiting_parts' && $qty($p1['id']) === 1);
 $psvc->adjust($mgr, $p1['id'], 2, '');
 check('Siap tolak stok', $svc->changeStatus($a, $idA, 'ready', 'Siap')['ok'] && $qty($p1['id']) === 1 && (int) $svc->parts($idA)[0]['deducted'] === 1);
 check('Siap semula tidak tolak dua kali', $svc->changeStatus($a, $idA, 'repairing')['ok'] && $svc->changeStatus($a, $idA, 'ready')['ok'] && $qty($p1['id']) === 1);
