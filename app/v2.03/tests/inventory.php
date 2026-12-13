@@ -127,8 +127,9 @@ check('V2.18 kemas kini medan tambahan', $p->update($owner, (int) $byB[$A]['id']
 check('V2.19 satu item induk: semua cawangan berkongsi satu baris item', (int) $db->query("SELECT COUNT(DISTINCT item_id) FROM fm_v2_parts WHERE id IN ({$byB[$A]['id']}, {$byB[$B]['id']}, {$byB[$C]['id']})")->fetchColumn() === 1
     && (int) $db->query("SELECT COUNT(*) FROM fm_v2_items WHERE name = 'ZZ Casing' AND brand = 'OPPO'")->fetchColumn() === 1);
 check('V2.19 ubah item di cawangan A ubah semua cawangan', $p->update($owner, (int) $byB[$A]['id'], ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '27', 'brand' => 'oppo', 'min_qty' => '4'])['ok']
-    && (int) $p->find($owner, (int) $byB[$C]['id'])['price_sen'] === 2700 && $p->find($owner, (int) $byB[$C]['id'])['brand'] === 'OPPO'
-    && (int) $p->find($owner, (int) $byB[$A]['id'])['min_qty'] === 4 && (int) $p->find($owner, (int) $byB[$C]['id'])['min_qty'] === 2);
+    && (int) $p->find($owner, (int) $byB[$C]['id'])['price_sen'] === 2700 && $p->find($owner, (int) $byB[$C]['id'])['brand'] === 'OPPO');
+check('V2.19.2 amaran tetap: 0 = tiada stok, 1 = rendah, 2+ = OK', FmParts::level(0) === 'zero' && FmParts::level(1) === 'low' && FmParts::level(2) === 'ok' && FmParts::level(-1) === 'zero');
+check('V2.19.2 penapis rendah: hanya stok 1 (bukan 0)', count(array_filter($p->inventory($owner, ['low' => true, 'q' => 'ZZ']), static fn ($x): bool => (int) $x['available'] !== 1)) === 0);
 check('V2.19 SKU sama tidak boleh dicipta dua kali', isset($p->create($adB, ['sku' => 'ZZ-LCD', 'name' => 'Lain', 'cost' => '1', 'price' => '2'])['errors']['sku']));
 check('V2.19.1 margin % = (jual - kos) / jual', FmInventoryPages::marginPct(3000, 8500) === 64.7 && FmInventoryPages::marginPct(100, 0) === null && FmInventoryPages::marginPct(2000, 1000) === -100.0);
 check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);

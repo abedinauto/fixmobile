@@ -273,3 +273,6 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-repair .fm-status-trigger{display:inline-flex;align-items:center;text-decoration:none;color:inherit;border-radius:999px;cursor:pointer}.fm-repair .fm-status-trigger:hover .badge{filter:brightness(1.16);text-decoration:underline}.fm-repair .fm-status-trigger:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
 /* V2.19.1 margin item */
 .fm-margin{color:#7ee2a8;font-weight:700}.fm-margin-neg{color:#ff9898;font-weight:700}
+/* V2.19.2 stok 0 neutral (tak semua cawangan simpan semua item); kuning = tinggal 1 */
+.fm-pill.fm-zero{background:#26262a;color:#a1a1aa}.fm-matrix td.zero{background:transparent}.fm-matrix td.zero a{color:#8b8b93;font-weight:600}
+.fm-cell-modal .fm-adv-auto{grid-template-columns:repeat(3,minmax(0,1fr))}

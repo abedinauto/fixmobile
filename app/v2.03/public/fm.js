@@ -226,7 +226,6 @@
     q('[data-fm-c-qty]').textContent = a.getAttribute('data-qty') || '0';
     q('[data-fm-c-avail]').textContent = a.getAttribute('data-avail') || '0';
     q('[data-fm-c-res]').textContent = a.getAttribute('data-reserved') || '0';
-    q('[data-fm-c-min]').textContent = a.getAttribute('data-min') || '0';
     var ids = dlg.querySelectorAll('[data-fm-c-id]');
     for (var j = 0; j < ids.length; j++) ids[j].value = id;
     var forms = dlg.querySelectorAll('form');
