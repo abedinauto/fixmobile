@@ -314,7 +314,7 @@ final class FmTransfers
 }
 
 
-/** Supplier purchase invoice V1: one receiving branch, immutable draft lines, atomic full receipt. */
+/** Supplier invoice stock intake: one receiving branch, atomic receipt, no purchasing or payment workflow. */
 final class FmPurchases
 {
     public function __construct(private PDO $db) {}
@@ -381,10 +381,10 @@ final class FmPurchases
         }
         if(($f['source']??'')==='invoice')$w.=' AND h.id IS NOT NULL';
         if(($f['source']??'')==='manual')$w.=' AND h.id IS NULL';
-        $join=' FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id=m.part_id JOIN fm_v2_items it ON it.id=p.item_id JOIN fm_v2_branches b ON b.id=p.branch_id JOIN fm_v2_users u ON u.id=m.created_by LEFT JOIN fm_v2_purchase_lines l ON l.movement_id=m.id AND l.part_id=p.id LEFT JOIN fm_v2_purchase_invoices h ON h.id=l.invoice_id AND h.branch_id=p.branch_id AND h.status=\'received\' WHERE '.$w;
+        $join=' FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id=m.part_id JOIN fm_v2_items it ON it.id=p.item_id JOIN fm_v2_branches b ON b.id=p.branch_id JOIN fm_v2_users u ON u.id=m.created_by LEFT JOIN fm_v2_purchase_lines l ON l.movement_id=m.id AND l.part_id=p.id LEFT JOIN fm_v2_purchase_invoices h ON h.id=l.invoice_id AND h.branch_id=p.branch_id WHERE '.$w;
         $s=$this->db->prepare('SELECT COUNT(*) AS total,COALESCE(SUM(m.qty_change),0) AS units'.$join);$s->execute($a);$tot=$s->fetch();
         $pages=max(1,(int)ceil((int)$tot['total']/50));$page=min($pages,max(1,(int)($f['page']??1)));
-        $s=$this->db->prepare('SELECT m.id,m.part_id,m.created_at,m.qty_change,m.note,it.sku,it.name,b.name AS branch_name,u.username,h.id AS purchase_id,h.invoice_no,h.invoice_date,h.supplier,l.cost_sen'.$join.' ORDER BY m.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
+        $s=$this->db->prepare('SELECT m.id,m.part_id,m.created_at,m.qty_change,m.note,it.sku,it.name,b.name AS branch_name,u.username,h.id AS purchase_id,h.invoice_no,h.invoice_date,h.supplier'.$join.' ORDER BY m.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
         $s->execute($a);
         return ['rows'=>$s->fetchAll(),'units'=>(int)$tot['units'],'total'=>(int)$tot['total'],'pages'=>$pages,'page'=>$page,'error'=>''];
     }
@@ -399,75 +399,45 @@ final class FmPurchases
         if (!$this->branchAllowed($u,$branch)) return self::err('Cawangan penerima tidak sah.');
         if (!$lines || count($lines)>100) return self::err('Masukkan 1 hingga 100 item.');
         $key = hash('sha256', mb_strtolower(preg_replace('/\s+/u',' ',$supplier) ?? $supplier) . "\x1f" . mb_strtolower($number));
-        $items=[]; $total=0; $units=0;
+        $items=[]; $units=0;
         $lookup=$this->db->prepare('SELECT p.id AS part_id,it.id AS item_id,it.sku,it.name FROM fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id WHERE p.branch_id=? AND it.sku=? AND p.active=1 AND it.active=1');
         foreach ($lines as $line) {
             if (!is_array($line)) return self::err('Baris item tidak sah.');
             $sku=is_string($line['sku']??null)?trim($line['sku']):'';
             $q=is_string($line['qty']??null)?trim($line['qty']):'';
-            $c=is_string($line['cost']??null)?trim($line['cost']):'';
-            if ($sku==='' && $q==='' && $c==='') continue;
-            $cost=$c!=='' && preg_match('/^\d{1,7}(\.\d{1,2})?$/D',$c)?FmRepair::parseMoney($c):null;
-            if ($sku==='' || mb_strlen($sku)>40 || !preg_match('/^\d{1,6}$/D',$q) || (int)$q<1 || (int)$q>100000 || $cost===null) return self::err('Kod item, kuantiti (1–100000) dan kos seunit diperlukan.');
+            if ($sku==='' && $q==='') continue;
+            if ($sku==='' || mb_strlen($sku)>40 || !preg_match('/^\d{1,6}$/D',$q) || (int)$q<1 || (int)$q>100000) return self::err('Kod item dan kuantiti (1–100000) diperlukan.');
             $lookup->execute([$branch,$sku]);
             $r=$lookup->fetch();
             if (!$r) return self::err('Item tidak aktif atau tiada dalam cawangan: '.$sku);
             $part=(int)$r['part_id'];
             if (isset($items[$part])) return self::err('Item berulang: '.$sku.'. Gabungkan kuantiti pada satu baris.');
-            $items[$part]=$r+['qty'=>(int)$q,'cost_sen'=>$cost];
-            $total+=(int)$q*$cost; $units+=(int)$q;
+            $items[$part]=$r+['qty'=>(int)$q];
+            $units+=(int)$q;
         }
         if (!$items) return self::err('Masukkan sekurang-kurangnya satu item.');
         $this->db->beginTransaction();
         try {
             if (!$this->branchAllowed($u,$branch,true)) { $this->db->rollBack(); return self::err('Cawangan tidak aktif.'); }
-            $this->db->prepare('INSERT INTO fm_v2_purchase_invoices (branch_id,supplier,invoice_no,invoice_date,dedupe_key,total_sen,units,created_by) VALUES (?,?,?,?,?,?,?,?)')->execute([$branch,$supplier,$number,$date,$key,$total,$units,$u['id']]);
+            $this->db->prepare('INSERT INTO fm_v2_purchase_invoices (branch_id,supplier,invoice_no,invoice_date,dedupe_key,units,created_by,received_by) VALUES (?,?,?,?,?,?,?,?)')->execute([$branch,$supplier,$number,$date,$key,$units,$u['id'],$u['id']]);
             $id=(int)$this->db->lastInsertId();
-            $ins=$this->db->prepare('INSERT INTO fm_v2_purchase_lines (invoice_id,part_id,item_id,sku,name,qty,cost_sen) VALUES (?,?,?,?,?,?,?)');
-            foreach($items as $r) $ins->execute([$id,$r['part_id'],$r['item_id'],$r['sku'],$r['name'],$r['qty'],$r['cost_sen']]);
+            $up=$this->db->prepare('UPDATE fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id SET p.qty=p.qty+? WHERE p.id=? AND p.branch_id=? AND p.item_id=? AND p.active=1 AND it.active=1 AND p.qty<=2147483647-?');
+            $log=$this->db->prepare("INSERT INTO fm_v2_part_movements (part_id,qty_change,reason,note,created_by) VALUES (?,?,'stock_in',?,?)");
+            $ins=$this->db->prepare('INSERT INTO fm_v2_purchase_lines (invoice_id,part_id,item_id,sku,name,qty,movement_id) VALUES (?,?,?,?,?,?,?)');
+            ksort($items,SORT_NUMERIC);
+            foreach($items as $r) {
+                $up->execute([$r['qty'],$r['part_id'],$branch,$r['item_id'],$r['qty']]);
+                if($up->rowCount()!==1){$this->db->rollBack();return self::err('Item atau stok tidak sah: '.$r['sku'].'. Tiada stok ditambah.');}
+                $log->execute([$r['part_id'],$r['qty'],'Stok masuk #'.$id.' · '.$supplier.' · Inv: '.$number.' · Tarikh invoice: '.$date,$u['id']]);
+                $movementId=(int)$this->db->lastInsertId();
+                $ins->execute([$id,$r['part_id'],$r['item_id'],$r['sku'],$r['name'],$r['qty'],$movementId]);
+            }
             $this->db->commit();
             return ['ok'=>true,'id'=>$id];
         } catch(Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            if ($e instanceof PDOException && ($e->errorInfo[1]??0)===1062) return self::err('Invoice supplier ini sudah wujud. Semak senarai invoice dahulu.');
+            if ($e instanceof PDOException && ($e->errorInfo[1]??0)===1062) return self::err('Invoice supplier ini sudah direkodkan. Semak sejarah stok masuk.');
             throw $e;
         }
-    }
-    /** Confirm all lines once. Never update master cost, price, reserved or damaged stock. */
-    public function receive(array $u, int $id): array
-    {
-        fm_require($u,'parts.receive');
-        [$w,$a]=FmRepair::scope($u,'h.branch_id');
-        $this->db->beginTransaction();
-        try {
-            $s=$this->db->prepare("SELECT h.* FROM fm_v2_purchase_invoices h WHERE h.id=? AND $w FOR UPDATE");
-            $s->execute([$id,...$a]); $h=$s->fetch();
-            if (!$h || $h['status']!=='draft' || !$this->branchAllowed($u,(int)$h['branch_id'],true)) {
-                $this->db->rollBack(); return self::err('Invoice tidak tersedia untuk penerimaan.');
-            }
-            $s=$this->db->prepare('SELECT * FROM fm_v2_purchase_lines WHERE invoice_id=? ORDER BY part_id FOR UPDATE');
-            $s->execute([$id]); $lines=$s->fetchAll();
-            if (!$lines) { $this->db->rollBack(); return self::err('Invoice kosong.'); }
-            $up=$this->db->prepare('UPDATE fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id SET p.qty=p.qty+? WHERE p.id=? AND p.branch_id=? AND p.item_id=? AND p.active=1 AND it.active=1 AND p.qty<=2147483647-?');
-            $log=$this->db->prepare("INSERT INTO fm_v2_part_movements (part_id,qty_change,reason,note,created_by) VALUES (?,?,'stock_in',?,?)");
-            foreach($lines as $r) {
-                $up->execute([$r['qty'],$r['part_id'],$h['branch_id'],$r['item_id'],$r['qty']]);
-                if ($up->rowCount()!==1) { $this->db->rollBack(); return self::err('Item tidak aktif atau stok tidak sah: '.$r['sku'].'. Tiada stok ditambah.'); }
-                $log->execute([$r['part_id'],$r['qty'],'Belian #'.$id.' · '.$h['supplier'].' · Inv: '.$h['invoice_no'],$u['id']]);
-                $movementId=(int)$this->db->lastInsertId();
-                $this->db->prepare('UPDATE fm_v2_purchase_lines SET movement_id=? WHERE id=?')->execute([$movementId,$r['id']]);
-            }
-            $this->db->prepare("UPDATE fm_v2_purchase_invoices SET status='received',received_by=?,received_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$u['id'],$id]);
-            $this->db->commit();
-            return ['ok'=>true];
-        } catch(Throwable $e) { if ($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
-    }
-    public function cancel(array $u,int $id): array
-    {
-        fm_require($u,'parts.manage');
-        [$w,$a]=FmRepair::scope($u,'branch_id');
-        $s=$this->db->prepare("UPDATE fm_v2_purchase_invoices SET status='cancelled',dedupe_key=NULL,cancelled_by=?,cancelled_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft' AND $w");
-        $s->execute([$u['id'],$id,...$a]);
-        return $s->rowCount()===1?['ok'=>true]:self::err('Hanya draft dalam cawangan anda boleh dibatalkan.');
     }
 }
