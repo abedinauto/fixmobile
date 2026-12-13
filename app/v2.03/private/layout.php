@@ -24,7 +24,9 @@ function fm_inventory_navigation(array $user): array {
     require_once __DIR__.'/repair.php';
     if (!fm_can($user,'parts.view')) return [];
     $links=['stock'=>['inventory.php','Stok']];
-    if (fm_can($user,'inventory.matrix')) $links['matrix']=['inventory.php?view=matrix','Matriks cawangan'];
+    // Matriks disembunyikan sementara atas arahan owner; route dan permission asal dikekalkan.
+    // To restore the menu, re-enable the original owner-only link:
+    // if (fm_can($user,'inventory.matrix')) $links['matrix']=['inventory.php?view=matrix','Matriks cawangan'];
     if (fm_can($user,'parts.receive')) {
         $links['purchases']=['inventory.php?view=purchase_new','Tambah Stok'];
         $links['stock_history']=['inventory.php?view=stock_history','Sejarah Stok Masuk'];
