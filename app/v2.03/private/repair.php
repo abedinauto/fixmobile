@@ -1569,6 +1569,10 @@ final class FmParts
         if ($low) {
             $where .= " AND {$avail} > 0 AND {$avail} < " . self::LOW;
         }
+        // V2.19.10: tapis satu cawangan = hanya item yang cawangan itu ada stok tersedia (bukan 12k baris kosong).
+        if (!empty($f['branch']) && !$low) {
+            $where .= " AND {$avail} > 0";
+        }
         $base = ' FROM ' . self::FROM . " WHERE {$where}";
         $cnt = $this->db->prepare('SELECT COUNT(DISTINCT p.item_id)' . $base);
         $cnt->execute($params);
