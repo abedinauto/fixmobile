@@ -1617,6 +1617,20 @@ final class FmParts
             'retail_sen' => (int) ($r['retail_sen'] ?? 0), 'low' => (int) ($r['low_n'] ?? 0), 'out' => (int) ($r['out_n'] ?? 0), 'defect' => (int) ($r['defect'] ?? 0)];
     }
 
+    /**
+     * V2.19.14: stok item ini di setiap cawangan dalam skop pengguna (halaman item).
+     * @return list<array<string,mixed>>
+     */
+    public function branchStock(array $user, int $itemId): array
+    {
+        fm_require($user, 'parts.view');
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $st = $this->db->prepare('SELECT p.id, p.qty, p.defect_qty, b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
+            FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.item_id = ? AND b.active = 1 AND ' . $where . ' ORDER BY (b.name = \'Stor Utama\') DESC, b.name');
+        $st->execute([$itemId, ...$params]);
+        return $st->fetchAll();
+    }
+
     /** @return array<string,mixed>|null Null jika tiada atau di luar skop. */
     public function find(array $user, int $id): ?array
     {
