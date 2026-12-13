@@ -21,6 +21,8 @@ jobs:
           set -euo pipefail
           php -v
           find public private tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/unit.php
+          php tests/navigation.php
           pw=$(openssl rand -hex 24)
           sudo mariadb -e "CREATE DATABASE fixmobil_ai_test; CREATE USER 'fixmobil_ai_user'@'localhost' IDENTIFIED BY '$pw'; GRANT SELECT,INSERT,UPDATE,DELETE ON fixmobil_ai_test.* TO 'fixmobil_ai_user'@'localhost';"
           for s in auth repair repair-flow inventory staff-profiles staff-record staff-positions staff-requests warranty pos items; do
@@ -29,7 +31,7 @@ jobs:
           umask 077
           printf '{"database":"fixmobil_ai_test","username":"fixmobil_ai_user","password":"%s"}' "$pw" > private/config.local.json
           trap 'rm -f private/config.local.json' EXIT
-          for t in unit staff navigation repair inventory pos; do
+          for t in repair inventory pos staff; do
             php "tests/$t.php" | tee "/tmp/fm-$t.log"
             if grep -q 'SKIP integrasi' "/tmp/fm-$t.log"; then exit 1; fi
           done
