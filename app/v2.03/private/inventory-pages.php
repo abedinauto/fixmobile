@@ -7,6 +7,68 @@ require_once __DIR__ . '/repair-pages.php';
 final class FmInventoryPages
 {
     private static function m(int $sen): string { return fe(FmRepair::formatMoney($sen)); }
+
+    /** Encode the stored scanner alias verbatim, or SKU if no alias exists. Code 128 B / C. */
+    public static function barcodeValue(array $r): string
+    {
+        $code = (string) ($r['barcode'] ?? '');
+        return $code !== '' ? $code : (string) ($r['sku'] ?? '');
+    }
+
+    /** Start, data, weighted modulo-103 checksum, stop. Never truncate the code. */
+    public static function barcodeSymbols(string $code): array
+    {
+        if (!preg_match('/^[\x20-\x7e]{1,40}$/D', $code)) return [];
+        if (strlen($code) % 2 === 0 && ctype_digit($code)) {
+            $symbols = [105];
+            foreach (str_split($code, 2) as $pair) $symbols[] = (int) $pair;
+        } else {
+            $symbols = [104];
+            foreach (str_split($code) as $char) $symbols[] = ord($char) - 32;
+        }
+        $sum = $symbols[0];
+        for ($i = 1; $i < count($symbols); $i++) $sum += $i * $symbols[$i];
+        $symbols[] = $sum % 103;
+        $symbols[] = 106;
+        return $symbols;
+    }
+
+    /** Vector barcode with 10-module quiet zones. Fit a 48mm usable width at >=0.25mm/module. */
+    public static function barcodeSvg(string $code): ?string
+    {
+        $symbols = self::barcodeSymbols($code);
+        if (!$symbols) return null;
+        $width = 11 * (count($symbols) - 1) + 13 + 20;
+        if ($width > 192) return null;
+        $patterns = explode(',', '212222,222122,222221,121223,121322,131222,122213,122312,132212,221213,221312,231212,112232,122132,122231,113222,123122,123221,223211,221132,221231,213212,223112,312131,311222,321122,321221,312212,322112,322211,212123,212321,232121,111323,131123,131321,112313,132113,132311,211313,231113,231311,112133,112331,132131,113123,113321,133121,313121,211331,231131,213113,213311,213131,311123,311321,331121,312113,312311,332111,314111,221411,431111,111224,111422,121124,121421,141122,141221,112214,112412,122114,122411,142112,142211,241211,221114,413111,241112,134111,111242,121142,121241,114212,124112,124211,411212,421112,421211,212141,214121,412121,111143,111341,131141,114113,114311,411113,411311,113141,114131,311141,411131,211412,211214,211232,2331112');
+        $x = 10;
+        $bars = '';
+        foreach ($symbols as $symbol) {
+            foreach (str_split($patterns[$symbol]) as $i => $w) {
+                $n = (int) $w;
+                if ($i % 2 === 0) $bars .= '<rect x="' . $x . '" y="0" width="' . $n . '" height="40" fill="#000"/>';
+                $x += $n;
+            }
+        }
+        return '<svg xmlns="http://www.w3.org/2000/svg" class="fm-barcode-svg" viewBox="0 0 ' . $width . ' 40" preserveAspectRatio="none" role="img" aria-label="Barcode ' . fe($code) . '"><rect width="' . $width . '" height="40" fill="#fff"/>' . $bars . '</svg>';
+    }
+
+    public static function barcodeLabel(array $r, bool $price): ?string
+    {
+        $code = self::barcodeValue($r);
+        $svg = self::barcodeSvg($code);
+        if ($svg === null) return null;
+        return '<section class="fm-barcode-label"><strong class="fm-barcode-brand">FIX MOBILE</strong><div class="fm-barcode-name">' . fe((string) $r['name']) . '</div>' . $svg
+            . '<div class="fm-barcode-code">' . fe($code) . '</div>'
+            . ($price ? '<strong class="fm-barcode-price">' . self::m((int) $r['price_sen']) . '</strong>' : '') . '</section>';
+    }
+
+    private static function barcodeLink(int $id, bool $icon = false): string
+    {
+        return '<a class="' . ($icon ? 'fm-act' : 'btn ghost') . '" href="inventory.php?id=' . $id . '&amp;barcode=1" title="Cetak barcode" aria-label="Cetak barcode">'
+            . ($icon ? '<svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2 3h2v14H2zm3 0h1v14H5zm3 0h3v14H8zm5 0h1v14h-1zm3 0h2v14h-2z"/></svg>' : 'Cetak barcode') . '</a>';
+    }
+
     /** Margin = harga jual - kos; % = margin / harga jual (sama seperti borang Item baru). Dikira, tidak disimpan. */
     public static function marginPct(int $cost, int $price): ?float { return $price > 0 ? round(($price - $cost) * 100 / $price, 1) : null; }
     private static function margin(array $r): string
@@ -192,7 +254,7 @@ final class FmInventoryPages
                 . '<td>' . ((int) ($r['active'] ?? 1) ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tidak aktif</span>') . '</td>'
                 . ($manage ? '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?id=' . $pid . '#fm-ubah" title="Ubah item" aria-label="Ubah item">&#9998;</a>'
                     . '<a class="fm-act" href="inventory.php?id=' . $pid . '#fm-stok-masuk" title="Stok masuk" aria-label="Stok masuk">&#43;</a>'
-                    . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Pindah stok" aria-label="Pindah stok">&#8644;</a></td>' : '')
+                    . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Pindah stok" aria-label="Pindah stok">&#8644;</a>' . self::barcodeLink($pid, true) . '</td>' : '')
                 . '</tr>';
             $dialogs .= '<dialog class="fm-modal fm-branch-modal" id="fm-br-' . $n . '" aria-labelledby="fm-br-h' . $n . '"><div class="fm-section-head"><h3 id="fm-br-h' . $n . '">' . fe((string) $r['name']) . '</h3>'
                 . '<button type="button" class="ghost" data-fm-br-close aria-label="Tutup">&#10005;</button></div>'
@@ -338,7 +400,7 @@ final class FmInventoryPages
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . '<section class="panel fm-card fm-item-hero">'
             . '<div class="fm-item-pic">' . (!empty($r['image']) ? '<img src="inventory.php?img=' . $id . '" alt="Gambar ' . fe($r['name']) . '">' : '<span class="muted small">Tiada gambar</span>') . '</div>'
-            . '<div class="fm-item-head"><h2>' . fe($r['name']) . '</h2><p class="muted">' . fe(implode(' · ', $meta)) . '</p>'
+             . '<div class="fm-item-head"><h2>' . fe($r['name']) . '</h2>' . self::barcodeLink($id) . '<p class="muted">' . fe(implode(' · ', $meta)) . '</p>'
             . '<div class="fm-item-pills">' . ((int) ($r['active'] ?? 1) ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tidak aktif</span>') . self::level($r)
             . '<span class="fm-tech">' . fe($r['branch_name']) . '</span>'
             . ((int) ($r['pointshop'] ?? 0) ? '<span class="fm-pill fm-ok">Pointshop · ' . (int) ($r['point'] ?? 0) . ' point</span>' : '')
