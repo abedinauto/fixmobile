@@ -319,18 +319,18 @@ label[hidden]{display:none!important}
 fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-item-cols .fm-branch-list{min-width:0;width:100%}
 
-/* Inventory barcode: exact Repair label size, independent of the Repair print layout. */
-.fm-barcode-body{background:#17181b;color:#eee}
-.fm-barcode-controls{max-width:520px;margin:24px auto;padding:16px}
-.fm-barcode-controls form{margin-bottom:12px}
-.fm-barcode-controls .fm-barcode-check{display:flex;align-items:center;gap:8px}
-.fm-barcode-controls .fm-barcode-check input{width:auto}
-.fm-barcode-sheet{display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:24px}
-.fm-barcode-label{width:50mm;height:25mm;padding:1mm;box-sizing:border-box;background:#fff;color:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;font:8pt/1.1 Arial,sans-serif;overflow:hidden;flex-shrink:0;text-align:center}
-.fm-barcode-brand{font-size:7pt;line-height:1.1}
-.fm-barcode-name{font-size:7pt;font-weight:bold;line-height:1.05;max-height:5mm;overflow:hidden;overflow-wrap:anywhere;width:48mm}
-.fm-barcode-svg{display:block;width:48mm;height:10mm;flex-shrink:0}
-.fm-barcode-code{font-size:7pt;line-height:1.1;white-space:nowrap}
-.fm-barcode-price{font-size:7pt;line-height:1.1}
-@page fm-item-barcode{size:50mm 25mm;margin:0}
-@media print{html:has(.fm-barcode-body),body.fm-barcode-body{background:#fff;margin:0;padding:0;min-height:0}.fm-barcode-controls{display:none!important}.fm-barcode-sheet{display:block;padding:0;margin:0}.fm-barcode-label{page:fm-item-barcode;margin:0;break-inside:avoid;break-after:page;height:24.5mm}.fm-barcode-label:last-child{break-after:auto}}
+/* Inventory item sticker: same 50 x 25mm size as Repair, no barcode. */
+.fm-item-sticker-body{background:#17181b;color:#eee}
+.fm-item-sticker-controls{max-width:520px;margin:24px auto;padding:16px}
+.fm-item-sticker-controls form{margin-bottom:12px}
+.fm-item-sticker-controls .fm-item-sticker-check{display:flex;align-items:center;gap:8px}
+.fm-item-sticker-controls .fm-item-sticker-check input{width:auto}
+.fm-item-sticker-sheet{display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:24px}
+.fm-item-sticker-label{width:50mm;height:25mm;padding:1mm;box-sizing:border-box;background:#fff;color:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6mm;font:8pt/1.1 Arial,sans-serif;overflow:hidden;flex-shrink:0;text-align:center}
+.fm-item-sticker-brand{font-size:8pt}
+.fm-item-sticker-name{font-size:8pt;font-weight:bold;line-height:1.1;max-height:7mm;overflow:hidden;overflow-wrap:anywhere;width:48mm}
+.fm-item-sticker-code{font-size:8pt;line-height:1.1;overflow-wrap:anywhere;width:48mm}
+.fm-item-sticker-price{font-size:9pt;line-height:1.1}
+.fm-item-sticker-date{font-size:7pt;line-height:1.1;white-space:nowrap}
+@page fm-item-sticker{size:50mm 25mm;margin:0}
+@media print{html:has(.fm-item-sticker-body),body.fm-item-sticker-body{background:#fff;margin:0;padding:0;min-height:0}.fm-item-sticker-controls{display:none!important}.fm-item-sticker-sheet{display:block;padding:0;margin:0}.fm-item-sticker-label{page:fm-item-sticker;margin:0;break-inside:avoid;break-after:page;height:24.5mm}.fm-item-sticker-label:last-child{break-after:auto}}
