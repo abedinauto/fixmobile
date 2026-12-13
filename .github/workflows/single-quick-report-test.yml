@@ -1,0 +1,68 @@
+name: V2.19 single quick report regression
+on:
+  push:
+    branches: [test-v219-single-quick-report]
+permissions:
+  contents: read
+jobs:
+  repair-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install local test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server php-cli php-mysql php-mbstring php-xml
+          sudo systemctl start mariadb
+      - name: PHP lint and synthetic database tests
+        working-directory: app/v2.03
+        run: |
+          set -euo pipefail
+          node --check public/fm.js
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          function el(extra={}) {
+            const events = {};
+            return Object.assign({addEventListener(n,fn){events[n]=fn;}, fire(n){events[n]?.();}},extra);
+          }
+          function fixture() {
+            const note=el({value:'Catatan manual',maxLength:500,focus(){}});
+            const tags=['LCD SET','BATTERY','TEST OK'].map(value=>el({value,checked:false}));
+            const reset=el({hidden:true});
+            const f=el({querySelector(s){return s==='[name="note"]'?note:s==='[data-fm-report-reset]'?reset:null;},querySelectorAll(){return tags;}});
+            function click(i){tags.forEach((t,k)=>t.checked=k===i);tags[i].fire('change');}
+            return {f,note,tags,reset,click};
+          }
+          const a=fixture(),b=fixture();
+          const document={querySelectorAll(s){return s==='[data-fm-smart-form]'?[a.f,b.f]:[];}};
+          const src=fs.readFileSync('public/fm.js','utf8').split('// Smart status:')[1];
+          vm.runInNewContext('// Smart status:'+src,{document});
+          a.click(0);assert.equal(a.note.value,'Catatan manual\nLCD SET');
+          a.click(1);assert.equal(a.note.value,'Catatan manual\nBATTERY');
+          assert.equal(a.tags.filter(t=>t.checked).length,1);
+          assert.equal(b.note.value,'Catatan manual');
+          a.reset.fire('click');assert.equal(a.note.value,'');assert.equal(a.tags.filter(t=>t.checked).length,0);
+          a.click(2);assert.equal(a.note.value,'TEST OK');
+          console.log('PASS quick report JS replacement, manual note, reset, and form isolation');
+          JS
+          php -v
+          find public private tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/unit.php
+          php tests/navigation.php
+          pw=$(openssl rand -hex 24)
+          sudo mariadb -e "CREATE DATABASE fixmobil_ai_test; CREATE USER 'fixmobil_ai_user'@'localhost' IDENTIFIED BY '$pw'; GRANT SELECT,INSERT,UPDATE,DELETE ON fixmobil_ai_test.* TO 'fixmobil_ai_user'@'localhost';"
+          for s in auth repair repair-flow inventory staff-profiles staff-record staff-positions staff-requests warranty pos items item-master; do
+            sudo mariadb fixmobil_ai_test < "sql/testing-$s.sql"
+          done
+          umask 077
+          key=$(openssl rand -base64 32)
+          printf '{"database":"fixmobil_ai_test","username":"fixmobil_ai_user","password":"%s","passcode_key":"%s"}' "$pw" "$key" > private/config.local.json
+          php -r 'require "private/repair.php"; if (FmSecret::key() === null) exit(1); echo "Synthetic encryption key OK\n";'
+          trap 'rm -f private/config.local.json' EXIT
+          for t in repair inventory pos staff; do
+            php "tests/$t.php" | tee "/tmp/fm-$t.log"
+            if grep -q 'SKIP integrasi' "/tmp/fm-$t.log"; then exit 1; fi
+          done
