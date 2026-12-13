@@ -109,22 +109,29 @@ final class FmInventoryPages
             $n++;
             $out = 0;
             $low = 0;
-            $list = '';
+            // V2.19.3 pop-up melintang: kod cawangan ringkas sebagai lajur, baris Tersedia & Ditempah. Nama penuh = tooltip.
+            $head = '';
+            $rowA = '';
+            $rowR = '';
             foreach ($branches as $b) {
                 $c = $it['cells'][(int) $b['id']] ?? null;
+                $full = (string) $b['name'];
+                $head .= '<th title="' . fe($full) . '"><abbr title="' . fe($full) . '">' . fe(FmParts::branchCode($full)) . '</abbr></th>';
                 if ($c === null) {
-                    $list .= '<tr><td>' . fe((string) $b['name']) . '</td><td class="fm-cell muted" colspan="2">tiada di cawangan ini</td></tr>';
+                    $rowA .= '<td class="fm-cell muted" title="' . fe($full) . ': tiada di cawangan ini">–</td>';
+                    $rowR .= '<td class="fm-num">–</td>';
                     continue;
                 }
                 $a = (int) $c['available'];
                 $cls = ['zero' => 'zero', 'low' => 'low', 'ok' => ''][FmParts::level($a)];
                 $out += $a <= 0 ? 1 : 0;
                 $low += $cls === 'low' ? 1 : 0;
-                $list .= '<tr><td>' . fe((string) $b['name']) . '</td><td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="Stok masuk / pelarasan" data-fm-cell data-id="' . (int) $c['id'] . '"'
-                    . ' data-item="' . fe((string) $r['name']) . '" data-sku="' . fe((string) $r['sku']) . '" data-branch="' . fe((string) $b['name']) . '" data-qty="' . (int) $c['qty'] . '"'
-                    . ' data-avail="' . $a . '" data-reserved="' . (int) $c['reserved'] . '">' . $a . '</a></td>'
-                    . '<td class="fm-num">' . (int) $c['reserved'] . '</td></tr>';
+                $rowA .= '<td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="' . fe($full) . ': Stok masuk / pelarasan" data-fm-cell data-id="' . (int) $c['id'] . '"'
+                    . ' data-item="' . fe((string) $r['name']) . '" data-sku="' . fe((string) $r['sku']) . '" data-branch="' . fe($full) . '" data-qty="' . (int) $c['qty'] . '"'
+                    . ' data-avail="' . $a . '" data-reserved="' . (int) $c['reserved'] . '">' . $a . '</a></td>';
+                $rowR .= '<td class="fm-num">' . (int) $c['reserved'] . '</td>';
             }
+            $list = '<thead><tr><th></th>' . $head . '</tr></thead><tbody><tr><th scope="row">Tersedia</th>' . $rowA . '</tr><tr><th scope="row">Ditempah</th>' . $rowR . '</tr></tbody>';
             $summary = count($it['cells']) . ' cawangan' . ($out ? ' · ' . $out . ' tiada stok' : '') . ($low ? ' · ' . $low . ' rendah' : '');
             $html .= '<tr><td><a href="inventory.php?id=' . (int) $r['id'] . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe($r['sku'])
                 . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</span></td>'
@@ -133,7 +140,7 @@ final class FmInventoryPages
             $dialogs .= '<dialog class="fm-modal fm-branch-modal" id="fm-br-' . $n . '" aria-labelledby="fm-br-h' . $n . '"><div class="fm-section-head"><h3 id="fm-br-h' . $n . '">' . fe((string) $r['name']) . '</h3>'
                 . '<button type="button" class="ghost" data-fm-br-close aria-label="Tutup">&#10005;</button></div>'
                 . '<p class="muted small">' . fe((string) $r['sku']) . ' · Jumlah tersedia <strong>' . $it['total'] . '</strong>' . ($manage ? ' · Klik nombor untuk Stok masuk / Pelarasan' : '') . '</p>'
-                . '<table class="fm-list fm-matrix fm-branch-list"><thead><tr><th>Cawangan</th><th>Tersedia</th><th>Ditempah</th></tr></thead><tbody>' . $list . '</tbody></table></dialog>';
+                . '<div class="fm-table-wrap"><table class="fm-list fm-matrix fm-branch-list fm-branch-h">' . $list . '</table></div><p class="muted small">' . fe(implode(' · ', array_map(static fn (array $b): string => FmParts::branchCode((string) $b['name']) . ' = ' . $b['name'], $branches))) . '</p></dialog>';
         }
         $html .= '</tbody></table></div>' . $dialogs . ($manage ? self::cellModal() : '');
         return $html . '<p class="muted small">Klik bilangan cawangan untuk lihat stok setiap cawangan. Kuning = tinggal 1 unit (bawah 2), 0 = tiada stok. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';

@@ -276,3 +276,8 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 /* V2.19.2 stok 0 neutral (tak semua cawangan simpan semua item); kuning = tinggal 1 */
 .fm-pill.fm-zero{background:#26262a;color:#a1a1aa}.fm-matrix td.zero{background:transparent}.fm-matrix td.zero a{color:#8b8b93;font-weight:600}
 .fm-cell-modal .fm-adv-auto{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* V2.19.3 pop-up cawangan melintang, kod ringkas */
+.fm-branch-modal{width:min(980px,96vw)}.fm-list.fm-branch-h{table-layout:fixed}.fm-branch-h th{text-align:center;font-size:12px;padding:8px 2px}.fm-branch-h th:first-child,.fm-branch-h tbody th{width:84px;text-align:left;padding-left:10px}.fm-branch-h abbr{text-decoration:none;cursor:help}.fm-branch-h td.fm-cell{padding:4px 2px}
+.fm-branch-h th:not(:first-child){min-width:0!important;width:auto}
+@media(max-width:700px){.fm-list.fm-branch-h{min-width:600px!important}.fm-branch-h th:first-child,.fm-branch-h tbody th{width:72px}}
+.fm-branch-h td.fm-num:last-child{font-weight:400}

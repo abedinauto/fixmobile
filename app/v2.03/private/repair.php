@@ -1438,6 +1438,22 @@ final class FmParts
         return $available <= 0 ? 'zero' : ($available < self::LOW ? 'low' : 'ok');
     }
 
+    /** Kod ringkas cawangan (V2.19.3). Cawangan sedia ada ikut senarai; lain: huruf awal setiap perkataan (1 perkataan: 3 huruf). */
+    public const BRANCH_CODES = ['cheras' => 'CHR', 'ipoh' => 'IPH', 'kok lanas' => 'KLN', 'kota bharu' => 'KB', 'kuala krai' => 'KK', 'kubang kerian' => 'KBK',
+        'pasir mas' => 'PM', 'pasir puteh' => 'PP', 'pengkalan chepa' => 'PC', 'tanah merah' => 'TM'];
+    public static function branchCode(string $name): string
+    {
+        $key = strtolower(trim(preg_replace('/\s+/', ' ', $name) ?? ''));
+        if (isset(self::BRANCH_CODES[$key])) {
+            return self::BRANCH_CODES[$key];
+        }
+        $words = array_values(array_filter(preg_split('/[^A-Za-z0-9]+/', $name) ?: [], static fn (string $w): bool => $w !== ''));
+        if (count($words) >= 2) {
+            return strtoupper(implode('', array_map(static fn (string $w): string => $w[0], array_slice($words, 0, 3))));
+        }
+        return strtoupper(substr($words[0] ?? 'X', 0, 3));
+    }
+
     public const CATEGORIES = ['part' => 'Alat ganti', 'accessory' => 'Aksesori', 'phone' => 'Telefon', 'other' => 'Lain-lain'];
     public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
                             'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk',
