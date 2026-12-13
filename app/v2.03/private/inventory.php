@@ -361,7 +361,7 @@ final class FmPurchases
     {
         fm_require($u,'parts.manage');
         $supplier = trim($supplier); $number = trim($number);
-        $d = DateTimeImmutable::createFromFormat('!Y-m-d',$date);
+        $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date) ? DateTimeImmutable::createFromFormat('!Y-m-d',$date) : false;
         if ($supplier === '' || mb_strlen($supplier)>80 || $number === '' || mb_strlen($number)>40 || !$d || $d->format('Y-m-d') !== $date || $date < '1900-01-01' || $date > '9999-12-31') return self::err('Pembekal, no. invoice dan tarikh diperlukan (format sah).');
         if (!$this->branchAllowed($u,$branch)) return self::err('Cawangan penerima tidak sah.');
         if (!$lines || count($lines)>100) return self::err('Masukkan 1 hingga 100 item.');
