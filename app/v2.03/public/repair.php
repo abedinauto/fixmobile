@@ -11,7 +11,7 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=repair-status-click-6"></head><body>
-<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=smart-report-3"></script></body></html><?php
+<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=single-report-7"></script></body></html><?php
     exit;
 }
 function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null, bool $focusPayment = false): never {

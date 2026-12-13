@@ -101,6 +101,9 @@ check('report reset button is non-submit', str_contains($smart,'type="button" cl
 check('quick report in text not duplicated', FmRepair::smartReport('ready',[],"LCD SET\nTEST OK")['note'] === "LCD SET\nTEST OK");
 check('reject quick report alone is not reason', !FmRepair::smartReport('rejected',[],"LCD SET\nTEST OK")['ok']);
 check('reject accepts manual reason plus tag', FmRepair::smartReport('rejected',[],"LCD SET\nPart unavailable")['ok']);
+check('quick report renders native single-choice radios', str_contains($smart,'type="radio" name="report[]"') && !str_contains($smart,'type="checkbox" name="report[]"'));
+check('multiple submitted quick reports refused', !FmRepair::smartReport('ready',['LCD SET','BATTERY'],'')['ok']);
+check('selected quick report already in text not repeated', FmRepair::smartReport('ready',['BATTERY'],"Manual note\nBATTERY")['note'] === "Manual note\nBATTERY");
 check('smart report length guarded', !FmRepair::smartReport('ready',['TEST OK'],str_repeat('a',500))['ok']);
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {

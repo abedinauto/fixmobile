@@ -88,6 +88,10 @@ final class FmRepair
         $manual = array_filter(preg_split('/\r\n|\r|\n/', $note), static fn(string $line): bool => trim($line) !== '' && !in_array(trim($line), self::REPORT_TAGS, true));
         if (in_array($to, ['rejected', 'cancelled'], true) && !$manual) return ['ok'=>false, 'error'=>'Nyatakan sebab dalam catatan.'];
         $tags = array_values(array_intersect(self::REPORT_TAGS, array_filter($tags, 'is_string')));
+        if (count($tags) > 1) return ['ok'=>false, 'error'=>'Pilih satu laporan pantas sahaja.'];
+        // JS already puts the selected report in the note; the no-JS form still works.
+        $lines = array_map('trim', preg_split('/\r\n|\r|\n/', $note));
+        if ($tags && in_array($tags[0], $lines, true)) $tags = [];
         $report = implode(', ', $tags) . ($tags && $note !== '' ? ' — ' : '') . $note;
         if (mb_strlen($report) > 500) return ['ok'=>false, 'error'=>'Jumlah laporan dan catatan maksimum 500 aksara.'];
         return ['ok'=>true, 'note'=>$report];
