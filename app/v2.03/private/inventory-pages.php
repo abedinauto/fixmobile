@@ -14,11 +14,11 @@ final class FmInventoryPages
         return ($now ?? new DateTimeImmutable('now'))->setTimezone(new DateTimeZone('Asia/Kuala_Lumpur'))->format('d/m/Y');
     }
 
-    public static function stickerLabel(array $r, bool $price): string
+    public static function stickerLabel(array $r): string
     {
         return '<section class="fm-item-sticker-label"><strong class="fm-item-sticker-brand">FIX MOBILE</strong><div class="fm-item-sticker-name"><span data-fm-sticker-fit>' . fe((string) $r['name']) . '</span></div>'
             . '<div class="fm-item-sticker-code">' . fe((string) $r['sku']) . '</div>'
-            . ($price ? '<strong class="fm-item-sticker-price">' . self::m((int) $r['price_sen']) . '</strong>' : '')
+            . '<strong class="fm-item-sticker-price">' . self::m((int) $r['price_sen']) . '</strong>'
             . '<div class="fm-item-sticker-date">Tarikh cetak: <span data-fm-sticker-date>' . self::stickerDate() . '</span></div></section>';
     }
 
