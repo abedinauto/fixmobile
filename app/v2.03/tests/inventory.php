@@ -12,9 +12,11 @@ check('Inventori default 20 item sehalaman', FmParts::perPage([]) === 20 && FmPa
 check('Inventori pilihan halaman lama kekal', FmParts::perPage(['per'=>25]) === 25 && FmParts::perPage(['per'=>20]) === 20 && FmParts::perPage(['per'=>100]) === 100);
 check('Sticker date follows Malaysia timezone at midnight', FmInventoryPages::stickerDate(new DateTimeImmutable('2026-12-13T16:01:00Z')) === '14/12/2026');
 $sticker = ['name'=>'<LCD>', 'sku'=>'ABC-123', 'barcode'=>'OLD-ALIAS', 'price_sen'=>20000];
-$stickerHtml = FmInventoryPages::stickerLabel($sticker,true);
-check('Sticker full long name preserved in fit element', str_contains(FmInventoryPages::stickerLabel(['name'=>str_repeat('W',120),'sku'=>'ABC','price_sen'=>20000],true), '<span data-fm-sticker-fit>' . str_repeat('W',120) . '</span>'));
-check('Sticker has name, SKU, date and optional price, no barcode', str_contains($stickerHtml,'&lt;LCD&gt;') && str_contains($stickerHtml,'ABC-123') && str_contains($stickerHtml,FmInventoryPages::stickerDate()) && str_contains($stickerHtml,'fm-item-sticker-price') && !str_contains($stickerHtml,'<svg') && !str_contains($stickerHtml,'OLD-ALIAS') && !str_contains(FmInventoryPages::stickerLabel($sticker,false),'fm-item-sticker-price'));
+$stickerHtml = FmInventoryPages::stickerLabel($sticker);
+check('Sticker full long name preserved in fit element', str_contains(FmInventoryPages::stickerLabel(['name'=>str_repeat('W',120),'sku'=>'ABC','price_sen'=>20000]), '<span data-fm-sticker-fit>' . str_repeat('W',120) . '</span>'));
+check('Sticker has name, SKU, date and mandatory price, no barcode', str_contains($stickerHtml,'&lt;LCD&gt;') && str_contains($stickerHtml,'ABC-123') && str_contains($stickerHtml,FmInventoryPages::stickerDate()) && str_contains($stickerHtml,'fm-item-sticker-price') && !str_contains($stickerHtml,'<svg') && !str_contains($stickerHtml,'OLD-ALIAS') && str_contains($stickerHtml,FmRepair::formatMoney(20000)));
+check('Sticker price cannot be disabled by legacy false argument', str_contains(FmInventoryPages::stickerLabel($sticker,false),'fm-item-sticker-price'));
+check('Sticker zero price still displayed', str_contains(FmInventoryPages::stickerLabel(['name'=>'LCD','sku'=>'ABC','price_sen'=>0]), '<strong class="fm-item-sticker-price">' . FmRepair::formatMoney(0) . '</strong>'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Inventori: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 // V2.19: butiran item dalam fm_v2_items; pv = stok cawangan + butiran item (untuk semakan terus).
 const PV = '(SELECT p.id, p.branch_id, p.item_id, p.qty, it.sku, it.name, it.barcode, it.brand, it.colour, it.point, it.pointshop, it.warranty_months, it.promo_sen, it.active FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id) pv';
