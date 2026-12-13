@@ -28,6 +28,53 @@ final class FmInventoryPages
             . ($icon ? '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 7V2h10v5M5 14H2V7h16v7h-3M5 11h10v7H5z"/></svg>' : 'Cetak sticker') . '</a>';
     }
 
+
+    public static function purchases(array $rows): string
+    {
+        $html='<div class="row"><h2>Belian Supplier</h2><a class="btn" href="inventory.php?view=purchase_new">+ Invoice belian</a></div><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No. invoice</th><th>Pembekal</th><th>Cawangan</th><th>Tarikh</th><th>Unit</th><th>Jumlah</th><th>Status</th></tr></thead><tbody>';
+        foreach($rows as $r) $html.='<tr><td><a href="inventory.php?purchase='.(int)$r['id'].'">'.fe($r['invoice_no']).'</a></td><td>'.fe($r['supplier']).'</td><td>'.fe($r['branch_name']).'</td><td>'.fe($r['invoice_date']).'</td><td>'.(int)$r['units'].'</td><td>'.self::m((int)$r['total_sen']).'</td><td>'.fe(ucfirst($r['status'])).'</td></tr>';
+        return $html.(!$rows?'<tr><td colspan="7">Belum ada invoice.</td></tr>':'').'</tbody></table></div>';
+    }
+
+    public static function purchaseNew(string $csrf,array $branches,array $old=[],array $lines=[],array $results=[],string $error=''): string
+    {
+        $v=static fn(string $k):string=>fe(is_string($old[$k]??null)?$old[$k]:'');
+        $branch=(int)($old['branch_id']??(count($branches)===1?$branches[0]['id']:0));
+        $options=[0=>'Pilih cawangan'];
+        foreach($branches as $b) $options[(int)$b['id']]=$b['name'];
+        $row=static function(array $r):string {
+            $x=static fn(string $k):string=>fe(is_string($r[$k]??null)?$r[$k]:'');
+            return '<tr data-fm-purchase-row><td><input name="sku[]" maxlength="40" value="'.$x('sku').'" placeholder="Kod item" data-fm-purchase-sku></td><td><input name="qty[]" type="number" min="1" max="100000" value="'.$x('qty').'" data-fm-purchase-qty></td><td><input name="cost[]" inputmode="decimal" value="'.$x('cost').'" data-fm-purchase-cost></td><td data-fm-purchase-sub>RM 0.00</td><td><button type="button" class="ghost fm-purchase-remove" data-fm-purchase-remove aria-label="Buang item">×</button></td></tr>';
+        };
+        $html='<div class="row"><h2>Invoice belian baru</h2><a class="fm-back" href="inventory.php?view=purchases">Kembali</a></div>'.($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
+            .'<form method="post" action="inventory.php" class="panel fm-card" data-fm-purchase-form>'.self::hidden($csrf)
+            .'<div class="fm-item-grid"><label>Cawangan penerima'.self::select('branch_id',$options,(string)$branch,'required').'</label><label>Supplier<input name="supplier" required maxlength="80" value="'.$v('supplier').'"></label><label>No. invoice<input name="invoice_no" required maxlength="40" value="'.$v('invoice_no').'"></label><label>Tarikh invoice<input type="date" name="invoice_date" required value="'.fe((string)($old['invoice_date']??(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d'))).'"></label></div>'
+            .'<div class="fm-purchase-search"><label>Cari nama item / kod<input name="item_q" maxlength="120" value="'.$v('item_q').'"></label><button name="do" value="purchase_search" formnovalidate type="submit">Cari item</button></div>';
+        if ($results) {
+            $html.='<div class="fm-purchase-results">';
+            foreach($results as $r) $html.='<button type="button" class="ghost" data-fm-purchase-pick="'.fe($r['sku']).'">'.fe($r['sku'].' · '.$r['name']).'</button>';
+            $html.='</div>';
+        } elseif (($old['item_q']??'')!=='') $html.='<p class="muted">Tiada item aktif ditemui di cawangan dipilih.</p>';
+        $html.='<p class="muted small">Pilih hasil carian untuk isi kod item, atau taip kod SKU terus. Cipta item di Inventori dahulu jika belum wujud di cawangan.</p><div class="fm-table-wrap"><table class="fm-list fm-purchase-lines"><thead><tr><th>Kod item</th><th>Qty</th><th>Kos/unit (RM)</th><th>Jumlah</th><th></th></tr></thead><tbody data-fm-purchase-lines>';
+        foreach($lines?:[[]] as $r) $html.=$row($r);
+        return $html.'</tbody></table></div><template data-fm-purchase-template>'.$row([]).'</template><button type="button" class="ghost" data-fm-purchase-add>+ Tambah item</button><p>Jumlah belian: <strong data-fm-purchase-total>RM 0.00</strong></p><p class="muted small">Simpan draft dahulu. Stok hanya berubah selepas penerimaan disahkan. Kos induk tidak berubah.</p><button name="do" value="purchase_create" type="submit">Simpan draft</button></form>';
+    }
+
+    public static function purchase(array $r,string $csrf,string $error=''): string
+    {
+        $html='<div class="row"><h2>Invoice '.fe($r['invoice_no']).'</h2><a class="fm-back" href="inventory.php?view=purchases">Kembali</a></div>'.($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
+            .'<section class="panel fm-card"><p><strong>'.fe($r['supplier']).'</strong> · '.fe($r['branch_name']).' · '.fe($r['invoice_date']).'</p><p>Status: '.fe(ucfirst($r['status'])).' · Oleh '.fe($r['created_name']).'</p>'
+            .($r['status']==='received'?'<p>Diterima: '.fe((string)$r['received_at']).' · '.fe((string)$r['received_name']).'</p>':'')
+            .'<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Qty</th><th>Kos/unit</th><th>Jumlah</th></tr></thead><tbody>';
+        foreach($r['lines'] as $l) $html.='<tr><td>'.fe($l['sku'].' · '.$l['name']).'</td><td>'.(int)$l['qty'].'</td><td>'.self::m((int)$l['cost_sen']).'</td><td>'.self::m((int)$l['qty']*(int)$l['cost_sen']).'</td></tr>';
+        $html.='</tbody></table></div><p><strong>'.(int)$r['units'].' unit · '.self::m((int)$r['total_sen']).'</strong></p>';
+        if($r['status']==='draft') {
+            $html.='<form method="post" action="inventory.php">'.self::hidden($csrf).self::act('purchase_receive',(int)$r['id']).'<label><input type="checkbox" name="confirm_receipt" value="1" required> Saya sahkan semua item dan kuantiti telah diterima di cawangan ini.</label><button type="submit">Sahkan &amp; masukkan stok</button></form>'
+                .'<form method="post" action="inventory.php">'.self::hidden($csrf).self::act('purchase_cancel',(int)$r['id']).'<label><input type="checkbox" name="confirm_cancel" value="1" required> Saya sahkan pembatalan draft.</label><button type="submit" class="ghost">Batalkan draft</button></form>';
+        }
+        return $html.'</section>';
+    }
+
     /** Margin = harga jual - kos; % = margin / harga jual (sama seperti borang Item baru). Dikira, tidak disimpan. */
     public static function marginPct(int $cost, int $price): ?float { return $price > 0 ? round(($price - $cost) * 100 / $price, 1) : null; }
     private static function margin(array $r): string
