@@ -141,8 +141,8 @@ final class FmInventoryPages
             $items[$k]['cells'][(int) $r['branch_id']] = $r;
             $items[$k]['total'] += max(0, (int) $r['available']);
         }
-        // V2.19.12 lajur ikut jadual item sistem lama (Bil, Item, Warna, Kod, Jenis, Brand, Kos, Harga, Margin, Jumlah, Status, Tindakan; Pointshop/Waranti/Point dibuang atas permintaan owner).
-        $html = '<div class="fm-table-wrap"><table class="fm-list fm-stock-item fm-stock-old"><thead><tr><th>Bil</th><th>Item</th><th>Warna</th><th>Kod item</th><th>Jenis</th><th>Brand</th>'
+        // V2.19.12 lajur ikut jadual item sistem lama (Bil, Item + kod/jenis/brand di bawah nama, Warna, Kos, Harga, Margin, Jumlah, Status, Tindakan; Pointshop/Waranti/Point dibuang atas permintaan owner).
+        $html = '<div class="fm-table-wrap"><table class="fm-list fm-stock-item fm-stock-old"><thead><tr><th>Bil</th><th>Item</th><th>Warna</th>'
             . ($manage ? '<th class="fm-num">Kos (RM)</th>' : '') . '<th class="fm-num">Harga (RM)</th>' . ($manage ? '<th class="fm-num">Margin (%)</th>' : '')
             . '<th>Jumlah</th><th>Status</th>' . ($manage ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
         $storeId = 0;
@@ -182,11 +182,9 @@ final class FmInventoryPages
             // Pautan item/tindakan guna baris Stor Utama jika ada (sumber stok), jika tidak baris pertama.
             $pid = (int) (($storeId && isset($it['cells'][$storeId])) ? $it['cells'][$storeId]['id'] : $r['id']);
             $html .= '<tr><td class="muted">' . ($offset + $n) . '</td>'
-                . '<td><a href="inventory.php?id=' . $pid . '"><strong>' . fe($r['name']) . '</strong></a></td>'
+                . '<td><a href="inventory.php?id=' . $pid . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe((string) $r['sku'])
+                    . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . (($r['brand'] ?? '') !== '' && $r['brand'] !== null ? ' · ' . fe((string) $r['brand']) : '') . '</span></td>'
                 . '<td>' . fe((string) ($r['colour'] ?? '') ?: '-') . '</td>'
-                . '<td class="fm-code">' . fe((string) $r['sku']) . '</td>'
-                . '<td>' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</td>'
-                . '<td>' . fe((string) ($r['brand'] ?? '') ?: '-') . '</td>'
                 . ($manage ? '<td class="fm-num">' . number_format((int) $r['cost_sen'] / 100, 2) . '</td>' : '')
                 . '<td class="fm-num">' . number_format((int) $r['price_sen'] / 100, 2) . '</td>'
                 . ($manage ? '<td class="fm-num">' . self::marginPctCell($r) . '</td>' : '')
