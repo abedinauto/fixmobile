@@ -104,6 +104,9 @@ check('V2.18 pergerakan stok awal hanya cawangan berstok', (int) $db->query("SEL
 check('V2.18 nombor id seterusnya naik', $p->nextItemNo() === $next + 1);
 $again = $p->create($owner, ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '25', 'brand' => 'apple'] + $qb);
 check('V2.18.3 item kedua dapat nombor seterusnya', $again['ok'] && $db->query('SELECT barcode FROM fm_v2_parts WHERE id = ' . (int) $again['id'])->fetchColumn() === $code('ZAP', $next + 1));
+$all = $p->create($owner, ['name' => 'ZZ Off', 'cost' => '1', 'price' => '2', 'brand' => 'nokia', 'all_branches' => '1']);
+check('V2.18.4 owner tanpa stok cawangan: item di semua cawangan, stok 0', $all['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_parts WHERE name = 'ZZ Off' AND qty = 0 AND branch_id IN ($A, $B, $C)")->fetchColumn() === 3);
+$db->exec("DELETE FROM fm_v2_parts WHERE name = 'ZZ Off'");
 $bad = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'promo' => 'abc', 'pointshop' => '1', 'point' => '-1', 'qty_b' . $A => 'x'] + $qb);
 check('V2.18 promo/point/kuantiti tidak sah ditolak', isset($bad['errors']['promo'], $bad['errors']['point'], $bad['errors']['qty_b' . $A]));
 $np = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'pointshop' => '1'] + $qb);

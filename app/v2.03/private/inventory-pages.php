@@ -107,7 +107,6 @@ final class FmInventoryPages
     private static function itemFields(array $old, array $errors, bool $withQty, array $branches = [], bool $owner = false, array $sug = [], int $nextBarcode = 0): string
     {
         $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
-        $v = static fn (string $k): string => fe((string) ($old[$k] ?? ''));
         $field = static fn (string $n, string $l, string $a = '', string $cls = '') => '<label' . ($cls !== '' ? ' class="' . $cls . '"' : '') . '>' . fe($l) . '<input name="' . $n . '" value="' . fe((string) ($old[$n] ?? '')) . '" ' . $a . '>' . $err($n) . '</label>';
         $list = static function (string $id, array $vals): string {
             $o = '';
@@ -135,20 +134,12 @@ final class FmInventoryPages
             . '<label>Pointshop' . self::select('pointshop', $yn, (string) ($old['pointshop'] ?? '0'), 'data-fm-pointshop') . '</label>'
             . $field('point', 'Point (wajib bila Pointshop Ya)', 'type="number" min="1" max="100000" placeholder="cth. 5" data-fm-point', 'fm-point')
             . '<label>Waranti (12 bulan)' . self::select('warranty', ['0' => 'Tidak', '12' => 'Ya, 12 bulan'], (string) ($old['warranty'] ?? '0')) . '</label>';
+        $html .= '</div>';
         if ($withQty) {
-            $html .= '<label>Jumlah stok<input value="" readonly tabindex="-1" data-fm-total placeholder="0"></label></div>';
-            if ($owner) {
-                $html .= '<h3 class="fm-item-h">Stok awal ikut cawangan</h3><div class="fm-item-grid fm-item-qty">';
-                foreach ($branches as $b) {
-                    $k = 'qty_b' . (int) $b['id'];
-                    $html .= '<label>' . fe((string) $b['name']) . '<input name="' . $k . '" value="' . $v($k) . '" type="number" min="0" max="100000" placeholder="0" data-fm-qty>' . $err($k) . '</label>';
-                }
-                $html .= '</div>';
-            } else {
-                $html .= '<div class="fm-item-grid">' . $field('qty', 'Stok awal (cawangan anda)', 'type="number" min="0" max="100000" placeholder="0" data-fm-qty') . '</div>';
-            }
-        } else {
-            $html .= '</div>';
+            // Stok awal ikut cawangan dibuang buat masa ini (permintaan owner 2026-12-10). Owner: item dicipta di semua cawangan dengan stok 0;
+            // stok ditambah kemudian melalui "Stok masuk". Admin/staf cawangan: stok awal cawangan sendiri.
+            $html .= $owner ? '<input type="hidden" name="all_branches" value="1"><p class="muted small">Item akan wujud di semua cawangan dengan stok 0. Tambah stok melalui "Stok masuk" di halaman item.</p>'
+                : '<div class="fm-item-grid">' . $field('qty', 'Stok awal (cawangan anda)', 'type="number" min="0" max="100000" placeholder="0"') . '</div>';
         }
         return $html . '<label>Gambar' . (!$withQty ? ' (baru, ganti gambar lama)' : '') . '<input type="file" name="image" accept="image/jpeg,image/png,image/webp">' . $err('image') . '<span class="muted small">JPG, PNG atau WEBP, maks 2 MB.</span></label>'
             . $list('fm-colours', $colours) . $list('fm-brands', $brands);
