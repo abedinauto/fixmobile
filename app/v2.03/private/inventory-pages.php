@@ -57,6 +57,9 @@ final class FmInventoryPages
         if (!$rows) {
             return $html . '<p class="muted">Tiada item.</p>';
         }
+        if ($owner && empty($f['branch'])) {
+            return $html . self::listByItem($rows, $branches);
+        }
         $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Kategori</th>' . ($owner ? '<th>Cawangan</th>' : '') . '<th>Harga</th><th>Tersedia</th><th>Ditempah</th><th>Min</th><th>Status</th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $html .= '<tr><td><a href="inventory.php?id=' . (int) $r['id'] . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe($r['sku']) . ($r['barcode'] !== null ? ' · ' . fe($r['barcode']) : '') . '</span></td>'
@@ -68,6 +71,45 @@ final class FmInventoryPages
                 . '<td>' . (int) $r['min_qty'] . '</td><td>' . self::level($r) . '</td></tr>';
         }
         return $html . '</tbody></table></div>';
+    }
+
+    /**
+     * Owner, semua cawangan: satu baris setiap item (ikut SKU), stok tersedia setiap cawangan dalam lajur sendiri.
+     * Klik nombor cawangan untuk buka item di cawangan itu. Kuning = bawah minimum, merah = habis, "–" = tiada di cawangan itu.
+     * @param list<array<string,mixed>> $rows @param list<array<string,mixed>> $branches
+     */
+    private static function listByItem(array $rows, array $branches): string
+    {
+        $items = [];
+        foreach ($rows as $r) {
+            $k = (string) $r['sku'];
+            $items[$k] ??= ['r' => $r, 'cells' => [], 'total' => 0];
+            $items[$k]['cells'][(int) $r['branch_id']] = $r;
+            $items[$k]['total'] += max(0, (int) $r['available']);
+        }
+        $html = '<div class="fm-table-wrap"><table class="fm-list fm-matrix fm-stock-item"><thead><tr><th>Item</th><th>Harga</th><th>Jumlah</th>';
+        foreach ($branches as $b) {
+            $html .= '<th>' . fe((string) $b['name']) . '</th>';
+        }
+        $html .= '</tr></thead><tbody>';
+        foreach ($items as $it) {
+            $r = $it['r'];
+            $html .= '<tr><td><a href="inventory.php?id=' . (int) $r['id'] . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe($r['sku'])
+                . ($r['barcode'] !== null && $r['barcode'] !== $r['sku'] ? ' · ' . fe($r['barcode']) : '') . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</span></td>'
+                . '<td>' . self::m((int) $r['price_sen']) . '</td><td class="fm-cell fm-total"><strong>' . $it['total'] . '</strong></td>';
+            foreach ($branches as $b) {
+                $c = $it['cells'][(int) $b['id']] ?? null;
+                if ($c === null) {
+                    $html .= '<td class="fm-cell muted">–</td>';
+                    continue;
+                }
+                $a = (int) $c['available'];
+                $cls = $a <= 0 ? 'out' : ($a <= (int) $c['min_qty'] ? 'low' : '');
+                $html .= '<td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="' . fe((string) $b['name']) . '">' . $a . '</a></td>';
+            }
+            $html .= '</tr>';
+        }
+        return $html . '</tbody></table></div><p class="muted small">Stok tersedia setiap cawangan. Kuning = bawah stok minimum, merah = habis, "–" = tiada di cawangan itu. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';
     }
 
     /** @param array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>} $mx */
