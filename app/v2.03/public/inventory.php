@@ -37,7 +37,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.16-sticker-price"></head><body class="fm-item-sticker-body">
-    <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php?id=<?=$id?>">Kembali ke item</a><h2>Cetak sticker</h2>
+    <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
     <p class="muted small">Harga jualan sentiasa dipaparkan.</p><button type="submit">Kemas kini preview</button></form>
