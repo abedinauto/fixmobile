@@ -29,6 +29,27 @@ final class FmInventoryPages
     }
 
 
+
+    public static function stockHistory(array $data,array $f,array $branches): string
+    {
+        $v=static fn(string $k):string=>fe((string)($f[$k]??''));
+        $opts=[0=>'Semua cawangan'];foreach($branches as $b)$opts[(int)$b['id']]=$b['name'];
+        $html='<div class="row"><h2>Sejarah Stok Masuk</h2><a class="fm-back" href="inventory.php">Kembali ke stok</a></div>'
+            .'<form method="get" action="inventory.php" class="panel fm-card"><input type="hidden" name="view" value="stock_history"><div class="fm-item-grid"><label>Cawangan'.self::select('branch',$opts,(string)($f['branch']??0)).'</label><label>Dari<input type="date" name="from" value="'.$v('from').'"></label><label>Hingga<input type="date" name="to" value="'.$v('to').'"></label><label>Sumber'.self::select('source',[''=>'Semua','invoice'=>'Invoice supplier','manual'=>'Manual / lama'],(string)($f['source']??'')).'</label><label class="fm-span4">Cari item, supplier, invoice atau staf<input name="q" maxlength="120" value="'.$v('q').'"></label></div><button type="submit">Tapis</button></form>'
+            .($data['error']!==''?'<p class="error">'.fe($data['error']).'</p>':'')
+            .'<p><strong>'.(int)$data['total'].' rekod · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Kos/unit</th><th>Staf</th></tr></thead><tbody>';
+        foreach($data['rows'] as $r){
+            $source=$r['purchase_id']!==null?'<a href="inventory.php?purchase='.(int)$r['purchase_id'].'">'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']):'Manual / lama'.(!empty($r['note'])?' · '.fe($r['note']):'');
+            $html.='<tr><td>'.fe($r['created_at']).'</td><td>'.fe($r['branch_name']).'</td><td><a href="inventory.php?id='.(int)$r['part_id'].'">'.fe($r['sku'].' · '.$r['name']).'</a></td><td>+'.(int)$r['qty_change'].'</td><td>'.$source.'</td><td>'.($r['purchase_id']!==null?self::m((int)$r['cost_sen']):'–').'</td><td>'.fe($r['username']).'</td></tr>';
+        }
+        $html.=(!$data['rows']?'<tr><td colspan="7">Tiada rekod stok masuk.</td></tr>':'').'</tbody></table></div><p class="muted small">Kos bagi stok masuk manual/lama tidak direka. Rekod pindah stok dan pelarasan negatif tidak termasuk.</p><div class="row">';
+        foreach([-1=>'Sebelum',1=>'Seterusnya'] as $step=>$label){
+            $p=(int)$data['page']+$step;
+            if($p>=1&&$p<=(int)$data['pages'])$html.='<a class="btn ghost" href="inventory.php?'.fe(http_build_query(['view'=>'stock_history','page'=>$p]+$f)).'">'.$label.'</a>';
+        }
+        return $html.'<span>Halaman '.(int)$data['page'].' / '.(int)$data['pages'].'</span></div>';
+    }
+
     public static function purchases(array $rows): string
     {
         $html='<div class="row"><h2>Belian Supplier</h2><a class="btn" href="inventory.php?view=purchase_new">+ Invoice belian</a></div><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No. invoice</th><th>Pembekal</th><th>Cawangan</th><th>Tarikh</th><th>Unit</th><th>Jumlah</th><th>Status</th></tr></thead><tbody>';
