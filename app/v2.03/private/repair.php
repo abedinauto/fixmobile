@@ -1528,6 +1528,14 @@ final class FmParts
 
     /** Item induk setiap halaman senarai Stok (V2.19.7 paging: 12k+ item dari sistem lama). */
     public const PER_PAGE = 25;
+    /** Pilihan "Papar N" (V2.19.12). */
+    public const PER_OPTIONS = [10, 25, 50, 100];
+
+    public static function perPage(array $f): int
+    {
+        $n = (int) ($f['per'] ?? 0);
+        return in_array($n, self::PER_OPTIONS, true) ? $n : self::PER_PAGE;
+    }
 
     /**
      * Senarai inventori dengan stok ditempah dan tersedia, satu halaman item induk (semua baris cawangan item itu).
@@ -1577,9 +1585,10 @@ final class FmParts
         $cnt = $this->db->prepare('SELECT COUNT(DISTINCT p.item_id)' . $base);
         $cnt->execute($params);
         $total = (int) $cnt->fetchColumn();
-        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $per = self::perPage($f);
+        $pages = max(1, (int) ceil($total / $per));
         $page = min(max(1, (int) ($f['page'] ?? 1)), $pages);
-        $ids = $this->db->prepare('SELECT p.item_id' . $base . ' GROUP BY p.item_id ORDER BY MIN(it.name), p.item_id LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $ids = $this->db->prepare('SELECT p.item_id' . $base . ' GROUP BY p.item_id ORDER BY MIN(it.name), p.item_id LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per));
         $ids->execute($params);
         $idList = array_map('intval', $ids->fetchAll(PDO::FETCH_COLUMN));
         if (!$idList) {
