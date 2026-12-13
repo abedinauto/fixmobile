@@ -132,6 +132,7 @@ check('V2.19.2 amaran tetap: 0 = tiada stok, 1 = rendah, 2+ = OK', FmParts::leve
 check('V2.19.2 penapis rendah: hanya stok 1 (bukan 0)', count(array_filter($p->inventory($owner, ['low' => true, 'q' => 'ZZ']), static fn ($x): bool => (int) $x['available'] !== 1)) === 0);
 check('V2.19 SKU sama tidak boleh dicipta dua kali', isset($p->create($adB, ['sku' => 'ZZ-LCD', 'name' => 'Lain', 'cost' => '1', 'price' => '2'])['errors']['sku']));
 check('V2.19.1 margin % = (jual - kos) / jual', FmInventoryPages::marginPct(3000, 8500) === 64.7 && FmInventoryPages::marginPct(100, 0) === null && FmInventoryPages::marginPct(2000, 1000) === -100.0);
+check('V2.19.3 kod cawangan ringkas', FmParts::branchCode('Kubang Kerian') === 'KBK' && FmParts::branchCode('Kuala Krai') === 'KK' && FmParts::branchCode('Cheras') === 'CHR' && FmParts::branchCode('Bukit Mertajam') === 'BM' && FmParts::branchCode('Xiaomi') === 'XIA');
 check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);
 check('V2.18 fail bukan gambar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_OK, 'tmp_name' => __FILE__, 'size' => 100], $e); return isset($e['image']); })());
 check('V2.18 gambar terlalu besar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_INI_SIZE, 'tmp_name' => '', 'size' => 0], $e); return ($e['image'] ?? '') === 'Gambar terlalu besar (maks 2 MB).'; })());
