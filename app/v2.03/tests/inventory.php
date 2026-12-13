@@ -132,6 +132,7 @@ check('V2.19.2 amaran tetap: 0 = tiada stok, 1 = rendah, 2+ = OK', FmParts::leve
 check('V2.19.2 penapis rendah: hanya stok 1 (bukan 0)', count(array_filter($p->inventory($owner, ['low' => true, 'q' => 'ZZ']), static fn ($x): bool => (int) $x['available'] !== 1)) === 0);
 check('V2.19 SKU sama tidak boleh dicipta dua kali', isset($p->create($adB, ['sku' => 'ZZ-LCD', 'name' => 'Lain', 'cost' => '1', 'price' => '2'])['errors']['sku']));
 check('V2.19.1 margin % = (jual - kos) / jual', FmInventoryPages::marginPct(3000, 8500) === 64.7 && FmInventoryPages::marginPct(100, 0) === null && FmInventoryPages::marginPct(2000, 1000) === -100.0);
+check('V2.19.5 Stor Utama = MAIN', FmParts::branchCode('Stor Utama') === 'MAIN');
 check('V2.19.3 kod cawangan ringkas', FmParts::branchCode('Kubang Kerian') === 'KBK' && FmParts::branchCode('Kuala Krai') === 'KK' && FmParts::branchCode('Cheras') === 'CHR' && FmParts::branchCode('Bukit Mertajam') === 'BM' && FmParts::branchCode('Xiaomi') === 'XIA');
 $dq = static fn (int $id): array => array_map('intval', $db->query('SELECT qty, defect_qty FROM fm_v2_parts WHERE id = ' . $id)->fetch(PDO::FETCH_NUM));
 [$q0, $d0] = $dq((int) $byB[$A]['id']);

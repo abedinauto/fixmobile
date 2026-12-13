@@ -308,6 +308,6 @@ final class FmTransfers
     /** @return list<array{id:int,name:string}> */
     public function allBranches(): array
     {
-        return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+        return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY ' . FmParts::BRANCH_ORDER)->fetchAll();
     }
 }

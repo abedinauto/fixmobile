@@ -71,3 +71,7 @@ Order: stop cron, import the SQL via phpMyAdmin (runtime user lacks ALTER), rein
 ## V2.19.4 Stok defect runner update
 
 No new public files. Adds `sql/testing-defect.sql` (never run by the runner): one column `fm_v2_parts.defect_qty` (unit rosak per cawangan). Preflight now checks it. Import via phpMyAdmin with cron stopped, reinstall the runner and confirm `grep -c testing-defect.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `bash ~/fixmobile-deploy/sync-php.sh --check` and `--apply`, restore cron. Code before this release ignores the extra column, so importing first is safe.
+
+## V2.19.5 Stor Utama runner update
+
+No new public files. Adds `sql/testing-store.sql` (never run by the runner): inserts the branch `Stor Utama` (only if missing) and a qty-0 stock row for every existing item there. Safe to run twice. Import via phpMyAdmin after `testing-item-master.sql` and `testing-defect.sql`, then reinstall the runner (`grep -c testing-store.sql ~/fixmobile-deploy/sync-php.sh` = 1), `--check`, `--apply`, restore cron.
