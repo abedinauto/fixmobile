@@ -58,7 +58,7 @@ final class FmInventoryPages
             return $html . '<p class="muted">Tiada item.</p>';
         }
         if ($owner && empty($f['branch'])) {
-            return $html . self::listByItem($rows, $branches);
+            return $html . self::listByItem($rows, $branches, $manage);
         }
         $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Kategori</th>' . ($owner ? '<th>Cawangan</th>' : '') . '<th>Harga</th><th>Tersedia</th><th>Ditempah</th><th>Min</th><th>Status</th></tr></thead><tbody>';
         foreach ($rows as $r) {
@@ -78,7 +78,7 @@ final class FmInventoryPages
      * Klik nombor cawangan untuk buka item di cawangan itu. Kuning = bawah minimum, merah = habis, "–" = tiada di cawangan itu.
      * @param list<array<string,mixed>> $rows @param list<array<string,mixed>> $branches
      */
-    private static function listByItem(array $rows, array $branches): string
+    private static function listByItem(array $rows, array $branches, bool $manage = false): string
     {
         $items = [];
         foreach ($rows as $r) {
@@ -105,11 +105,33 @@ final class FmInventoryPages
                 }
                 $a = (int) $c['available'];
                 $cls = $a <= 0 ? 'out' : ($a <= (int) $c['min_qty'] ? 'low' : '');
-                $html .= '<td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="' . fe((string) $b['name']) . '">' . $a . '</a></td>';
+                $html .= '<td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="' . fe((string) $b['name']) . '" data-fm-cell data-id="' . (int) $c['id'] . '"'
+                    . ' data-item="' . fe((string) $r['name']) . '" data-sku="' . fe((string) $r['sku']) . '" data-branch="' . fe((string) $b['name']) . '" data-qty="' . (int) $c['qty'] . '"'
+                    . ' data-avail="' . $a . '" data-reserved="' . (int) $c['reserved'] . '" data-min="' . (int) $c['min_qty'] . '">' . $a . '</a></td>';
             }
             $html .= '</tr>';
         }
-        return $html . '</tbody></table></div><p class="muted small">Stok tersedia setiap cawangan. Kuning = bawah stok minimum, merah = habis, "–" = tiada di cawangan itu. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';
+        $html .= '</tbody></table></div>' . ($manage ? self::cellModal() : '');
+        return $html . '<p class="muted small">Stok tersedia setiap cawangan. Kuning = bawah stok minimum, merah = habis, "–" = tiada di cawangan itu. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';
+    }
+
+    /**
+     * V2.18.8 pop-up stok cawangan (owner): klik sel stok dalam senarai -> Stok masuk / Pelarasan untuk item di cawangan itu tanpa tukar halaman.
+     * fm.js isi nama, cawangan, stok dan id. Tanpa JS, sel terus buka halaman item. Pelayan semak kebenaran + CSRF seperti biasa.
+     */
+    private static function cellModal(): string
+    {
+        $h = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="" data-fm-c-id><input type="hidden" name="back" value="list">';
+        return '<dialog class="fm-modal fm-cell-modal" data-fm-cell-modal aria-labelledby="fm-c-h"><div class="fm-section-head"><h3 id="fm-c-h" data-fm-c-title></h3><button type="button" class="ghost" data-fm-c-close aria-label="Tutup">&#10005;</button></div>'
+            . '<p class="muted small" data-fm-c-sub></p>'
+            . '<div class="fm-adv-auto"><div><span class="muted small">Stok</span><strong data-fm-c-qty></strong></div><div><span class="muted small">Tersedia</span><strong data-fm-c-avail></strong></div><div><span class="muted small">Ditempah repair</span><strong data-fm-c-res></strong></div><div><span class="muted small">Minimum</span><strong data-fm-c-min></strong></div></div>'
+            . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="stock_in">' . $h . '<h4>Stok masuk</h4>'
+            . '<div class="fm-2"><label>Kuantiti<input name="qty" type="number" min="1" max="100000" required></label><label>No. invois<input name="invoice" maxlength="40"></label></div>'
+            . '<label>Pembekal<input name="supplier" maxlength="80"></label><button type="submit">Tambah stok</button></form>'
+            . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="adjust">' . $h . '<h4>Pelarasan <span class="muted small">rosak, hilang, kiraan</span></h4>'
+            . '<div class="fm-2"><label>Tambah / tolak<input name="change" type="number" min="-100000" max="100000" required placeholder="cth. -1"></label><label>Sebab<input name="note" maxlength="200" required></label></div>'
+            . '<button type="submit" class="ghost">Laraskan</button></form>'
+            . '<p><a href="#" data-fm-c-open>Buka halaman penuh item &rarr;</a></p></dialog>';
     }
 
     /** @param array{branches:list<array<string,mixed>>,rows:list<array<string,mixed>>} $mx */
