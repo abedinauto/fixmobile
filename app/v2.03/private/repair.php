@@ -71,7 +71,7 @@ final class FmRepair
     private const TRANSITIONS = [
         'received' => ['repairing', 'diagnosing', 'waiting_parts', 'cancelled'],
         'diagnosing' => ['waiting_parts', 'repairing', 'rejected', 'cancelled'],
-        'waiting_parts' => ['repairing', 'rejected', 'cancelled'],
+        'waiting_parts' => ['repairing', 'ready', 'rejected', 'cancelled'],
         'repairing' => ['ready', 'waiting_parts', 'rejected', 'cancelled'],
         'ready' => ['collected', 'repairing'],
         'rejected' => ['collected', 'repairing'],
@@ -85,7 +85,8 @@ final class FmRepair
     public static function smartReport(string $to, array $tags, string $note): array
     {
         $note = trim($note);
-        if (in_array($to, ['rejected', 'cancelled'], true) && $note === '') return ['ok'=>false, 'error'=>'Nyatakan sebab dalam catatan.'];
+        $manual = array_filter(preg_split('/\r\n|\r|\n/', $note), static fn(string $line): bool => trim($line) !== '' && !in_array(trim($line), self::REPORT_TAGS, true));
+        if (in_array($to, ['rejected', 'cancelled'], true) && !$manual) return ['ok'=>false, 'error'=>'Nyatakan sebab dalam catatan.'];
         $tags = array_values(array_intersect(self::REPORT_TAGS, array_filter($tags, 'is_string')));
         $report = implode(', ', $tags) . ($tags && $note !== '' ? ' — ' : '') . $note;
         if (mb_strlen($report) > 500) return ['ok'=>false, 'error'=>'Jumlah laporan dan catatan maksimum 500 aksara.'];
