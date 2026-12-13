@@ -74,6 +74,8 @@ check('picker escapes labels', !str_contains($picker,'<script>') && str_contains
 check('picker add only in-stock', substr_count($picker,'name="part_id"') === 1 && str_contains($picker,'max="2"') && str_contains($picker,'Stok habis'));
 check('picker image uses existing route', str_contains($picker,'inventory.php?img=5') && !str_contains($picker,'inventory.php?img=6'));
 check('picker selected total and removal', str_contains($picker,'300.00') && str_contains($picker,'name="rp" value="9"') && str_contains($picker,'fake-csrf'));
+check('picker editable unit price', str_contains($picker, 'part_price') && str_contains($picker, 'name="unit_price"') && str_contains($picker, 'value="150.00"'));
+check('picker rejected hides price control', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'rejected']),$selected,$catalog,'fake','grid','',1),'name="unit_price"'));
 check('picker list mode', str_contains(FmRepairPages::partPicker($owner,$ticket,[],$catalog,'fake','list','',1),'fm-picker-list'));
 check('picker forbidden controls', !str_contains(FmRepairPages::partPicker(['role'=>'owner','active'=>0],$ticket,[],$catalog,'fake','grid','',1),'<form'));
 check('picker closed controls', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'collected']),[],$catalog,'fake','grid','',1),'<form'));
@@ -150,6 +152,14 @@ check('stok tersedia tolak tempahan', (int) $svc->availableParts($svc->find($a, 
 check('stok tidak cukup ditolak (ambil kira tempahan)', $svc->addPart($a, $idA, $p1['id'], 2)['ok'] === false && $qty($p1['id']) === 3);
 check('jumlah alat ganti', $svc->summary($idA)['parts_sen'] === 40000);
 $rpId = (int) $svc->parts($idA)[0]['id'];
+check('harga khas: akses cawangan lain ditolak', !$svc->setPartPrice($b,$idA,$rpId,'180')['ok']);
+check('harga khas: peranan tidak sah ditolak', $forbidden(fn () => $svc->setPartPrice($weird,$idA,$rpId,'180')));
+check('harga khas: item tiket lain ditolak', !$svc->setPartPrice($a,$idB,$rpId,'180')['ok']);
+check('harga khas: kosong dan negatif ditolak', !$svc->setPartPrice($a,$idA,$rpId,'')['ok'] && !$svc->setPartPrice($a,$idA,$rpId,'-1')['ok']);
+check('harga khas: tidak kurang daripada deposit', !$svc->setPartPrice($a,$idA,$rpId,'10')['ok']);
+check('harga khas: jumlah dan baki dikira', $svc->setPartPrice($a,$idA,$rpId,'180')['ok'] && $svc->summary($idA)['parts_sen'] === 36000 && $svc->summary($idA)['balance_sen'] === 30950);
+check('harga khas: inventori dan stok kekal', $qty($p1['id']) === 3 && (int)$db->query('SELECT price_sen FROM fm_v2_parts WHERE id = '.(int)$p1['id'])->fetchColumn() === 20000);
+check('harga khas: boleh betulkan harga', $svc->setPartPrice($a,$idA,$rpId,'200')['ok']);
 check('staff lain tidak boleh buang alat ganti (IDOR)', $svc->removePart($b, $idA, $rpId)['ok'] === false && $qty($p1['id']) === 3);
 check('buang tempahan tidak ubah stok', $svc->removePart($a, $idA, $rpId)['ok'] && $qty($p1['id']) === 3 && $svc->addPart($a, $idA, $p1['id'], 2)['ok']);
 $psvc->adjust($mgr, $p1['id'], -2, 'set semula ujian');
@@ -178,6 +188,7 @@ check('Siap semula tidak tolak dua kali', $svc->changeStatus($a, $idA, 'repairin
 check('tidak boleh ambil jika ada baki', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
 check('bayar baki', $svc->addPayment($a, $idA, 'payment', 'ewallet', '399.50', 'TNG123')['ok'] && $svc->summary($idA)['balance_sen'] === 0);
 check('ambil selepas jelas', $svc->changeStatus($a, $idA, 'collected')['ok']);
+check('harga khas: tiket selesai dikunci', !$svc->setPartPrice($a,$idA,(int)$svc->parts($idA)[0]['id'],'200')['ok']);
 check('tiket ditutup: tiada perubahan alat ganti / upah', $svc->addPart($a, $idA, $p1['id'], 1)['ok'] === false && $svc->setLabour($a, $idA, '1')['ok'] === false);
 
 check('staff tidak boleh batal', $forbidden(fn () => $svc->changeStatus($b, $idB, 'cancelled', 'x')));
