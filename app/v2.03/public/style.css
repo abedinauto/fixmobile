@@ -296,3 +296,5 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-stock-old{font-size:12.5px}.fm-stock-old th,.fm-stock-old td{padding:8px 5px}.fm-stock-old th{font-size:11px}.fm-stock-old td:nth-child(2){min-width:160px}
 .fm-stock-old td:nth-child(3){white-space:normal;overflow-wrap:anywhere;max-width:none;width:64px}.fm-stock-old td.fm-stock-acts{width:1%}
 table.fm-stock-old td:nth-child(3){min-width:0}table.fm-stock-old td.fm-stock-acts{text-align:left}
+/* V2.19.13 lajur Bil sempit */
+table.fm-stock-old th:first-child,table.fm-stock-old td:first-child{width:34px;min-width:0;max-width:40px;padding-left:10px;padding-right:2px;text-align:left}
