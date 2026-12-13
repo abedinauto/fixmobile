@@ -1,0 +1,35 @@
+name: Isolated repair price tests
+on:
+  push:
+    branches: [test-repair-ticket-custom-price]
+permissions:
+  contents: read
+jobs:
+  repair-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install local test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mariadb-server php-cli php-mysql php-mbstring php-xml
+          sudo systemctl start mariadb
+      - name: PHP lint and synthetic database tests
+        working-directory: app/v2.03
+        run: |
+          set -euo pipefail
+          php -v
+          find public private tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          pw=$(openssl rand -hex 24)
+          sudo mariadb -e "CREATE DATABASE fixmobil_ai_test; CREATE USER 'fixmobil_ai_user'@'localhost' IDENTIFIED BY '$pw'; GRANT SELECT,INSERT,UPDATE,DELETE ON fixmobil_ai_test.* TO 'fixmobil_ai_user'@'localhost';"
+          for s in auth repair repair-flow inventory staff-profiles staff-record staff-positions staff-requests warranty pos items; do
+            sudo mariadb fixmobil_ai_test < "sql/testing-$s.sql"
+          done
+          umask 077
+          printf '{"database":"fixmobil_ai_test","username":"fixmobil_ai_user","password":"%s"}' "$pw" > private/config.local.json
+          trap 'rm -f private/config.local.json' EXIT
+          for t in unit staff navigation repair inventory pos; do
+            php "tests/$t.php" | tee "/tmp/fm-$t.log"
+            if grep -q 'SKIP integrasi' "/tmp/fm-$t.log"; then exit 1; fi
+          done
