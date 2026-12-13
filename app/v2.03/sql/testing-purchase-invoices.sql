@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS `fixmobil_ai_test`.`fm_v2_purchase_lines` (
  name VARCHAR(120) NOT NULL,
  qty INT UNSIGNED NOT NULL,
  cost_sen INT UNSIGNED NOT NULL,
+ movement_id BIGINT UNSIGNED NULL,
+ UNIQUE KEY uq_fm_purchase_movement (movement_id),
  UNIQUE KEY uq_fm_purchase_line (invoice_id,part_id),
  FOREIGN KEY (invoice_id) REFERENCES `fixmobil_ai_test`.`fm_v2_purchase_invoices`(id),
  FOREIGN KEY (part_id) REFERENCES `fixmobil_ai_test`.`fm_v2_parts`(id),
