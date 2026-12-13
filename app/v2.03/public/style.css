@@ -323,8 +323,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-item-sticker-body{background:#17181b;color:#eee}
 .fm-item-sticker-controls{max-width:520px;margin:24px auto;padding:16px}
 .fm-item-sticker-controls form{margin-bottom:12px}
-.fm-item-sticker-controls .fm-item-sticker-check{display:flex;align-items:center;gap:8px}
-.fm-item-sticker-controls .fm-item-sticker-check input{width:auto}
 .fm-item-sticker-sheet{display:flex;flex-direction:column;align-items:center;gap:12px;padding-bottom:24px}
 .fm-item-sticker-label{width:50mm;height:25mm;padding:1.25mm 1mm;box-sizing:border-box;background:#fff;color:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25mm;font:8pt/1.1 Arial,sans-serif;overflow:hidden;flex-shrink:0;text-align:center}
 .fm-item-sticker-brand{font-size:7pt;flex:none}
