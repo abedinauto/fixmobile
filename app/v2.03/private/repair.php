@@ -79,6 +79,19 @@ final class FmRepair
         'cancelled' => [],
     ];
 
+    public const REPORT_TAGS = ['LCD SET', 'BATTERY', 'PORT CAS', 'TROUBLESHOOT', 'TEST OK', 'WAITING PART'];
+
+    /** Allowlisted quick reports plus free text, recorded in existing status history. */
+    public static function smartReport(string $to, array $tags, string $note): array
+    {
+        $note = trim($note);
+        if (in_array($to, ['rejected', 'cancelled'], true) && $note === '') return ['ok'=>false, 'error'=>'Nyatakan sebab dalam catatan.'];
+        $tags = array_values(array_intersect(self::REPORT_TAGS, array_filter($tags, 'is_string')));
+        $report = implode(', ', $tags) . ($tags && $note !== '' ? ' — ' : '') . $note;
+        if (mb_strlen($report) > 500) return ['ok'=>false, 'error'=>'Jumlah laporan dan catatan maksimum 500 aksara.'];
+        return ['ok'=>true, 'note'=>$report];
+    }
+
     public const FINAL = ['collected', 'cancelled'];
     public const METHODS = ['cash' => 'Tunai', 'card' => 'Kad', 'transfer' => 'Pindahan bank', 'ewallet' => 'E-wallet'];
     /** Anggaran masa repair. Nilai = minit; 'pkg' ikut pakej; 'today' = hari ini jam 9 malam. */
@@ -325,7 +338,7 @@ final class FmRepair
      * @param array<string,mixed> $user
      * @return array{ok:bool,error?:string}
      */
-    public function changeStatus(array $user, int $id, string $to, string $note = ''): array
+    public function changeStatus(array $user, int $id, string $to, string $note = '', ?string $expected = null): array
     {
         fm_require($user, 'repair.update');
         if ($to === 'cancelled') {
@@ -343,6 +356,10 @@ final class FmRepair
                 return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
             }
             $from = (string) $repair['status'];
+            if ($expected !== null && $expected !== $from) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Status sudah berubah. Semak status semasa dan cuba lagi.'];
+            }
             if (!in_array($to, self::nextStatuses($from), true)) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Perubahan status tidak dibenarkan.'];
