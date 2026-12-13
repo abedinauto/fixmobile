@@ -257,3 +257,26 @@
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   })(ds[j]);
 })();
+
+// Smart status: normal links work if dialog API or JavaScript is unavailable.
+(function () {
+  document.querySelectorAll('[data-fm-smart-open]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var d = document.getElementById(a.getAttribute('data-fm-smart-open'));
+      if (!d || typeof d.showModal !== 'function') return;
+      e.preventDefault(); d.showModal();
+    });
+  });
+  document.querySelectorAll('.fm-smart-dialog').forEach(function (d) {
+    var b = d.querySelector('[data-fm-smart-close]');
+    if (b) b.addEventListener('click', function () { d.close(); });
+  });
+  document.querySelectorAll('[data-fm-smart-form]').forEach(function (f) {
+    var note = f.querySelector('[name="note"]');
+    function sync() {
+      var s = f.querySelector('[name="status"]:checked');
+      note.required = !!s && (s.value === 'rejected' || s.value === 'cancelled');
+    }
+    f.addEventListener('change', sync); sync();
+  });
+})();

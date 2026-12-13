@@ -123,6 +123,10 @@ check('V2.18 kemas kini medan tambahan', $p->update($owner, (int) $byB[$A]['id']
 check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);
 check('V2.18 fail bukan gambar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_OK, 'tmp_name' => __FILE__, 'size' => 100], $e); return isset($e['image']); })());
 check('V2.18 gambar terlalu besar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_INI_SIZE, 'tmp_name' => '', 'size' => 0], $e); return ($e['image'] ?? '') === 'Gambar terlalu besar (maks 2 MB).'; })());
+$single = $p->create($adA, ['name'=>'ZZ Single Code', 'barcode'=>'zz-code-123', 'price'=>'20']);
+check('kod item tunggal manual', $single['ok'] && $p->find($adA,$single['id'])['sku'] === 'ZZ-CODE-123' && $p->find($adA,$single['id'])['barcode'] === 'ZZ-CODE-123');
+check('kod item boleh dicari', count($p->inventory($adA,['q'=>'ZZ-CODE-123'])) === 1);
+check('kod lama kekal selepas kemas kini tanpa barcode', $p->update($adA,$lcdA,['name'=>'LCD Ujian 2','price'=>'190','category'=>'part'])['ok'] && $p->find($adA,$lcdA)['barcode'] === 'ZZ1234');
 } finally {
     $cleanup();
 }
