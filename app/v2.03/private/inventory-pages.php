@@ -87,32 +87,42 @@ final class FmInventoryPages
             $items[$k]['cells'][(int) $r['branch_id']] = $r;
             $items[$k]['total'] += max(0, (int) $r['available']);
         }
-        $html = '<div class="fm-table-wrap"><table class="fm-list fm-matrix fm-stock-item"><thead><tr><th>Item</th><th>Harga</th><th>Jumlah</th>';
-        foreach ($branches as $b) {
-            $html .= '<th>' . fe((string) $b['name']) . '</th>';
-        }
-        $html .= '</tr></thead><tbody>';
+        $html = '<div class="fm-table-wrap"><table class="fm-list fm-stock-item"><thead><tr><th>Item</th><th>Harga</th><th>Jumlah</th><th>Cawangan</th></tr></thead><tbody>';
+        $dialogs = '';
+        $n = 0;
         foreach ($items as $it) {
             $r = $it['r'];
-            $html .= '<tr><td><a href="inventory.php?id=' . (int) $r['id'] . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe($r['sku'])
-                . ($r['barcode'] !== null && $r['barcode'] !== $r['sku'] ? ' · ' . fe($r['barcode']) : '') . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</span></td>'
-                . '<td>' . self::m((int) $r['price_sen']) . '</td><td class="fm-cell fm-total"><strong>' . $it['total'] . '</strong></td>';
+            $n++;
+            $out = 0;
+            $low = 0;
+            $list = '';
             foreach ($branches as $b) {
                 $c = $it['cells'][(int) $b['id']] ?? null;
                 if ($c === null) {
-                    $html .= '<td class="fm-cell muted">–</td>';
+                    $list .= '<tr><td>' . fe((string) $b['name']) . '</td><td class="fm-cell muted" colspan="3">tiada di cawangan ini</td></tr>';
                     continue;
                 }
                 $a = (int) $c['available'];
                 $cls = $a <= 0 ? 'out' : ($a <= (int) $c['min_qty'] ? 'low' : '');
-                $html .= '<td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="' . fe((string) $b['name']) . '" data-fm-cell data-id="' . (int) $c['id'] . '"'
+                $out += $a <= 0 ? 1 : 0;
+                $low += $cls === 'low' ? 1 : 0;
+                $list .= '<tr><td>' . fe((string) $b['name']) . '</td><td class="fm-cell ' . $cls . '"><a href="inventory.php?id=' . (int) $c['id'] . '" title="Stok masuk / pelarasan" data-fm-cell data-id="' . (int) $c['id'] . '"'
                     . ' data-item="' . fe((string) $r['name']) . '" data-sku="' . fe((string) $r['sku']) . '" data-branch="' . fe((string) $b['name']) . '" data-qty="' . (int) $c['qty'] . '"'
-                    . ' data-avail="' . $a . '" data-reserved="' . (int) $c['reserved'] . '" data-min="' . (int) $c['min_qty'] . '">' . $a . '</a></td>';
+                    . ' data-avail="' . $a . '" data-reserved="' . (int) $c['reserved'] . '" data-min="' . (int) $c['min_qty'] . '">' . $a . '</a></td>'
+                    . '<td class="fm-num">' . (int) $c['reserved'] . '</td><td class="fm-num">' . (int) $c['min_qty'] . '</td></tr>';
             }
-            $html .= '</tr>';
+            $summary = count($it['cells']) . ' cawangan' . ($out ? ' · ' . $out . ' habis' : '') . ($low ? ' · ' . $low . ' rendah' : '');
+            $html .= '<tr><td><a href="inventory.php?id=' . (int) $r['id'] . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe($r['sku'])
+                . ($r['barcode'] !== null && $r['barcode'] !== $r['sku'] ? ' · ' . fe($r['barcode']) : '') . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</span></td>'
+                . '<td>' . self::m((int) $r['price_sen']) . '</td><td class="fm-total"><strong>' . $it['total'] . '</strong></td>'
+                . '<td><a class="fm-branch-btn" href="inventory.php?view=matrix&amp;q=' . rawurlencode((string) $r['sku']) . '" data-fm-branches="fm-br-' . $n . '">' . fe($summary) . '</a></td></tr>';
+            $dialogs .= '<dialog class="fm-modal fm-branch-modal" id="fm-br-' . $n . '" aria-labelledby="fm-br-h' . $n . '"><div class="fm-section-head"><h3 id="fm-br-h' . $n . '">' . fe((string) $r['name']) . '</h3>'
+                . '<button type="button" class="ghost" data-fm-br-close aria-label="Tutup">&#10005;</button></div>'
+                . '<p class="muted small">' . fe((string) $r['sku']) . ' · Jumlah tersedia <strong>' . $it['total'] . '</strong>' . ($manage ? ' · Klik nombor untuk Stok masuk / Pelarasan' : '') . '</p>'
+                . '<table class="fm-list fm-matrix fm-branch-list"><thead><tr><th>Cawangan</th><th>Tersedia</th><th>Ditempah</th><th>Min</th></tr></thead><tbody>' . $list . '</tbody></table></dialog>';
         }
-        $html .= '</tbody></table></div>' . ($manage ? self::cellModal() : '');
-        return $html . '<p class="muted small">Stok tersedia setiap cawangan. Kuning = bawah stok minimum, merah = habis, "–" = tiada di cawangan itu. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';
+        $html .= '</tbody></table></div>' . $dialogs . ($manage ? self::cellModal() : '');
+        return $html . '<p class="muted small">Klik bilangan cawangan untuk lihat stok setiap cawangan. Kuning = bawah stok minimum, merah = habis. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';
     }
 
     /**
