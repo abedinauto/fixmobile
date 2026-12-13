@@ -397,9 +397,12 @@ final class FmInventoryPages
                 'brand' => $r['brand'] ?? '', 'colour' => $r['colour'] ?? '', 'point' => (string) ($r['point'] ?? 0), 'pointshop' => (string) ($r['pointshop'] ?? 0),
                 'warranty' => (string) ($r['warranty_months'] ?? 0), 'promo' => (int) ($r['promo_sen'] ?? 0) > 0 ? number_format((int) $r['promo_sen'] / 100, 2, '.', '') : '', 'active' => (string) $r['active']];
             $html .= '<div class="fm-tabpanel" id="fm-tab-ubah" data-fm-panel="ubah"' . ($start !== 'ubah' ? ' data-fm-hide' : '') . '><span id="fm-ubah"></span>'
-                . '<form method="post" action="inventory.php" enctype="multipart/form-data" class="fm-edit-form">' . self::act('update', $id) . self::hidden($csrf)
-                . self::itemEditGroups($v, $errors)
-                . '<div class="fm-edit-foot"><span class="muted small">Perubahan berkuat kuasa untuk semua cawangan.</span><button type="submit">Simpan perubahan</button></div></form></div>';
+                // Susun atur sama seperti halaman Item baru (permintaan owner 2026-12-13).
+                . '<form method="post" action="inventory.php" enctype="multipart/form-data" class="panel fm-card fm-item-form">' . self::act('update', $id) . self::hidden($csrf)
+                . '<p class="muted small">Perubahan berkuat kuasa untuk semua cawangan.</p>'
+                . self::itemFields($v, $errors, false)
+                . '<div class="fm-item-grid"><label class="fm-span2">Status' . self::select('active', ['1' => 'Aktif', '0' => 'Tak aktif (sembunyi dari senarai)'], (string) ($v['active'] ?? '1')) . (isset($errors['active']) ? '<span class="error">' . fe($errors['active']) . '</span>' : '') . '</label></div>'
+                . '<button type="submit" class="fm-big-btn">Simpan perubahan</button></form></div>';
         }
 
         // Tab Sejarah.
@@ -418,34 +421,6 @@ final class FmInventoryPages
             $html .= '<p class="muted small">Tiada pergerakan.</p>';
         }
         return $html . '</section></div>';
-    }
-
-    /** Borang Ubah item dikumpul dalam 4 kad: Maklumat asas, Harga, Pointshop & waranti, Gambar & status. */
-    private static function itemEditGroups(array $old, array $errors): string
-    {
-        $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
-        $field = static fn (string $n, string $l, string $a = '', string $cls = '') => '<label' . ($cls !== '' ? ' class="' . $cls . '"' : '') . '>' . fe($l) . '<input name="' . $n . '" value="' . fe((string) ($old[$n] ?? '')) . '" ' . $a . '>' . $err($n) . '</label>';
-        $card = static fn (string $title, string $body): string => '<fieldset class="panel fm-card fm-edit-card"><legend>' . fe($title) . '</legend>' . $body . '</fieldset>';
-        $list = static function (string $id, array $vals): string {
-            $o = '';
-            foreach ($vals as $x) {
-                $o .= '<option value="' . fe((string) $x) . '">';
-            }
-            return '<datalist id="' . $id . '">' . $o . '</datalist>';
-        };
-        return '<div class="fm-edit-grid">'
-            . $card('Maklumat asas', $field('name', 'Nama item', 'required maxlength="120"')
-                . '<div class="fm-2"><label>Kod item<input readonly value="' . fe((string) ($old['sku'] ?? '')) . '"></label><label>Kategori' . self::select('category', FmParts::CATEGORIES, (string) ($old['category'] ?? 'part')) . $err('category') . '</label></div>'
-                . '<div class="fm-2">' . $field('brand', 'Brand', 'maxlength="40" list="fm-brands"') . $field('colour', 'Warna', 'maxlength="30" list="fm-colours"') . '</div>')
-            . $card('Harga', '<div class="fm-2">' . $field('cost', 'Kos (RM/unit)', 'inputmode="decimal" data-fm-cost') . $field('price', 'Harga jual (RM/unit)', 'inputmode="decimal" data-fm-sell') . '</div>'
-                . '<div class="fm-2"><label>Margin (%)<input value="" readonly tabindex="-1" data-fm-margin placeholder="-"></label>' . $field('promo', 'Harga promo (RM)', 'inputmode="decimal" placeholder="0"') . '</div>')
-            . $card('Pointshop & waranti', '<div class="fm-2"><label>Pointshop' . self::select('pointshop', ['0' => 'Tidak', '1' => 'Ya'], (string) ($old['pointshop'] ?? '0'), 'data-fm-pointshop') . '</label>'
-                . $field('point', 'Point', 'type="number" min="1" max="100000" placeholder="cth. 5" data-fm-point', 'fm-point') . '</div>'
-                . '<label>Waranti' . self::select('warranty', ['0' => 'Tiada', '12' => '12 bulan'], (string) ($old['warranty'] ?? '0')) . '</label>')
-            . $card('Gambar & status', '<label>Gambar baru<input type="file" name="image" accept="image/jpeg,image/png,image/webp">' . $err('image') . '<span class="muted small">JPG, PNG atau WEBP, maks 2 MB. Ganti gambar lama.</span></label>'
-                . '<label>Status' . self::select('active', ['1' => 'Aktif', '0' => 'Tidak aktif (sembunyi dari senarai)'], (string) ($old['active'] ?? '1')) . $err('active') . '</label>')
-            . '</div>' . $list('fm-colours', ['BLACK', 'WHITE', 'BLUE', 'RED', 'GOLD', 'SILVER', 'GREEN', 'PURPLE', 'PINK', 'GREY'])
-            . $list('fm-brands', ['APPLE', 'SAMSUNG', 'OPPO', 'VIVO', 'XIAOMI', 'REALME', 'HUAWEI', 'HONOR', 'INFINIX', 'NOKIA', 'ACER', 'ASUS', 'LENOVO', 'GENERAL']);
     }
 
     public static function transfers(array $user, array $rows, ?string $status): string
