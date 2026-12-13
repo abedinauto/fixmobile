@@ -1711,18 +1711,25 @@ final class FmParts
     }
 
     /** Stok masuk dengan pembekal / no. invois (pilihan). @return array{ok:bool,error?:string} */
-    public function stockIn(array $user, int $id, int $qty, string $supplier = '', string $invoice = ''): array
+    public function stockIn(array $user, int $id, int $qty, string $supplier = '', string $invoice = '', string $invoiceDate = ''): array
     {
         fm_require($user, 'parts.receive');
         $supplier = trim($supplier);
         $invoice = trim($invoice);
+        $invoiceDate = trim($invoiceDate);
+        if ($invoiceDate !== '') {
+            $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $invoiceDate) ? DateTimeImmutable::createFromFormat('!Y-m-d', $invoiceDate) : false;
+            if (!$d || $d->format('Y-m-d') !== $invoiceDate || $invoiceDate < '1900-01-01') {
+                return ['ok' => false, 'error' => 'Tarikh invoice tidak sah.'];
+            }
+        }
         if (mb_strlen($supplier) > 80 || mb_strlen($invoice) > 40) {
             return ['ok' => false, 'error' => 'Pembekal atau no. invois terlalu panjang.'];
         }
         if ($qty < 1) {
             return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
         }
-        $note = implode(' · ', array_filter([$supplier !== '' ? 'Pembekal: ' . $supplier : '', $invoice !== '' ? 'Inv: ' . $invoice : '']));
+        $note = implode(' · ', array_filter([$supplier !== '' ? 'Pembekal: ' . $supplier : '', $invoice !== '' ? 'Inv: ' . $invoice : '', $invoiceDate !== '' ? 'Tarikh invoice: ' . $invoiceDate : '']));
         return $this->changeStock($user, $id, $qty, $note, true);
     }
 
