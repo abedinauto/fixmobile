@@ -39,6 +39,8 @@
     var go = function () { if (f.requestSubmit) f.requestSubmit(); else f.submit(); };
     var sels = f.querySelectorAll('select');
     for (var j = 0; j < sels.length; j++) sels[j].addEventListener('change', go);
+    var cbs = f.querySelectorAll('input[type="checkbox"]');
+    for (var k = 0; k < cbs.length; k++) cbs[k].addEventListener('change', go);
     var q = f.querySelector('input[type="search"]');
     if (!q) return;
     var start = q.value, t = null;
