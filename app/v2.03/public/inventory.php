@@ -9,8 +9,8 @@ function inv_page(array $u, string $title, string $body, string $tab = ''): neve
     $tabs = ['stock' => ['inventory.php', 'Stok']];
     if (fm_can($u, 'inventory.matrix')) $tabs['matrix'] = ['inventory.php?view=matrix', 'Matriks cawangan'];
     $tabs['transfers'] = ['inventory.php?view=transfers', 'Pindah stok'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.15-sticker"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.19.15-sticker"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.15-sticker-fit"></head><body>
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.19.15-sticker-fit"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -37,13 +37,13 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $price = q_str($_GET, 'price', 1) === '1';
     $label = FmInventoryPages::stickerLabel($r, $price);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.15-sticker"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.15-sticker-fit"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php?id=<?=$id?>">Kembali ke item</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
     <label class="fm-item-sticker-check"><input type="checkbox" name="price" value="1"<?=$price ? ' checked' : ''?>> Papar harga jual</label><button type="submit">Kemas kini preview</button></form>
     <button type="button" data-fm-print hidden>Cetak</button><p>Label 50 × 25 mm. Skala 100%, margin tiada, matikan header/footer. Tekan Ctrl+P jika perlu.</p></div>
-    <div class="fm-item-sticker-sheet"><?php for ($i=0; $i<$copies; $i++) echo $label; ?></div><script src="fm.js?v=2.19.15-sticker"></script></body></html><?php
+    <div class="fm-item-sticker-sheet"><?php for ($i=0; $i<$copies; $i++) echo $label; ?></div><script src="fm.js?v=2.19.15-sticker-fit"></script></body></html><?php
     exit;
 }
 
