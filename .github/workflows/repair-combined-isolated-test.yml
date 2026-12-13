@@ -29,7 +29,9 @@ jobs:
             sudo mariadb fixmobil_ai_test < "sql/testing-$s.sql"
           done
           umask 077
-          printf '{"database":"fixmobil_ai_test","username":"fixmobil_ai_user","password":"%s"}' "$pw" > private/config.local.json
+          key=$(openssl rand -base64 32)
+          printf '{"database":"fixmobil_ai_test","username":"fixmobil_ai_user","password":"%s","passcode_key":"%s"}' "$pw" "$key" > private/config.local.json
+          php -r 'require "private/repair.php"; if (FmSecret::key() === null) exit(1); echo "Synthetic encryption key OK\n";'
           trap 'rm -f private/config.local.json' EXIT
           for t in repair inventory pos staff; do
             php "tests/$t.php" | tee "/tmp/fm-$t.log"
