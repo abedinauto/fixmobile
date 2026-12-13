@@ -141,10 +141,10 @@ final class FmInventoryPages
             $items[$k]['cells'][(int) $r['branch_id']] = $r;
             $items[$k]['total'] += max(0, (int) $r['available']);
         }
-        // V2.19.12 lajur ikut jadual item sistem lama (Bil, Item, Warna, Kod, Jenis, Brand, Kos, Harga, Margin, Jumlah, Status, Pointshop, Waranti, Point, Tindakan).
+        // V2.19.12 lajur ikut jadual item sistem lama (Bil, Item, Warna, Kod, Jenis, Brand, Kos, Harga, Margin, Jumlah, Status, Tindakan; Pointshop/Waranti/Point dibuang atas permintaan owner).
         $html = '<div class="fm-table-wrap"><table class="fm-list fm-stock-item fm-stock-old"><thead><tr><th>Bil</th><th>Item</th><th>Warna</th><th>Kod item</th><th>Jenis</th><th>Brand</th>'
             . ($manage ? '<th class="fm-num">Kos (RM)</th>' : '') . '<th class="fm-num">Harga (RM)</th>' . ($manage ? '<th class="fm-num">Margin (%)</th>' : '')
-            . '<th>Jumlah</th><th>Status</th><th>Pointshop</th><th>Waranti</th><th>Point</th>' . ($manage ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
+            . '<th>Jumlah</th><th>Status</th>' . ($manage ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
         $storeId = 0;
         foreach ($branches as $b) {
             if (strcasecmp((string) $b['name'], FmParts::STORE_NAME) === 0) {
@@ -181,7 +181,6 @@ final class FmInventoryPages
             $summary = count($it['cells']) . ' cawangan' . ($out ? ' · ' . $out . ' tiada stok' : '') . ($low ? ' · ' . $low . ' rendah' : '');
             // Pautan item/tindakan guna baris Stor Utama jika ada (sumber stok), jika tidak baris pertama.
             $pid = (int) (($storeId && isset($it['cells'][$storeId])) ? $it['cells'][$storeId]['id'] : $r['id']);
-            $pill = static fn (bool $on, string $yes, string $no): string => '<span class="fm-pill ' . ($on ? 'fm-ok' : 'fm-zero') . '">' . $yes . '</span>';
             $html .= '<tr><td class="muted">' . ($offset + $n) . '</td>'
                 . '<td><a href="inventory.php?id=' . $pid . '"><strong>' . fe($r['name']) . '</strong></a></td>'
                 . '<td>' . fe((string) ($r['colour'] ?? '') ?: '-') . '</td>'
@@ -193,9 +192,6 @@ final class FmInventoryPages
                 . ($manage ? '<td class="fm-num">' . self::marginPctCell($r) . '</td>' : '')
                 . '<td class="fm-total"><a class="fm-total-link" href="inventory.php?view=matrix&amp;q=' . rawurlencode((string) $r['sku']) . '" data-fm-branches="fm-br-' . $n . '" title="' . fe($summary) . '">' . $it['total'] . '</a></td>'
                 . '<td>' . ((int) ($r['active'] ?? 1) ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tidak aktif</span>') . '</td>'
-                . '<td>' . ((int) ($r['pointshop'] ?? 0) ? '<span class="fm-pill fm-ok">Ya</span>' : '<span class="fm-pill fm-zero">Tidak</span>') . '</td>'
-                . '<td>' . ((int) ($r['warranty_months'] ?? 0) ? '<span class="fm-pill fm-ok">' . (int) $r['warranty_months'] . ' bln</span>' : '<span class="fm-pill fm-zero">Tiada</span>') . '</td>'
-                . '<td class="fm-num">' . (int) ($r['point'] ?? 0) . '</td>'
                 . ($manage ? '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?id=' . $pid . '#fm-ubah" title="Ubah item" aria-label="Ubah item">&#9998;</a>'
                     . '<a class="fm-act" href="inventory.php?id=' . $pid . '#fm-stok-masuk" title="Stok masuk" aria-label="Stok masuk">&#43;</a>'
                     . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Pindah stok" aria-label="Pindah stok">&#8644;</a></td>' : '')
