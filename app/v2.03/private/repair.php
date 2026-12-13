@@ -1065,7 +1065,7 @@ final class FmRepair
     public function branches(array $user): array
     {
         if (self::isAdmin($user)) {
-            return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+            return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY ' . FmParts::BRANCH_ORDER)->fetchAll();
         }
         $st = $this->db->prepare('SELECT id, name FROM fm_v2_branches WHERE id = ? AND active = 1');
         $st->execute([(int) ($user['branch_id'] ?? 0)]);
@@ -1474,7 +1474,10 @@ final class FmParts
     }
 
     /** Kod ringkas cawangan (V2.19.3). Cawangan sedia ada ikut senarai; lain: huruf awal setiap perkataan (1 perkataan: 3 huruf). */
-    public const BRANCH_CODES = ['cheras' => 'CHR', 'ipoh' => 'IPH', 'kok lanas' => 'KLN', 'kota bharu' => 'KB', 'kuala krai' => 'KK', 'kubang kerian' => 'KBK',
+    /** V2.19.5 Stor utama (gudang): sumber stok untuk pindah ke cawangan. Dipapar dahulu dalam senarai stok. */
+    public const STORE_NAME = 'Stor Utama';
+    public const BRANCH_ORDER = "(name = 'Stor Utama') DESC, name";
+    public const BRANCH_CODES = ['stor utama' => 'MAIN', 'cheras' => 'CHR', 'ipoh' => 'IPH', 'kok lanas' => 'KLN', 'kota bharu' => 'KB', 'kuala krai' => 'KK', 'kubang kerian' => 'KBK',
         'pasir mas' => 'PM', 'pasir puteh' => 'PP', 'pengkalan chepa' => 'PC', 'tanah merah' => 'TM'];
     public static function branchCode(string $name): string
     {
@@ -1672,7 +1675,7 @@ final class FmParts
     public function matrix(array $user, array $f = []): array
     {
         fm_require($user, 'inventory.matrix');
-        $branches = $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+        $branches = $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY ' . FmParts::BRANCH_ORDER)->fetchAll();
         $rows = [];
         foreach ($this->inventory($user, $f) as $r) {
             $k = (string) $r['sku'];
