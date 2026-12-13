@@ -9,8 +9,8 @@ function inv_page(array $u, string $title, string $body, string $tab = ''): neve
     $tabs = ['stock' => ['inventory.php', 'Stok']];
     if (fm_can($u, 'inventory.matrix')) $tabs['matrix'] = ['inventory.php?view=matrix', 'Matriks cawangan'];
     $tabs['transfers'] = ['inventory.php?view=transfers', 'Pindah stok'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.13"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.19.13"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.19.14"></head><body>
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.19.14"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -27,7 +27,7 @@ function inv_item(array $u, FmParts $p, int $id, string $error = '', array $erro
     $r = $p->find($u, $id);
     if ($r === null) { http_response_code(404); inv_page($u, 'Tidak dijumpai', '<p class="muted">Item tidak dijumpai.</p>', 'stock'); }
     if ($error !== '' || $errors) http_response_code(422);
-    inv_page($u, (string) $r['name'], FmInventoryPages::item($u, $r, $p->movements($id), csrf(), $error, $errors, $old), 'stock');
+    inv_page($u, (string) $r['name'], FmInventoryPages::item($u, $r, $p->movements($id), csrf(), $error, $errors, $old, $p->branchStock($u, (int) $r['item_id'])), 'stock');
 }
 function inv_transfer(array $u, FmTransfers $t, int $id, string $error = ''): never {
     $tr = $t->find($u, $id);

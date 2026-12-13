@@ -310,3 +310,31 @@
     sync();
   });
 })();
+
+// V2.19.14 tab halaman item: tanpa JS semua bahagian dipapar. #fm-ubah / #fm-stok-masuk / #fm-tab-x buka tab yang betul.
+(function () {
+  var bar = document.querySelector('[data-fm-tabs]');
+  if (!bar) return;
+  var tabs = bar.querySelectorAll('[data-fm-tab]'), panels = document.querySelectorAll('[data-fm-panel]');
+  var show = function (k) {
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('is-on', tabs[i].getAttribute('data-fm-tab') === k);
+    for (var j = 0; j < panels.length; j++) panels[j].hidden = panels[j].getAttribute('data-fm-panel') !== k;
+  };
+  var fromHash = function () {
+    var h = location.hash.replace('#', '');
+    if (!h) return null;
+    var el = document.getElementById(h);
+    if (!el) return null;
+    var p = el.closest ? el.closest('[data-fm-panel]') : null;
+    return p ? p.getAttribute('data-fm-panel') : null;
+  };
+  var cur = bar.querySelector('.is-on');
+  show(fromHash() || (cur ? cur.getAttribute('data-fm-tab') : 'stok'));
+  for (var i = 0; i < tabs.length; i++) tabs[i].addEventListener('click', function (e) {
+    e.preventDefault();
+    var k = e.currentTarget.getAttribute('data-fm-tab');
+    show(k);
+    try { history.replaceState(null, '', '#fm-tab-' + k); } catch (x) {}
+  });
+  window.addEventListener('hashchange', function () { var k = fromHash(); if (k) show(k); });
+})();

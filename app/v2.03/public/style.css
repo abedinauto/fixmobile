@@ -298,3 +298,23 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 table.fm-stock-old td:nth-child(3){min-width:0}table.fm-stock-old td.fm-stock-acts{text-align:left}
 /* V2.19.13 lajur Bil sempit */
 table.fm-stock-old th:first-child,table.fm-stock-old td:first-child{width:34px;min-width:0;max-width:40px;padding-left:10px;padding-right:2px;text-align:left}
+/* V2.19.14 halaman item baru */
+.fm-item-hero{display:grid;grid-template-columns:120px minmax(0,1fr);gap:18px;align-items:start;margin-top:0}
+.fm-item-pic{width:120px;height:120px;border-radius:14px;background:#141416;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden}.fm-item-pic img{width:100%;height:100%;object-fit:cover}
+.fm-item-head h2{margin:0 0 4px;font-size:22px}.fm-item-head p{margin:0 0 10px}.fm-item-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fm-kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:4px}
+.fm-kpi{background:#121214;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.fm-kpi .small{display:block}.fm-kpi strong{display:block;font-size:18px;margin-top:2px}
+.fm-tabbar{display:flex;gap:6px;margin:16px 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.fm-tabbar a{padding:10px 16px;text-decoration:none;color:var(--muted);font-weight:700;border-bottom:2px solid transparent;margin-bottom:-1px}.fm-tabbar a.is-on{color:var(--yellow);border-bottom-color:var(--yellow)}.fm-tabbar a:hover{color:var(--fg)}
+.fm-item-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:16px;align-items:start}.fm-item-cols>.panel{margin-top:0}
+.fm-item-acts{display:grid;gap:12px}.fm-item-acts .panel{margin-top:0}
+.fm-branch-list tr.fm-cur td{background:#1d1a0d}.fm-branch-list td a{text-decoration:none}
+.fm-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fm-edit-card{margin:0;min-width:0}.fm-edit-card legend{font-weight:800;font-size:14px;padding:0 6px;color:var(--yellow)}
+.fm-edit-foot{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:14px}.fm-edit-foot button{width:auto;padding-left:28px;padding-right:28px}
+@media(max-width:900px){.fm-item-cols,.fm-edit-grid{grid-template-columns:1fr}.fm-item-hero{grid-template-columns:84px minmax(0,1fr)}.fm-item-pic{width:84px;height:84px}.fm-item-head h2{font-size:18px}.fm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.fm-edit-foot{flex-direction:column;align-items:stretch}}
+label[hidden]{display:none!important}
+.fm-edit-card{position:relative;padding-top:44px}.fm-edit-card legend{position:absolute;top:16px;left:18px;padding:0}
+.fm-defect-now{float:right;margin:2px 0 0}
+fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
+.fm-item-cols .fm-branch-list{min-width:0;width:100%}
