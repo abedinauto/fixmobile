@@ -9,6 +9,7 @@ function inv_page(array $u, string $title, string $body, string $tab = ''): neve
     $tabs = ['stock' => ['inventory.php', 'Stok']];
     if (fm_can($u, 'inventory.matrix')) $tabs['matrix'] = ['inventory.php?view=matrix', 'Matriks cawangan'];
     if (fm_can($u, 'parts.manage')) $tabs['purchases'] = ['inventory.php?view=purchases', 'Belian Supplier'];
+    if (fm_can($u, 'parts.manage')) $tabs['stock_history'] = ['inventory.php?view=stock_history', 'Sejarah Stok Masuk'];
     $tabs['transfers'] = ['inventory.php?view=transfers', 'Pindah stok'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.20-purchase"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.20-purchase"></script></body></html><?php
@@ -183,6 +184,10 @@ try {
     }
     $view = q_str($_GET, 'view', 20);
     $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1', 'page' => max(1, q_int($_GET, 'page')), 'per' => q_int($_GET, 'per')];
+    if ($view==='stock_history') {
+        $hf=['branch'=>q_int($_GET,'branch'),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10),'q'=>q_str($_GET,'q',120),'source'=>q_str($_GET,'source',12),'page'=>max(1,q_int($_GET,'page'))];
+        inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($buy->stockHistory($u,$hf),$hf,$svc->branches($u)),'stock_history');
+    }
     if ($view==='purchases') inv_page($u,'Belian Supplier',FmInventoryPages::purchases($buy->list($u)),'purchases');
     if ($view==='purchase_new') { fm_require($u,'parts.manage'); inv_page($u,'Invoice belian baru',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u)),'purchases'); }
     if ($view === 'new') {
