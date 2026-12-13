@@ -119,8 +119,7 @@ final class FmInventoryPages
         $brands = array_values(array_unique(array_merge(['APPLE', 'SAMSUNG', 'OPPO', 'VIVO', 'XIAOMI', 'REALME', 'HUAWEI', 'HONOR', 'INFINIX', 'NOKIA', 'ACER', 'ASUS', 'LENOVO', 'GENERAL'], $sug['brand'] ?? [])));
         $yn = ['0' => 'Tidak', '1' => 'Ya'];
         $html = '<div class="fm-item-grid">'
-            . $field('name', 'Nama item (Item Description)', 'required maxlength="120" data-fm-sku-name', 'fm-span3')
-            . $field('point', 'Point', 'type="number" min="0" max="100000" placeholder="0"')
+            . $field('name', 'Nama item (Item Description)', 'required maxlength="120" data-fm-sku-name', 'fm-span4')
             . $field('colour', 'Warna', 'maxlength="30" list="fm-colours" placeholder="cth. BLACK"')
             . $field('brand', 'Brand', 'maxlength="40" list="fm-brands" placeholder="cth. SAMSUNG" data-fm-sku-brand')
             . '<label class="fm-span2">Kategori' . self::select('category', FmParts::CATEGORIES, (string) ($old['category'] ?? 'part')) . $err('category') . '</label>'
@@ -132,7 +131,8 @@ final class FmInventoryPages
             . $field('sku', 'SKU (pilihan)', 'maxlength="40"' . ($withQty ? ' placeholder="Kosong = sama dengan barcode"' : ' readonly'), '')
             . $field('min_qty', 'Stok minimum', 'type="number" min="0" max="10000" placeholder="2"')
             . ($withQty ? '<label>Status' . self::select('active', ['1' => 'Aktif', '0' => 'Tak aktif'], (string) ($old['active'] ?? '1')) . '</label>' : '')
-            . '<label>Pointshop' . self::select('pointshop', $yn, (string) ($old['pointshop'] ?? '0')) . '</label>'
+            . '<label>Pointshop' . self::select('pointshop', $yn, (string) ($old['pointshop'] ?? '0'), 'data-fm-pointshop') . '</label>'
+            . $field('point', 'Point (wajib bila Pointshop Ya)', 'type="number" min="1" max="100000" placeholder="cth. 5" data-fm-point', 'fm-point')
             . '<label>Waranti (12 bulan)' . self::select('warranty', ['0' => 'Tidak', '12' => 'Ya, 12 bulan'], (string) ($old['warranty'] ?? '0')) . '</label>';
         $html .= '</div>';
         if ($withQty) {

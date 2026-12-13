@@ -107,8 +107,13 @@ check('V2.18.3 item kedua dapat nombor seterusnya', $again['ok'] && $db->query('
 $all = $p->create($owner, ['name' => 'ZZ Off', 'cost' => '1', 'price' => '2', 'brand' => 'nokia', 'all_branches' => '1']);
 check('V2.18.4 owner tanpa stok cawangan: item di semua cawangan, stok 0', $all['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_parts WHERE name = 'ZZ Off' AND qty = 0 AND branch_id IN ($A, $B, $C)")->fetchColumn() === 3);
 $db->exec("DELETE FROM fm_v2_parts WHERE name = 'ZZ Off'");
-$bad = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'promo' => 'abc', 'point' => '-1', 'qty_b' . $A => 'x'] + $qb);
+$bad = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'promo' => 'abc', 'pointshop' => '1', 'point' => '-1', 'qty_b' . $A => 'x'] + $qb);
 check('V2.18 promo/point/kuantiti tidak sah ditolak', isset($bad['errors']['promo'], $bad['errors']['point'], $bad['errors']['qty_b' . $A]));
+$np = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'pointshop' => '1'] + $qb);
+check('V2.18.5 Pointshop Ya tanpa point ditolak', ($np['errors']['point'] ?? '') === 'Point wajib diisi bila Pointshop Ya.');
+$zp = $p->create($adA, ['name' => 'ZZ Y', 'cost' => '1', 'price' => '2', 'pointshop' => '0', 'point' => '7']);
+check('V2.18.5 Pointshop Tidak: point diabaikan (0)', $zp['ok'] && (int) $db->query('SELECT point FROM fm_v2_parts WHERE id = ' . (int) $zp['id'])->fetchColumn() === 0);
+$db->exec("DELETE FROM fm_v2_parts WHERE name = 'ZZ Y'");
 $dup = $p->create($owner, $qb + ['name' => 'ZZ Y', 'cost' => '1', 'price' => '2', 'barcode' => (string) $next]);
 check('V2.18 barcode pendua ditolak', isset($dup['errors']['barcode']) || isset($dup['errors']['sku']));
 $off = $p->create($adA, ['name' => 'ZZ Off', 'cost' => '1', 'price' => '2', 'qty' => '1', 'active' => '0']);
