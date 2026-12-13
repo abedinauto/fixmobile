@@ -1433,7 +1433,7 @@ final class FmParts
         fm_require($user, 'parts.manage');
         $note = trim($note);
         if (!in_array($action, ['mark', 'writeoff'], true) || $qty < 1 || $qty > 100000) {
-            return ['ok' => false, 'error' => 'Kuantiti defect tidak sah.'];
+            return ['ok' => false, 'error' => 'Kuantiti rosak tidak sah.'];
         }
         if ($note === '' || mb_strlen($note) > 200) {
             return ['ok' => false, 'error' => 'Nyatakan sebab (maks 200 aksara).'];
@@ -1448,7 +1448,7 @@ final class FmParts
             $st->execute($action === 'mark' ? [$qty, $qty, $id, $qty, ...$params] : [$qty, $id, $qty, ...$params]);
             if ($st->rowCount() !== 1) {
                 $this->db->rollBack();
-                return ['ok' => false, 'error' => $action === 'mark' ? 'Stok tersedia tidak cukup.' : 'Unit defect tidak cukup.'];
+                return ['ok' => false, 'error' => $action === 'mark' ? 'Stok tersedia tidak cukup.' : 'Unit rosak tidak cukup.'];
             }
             $this->log($id, -$qty, $action === 'mark' ? 'defect' : 'defect_out', $note, (int) $user['id']);
             $this->db->commit();
@@ -1496,7 +1496,7 @@ final class FmParts
     public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
                             'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk',
                             'sale' => 'Jualan Opay', 'sale_refund' => 'Refund Opay',
-                            'defect' => 'Tanda rosak (ke Defect)', 'defect_out' => 'Defect dibuang'];
+                            'defect' => 'Tanda rosak', 'defect_out' => 'Rosak dibuang'];
     /** Stok yang ditempah tiket repair (belum ditolak). */
     private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
 
