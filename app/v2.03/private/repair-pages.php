@@ -180,6 +180,32 @@ final class FmRepairPages
     }
 
     /** @param list<array<string,mixed>> $rows */
+    /** Smart status controls use only the existing transition and permission rules. */
+    public static function statusChoices(array $u, array $r): array
+    {
+        if (!fm_can($u, 'repair.update')) return [];
+        return array_values(array_filter(FmRepair::nextStatuses((string) $r['status']), static fn(string $s): bool => $s !== 'collected' && ($s !== 'cancelled' || fm_can($u, 'repair.cancel'))));
+    }
+
+    public static function smartStatus(array $u, array $r, string $csrf, string $back = 'board', string $group = '', array $old = []): string
+    {
+        $next = self::statusChoices($u, $r);
+        $id = (int) $r['id'];
+        $labels = ['diagnosing'=>'Repair · Diagnosis', 'repairing'=>'Repair', 'waiting_parts'=>'Pending · Tunggu part', 'ready'=>'Complete', 'rejected'=>'Reject', 'cancelled'=>'Cancelled'];
+        $h = '<div class="fm-smart"><div class="fm-smart-info"><strong>' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '') . '</span><span>Status semasa: ' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . ' · ' . fe(FmRepair::STATUSES[$r['status']] ?? '') . '</span></div>';
+        if (!$next) return $h . '<p class="muted">Tiada pertukaran status tersedia.</p><a class="fm-back" href="repair.php?id=' . $id . '">Lihat tiket / Bayar &amp; serah</a></div>';
+        $h .= '<form method="post" action="repair.php" data-fm-smart-form>' . self::act('smart_status', $id) . self::hidden($csrf)
+            . '<input type="hidden" name="expected" value="' . fe($r['status']) . '"><input type="hidden" name="back" value="' . fe($back) . '"><input type="hidden" name="g" value="' . fe($group) . '"><fieldset class="fm-smart-options"><legend>Pilih status baharu</legend>';
+        foreach ($next as $st) {
+            $h .= '<label class="fm-smart-option"><input type="radio" name="status" required value="' . fe($st) . '"' . (($old['status'] ?? '') === $st ? ' checked' : '') . '><span class="fm-smart-card fm-smart-' . fe($st) . '"><strong>' . fe($labels[$st] ?? $st) . '</strong><small>' . fe(FmRepair::STATUSES[$st]) . '</small></span></label>';
+        }
+        $h .= '</fieldset><fieldset class="fm-smart-tags"><legend>Laporan pantas (pilihan)</legend>';
+        foreach (FmRepair::REPORT_TAGS as $tag) {
+            $h .= '<label class="fm-chip"><input type="checkbox" name="report[]" value="' . fe($tag) . '"' . (in_array($tag, $old['report'] ?? [], true) ? ' checked' : '') . '><span>' . fe($tag) . '</span></label>';
+        }
+        return $h . '</fieldset><label>Catatan juruteknik (wajib untuk Reject / Cancelled)<textarea name="note" rows="3" maxlength="500" placeholder="Masukkan laporan...">' . fe($old['note'] ?? '') . '</textarea></label><p class="muted small">Laporan disimpan dalam sejarah status. WhatsApp dihantar secara manual sahaja.</p><button type="submit" class="fm-smart-save">Simpan status</button></form><a class="fm-back" href="repair.php?id=' . $id . '">Lihat detail tiket / Bayar &amp; serah</a></div>';
+    }
+
     public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = ''): string
     {
         $back = $mine ? 'mine' : 'board';
@@ -204,16 +230,16 @@ final class FmRepairPages
             return $html . '<p class="muted">Tiada tiket.</p>';
         }
         $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Alat ganti</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
+        $dialogs = '';
         foreach ($rows as $r) {
             $id = (int) $r['id'];
-            $btns = match ((string) $r['status']) {
-                'received' => self::quick($csrf, $id, 'repairing', 'Mula', $back, true),
-                'diagnosing', 'repairing' => self::quick($csrf, $id, 'ready', 'Siap', $back, true) . self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back),
-                'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
-                'ready' => '',
-                'rejected' => '<a class="fm-shortcut fm-sc-status" href="repair.php?id=' . $id . '" title="Pulangkan" aria-label="Pulangkan">' . self::actionIcon('return') . '</a>',
-                default => '',
-            };
+            $btns = '';
+            if (self::statusChoices($user, $r)) {
+                $modalId = 'fm-smart-' . $id;
+                $href = 'repair.php?' . http_build_query(['id'=>$id,'focus'=>'status','back'=>$back,'g'=>$group], '', '&', PHP_QUERY_RFC3986);
+                $btns = '<a class="fm-shortcut fm-sc-status" href="' . fe($href) . '" data-fm-smart-open="' . $modalId . '" title="Update status" aria-label="Update status">' . self::actionIcon('start') . '</a>';
+                $dialogs .= '<dialog class="fm-smart-dialog" id="' . $modalId . '" aria-labelledby="' . $modalId . '-title"><div class="fm-smart-head"><h2 id="' . $modalId . '-title">Update status</h2><button type="button" class="ghost" data-fm-smart-close aria-label="Tutup">×</button></div>' . self::smartStatus($user, $r, $csrf, $back, $group) . '</dialog>';
+            }
             $html .= '<tr' . (!empty($r['late']) ? ' class="is-late"' : '') . '>'
                 . '<td><a class="fm-tno" href="repair.php?id=' . $id . '">' . fe($r['ticket_no']) . '</a><span class="muted small">' . fe(self::ago((int) $r['age_min'])) . '</span></td>'
                 . '<td><strong>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 50, '…')) . '</span></td>'
@@ -224,7 +250,7 @@ final class FmRepairPages
                 . '<td>' . self::due($r) . '</td>'
                 . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';
         }
-        return $html . '</tbody></table></div>';
+        return $html . '</tbody></table></div>' . $dialogs;
     }
 
     /** @param list<array<string,mixed>> $rows */
@@ -625,26 +651,8 @@ final class FmRepairPages
         $html .= '</section>';
 
         // Status & sejarah
-        $next = array_values(array_filter(
-            FmRepair::nextStatuses((string) $r['status']),
-            static fn (string $st): bool => $st !== 'cancelled' || fm_can($user, 'repair.cancel')
-        ));
         $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Status</h3></div>';
-        if ($next && fm_can($user, 'repair.update')) {
-            $o = '';
-            foreach ($next as $st) {
-                if ($st === 'collected') {
-                    continue; // guna Bayar & serah
-                }
-                $o .= '<option value="' . fe($st) . '">' . fe(FmRepair::displayStatus(['status' => $st]) . ' · ' . FmRepair::STATUSES[$st]) . '</option>';
-            }
-            if ($o !== '') {
-                $html .= '<form method="post" action="repair.php" class="inline">' . self::act('status', $id) . self::hidden($csrf)
-                    . '<label>Tukar ke<select name="status" required>' . $o . '</select></label>'
-                    . '<label class="grow">Nota (wajib jika batal / tak dapat dibaiki)<input name="note" maxlength="500"></label>'
-                    . '<button type="submit" class="ghost">Kemas kini</button></form>';
-            }
-        }
+        if (self::statusChoices($user, $r)) $html .= self::smartStatus($user, $r, $csrf, 'detail');
         $html .= '<ul class="history">';
         foreach ($d['history'] as $h) {
             $html .= '<li><span class="muted">' . fe(substr((string) $h['changed_at'], 0, 16)) . '</span> '
