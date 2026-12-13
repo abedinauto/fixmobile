@@ -126,7 +126,7 @@ try {
                 redirect('inventory.php?id=' . $id);
             case 'stock_in':
             case 'adjust':
-                $res = $do === 'stock_in' ? $p->stockIn($u, $id, q_int($_POST, 'qty'), q_str($_POST, 'supplier', 80), q_str($_POST, 'invoice', 40))
+                $res = $do === 'stock_in' ? $p->stockIn($u, $id, q_int($_POST, 'qty'), q_str($_POST, 'supplier', 80), q_str($_POST, 'invoice', 40), is_string($_POST['invoice_date'] ?? null) ? $_POST['invoice_date'] : '')
                     : $p->adjust($u, $id, q_int($_POST, 'change'), q_str($_POST, 'note', 200));
                 if (!$res['ok']) inv_item($u, $p, $id, $res['error'] ?? 'Ralat.');
                 redirect(q_str($_POST, 'back', 4) === 'list' ? 'inventory.php' : 'inventory.php?id=' . $id);
