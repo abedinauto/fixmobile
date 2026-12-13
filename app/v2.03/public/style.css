@@ -254,7 +254,7 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-branch-list td.fm-num{text-align:center;color:var(--muted)}
 
 /* Editable ticket-line price (never inventory price). */
-.fm-picker-line{align-items:flex-start}.fm-picker-line>div{flex:1;min-width:0}.fm-picker-line>form{flex:0 0 auto;margin:0}.fm-picker-line>form>button{width:32px;height:32px;display:grid;place-items:center;padding:0}
+.fm-picker-line{align-items:flex-start}.fm-picker-line>div{flex:1;min-width:0}.fm-picker-line>form{flex:0 0 auto;margin:0}.fm-repair .fm-picker-line>form>button.ghost{width:32px;height:32px;display:grid;place-items:center;padding:0;background:#c52232;color:#fff;border:1px solid #e44b55;border-radius:8px;font-size:20px;font-weight:800;line-height:1;box-shadow:none}.fm-repair .fm-picker-line>form>button.ghost:hover{background:#a71927;border-color:#ff7a82}.fm-repair .fm-picker-line>form>button.ghost:focus-visible{outline:2px solid #ff9c9c;outline-offset:2px}
 .fm-picker-line .fm-picker-price-edit{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:8px 0 2px}
 .fm-repair .fm-picker-price-edit label{min-width:0;margin:0;gap:5px;font-size:11px}
 .fm-repair .fm-picker-price-edit input:not([type=hidden]){width:100%;min-width:0;height:40px;margin:0;padding:0 10px;font-size:13px;line-height:normal;border-radius:8px}
