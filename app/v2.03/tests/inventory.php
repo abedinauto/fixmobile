@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Inventori & pindah stok. Ujian kebenaran tanpa DB; integrasi penuh hanya pada DB TESTING (data rekaan "ZZ Inv", dibuang semula).
 ob_start();
 require dirname(__DIR__) . '/private/inventory.php';
+require_once dirname(__DIR__) . '/private/inventory-pages.php';
 $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'active' => 1], 'transfer.request') && fm_can(['role' => 'staff', 'active' => 1], 'transfer.receive') && !fm_can(['role' => 'staff', 'active' => 1], 'transfer.ship'));
@@ -129,6 +130,7 @@ check('V2.19 ubah item di cawangan A ubah semua cawangan', $p->update($owner, (i
     && (int) $p->find($owner, (int) $byB[$C]['id'])['price_sen'] === 2700 && $p->find($owner, (int) $byB[$C]['id'])['brand'] === 'OPPO'
     && (int) $p->find($owner, (int) $byB[$A]['id'])['min_qty'] === 4 && (int) $p->find($owner, (int) $byB[$C]['id'])['min_qty'] === 2);
 check('V2.19 SKU sama tidak boleh dicipta dua kali', isset($p->create($adB, ['sku' => 'ZZ-LCD', 'name' => 'Lain', 'cost' => '1', 'price' => '2'])['errors']['sku']));
+check('V2.19.1 margin % = (jual - kos) / jual', FmInventoryPages::marginPct(3000, 8500) === 64.7 && FmInventoryPages::marginPct(100, 0) === null && FmInventoryPages::marginPct(2000, 1000) === -100.0);
 check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);
 check('V2.18 fail bukan gambar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_OK, 'tmp_name' => __FILE__, 'size' => 100], $e); return isset($e['image']); })());
 check('V2.18 gambar terlalu besar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_INI_SIZE, 'tmp_name' => '', 'size' => 0], $e); return ($e['image'] ?? '') === 'Gambar terlalu besar (maks 2 MB).'; })());
