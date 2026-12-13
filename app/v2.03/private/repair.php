@@ -1430,6 +1430,14 @@ final class FmParts
             ->execute([$partId, $change, $reason, $note, $userId]);
     }
 
+    /** V2.19.2 satu peraturan untuk semua item & cawangan: stok tersedia bawah 2 (iaitu 1) = rendah. Stok 0 = tiada stok (neutral; tak semua cawangan simpan semua item). */
+    public const LOW = 2;
+    /** @return 'zero'|'low'|'ok' */
+    public static function level(int $available): string
+    {
+        return $available <= 0 ? 'zero' : ($available < self::LOW ? 'low' : 'ok');
+    }
+
     public const CATEGORIES = ['part' => 'Alat ganti', 'accessory' => 'Aksesori', 'phone' => 'Telefon', 'other' => 'Lain-lain'];
     public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
                             'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk',
@@ -1448,12 +1456,8 @@ final class FmParts
         if ($barcode !== '' && !preg_match('/^[A-Za-z0-9-]{4,40}$/', $barcode)) {
             $errors['barcode'] = 'Barcode tidak sah (4-40 aksara A-Z 0-9 -).';
         }
-        $min = trim((string) ($input['min_qty'] ?? ''));
-        $minQty = $min === '' ? 2 : (ctype_digit($min) && (int) $min <= 10000 ? (int) $min : -1);
-        if ($minQty < 0) {
-            $errors['min_qty'] = 'Stok minimum tidak sah.';
-        }
-        return [$category, $barcode === '' ? null : $barcode, max(0, $minQty)];
+        // Stok minimum tidak lagi diisi; amaran guna peraturan tetap (LOW). Lajur min_qty kekal untuk rekod lama.
+        return [$category, $barcode === '' ? null : $barcode, self::LOW];
     }
 
     /** Barcode sudah dipakai item lain (semua cawangan). */
@@ -1493,7 +1497,7 @@ final class FmParts
             $where .= ' AND p.branch_id = ?';
             $params[] = (int) $f['branch'];
         }
-        $having = !empty($f['low']) ? ' HAVING available <= min_qty' : '';
+        $having = !empty($f['low']) ? ' HAVING available > 0 AND available < ' . self::LOW : '';
         $st = $this->db->prepare('SELECT ' . self::COLS . ', b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
             FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE {$where}{$having} ORDER BY it.name, b.name LIMIT 1000");
         $st->execute($params);
@@ -1512,7 +1516,7 @@ final class FmParts
             $out['retail_sen'] += (int) $r['qty'] * (int) $r['price_sen'];
             if ((int) $r['available'] <= 0) {
                 $out['out']++;
-            } elseif ((int) $r['available'] <= (int) $r['min_qty']) {
+            } elseif ((int) $r['available'] < self::LOW) {
                 $out['low']++;
             }
         }
@@ -1586,7 +1590,6 @@ final class FmParts
         // Butiran item disimpan SEKALI pada item induk: semua cawangan berubah serentak. Stok minimum ikut cawangan ini.
         $this->db->prepare('UPDATE fm_v2_items SET name = ?, cost_sen = ?, price_sen = ?, category = ?, barcode = ?, active = ?, brand = ?, colour = ?, point = ?, pointshop = ?, warranty_months = ?, promo_sen = ?' . ($image !== null ? ', image = ?' : '') . ' WHERE id = ?')
             ->execute([$name, $cost, $price, $category, $barcode, $active, $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $a['promo_sen'], ...($image !== null ? [$image] : []), (int) $item['item_id']]);
-        $this->db->prepare('UPDATE fm_v2_parts SET min_qty = ? WHERE id = ?')->execute([$minQty, $id]);
         if ($image !== null && $item['image'] !== null && $item['image'] !== $image) {
             $this->dropImage((string) $item['image']);
         }
