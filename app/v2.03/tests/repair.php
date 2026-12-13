@@ -74,10 +74,25 @@ check('picker escapes labels', !str_contains($picker,'<script>') && str_contains
 check('picker add only in-stock', substr_count($picker,'name="part_id"') === 1 && str_contains($picker,'max="2"') && str_contains($picker,'Stok habis'));
 check('picker image uses existing route', str_contains($picker,'inventory.php?img=5') && !str_contains($picker,'inventory.php?img=6'));
 check('picker selected total and removal', str_contains($picker,'300.00') && str_contains($picker,'name="rp" value="9"') && str_contains($picker,'fake-csrf'));
+check('picker editable unit price', str_contains($picker, 'part_price') && str_contains($picker, 'name="unit_price"') && str_contains($picker, 'value="150.00"'));
+check('picker rejected hides price control', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'rejected']),$selected,$catalog,'fake','grid','',1),'name="unit_price"'));
 check('picker list mode', str_contains(FmRepairPages::partPicker($owner,$ticket,[],$catalog,'fake','list','',1),'fm-picker-list'));
 check('picker forbidden controls', !str_contains(FmRepairPages::partPicker(['role'=>'owner','active'=>0],$ticket,[],$catalog,'fake','grid','',1),'<form'));
 check('picker closed controls', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'collected']),[],$catalog,'fake','grid','',1),'<form'));
 check('picker URL clamps layout and page', FmRepairPages::pickerUrl(3,'bad','a&b',999) === 'repair.php?id=3&focus=parts&layout=grid&q=a%26b&pg=500');
+$smart = FmRepairPages::smartStatus($owner,$ticket,'fake-csrf');
+check('smart status uses real allowed transitions', str_contains($smart,'value="ready"') && str_contains($smart,'value="waiting_parts"') && str_contains($smart,'value="rejected"') && !str_contains($smart,'value="collected"'));
+check('smart status safe labels and csrf', !str_contains($smart,'<script>') && str_contains($smart,'fake-csrf') && str_contains($smart,'name="expected" value="repairing"'));
+check('smart status staff cannot cancel', !str_contains(FmRepairPages::smartStatus(['role'=>'staff','active'=>1],$ticket,'fake'),'value="cancelled"'));
+check('smart status closed or inactive denied', FmRepairPages::statusChoices($owner,array_replace($ticket,['status'=>'collected'])) === [] && FmRepairPages::statusChoices(['role'=>'owner','active'=>0],$ticket) === []);
+check('smart report allowlist and dedupe', FmRepair::smartReport('ready',['TEST OK','TEST OK','INVALID'],'Done')['note'] === 'TEST OK — Done');
+check('smart reject needs real reason', !FmRepair::smartReport('rejected',['TEST OK'],' ')['ok']);
+check('waiting parts can complete directly', in_array('ready', FmRepairPages::statusChoices($owner,array_replace($ticket,['status'=>'waiting_parts'])),true));
+check('report reset button is non-submit', str_contains($smart,'type="button" class="ghost fm-smart-reset" data-fm-report-reset'));
+check('quick report in text not duplicated', FmRepair::smartReport('ready',[],"LCD SET\nTEST OK")['note'] === "LCD SET\nTEST OK");
+check('reject quick report alone is not reason', !FmRepair::smartReport('rejected',[],"LCD SET\nTEST OK")['ok']);
+check('reject accepts manual reason plus tag', FmRepair::smartReport('rejected',[],"LCD SET\nPart unavailable")['ok']);
+check('smart report length guarded', !FmRepair::smartReport('ready',['TEST OK'],str_repeat('a',500))['ok']);
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Repair: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
     $br = 'SELECT id FROM fm_v2_branches WHERE name LIKE \'ZZ Ujian%\'';
@@ -150,6 +165,14 @@ check('stok tersedia tolak tempahan', (int) $svc->availableParts($svc->find($a, 
 check('stok tidak cukup ditolak (ambil kira tempahan)', $svc->addPart($a, $idA, $p1['id'], 2)['ok'] === false && $qty($p1['id']) === 3);
 check('jumlah alat ganti', $svc->summary($idA)['parts_sen'] === 40000);
 $rpId = (int) $svc->parts($idA)[0]['id'];
+check('harga khas: akses cawangan lain ditolak', !$svc->setPartPrice($b,$idA,$rpId,'180')['ok']);
+check('harga khas: peranan tidak sah ditolak', $forbidden(fn () => $svc->setPartPrice($weird,$idA,$rpId,'180')));
+check('harga khas: item tiket lain ditolak', !$svc->setPartPrice($a,$idB,$rpId,'180')['ok']);
+check('harga khas: kosong dan negatif ditolak', !$svc->setPartPrice($a,$idA,$rpId,'')['ok'] && !$svc->setPartPrice($a,$idA,$rpId,'-1')['ok']);
+check('harga khas: tidak kurang daripada deposit', !$svc->setPartPrice($a,$idA,$rpId,'10')['ok']);
+check('harga khas: jumlah dan baki dikira', $svc->setPartPrice($a,$idA,$rpId,'180')['ok'] && $svc->summary($idA)['parts_sen'] === 36000 && $svc->summary($idA)['balance_sen'] === 30950);
+check('harga khas: inventori dan stok kekal', $qty($p1['id']) === 3 && (int)$db->query('SELECT it.price_sen FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.id = '.(int)$p1['id'])->fetchColumn() === 20000);
+check('harga khas: boleh betulkan harga', $svc->setPartPrice($a,$idA,$rpId,'200')['ok']);
 check('staff lain tidak boleh buang alat ganti (IDOR)', $svc->removePart($b, $idA, $rpId)['ok'] === false && $qty($p1['id']) === 3);
 check('buang tempahan tidak ubah stok', $svc->removePart($a, $idA, $rpId)['ok'] && $qty($p1['id']) === 3 && $svc->addPart($a, $idA, $p1['id'], 2)['ok']);
 $psvc->adjust($mgr, $p1['id'], -2, 'set semula ujian');
@@ -170,14 +193,17 @@ check('staff lain tidak boleh bayar (IDOR)', $svc->addPayment($b, $idA, 'payment
 // Status
 check('staff lain tidak boleh tukar status (IDOR)', $svc->changeStatus($b, $idA, 'diagnosing')['ok'] === false);
 check('lompat status ditolak', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
+check('smart status stale state rejected', !$svc->changeStatus($a,$idA,'repairing','Test','diagnosing')['ok'] && $svc->find($a,$idA)['status'] === 'received');
 check('status sah diterima', $svc->changeStatus($a, $idA, 'diagnosing')['ok'] && $svc->changeStatus($a, $idA, 'repairing')['ok']);
-check('Siap ditolak jika stok tidak cukup', $svc->changeStatus($a, $idA, 'ready')['ok'] === false && $svc->find($a, $idA)['status'] === 'repairing' && $qty($p1['id']) === 1);
+check('tunggu part sebelum Complete', $svc->changeStatus($a,$idA,'waiting_parts')['ok']);
+check('Siap ditolak jika stok tidak cukup', $svc->changeStatus($a, $idA, 'ready')['ok'] === false && $svc->find($a, $idA)['status'] === 'waiting_parts' && $qty($p1['id']) === 1);
 $psvc->adjust($mgr, $p1['id'], 2, '');
 check('Siap tolak stok', $svc->changeStatus($a, $idA, 'ready', 'Siap')['ok'] && $qty($p1['id']) === 1 && (int) $svc->parts($idA)[0]['deducted'] === 1);
 check('Siap semula tidak tolak dua kali', $svc->changeStatus($a, $idA, 'repairing')['ok'] && $svc->changeStatus($a, $idA, 'ready')['ok'] && $qty($p1['id']) === 1);
 check('tidak boleh ambil jika ada baki', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
 check('bayar baki', $svc->addPayment($a, $idA, 'payment', 'ewallet', '399.50', 'TNG123')['ok'] && $svc->summary($idA)['balance_sen'] === 0);
 check('ambil selepas jelas', $svc->changeStatus($a, $idA, 'collected')['ok']);
+check('harga khas: tiket selesai dikunci', !$svc->setPartPrice($a,$idA,(int)$svc->parts($idA)[0]['id'],'200')['ok']);
 check('tiket ditutup: tiada perubahan alat ganti / upah', $svc->addPart($a, $idA, $p1['id'], 1)['ok'] === false && $svc->setLabour($a, $idA, '1')['ok'] === false);
 
 check('staff tidak boleh batal', $forbidden(fn () => $svc->changeStatus($b, $idB, 'cancelled', 'x')));

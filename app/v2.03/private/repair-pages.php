@@ -132,7 +132,7 @@ final class FmRepairPages
         $url = static fn(string $mode, int $pg): string => fe(self::pickerUrl($id, $mode, $q, $pg));
         $h = '<div class="fm-picker"><div class="fm-picker-head"><div><a class="fm-back" href="repair.php">&larr; Tiket aktif</a><h2>Pilih alat ganti</h2><p class="muted small">' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</p></div><div class="fm-picker-branch"><span class="muted small">Cawangan tiket</span><strong>' . fe($r['branch_name']) . '</strong></div></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input name="q" aria-label="Cari alat ganti" placeholder="Cari nama, SKU, barcode, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button></form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
+            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input name="q" aria-label="Cari alat ganti" placeholder="Cari nama, kod item, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button></form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
         foreach (['grid'=>'Grid View', 'list'=>'List View'] as $mode=>$label) {
             $h .= '<a class="' . ($mode === $layout ? 'is-on' : '') . '" href="' . $url($mode, $page) . '"' . ($mode === $layout ? ' aria-current="page"' : '') . '>' . $label . '</a>';
         }
@@ -143,7 +143,7 @@ final class FmRepairPages
             $image = !empty($p['has_image']) && fm_can($u, 'parts.view')
                 ? '<img loading="lazy" src="inventory.php?img=' . $pid . '" alt="Gambar ' . fe($p['name']) . '">'
                 : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg>';
-            $meta = implode(' · ', array_filter([(string) $p['sku'], (string) ($p['barcode'] ?? ''), (string) ($p['brand'] ?? ''), (string) ($p['category'] ?? '')], static fn($v) => $v !== ''));
+            $meta = implode(' · ', array_filter([(string) $p['sku'], (string) ($p['brand'] ?? ''), (string) ($p['category'] ?? '')], static fn($v) => $v !== ''));
             $h .= '<article class="fm-picker-item"><div class="fm-picker-pic">' . $image . '</div><div class="fm-picker-name"><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($meta) . '</span><span class="muted small">Waranti item: ' . ((int) ($p['warranty_months'] ?? 0) > 0 ? (int) $p['warranty_months'] . ' bulan' : 'Tiada') . '</span></div><div class="fm-picker-price"><b>' . self::m((int) $p['price_sen']) . '</b><span class="fm-pill ' . ($qty > 2 ? 'fm-ok' : ($qty > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($qty > 0 ? $qty . ' stok' : 'Habis') . '</span></div>';
             if ($qty > 0) {
                 $h .= '<form method="post" action="repair.php" class="fm-picker-add">' . self::act('part_add', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="number" name="qty" min="1" max="' . min(100, $qty) . '" value="1" required aria-label="Kuantiti ' . fe($p['name']) . '"><button type="submit">+ Tambah</button></form>';
@@ -163,7 +163,12 @@ final class FmRepairPages
             $n = (int) $p['qty'];
             $sum = $n * (int) $p['unit_price_sen'];
             $units += $n; $total += $sum;
-            $h .= '<div class="fm-picker-line"><div><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . $n . ' unit × ' . self::m((int) $p['unit_price_sen']) . '</span><span class="muted small">' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span><b>' . self::m($sum) . '</b></div><form method="post" action="repair.php">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form></div>';
+            $priceForm = '';
+            if (fm_can($u, 'repair.charge') && $r['status'] !== 'rejected') {
+                $priceForm = '<form class="fm-picker-price-edit" method="post" action="repair.php">' . self::act('part_price', $id) . self::hidden($csrf) . $keep
+                    . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><label>Harga unit (RM)<input type="number" name="unit_price" min="0" max="9999999.99" step="0.01" required value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '"></label><button type="submit" class="ghost">Simpan harga</button></form>';
+            }
+            $h .= '<div class="fm-picker-line"><div><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . $n . ' unit × ' . self::m((int) $p['unit_price_sen']) . '</span><span class="muted small">' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span><b>' . self::m($sum) . '</b>' . $priceForm . '</div><form method="post" action="repair.php">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form></div>';
         }
         if (!$selected) $h .= '<p class="muted">Belum ada item dipilih.</p>';
         return $h . '<div class="fm-picker-total"><span>' . $units . ' unit</span><strong>' . self::m($total) . '</strong></div><p class="muted small">Tambah atau Buang terus menyimpan perubahan. Jumlah alat ganti sahaja; upah dan bayaran di detail tiket.</p><a class="btn fm-picker-done" href="repair.php">Selesai · Tiket aktif</a><a class="fm-picker-detail" href="repair.php?id=' . $id . '">Lihat detail tiket</a></aside></div></div>';
@@ -180,6 +185,32 @@ final class FmRepairPages
     }
 
     /** @param list<array<string,mixed>> $rows */
+    /** Smart status controls use only the existing transition and permission rules. */
+    public static function statusChoices(array $u, array $r): array
+    {
+        if (!fm_can($u, 'repair.update')) return [];
+        return array_values(array_filter(FmRepair::nextStatuses((string) $r['status']), static fn(string $s): bool => $s !== 'collected' && ($s !== 'cancelled' || fm_can($u, 'repair.cancel'))));
+    }
+
+    public static function smartStatus(array $u, array $r, string $csrf, string $back = 'board', string $group = '', array $old = []): string
+    {
+        $next = self::statusChoices($u, $r);
+        $id = (int) $r['id'];
+        $labels = ['diagnosing'=>'Repair · Diagnosis', 'repairing'=>'Repair', 'waiting_parts'=>'Pending · Tunggu part', 'ready'=>'Complete', 'rejected'=>'Reject', 'cancelled'=>'Cancelled'];
+        $h = '<div class="fm-smart"><div class="fm-smart-info"><strong>' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '') . '</span><span>Status semasa: ' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . ' · ' . fe(FmRepair::STATUSES[$r['status']] ?? '') . '</span></div>';
+        if (!$next) return $h . '<p class="muted">Tiada pertukaran status tersedia.</p><a class="fm-back" href="repair.php?id=' . $id . '">Lihat tiket / Bayar &amp; serah</a></div>';
+        $h .= '<form method="post" action="repair.php" data-fm-smart-form>' . self::act('smart_status', $id) . self::hidden($csrf)
+            . '<input type="hidden" name="expected" value="' . fe($r['status']) . '"><input type="hidden" name="back" value="' . fe($back) . '"><input type="hidden" name="g" value="' . fe($group) . '"><fieldset class="fm-smart-options"><legend>Pilih status baharu</legend>';
+        foreach ($next as $st) {
+            $h .= '<label class="fm-smart-option"><input type="radio" name="status" required value="' . fe($st) . '"' . (($old['status'] ?? '') === $st ? ' checked' : '') . '><span class="fm-smart-card fm-smart-' . fe($st) . '"><strong>' . fe($labels[$st] ?? $st) . '</strong><small>' . fe(FmRepair::STATUSES[$st]) . '</small></span></label>';
+        }
+        $h .= '</fieldset><fieldset class="fm-smart-tags"><legend>Laporan pantas (pilihan)</legend>';
+        foreach (FmRepair::REPORT_TAGS as $tag) {
+            $h .= '<label class="fm-chip"><input type="checkbox" name="report[]" value="' . fe($tag) . '"' . (in_array($tag, $old['report'] ?? [], true) ? ' checked' : '') . '><span>' . fe($tag) . '</span></label>';
+        }
+        return $h . '</fieldset><div class="fm-smart-note-head"><span>Laporan juruteknik</span><button type="button" class="ghost fm-smart-reset" data-fm-report-reset hidden>Reset</button></div><label>Catatan juruteknik (wajib untuk Reject / Cancelled)<textarea name="note" rows="3" maxlength="500" placeholder="Masukkan laporan...">' . fe($old['note'] ?? '') . '</textarea></label><p class="muted small">Laporan disimpan dalam sejarah status. WhatsApp dihantar secara manual sahaja.</p><button type="submit" class="fm-smart-save">Simpan status</button></form><a class="fm-back" href="repair.php?id=' . $id . '">Lihat detail tiket / Bayar &amp; serah</a></div>';
+    }
+
     public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = ''): string
     {
         $back = $mine ? 'mine' : 'board';
@@ -204,16 +235,16 @@ final class FmRepairPages
             return $html . '<p class="muted">Tiada tiket.</p>';
         }
         $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Alat ganti</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
+        $dialogs = '';
         foreach ($rows as $r) {
             $id = (int) $r['id'];
-            $btns = match ((string) $r['status']) {
-                'received' => self::quick($csrf, $id, 'repairing', 'Mula', $back, true),
-                'diagnosing', 'repairing' => self::quick($csrf, $id, 'ready', 'Siap', $back, true) . self::quick($csrf, $id, 'waiting_parts', 'Tunggu part', $back),
-                'waiting_parts' => self::quick($csrf, $id, 'repairing', 'Sambung', $back, true),
-                'ready' => '',
-                'rejected' => '<a class="fm-shortcut fm-sc-status" href="repair.php?id=' . $id . '" title="Pulangkan" aria-label="Pulangkan">' . self::actionIcon('return') . '</a>',
-                default => '',
-            };
+            $btns = '';
+            if (self::statusChoices($user, $r)) {
+                $modalId = 'fm-smart-' . $id;
+                $href = 'repair.php?' . http_build_query(['id'=>$id,'focus'=>'status','back'=>$back,'g'=>$group], '', '&', PHP_QUERY_RFC3986);
+                $btns = '<a class="fm-shortcut fm-sc-status" href="' . fe($href) . '" data-fm-smart-open="' . $modalId . '" title="Update status" aria-label="Update status">' . self::actionIcon('start') . '</a>';
+                $dialogs .= '<dialog class="fm-smart-dialog" id="' . $modalId . '" aria-labelledby="' . $modalId . '-title"><div class="fm-smart-head"><h2 id="' . $modalId . '-title">Update status</h2><button type="button" class="ghost" data-fm-smart-close aria-label="Tutup">×</button></div>' . self::smartStatus($user, $r, $csrf, $back, $group) . '</dialog>';
+            }
             $html .= '<tr' . (!empty($r['late']) ? ' class="is-late"' : '') . '>'
                 . '<td><a class="fm-tno" href="repair.php?id=' . $id . '">' . fe($r['ticket_no']) . '</a><span class="muted small">' . fe(self::ago((int) $r['age_min'])) . '</span></td>'
                 . '<td><strong>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 50, '…')) . '</span></td>'
@@ -224,7 +255,7 @@ final class FmRepairPages
                 . '<td>' . self::due($r) . '</td>'
                 . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';
         }
-        return $html . '</tbody></table></div>';
+        return $html . '</tbody></table></div>' . $dialogs;
     }
 
     /** @param list<array<string,mixed>> $rows */
@@ -625,26 +656,8 @@ final class FmRepairPages
         $html .= '</section>';
 
         // Status & sejarah
-        $next = array_values(array_filter(
-            FmRepair::nextStatuses((string) $r['status']),
-            static fn (string $st): bool => $st !== 'cancelled' || fm_can($user, 'repair.cancel')
-        ));
         $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Status</h3></div>';
-        if ($next && fm_can($user, 'repair.update')) {
-            $o = '';
-            foreach ($next as $st) {
-                if ($st === 'collected') {
-                    continue; // guna Bayar & serah
-                }
-                $o .= '<option value="' . fe($st) . '">' . fe(FmRepair::displayStatus(['status' => $st]) . ' · ' . FmRepair::STATUSES[$st]) . '</option>';
-            }
-            if ($o !== '') {
-                $html .= '<form method="post" action="repair.php" class="inline">' . self::act('status', $id) . self::hidden($csrf)
-                    . '<label>Tukar ke<select name="status" required>' . $o . '</select></label>'
-                    . '<label class="grow">Nota (wajib jika batal / tak dapat dibaiki)<input name="note" maxlength="500"></label>'
-                    . '<button type="submit" class="ghost">Kemas kini</button></form>';
-            }
-        }
+        if (self::statusChoices($user, $r)) $html .= self::smartStatus($user, $r, $csrf, 'detail');
         $html .= '<ul class="history">';
         foreach ($d['history'] as $h) {
             $html .= '<li><span class="muted">' . fe(substr((string) $h['changed_at'], 0, 16)) . '</span> '
@@ -782,9 +795,9 @@ final class FmRepairPages
         $manage = fm_can($user, 'parts.manage');
         $html = '<h2>Stok alat ganti</h2>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="parts"><input name="q" placeholder="Cari SKU atau nama" maxlength="60" value="' . fe($search) . '"><button type="submit">Cari</button></form>';
+            . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="parts"><input name="q" placeholder="Cari kod item atau nama" maxlength="60" value="' . fe($search) . '"><button type="submit">Cari</button></form>';
         if ($rows) {
-            $html .= '<div class="fm-table-wrap"><table><thead><tr><th>SKU</th><th>Nama</th><th>Cawangan</th><th>Harga</th><th>Stok</th>' . ($manage ? '<th>Kos</th><th>Laraskan stok</th>' : '') . '</tr></thead><tbody>';
+            $html .= '<div class="fm-table-wrap"><table><thead><tr><th>Kod item</th><th>Nama</th><th>Cawangan</th><th>Harga</th><th>Stok</th>' . ($manage ? '<th>Kos</th><th>Laraskan stok</th>' : '') . '</tr></thead><tbody>';
             foreach ($rows as $p) {
                 $html .= '<tr><td>' . fe($p['sku']) . '</td><td>' . fe($p['name']) . '</td><td>' . fe($p['branch_name']) . '</td><td>'
                     . $m((int) $p['price_sen']) . '</td><td class="' . ((int) $p['qty'] <= 2 ? 'low' : '') . '">' . (int) $p['qty'] . '</td>';
@@ -815,7 +828,7 @@ final class FmRepairPages
             }
             $html .= '<label>Cawangan<select name="branch_id" required>' . $o . '</select>' . (isset($errors['branch_id']) ? '<span class="error">' . fe($errors['branch_id']) . '</span>' : '') . '</label>';
         }
-        return $html . $field('sku', 'SKU', 'required maxlength="40"') . $field('name', 'Nama', 'required maxlength="120"')
+        return $html . $field('barcode', 'Kod item (barcode)', 'maxlength="40"') . (isset($errors['sku']) ? '<span class="error">' . fe($errors['sku']) . '</span>' : '') . $field('name', 'Nama', 'required maxlength="120"')
             . $field('cost', 'Kos (RM)', 'inputmode="decimal"') . $field('price', 'Harga jual (RM)', 'inputmode="decimal"')
             . $field('qty', 'Stok awal', 'type="number" min="0" max="100000"')
             . '<div class="wide"><button type="submit">Simpan</button></div></form>';

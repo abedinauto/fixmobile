@@ -71,13 +71,27 @@ final class FmRepair
     private const TRANSITIONS = [
         'received' => ['repairing', 'diagnosing', 'waiting_parts', 'cancelled'],
         'diagnosing' => ['waiting_parts', 'repairing', 'rejected', 'cancelled'],
-        'waiting_parts' => ['repairing', 'rejected', 'cancelled'],
+        'waiting_parts' => ['repairing', 'ready', 'rejected', 'cancelled'],
         'repairing' => ['ready', 'waiting_parts', 'rejected', 'cancelled'],
         'ready' => ['collected', 'repairing'],
         'rejected' => ['collected', 'repairing'],
         'collected' => [],
         'cancelled' => [],
     ];
+
+    public const REPORT_TAGS = ['LCD SET', 'BATTERY', 'PORT CAS', 'TROUBLESHOOT', 'TEST OK', 'WAITING PART'];
+
+    /** Allowlisted quick reports plus free text, recorded in existing status history. */
+    public static function smartReport(string $to, array $tags, string $note): array
+    {
+        $note = trim($note);
+        $manual = array_filter(preg_split('/\r\n|\r|\n/', $note), static fn(string $line): bool => trim($line) !== '' && !in_array(trim($line), self::REPORT_TAGS, true));
+        if (in_array($to, ['rejected', 'cancelled'], true) && !$manual) return ['ok'=>false, 'error'=>'Nyatakan sebab dalam catatan.'];
+        $tags = array_values(array_intersect(self::REPORT_TAGS, array_filter($tags, 'is_string')));
+        $report = implode(', ', $tags) . ($tags && $note !== '' ? ' — ' : '') . $note;
+        if (mb_strlen($report) > 500) return ['ok'=>false, 'error'=>'Jumlah laporan dan catatan maksimum 500 aksara.'];
+        return ['ok'=>true, 'note'=>$report];
+    }
 
     public const FINAL = ['collected', 'cancelled'];
     public const METHODS = ['cash' => 'Tunai', 'card' => 'Kad', 'transfer' => 'Pindahan bank', 'ewallet' => 'E-wallet'];
@@ -325,7 +339,7 @@ final class FmRepair
      * @param array<string,mixed> $user
      * @return array{ok:bool,error?:string}
      */
-    public function changeStatus(array $user, int $id, string $to, string $note = ''): array
+    public function changeStatus(array $user, int $id, string $to, string $note = '', ?string $expected = null): array
     {
         fm_require($user, 'repair.update');
         if ($to === 'cancelled') {
@@ -337,12 +351,17 @@ final class FmRepair
         }
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
             }
             $from = (string) $repair['status'];
+            if ($expected !== null && $expected !== $from) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Status sudah berubah. Semak status semasa dan cuba lagi.'];
+            }
             if (!in_array($to, self::nextStatuses($from), true)) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Perubahan status tidak dibenarkan.'];
@@ -506,6 +525,7 @@ final class FmRepair
         }
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null || in_array($repair['status'], self::FINAL, true)) {
                 $this->db->rollBack();
@@ -548,11 +568,63 @@ final class FmRepair
     }
 
     /** @return array{ok:bool,error?:string} */
+    /** Change only the sale price of an existing ticket line, never inventory. */
+    public function setPartPrice(array $user, int $id, int $repairPartId, string $amount): array
+    {
+        fm_require($user, 'repair.parts');
+        fm_require($user, 'repair.charge');
+        $sen = trim($amount) === '' ? null : self::parseMoney($amount);
+        if ($sen === null || $sen < 0) return ['ok'=>false, 'error'=>'Harga unit tidak sah.'];
+        $this->db->beginTransaction();
+        try {
+            $this->lockRepair($user, $id);
+            $r = $this->find($user, $id);
+            if ($r === null || in_array($r['status'], [...self::FINAL, 'rejected'], true)) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Tiket tidak boleh dikemas kini.'];
+            }
+            $st = $this->db->prepare('SELECT id, qty, unit_price_sen FROM fm_v2_repair_parts WHERE id = ? AND repair_id = ? FOR UPDATE');
+            $st->execute([$repairPartId, $id]);
+            $line = $st->fetch();
+            if (!$line) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Alat ganti tidak dijumpai.'];
+            }
+            $old = (int) $line['unit_price_sen'];
+            $sum = $this->summary($id);
+            $total = $sum['total_sen'] + ($sen - $old) * (int) $line['qty'];
+            if ($total < $sum['paid_sen']) {
+                $this->db->rollBack();
+                return ['ok'=>false, 'error'=>'Jumlah baharu kurang daripada bayaran diterima. Buat refund dahulu.'];
+            }
+            if ($old !== $sen) {
+                $this->db->prepare('UPDATE fm_v2_repair_parts SET unit_price_sen = ? WHERE id = ? AND repair_id = ?')->execute([$sen, $repairPartId, $id]);
+                $this->logStatus($id, $r['status'], $r['status'], 'Harga unit item #' . $repairPartId . ': ' . self::formatMoney($old) . ' → ' . self::formatMoney($sen), (int) $user['id']);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok'=>true];
+    }
+
+    /** Serialize ticket-price, payment, status and part mutations within branch scope. */
+    private function lockRepair(array $user, int $id): void
+    {
+        [$where, $params] = $this->scope($user);
+        $st = $this->db->prepare("SELECT r.id FROM fm_v2_repairs r WHERE r.id = ? AND {$where} FOR UPDATE");
+        $st->execute([$id, ...$params]);
+        $st->fetchColumn();
+        $st->closeCursor();
+    }
+
     public function removePart(array $user, int $id, int $repairPartId): array
     {
         fm_require($user, 'repair.parts');
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null || in_array($repair['status'], self::FINAL, true)) {
                 $this->db->rollBack();
@@ -598,6 +670,7 @@ final class FmRepair
         }
         $this->db->beginTransaction();
         try {
+            $this->lockRepair($user, $id);
             $repair = $this->find($user, $id);
             if ($repair === null) {
                 $this->db->rollBack();
@@ -1085,6 +1158,8 @@ final class FmParts
             $qtys[$bid] = max(0, $n);
         }
         $sku = strtoupper($s('sku'));
+        // One-code UI: normalize the scanned code; legacy callers may still supply both.
+        if ($sku === '' && isset($input['barcode'])) $input['barcode'] = strtoupper(trim((string) $input['barcode']));
         if ($sku !== '' && !preg_match('/^[A-Z0-9._-]{2,40}$/', $sku)) {
             $errors['sku'] = 'SKU tidak sah (2-40 aksara A-Z 0-9 . _ -).';
         }
@@ -1490,7 +1565,9 @@ final class FmParts
             $errors['price'] = 'Harga tidak sah.';
         }
         [$category, $barcode, $minQty] = $this->extra($input, $errors);
-        if (!isset($errors['barcode']) && $this->barcodeTaken($barcode, (int) $item['item_id'])) {
+        // Ordinary detail edits must not clear or change the legacy scanner alias.
+        if (!array_key_exists('barcode', $input)) $barcode = $item['barcode'];
+        if (array_key_exists('barcode', $input) && !isset($errors['barcode']) && $this->barcodeTaken($barcode, (int) $item['item_id'])) {
             $errors['barcode'] = 'Barcode sudah digunakan item lain.';
         }
         $a = $this->attrs($input, $errors);

@@ -257,3 +257,58 @@
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   })(ds[j]);
 })();
+
+// Smart status: normal links work if dialog API or JavaScript is unavailable.
+(function () {
+  document.querySelectorAll('[data-fm-smart-open]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var d = document.getElementById(a.getAttribute('data-fm-smart-open'));
+      if (!d || typeof d.showModal !== 'function') return;
+      e.preventDefault(); d.showModal();
+    });
+  });
+  document.querySelectorAll('.fm-smart-dialog').forEach(function (d) {
+    var b = d.querySelector('[data-fm-smart-close]');
+    if (b) b.addEventListener('click', function () { d.close(); });
+  });
+  document.querySelectorAll('[data-fm-smart-form]').forEach(function (f) {
+    var note = f.querySelector('[name="note"]');
+    var tags = Array.from(f.querySelectorAll('[name="report[]"]'));
+    var reset = f.querySelector('[data-fm-report-reset]');
+    function lines() { return note.value.split(/\r\n|\r|\n/); }
+    function sync() {
+      var s = f.querySelector('[name="status"]:checked');
+      note.required = !!s && (s.value === 'rejected' || s.value === 'cancelled');
+      var text = lines().map(function (line) { return line.trim(); });
+      tags.forEach(function (tag) { tag.checked = text.indexOf(tag.value) !== -1; });
+    }
+    // Preserve selections after a server validation error, including non-JS submissions.
+    tags.forEach(function (tag) {
+      if (tag.checked && lines().map(function (l) { return l.trim(); }).indexOf(tag.value) === -1) {
+        var merged = (note.value.trimEnd() ? note.value.trimEnd() + '\n' : '') + tag.value;
+        if (merged.length > note.maxLength) return;
+        note.value = merged;
+      }
+      // Textarea is the sole submitted report when JavaScript is enabled.
+      tag.removeAttribute('name');
+      tag.addEventListener('change', function () {
+        var next = lines().filter(function (line) { return line.trim() !== tag.value; }).join('\n');
+        if (tag.checked) next = (next.trimEnd() ? next.trimEnd() + '\n' : '') + tag.value;
+        if (next.length > note.maxLength) {
+          tag.checked = false;
+          note.focus();
+          return;
+        }
+        note.value = next;
+        sync();
+      });
+    });
+    if (reset) {
+      reset.hidden = false;
+      reset.addEventListener('click', function () { note.value = ''; sync(); });
+    }
+    note.addEventListener('input', sync);
+    f.addEventListener('change', sync);
+    sync();
+  });
+})();
