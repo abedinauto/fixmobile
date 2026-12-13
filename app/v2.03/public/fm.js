@@ -208,3 +208,32 @@
   window.addEventListener('pageshow', sync);
   sync();
 })();
+
+// V2.18.8 Stok owner: klik sel cawangan buka pop-up Stok masuk / Pelarasan (tanpa tukar halaman). Tanpa JS pautan terus ke halaman item.
+(function () {
+  var dlg = document.querySelector('[data-fm-cell-modal]');
+  if (!dlg || typeof dlg.showModal !== 'function') return;
+  var q = function (s) { return dlg.querySelector(s); };
+  var cells = document.querySelectorAll('a[data-fm-cell]');
+  for (var i = 0; i < cells.length; i++) cells[i].addEventListener('click', function (e) {
+    var a = e.currentTarget, id = a.getAttribute('data-id');
+    if (!/^\d+$/.test(id || '')) return;
+    e.preventDefault();
+    q('[data-fm-c-title]').textContent = a.getAttribute('data-item') || '';
+    q('[data-fm-c-sub]').textContent = (a.getAttribute('data-branch') || '') + ' · ' + (a.getAttribute('data-sku') || '');
+    q('[data-fm-c-qty]').textContent = a.getAttribute('data-qty') || '0';
+    q('[data-fm-c-avail]').textContent = a.getAttribute('data-avail') || '0';
+    q('[data-fm-c-res]').textContent = a.getAttribute('data-reserved') || '0';
+    q('[data-fm-c-min]').textContent = a.getAttribute('data-min') || '0';
+    var ids = dlg.querySelectorAll('[data-fm-c-id]');
+    for (var j = 0; j < ids.length; j++) ids[j].value = id;
+    var forms = dlg.querySelectorAll('form');
+    for (var k = 0; k < forms.length; k++) forms[k].reset !== undefined && (function (f) { var ins = f.querySelectorAll('input:not([type="hidden"])'); for (var m = 0; m < ins.length; m++) ins[m].value = ''; })(forms[k]);
+    q('[data-fm-c-open]').setAttribute('href', 'inventory.php?id=' + id);
+    dlg.showModal();
+    var first = q('input[name="qty"]');
+    if (first) first.focus();
+  });
+  q('[data-fm-c-close]').addEventListener('click', function () { dlg.close(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+})();
