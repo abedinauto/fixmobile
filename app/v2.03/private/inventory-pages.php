@@ -170,7 +170,7 @@ final class FmInventoryPages
                 . '<table class="fm-list fm-matrix fm-branch-list"><thead><tr><th>Cawangan</th><th>Tersedia</th><th>Ditempah</th><th>Rosak</th></tr></thead><tbody>' . $list . '</tbody></table></dialog>';
         }
         $html .= '</tbody></table></div>' . $dialogs . ($manage ? self::cellModal() : '');
-        return $html . '<p class="muted small">Klik nombor Jumlah untuk lihat stok setiap cawangan. Kuning = tinggal 1 unit (bawah 2), 0 = tiada stok. Pilih satu cawangan di tapisan untuk senarai penuh cawangan itu.</p>';
+        return $html . '<p class="muted small">Klik nombor Jumlah untuk lihat stok setiap cawangan. Kuning = tinggal 1 unit (bawah 2), 0 = tiada stok. Pilih satu cawangan di tapisan untuk lihat item yang ada stok di cawangan itu sahaja.</p>';
     }
 
     /**
