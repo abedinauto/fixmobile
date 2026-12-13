@@ -327,7 +327,7 @@ final class FmPurchases
     }
     public function search(array $u, int $branch, string $q): array
     {
-        fm_require($u, 'parts.manage');
+        fm_require($u, 'parts.receive');
         $q = trim($q);
         if (!$this->branchAllowed($u, $branch) || $q === '' || mb_strlen($q) > 120) return [];
         $like = '%' . addcslashes($q, '\\%_') . '%';
@@ -337,7 +337,7 @@ final class FmPurchases
     }
     public function list(array $u): array
     {
-        fm_require($u,'parts.manage');
+        fm_require($u,'parts.receive');
         [$w,$a] = FmRepair::scope($u,'h.branch_id');
         $s = $this->db->prepare("SELECT h.*,b.name AS branch_name FROM fm_v2_purchase_invoices h JOIN fm_v2_branches b ON b.id=h.branch_id WHERE $w ORDER BY h.id DESC LIMIT 200");
         $s->execute($a);
@@ -345,7 +345,7 @@ final class FmPurchases
     }
     public function find(array $u, int $id): ?array
     {
-        fm_require($u,'parts.manage');
+        fm_require($u,'parts.receive');
         [$w,$a] = FmRepair::scope($u,'h.branch_id');
         $s = $this->db->prepare("SELECT h.*,b.name AS branch_name,cu.username AS created_name,ru.username AS received_name FROM fm_v2_purchase_invoices h JOIN fm_v2_branches b ON b.id=h.branch_id JOIN fm_v2_users cu ON cu.id=h.created_by LEFT JOIN fm_v2_users ru ON ru.id=h.received_by WHERE h.id=? AND $w");
         $s->execute([$id,...$a]);
@@ -360,7 +360,7 @@ final class FmPurchases
     /** Existing stock movement ledger, with exact links for new supplier invoice receipts. */
     public function stockHistory(array $u,array $f=[]): array
     {
-        fm_require($u,'parts.manage');
+        fm_require($u,'parts.receive');
         [$w,$a]=FmRepair::scope($u,'p.branch_id');
         $w.=" AND m.reason='stock_in' AND m.qty_change>0";
         if((int)($f['branch']??0)>0){$w.=' AND p.branch_id=?';$a[]=(int)$f['branch'];}
@@ -392,7 +392,7 @@ final class FmPurchases
     private static function err(string $s): array { return ['ok'=>false,'error'=>$s]; }
     public function create(array $u, int $branch, string $supplier, string $number, string $date, array $lines): array
     {
-        fm_require($u,'parts.manage');
+        fm_require($u,'parts.receive');
         $supplier = trim($supplier); $number = trim($number);
         $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date) ? DateTimeImmutable::createFromFormat('!Y-m-d',$date) : false;
         if ($supplier === '' || mb_strlen($supplier)>80 || $number === '' || mb_strlen($number)>40 || !$d || $d->format('Y-m-d') !== $date || $date < '1900-01-01' || $date > '9999-12-31') return self::err('Pembekal, no. invoice dan tarikh diperlukan (format sah).');
@@ -436,7 +436,7 @@ final class FmPurchases
     /** Confirm all lines once. Never update master cost, price, reserved or damaged stock. */
     public function receive(array $u, int $id): array
     {
-        fm_require($u,'parts.manage');
+        fm_require($u,'parts.receive');
         [$w,$a]=FmRepair::scope($u,'h.branch_id');
         $this->db->beginTransaction();
         try {
