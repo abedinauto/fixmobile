@@ -338,3 +338,17 @@
   });
   window.addEventListener('hashchange', function () { var k = fromHash(); if (k) show(k); });
 })();
+
+// Item sticker print date: refresh before print (including Ctrl+P after midnight).
+(function () {
+  var dates = document.querySelectorAll('[data-fm-sticker-date]');
+  if (!dates.length) return;
+  function updateDate() {
+    try {
+      var value = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kuala_Lumpur', day:'2-digit', month:'2-digit', year:'numeric'}).format(new Date());
+      for (var i=0; i<dates.length; i++) dates[i].textContent = value;
+    } catch (e) { /* Keep server-rendered date if Intl is unavailable. */ }
+  }
+  window.addEventListener('beforeprint', updateDate);
+  updateDate();
+})();
