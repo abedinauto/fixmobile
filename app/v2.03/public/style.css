@@ -287,3 +287,12 @@ a.fm-back:hover{color:#ffe476;text-decoration:none}a.fm-back:focus-visible{outli
 .fm-total-link{display:inline-block;min-width:34px;text-align:center;font-weight:800;color:var(--yellow);text-decoration:underline dotted;text-underline-offset:3px;border:1px solid #3a3a40;border-radius:999px;padding:3px 10px}.fm-total-link:hover{border-color:var(--yellow)}
 /* V2.19.11 stok rendah (tinggal 1, bawah 2) = merah; 0 kekal kelabu */
 .fm-matrix td.low{background:#432828}.fm-matrix td.low a{color:#ffb0b0;font-weight:800}
+/* V2.19.12 jadual Stok ikut sistem lama */
+.fm-stock-old{font-size:13px}.fm-stock-old th,.fm-stock-old td{padding:9px 8px;vertical-align:middle}.fm-stock-old th{white-space:nowrap}
+.fm-stock-old .fm-num{text-align:right;white-space:nowrap}.fm-stock-old .fm-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;white-space:nowrap}
+.fm-stock-acts{white-space:nowrap}.fm-act{display:inline-grid;place-items:center;width:28px;height:28px;margin-right:4px;border:1px solid #3a3a40;border-radius:8px;color:var(--fg);text-decoration:none;font-weight:800}.fm-act:hover{border-color:var(--yellow);color:var(--yellow)}
+.fm-stock-old td{white-space:nowrap}.fm-stock-old td:first-child{min-width:0;width:1%}.fm-stock-old td:nth-child(2){white-space:normal;min-width:180px}.fm-stock-old td:nth-child(3){max-width:90px;overflow:hidden;text-overflow:ellipsis}
+.fm-stock-old .fm-pill{font-size:10.5px;padding:2px 7px}.fm-stock-old .fm-act{width:26px;height:26px;margin-right:3px}
+.fm-stock-old{font-size:12.5px}.fm-stock-old th,.fm-stock-old td{padding:8px 5px}.fm-stock-old th{font-size:11px}.fm-stock-old td:nth-child(2){min-width:160px}
+.fm-stock-old td:nth-child(3){white-space:normal;overflow-wrap:anywhere;max-width:none;width:64px}.fm-stock-old td.fm-stock-acts{width:1%}
+table.fm-stock-old td:nth-child(3){min-width:0}table.fm-stock-old td.fm-stock-acts{text-align:left}

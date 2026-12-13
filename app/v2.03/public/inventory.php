@@ -115,7 +115,7 @@ try {
         inv_transfer($u, $t, (int) $_GET['transfer']);
     }
     $view = q_str($_GET, 'view', 20);
-    $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1', 'page' => max(1, q_int($_GET, 'page'))];
+    $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1', 'page' => max(1, q_int($_GET, 'page')), 'per' => q_int($_GET, 'per')];
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
         inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');
@@ -137,6 +137,7 @@ try {
         inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, $to, $ok ? $t->sourceItems($u, $from) : [], ($from > 0 && $from === $to) ? 'Cawangan pengirim dan penerima mesti berbeza.' : ''), 'transfers');
     }
     $pg = $p->inventoryPage($u, $f);
+    $f['page'] = $pg['page'];
     inv_page($u, 'Stok', FmInventoryPages::list($u, $pg['rows'], $p->stats($u), $f, $t->allBranches()) . FmInventoryPages::pager($f, $pg), 'stock');
 } catch (FmForbidden $ex) {
     fail_page(403);
