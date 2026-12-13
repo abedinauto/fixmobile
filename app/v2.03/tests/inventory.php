@@ -8,6 +8,8 @@ $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'active' => 1], 'transfer.request') && fm_can(['role' => 'staff', 'active' => 1], 'transfer.receive') && !fm_can(['role' => 'staff', 'active' => 1], 'transfer.ship'));
 check('matriks owner sahaja', fm_can(['role' => 'owner', 'active' => 1], 'inventory.matrix') && !fm_can(['role' => 'admin', 'active' => 1], 'inventory.matrix'));
+check('Inventori default 20 item sehalaman', FmParts::perPage([]) === 20 && FmParts::perPage(['per'=>0]) === 20 && FmParts::perPage(['per'=>999]) === 20);
+check('Inventori pilihan halaman lama kekal', FmParts::perPage(['per'=>25]) === 25 && FmParts::perPage(['per'=>20]) === 20 && FmParts::perPage(['per'=>100]) === 100);
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Inventori: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 // V2.19: butiran item dalam fm_v2_items; pv = stok cawangan + butiran item (untuk semakan terus).
 const PV = '(SELECT p.id, p.branch_id, p.item_id, p.qty, it.sku, it.name, it.barcode, it.brand, it.colour, it.point, it.pointshop, it.warranty_months, it.promo_sen, it.active FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id) pv';
@@ -149,6 +151,21 @@ $single = $p->create($adA, ['name'=>'ZZ Single Code', 'barcode'=>'zz-code-123', 
 check('kod item tunggal manual', $single['ok'] && $p->find($adA,$single['id'])['sku'] === 'ZZ-CODE-123' && $p->find($adA,$single['id'])['barcode'] === 'ZZ-CODE-123');
 check('kod item boleh dicari', count($p->inventory($adA,['q'=>'ZZ-CODE-123'])) === 1);
 check('kod lama kekal selepas kemas kini tanpa barcode', $p->update($adA,$lcdA,['name'=>'LCD Ujian 2','price'=>'190','category'=>'part'])['ok'] && $p->find($adA,$lcdA)['barcode'] === 'ZZ1234');
+// Pagination counts distinct master items, not individual branch stock rows.
+for ($n = 1; $n <= 21; $n++) {
+    $r = $p->create($owner, ['sku'=>sprintf('ZZ-PAGE-%02d',$n),'name'=>sprintf('ZZ Page %02d',$n),'price'=>'10','category'=>'part','all_branches'=>'1','qty_b'.$A=>'1','qty_b'.$B=>'1']);
+    if (!$r['ok']) throw new RuntimeException('Cannot create paging fixture');
+}
+$pg1 = $p->inventoryPage($owner,['q'=>'ZZ-PAGE-']);
+$pg2 = $p->inventoryPage($owner,['q'=>'ZZ-PAGE-','page'=>2]);
+$ids1 = array_unique(array_column($pg1['rows'],'item_id'));
+$ids2 = array_unique(array_column($pg2['rows'],'item_id'));
+check('Inventori 21 item: halaman pertama 20, kedua 1', $pg1['total'] === 21 && $pg1['pages'] === 2 && count($ids1) === 20 && count($ids2) === 1 && !array_intersect($ids1,$ids2));
+$mx20 = $p->matrix($owner,['q'=>'ZZ-PAGE-']);
+check('Matriks ikut default 20 item', count($mx20['rows']) === 20 && $mx20['page']['total'] === 21);
+$html20 = FmInventoryPages::list($owner,$pg1['rows'],$p->stats($owner),['q'=>'ZZ-PAGE-','page'=>1],$t->allBranches());
+check('Inventori Papar 20 dipilih secara lalai', str_contains($html20,'value="20" selected>Papar 20'));
+check('Pautan halaman kekalkan penapis dan pilihan', str_contains(FmInventoryPages::pager(['q'=>'ZZ-PAGE-','per'=>20],$pg1),'q=ZZ-PAGE-&amp;per=20'));
 } finally {
     $cleanup();
 }

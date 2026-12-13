@@ -77,7 +77,7 @@ final class FmInventoryPages
             }
             $html .= self::select('branch', $b, (string) ($f['branch'] ?? ''));
         }
-        $html .= '<label class="fm-chip"><input type="checkbox" name="low" value="1"' . (!empty($f['low']) ? ' checked' : '') . '> Stok rendah sahaja</label>' . self::select('per', ['10' => 'Papar 10', '25' => 'Papar 25', '50' => 'Papar 50', '100' => 'Papar 100'], (string) FmParts::perPage($f)) . '<button type="submit">Tapis</button><a class="btn ghost" href="inventory.php">Reset</a></form>';
+        $html .= '<label class="fm-chip"><input type="checkbox" name="low" value="1"' . (!empty($f['low']) ? ' checked' : '') . '> Stok rendah sahaja</label>' . self::select('per', ['10' => 'Papar 10', '20' => 'Papar 20', '25' => 'Papar 25', '50' => 'Papar 50', '100' => 'Papar 100'], (string) FmParts::perPage($f)) . '<button type="submit">Tapis</button><a class="btn ghost" href="inventory.php">Reset</a></form>';
         if (!$rows) {
             return $html . '<p class="muted">Tiada item.</p>';
         }
