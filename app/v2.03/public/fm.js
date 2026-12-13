@@ -376,7 +376,7 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNames);
 })();
 
-// Purchase invoice draft: local row editing and estimate only; server validates all values.
+// Supplier stock intake: local row editing and quantity total; server validates all values.
 (function(){
   var form=document.querySelector('[data-fm-purchase-form]');
   if(!form)return;
@@ -385,11 +385,9 @@
     var total=0;
     body.querySelectorAll('[data-fm-purchase-row]').forEach(function(r){
       var qty=Number(r.querySelector('[data-fm-purchase-qty]').value)||0;
-      var cost=Math.round((Number(r.querySelector('[data-fm-purchase-cost]').value)||0)*100);
-      var sum=qty*cost; total+=sum;
-      r.querySelector('[data-fm-purchase-sub]').textContent='RM '+(sum/100).toFixed(2);
+      total+=qty;
     });
-    form.querySelector('[data-fm-purchase-total]').textContent='RM '+(total/100).toFixed(2);
+    form.querySelector('[data-fm-purchase-total]').textContent=String(total);
   }
   function add(){
     if(body.children.length>=100)return null;
