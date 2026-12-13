@@ -208,7 +208,7 @@ final class FmRepairPages
         foreach (FmRepair::REPORT_TAGS as $tag) {
             $h .= '<label class="fm-chip"><input type="checkbox" name="report[]" value="' . fe($tag) . '"' . (in_array($tag, $old['report'] ?? [], true) ? ' checked' : '') . '><span>' . fe($tag) . '</span></label>';
         }
-        return $h . '</fieldset><label>Catatan juruteknik (wajib untuk Reject / Cancelled)<textarea name="note" rows="3" maxlength="500" placeholder="Masukkan laporan...">' . fe($old['note'] ?? '') . '</textarea></label><p class="muted small">Laporan disimpan dalam sejarah status. WhatsApp dihantar secara manual sahaja.</p><button type="submit" class="fm-smart-save">Simpan status</button></form><a class="fm-back" href="repair.php?id=' . $id . '">Lihat detail tiket / Bayar &amp; serah</a></div>';
+        return $h . '</fieldset><div class="fm-smart-note-head"><span>Laporan juruteknik</span><button type="button" class="ghost fm-smart-reset" data-fm-report-reset hidden>Reset</button></div><label>Catatan juruteknik (wajib untuk Reject / Cancelled)<textarea name="note" rows="3" maxlength="500" placeholder="Masukkan laporan...">' . fe($old['note'] ?? '') . '</textarea></label><p class="muted small">Laporan disimpan dalam sejarah status. WhatsApp dihantar secara manual sahaja.</p><button type="submit" class="fm-smart-save">Simpan status</button></form><a class="fm-back" href="repair.php?id=' . $id . '">Lihat detail tiket / Bayar &amp; serah</a></div>';
     }
 
     public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = ''): string
