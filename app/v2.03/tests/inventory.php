@@ -10,6 +10,14 @@ check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'ac
 check('matriks owner sahaja', fm_can(['role' => 'owner', 'active' => 1], 'inventory.matrix') && !fm_can(['role' => 'admin', 'active' => 1], 'inventory.matrix'));
 check('Inventori default 20 item sehalaman', FmParts::perPage([]) === 20 && FmParts::perPage(['per'=>0]) === 20 && FmParts::perPage(['per'=>999]) === 20);
 check('Inventori pilihan halaman lama kekal', FmParts::perPage(['per'=>25]) === 25 && FmParts::perPage(['per'=>20]) === 20 && FmParts::perPage(['per'=>100]) === 100);
+check('Code128 B checksum ABC', FmInventoryPages::barcodeSymbols('ABC') === [104,33,34,35,1,106]);
+check('Code128 C numeric checksum and leading zero preserved', FmInventoryPages::barcodeSymbols('123456') === [105,12,34,56,44,106] && FmInventoryPages::barcodeSymbols('0012')[1] === 0);
+check('Barcode alias exact, SKU fallback', FmInventoryPages::barcodeValue(['barcode'=>'ABC-12','sku'=>'ZZ']) === 'ABC-12' && FmInventoryPages::barcodeValue(['barcode'=>null,'sku'=>'ZZ']) === 'ZZ');
+$barcode = FmInventoryPages::barcodeSvg('ABC');
+check('Barcode quiet zone and vector width', $barcode !== null && str_contains($barcode,'viewBox="0 0 88 40"') && str_contains($barcode,'x="10"'));
+check('Barcode rejects long and unsupported codes, no truncation', FmInventoryPages::barcodeSvg(str_repeat('A',40)) === null && FmInventoryPages::barcodeSvg("ABC\n") === null);
+$brLabel = ['name'=>'<LCD>', 'sku'=>'ABC','price_sen'=>20000];
+check('Barcode label escaped and price optional', str_contains(FmInventoryPages::barcodeLabel($brLabel,true),'&lt;LCD&gt;') && str_contains(FmInventoryPages::barcodeLabel($brLabel,true),'fm-barcode-price') && !str_contains(FmInventoryPages::barcodeLabel($brLabel,false),'fm-barcode-price'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Inventori: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 // V2.19: butiran item dalam fm_v2_items; pv = stok cawangan + butiran item (untuk semakan terus).
 const PV = '(SELECT p.id, p.branch_id, p.item_id, p.qty, it.sku, it.name, it.barcode, it.brand, it.colour, it.point, it.pointshop, it.warranty_months, it.promo_sen, it.active FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id) pv';
