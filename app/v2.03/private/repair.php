@@ -7,9 +7,9 @@ require_once __DIR__ . '/auth.php';
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage',
+                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage', 'parts.receive',
                 'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund'],
-    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view',
+    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view', 'parts.receive',
                 'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell'],
 ];
 final class FmForbidden extends RuntimeException {}
@@ -1396,6 +1396,11 @@ final class FmParts
     public function adjust(array $user, int $id, int $change, string $note): array
     {
         fm_require($user, 'parts.manage');
+        return $this->changeStock($user,$id,$change,$note,false);
+    }
+
+    private function changeStock(array $user, int $id, int $change, string $note, bool $receipt): array
+    {
         $note = trim($note);
         if ($change === 0 || abs($change) > 100000) {
             return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
@@ -1409,7 +1414,8 @@ final class FmParts
         [$where, $params] = FmRepair::scope($user, 'branch_id');
         $this->db->beginTransaction();
         try {
-            $st = $this->db->prepare("UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ? AND qty + ? >= 0 AND {$where}");
+            $active = $receipt ? " AND active=1 AND EXISTS (SELECT 1 FROM fm_v2_branches b WHERE b.id=fm_v2_parts.branch_id AND b.active=1) AND EXISTS (SELECT 1 FROM fm_v2_items it WHERE it.id=fm_v2_parts.item_id AND it.active=1)" : '';
+            $st = $this->db->prepare("UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ? AND qty + ? >= 0 AND {$where}{$active}");
             $st->execute([$change, $id, $change, ...$params]);
             if ($st->rowCount() !== 1) {
                 $this->db->rollBack();
@@ -1705,19 +1711,26 @@ final class FmParts
     }
 
     /** Stok masuk dengan pembekal / no. invois (pilihan). @return array{ok:bool,error?:string} */
-    public function stockIn(array $user, int $id, int $qty, string $supplier = '', string $invoice = ''): array
+    public function stockIn(array $user, int $id, int $qty, string $supplier = '', string $invoice = '', string $invoiceDate = ''): array
     {
-        fm_require($user, 'parts.manage');
+        fm_require($user, 'parts.receive');
         $supplier = trim($supplier);
         $invoice = trim($invoice);
+        $invoiceDate = trim($invoiceDate);
+        if ($invoiceDate !== '') {
+            $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $invoiceDate) ? DateTimeImmutable::createFromFormat('!Y-m-d', $invoiceDate) : false;
+            if (!$d || $d->format('Y-m-d') !== $invoiceDate || $invoiceDate < '1900-01-01') {
+                return ['ok' => false, 'error' => 'Tarikh invoice tidak sah.'];
+            }
+        }
         if (mb_strlen($supplier) > 80 || mb_strlen($invoice) > 40) {
             return ['ok' => false, 'error' => 'Pembekal atau no. invois terlalu panjang.'];
         }
         if ($qty < 1) {
             return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
         }
-        $note = implode(' · ', array_filter([$supplier !== '' ? 'Pembekal: ' . $supplier : '', $invoice !== '' ? 'Inv: ' . $invoice : '']));
-        return $this->adjust($user, $id, $qty, $note);
+        $note = implode(' · ', array_filter([$supplier !== '' ? 'Pembekal: ' . $supplier : '', $invoice !== '' ? 'Inv: ' . $invoice : '', $invoiceDate !== '' ? 'Tarikh invoice: ' . $invoiceDate : '']));
+        return $this->changeStock($user, $id, $qty, $note, true);
     }
 
     /**

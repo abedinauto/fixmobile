@@ -333,3 +333,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-item-sticker-date{font-size:7pt;line-height:1.1;white-space:nowrap;flex:none}
 @page fm-item-sticker{size:50mm 25mm;margin:0}
 @media print{html:has(.fm-item-sticker-body),body.fm-item-sticker-body{background:#fff;margin:0;padding:0;min-height:0}.fm-item-sticker-controls{display:none!important}.fm-item-sticker-sheet{display:block;padding:0;margin:0}.fm-item-sticker-label{page:fm-item-sticker;margin:0;break-inside:avoid;break-after:page;height:24.5mm;padding:1mm}.fm-item-sticker-label:last-child{break-after:auto}}
+
+.fm-purchase-search{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.fm-purchase-search label{flex:1;min-width:180px}.fm-purchase-search button{width:auto;margin:0 0 7px}.fm-purchase-results{display:grid;gap:5px;max-height:230px;overflow:auto}.fm-purchase-results button{margin:0;text-align:left;padding:6px 10px}.fm-purchase-lines input{min-width:75px;padding:6px!important}.fm-purchase-lines td:first-child input{min-width:140px}.fm-purchase-lines button.fm-purchase-remove{color:#ff7c7c;padding:4px 10px;margin:0}.fm-purchase-lines td{white-space:nowrap}

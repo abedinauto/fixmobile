@@ -375,3 +375,40 @@
   window.addEventListener('beforeprint', fitNames);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNames);
 })();
+
+// Supplier stock intake: local row editing and quantity total; server validates all values.
+(function(){
+  var form=document.querySelector('[data-fm-purchase-form]');
+  if(!form)return;
+  var body=form.querySelector('[data-fm-purchase-lines]'), tpl=form.querySelector('[data-fm-purchase-template]');
+  function calc(){
+    var total=0;
+    body.querySelectorAll('[data-fm-purchase-row]').forEach(function(r){
+      var qty=Number(r.querySelector('[data-fm-purchase-qty]').value)||0;
+      total+=qty;
+    });
+    form.querySelector('[data-fm-purchase-total]').textContent=String(total);
+  }
+  function add(){
+    if(body.children.length>=100)return null;
+    body.appendChild(tpl.content.cloneNode(true));
+    return body.lastElementChild;
+  }
+  form.addEventListener('click',function(e){
+    var b=e.target.closest('button');
+    if(!b)return;
+    if(b.hasAttribute('data-fm-purchase-add'))add();
+    if(b.hasAttribute('data-fm-purchase-remove')){
+      var r=b.closest('[data-fm-purchase-row]');
+      if(body.children.length>1)r.remove();
+      else r.querySelectorAll('input').forEach(function(i){i.value='';});
+    }
+    if(b.hasAttribute('data-fm-purchase-pick')){
+      var field=Array.from(body.querySelectorAll('[data-fm-purchase-sku]')).find(function(i){return !i.value;});
+      if(!field){var r=add();if(r)field=r.querySelector('[data-fm-purchase-sku]');}
+      if(field){field.value=b.getAttribute('data-fm-purchase-pick');field.closest('tr').querySelector('[data-fm-purchase-qty]').focus();}
+    }
+    calc();
+  });
+  form.addEventListener('input',calc);calc();
+})();

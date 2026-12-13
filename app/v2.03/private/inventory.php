@@ -312,3 +312,132 @@ final class FmTransfers
         return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY ' . FmParts::BRANCH_ORDER)->fetchAll();
     }
 }
+
+
+/** Supplier invoice stock intake: one receiving branch, atomic receipt, no purchasing or payment workflow. */
+final class FmPurchases
+{
+    public function __construct(private PDO $db) {}
+    private function branchAllowed(array $u, int $branch, bool $lock = false): bool
+    {
+        if ($branch < 1 || (!FmRepair::isAdmin($u) && $branch !== (int) ($u['branch_id'] ?? 0))) return false;
+        $s = $this->db->prepare('SELECT id FROM fm_v2_branches WHERE id = ? AND active = 1' . ($lock ? ' FOR UPDATE' : ''));
+        $s->execute([$branch]);
+        return (bool) $s->fetchColumn();
+    }
+    public function search(array $u, int $branch, string $q): array
+    {
+        fm_require($u, 'parts.receive');
+        $q = trim($q);
+        if (!$this->branchAllowed($u, $branch) || $q === '' || mb_strlen($q) > 120) return [];
+        $like = '%' . addcslashes($q, '\\%_') . '%';
+        $s = $this->db->prepare('SELECT it.sku,it.name FROM fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id WHERE p.branch_id=? AND p.active=1 AND it.active=1 AND (it.sku LIKE ? OR it.name LIKE ? OR it.barcode = ?) ORDER BY it.name,it.sku LIMIT 30');
+        $s->execute([$branch,$like,$like,$q]);
+        return $s->fetchAll();
+    }
+    public function list(array $u): array
+    {
+        fm_require($u,'parts.receive');
+        [$w,$a] = FmRepair::scope($u,'h.branch_id');
+        $s = $this->db->prepare("SELECT h.*,b.name AS branch_name FROM fm_v2_purchase_invoices h JOIN fm_v2_branches b ON b.id=h.branch_id WHERE $w ORDER BY h.id DESC LIMIT 200");
+        $s->execute($a);
+        return $s->fetchAll();
+    }
+    public function find(array $u, int $id): ?array
+    {
+        fm_require($u,'parts.receive');
+        [$w,$a] = FmRepair::scope($u,'h.branch_id');
+        $s = $this->db->prepare("SELECT h.*,b.name AS branch_name,cu.username AS created_name,ru.username AS received_name FROM fm_v2_purchase_invoices h JOIN fm_v2_branches b ON b.id=h.branch_id JOIN fm_v2_users cu ON cu.id=h.created_by LEFT JOIN fm_v2_users ru ON ru.id=h.received_by WHERE h.id=? AND $w");
+        $s->execute([$id,...$a]);
+        $r = $s->fetch();
+        if (!$r) return null;
+        $s = $this->db->prepare('SELECT * FROM fm_v2_purchase_lines WHERE invoice_id=? ORDER BY id');
+        $s->execute([$id]);
+        $r['lines'] = $s->fetchAll();
+        return $r;
+    }
+
+    /** Existing stock movement ledger, with exact links for new supplier invoice receipts. */
+    public function stockHistory(array $u,array $f=[]): array
+    {
+        fm_require($u,'parts.receive');
+        [$w,$a]=FmRepair::scope($u,'p.branch_id');
+        $w.=" AND m.reason='stock_in' AND m.qty_change>0";
+        if((int)($f['branch']??0)>0){$w.=' AND p.branch_id=?';$a[]=(int)$f['branch'];}
+        foreach(['from'=>' >= ','to'=>' <= '] as $k=>$op){
+            $v=$f[$k]??'';
+            if($v==='')continue;
+            $d=is_string($v)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v)?DateTimeImmutable::createFromFormat('!Y-m-d',$v):false;
+            if(!$d||$d->format('Y-m-d')!==$v||$v<'1900-01-01'||$v>'9999-12-30')return ['rows'=>[],'units'=>0,'total'=>0,'pages'=>1,'page'=>1,'error'=>'Tarikh tidak sah.'];
+            if($k==='from'){$w.=' AND m.created_at>=?';$a[]=$v.' 00:00:00';}
+            else{$w.=' AND m.created_at<?';$a[]=$d->modify('+1 day')->format('Y-m-d').' 00:00:00';}
+        }
+        if(($f['from']??'')!==''&&($f['to']??'')!==''&&$f['from']>$f['to'])return ['rows'=>[],'units'=>0,'total'=>0,'pages'=>1,'page'=>1,'error'=>'Tarikh mula mesti sebelum atau sama dengan tarikh akhir.'];
+        $q=trim((string)($f['q']??''));
+        if($q!==''){
+            $like='%'.addcslashes(mb_substr($q,0,120),'\\%_').'%';
+            $w.=' AND (it.name LIKE ? OR it.sku LIKE ? OR u.username LIKE ? OR m.note LIKE ? OR h.supplier LIKE ? OR h.invoice_no LIKE ?)';
+            for($i=0;$i<6;$i++)$a[]=$like;
+        }
+        if(($f['source']??'')==='invoice')$w.=' AND h.id IS NOT NULL';
+        if(($f['source']??'')==='manual')$w.=' AND h.id IS NULL';
+        $join=' FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id=m.part_id JOIN fm_v2_items it ON it.id=p.item_id JOIN fm_v2_branches b ON b.id=p.branch_id JOIN fm_v2_users u ON u.id=m.created_by LEFT JOIN fm_v2_purchase_lines l ON l.movement_id=m.id AND l.part_id=p.id LEFT JOIN fm_v2_purchase_invoices h ON h.id=l.invoice_id AND h.branch_id=p.branch_id WHERE '.$w;
+        $s=$this->db->prepare('SELECT COUNT(*) AS total,COALESCE(SUM(m.qty_change),0) AS units'.$join);$s->execute($a);$tot=$s->fetch();
+        $pages=max(1,(int)ceil((int)$tot['total']/50));$page=min($pages,max(1,(int)($f['page']??1)));
+        $s=$this->db->prepare('SELECT m.id,m.part_id,m.created_at,m.qty_change,m.note,it.sku,it.name,b.name AS branch_name,u.username,h.id AS purchase_id,h.invoice_no,h.invoice_date,h.supplier'.$join.' ORDER BY m.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
+        $s->execute($a);
+        return ['rows'=>$s->fetchAll(),'units'=>(int)$tot['units'],'total'=>(int)$tot['total'],'pages'=>$pages,'page'=>$page,'error'=>''];
+    }
+
+    private static function err(string $s): array { return ['ok'=>false,'error'=>$s]; }
+    public function create(array $u, int $branch, string $supplier, string $number, string $date, array $lines): array
+    {
+        fm_require($u,'parts.receive');
+        $supplier = trim($supplier); $number = trim($number);
+        $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date) ? DateTimeImmutable::createFromFormat('!Y-m-d',$date) : false;
+        if ($supplier === '' || mb_strlen($supplier)>80 || $number === '' || mb_strlen($number)>40 || !$d || $d->format('Y-m-d') !== $date || $date < '1900-01-01' || $date > '9999-12-31') return self::err('Pembekal, no. invoice dan tarikh diperlukan (format sah).');
+        if (!$this->branchAllowed($u,$branch)) return self::err('Cawangan penerima tidak sah.');
+        if (!$lines || count($lines)>100) return self::err('Masukkan 1 hingga 100 item.');
+        $key = hash('sha256', mb_strtolower(preg_replace('/\s+/u',' ',$supplier) ?? $supplier) . "\x1f" . mb_strtolower($number));
+        $items=[]; $units=0;
+        $lookup=$this->db->prepare('SELECT p.id AS part_id,it.id AS item_id,it.sku,it.name FROM fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id WHERE p.branch_id=? AND it.sku=? AND p.active=1 AND it.active=1');
+        foreach ($lines as $line) {
+            if (!is_array($line)) return self::err('Baris item tidak sah.');
+            $sku=is_string($line['sku']??null)?trim($line['sku']):'';
+            $q=is_string($line['qty']??null)?trim($line['qty']):'';
+            if ($sku==='' && $q==='') continue;
+            if ($sku==='' || mb_strlen($sku)>40 || !preg_match('/^\d{1,6}$/D',$q) || (int)$q<1 || (int)$q>100000) return self::err('Kod item dan kuantiti (1–100000) diperlukan.');
+            $lookup->execute([$branch,$sku]);
+            $r=$lookup->fetch();
+            if (!$r) return self::err('Item tidak aktif atau tiada dalam cawangan: '.$sku);
+            $part=(int)$r['part_id'];
+            if (isset($items[$part])) return self::err('Item berulang: '.$sku.'. Gabungkan kuantiti pada satu baris.');
+            $items[$part]=$r+['qty'=>(int)$q];
+            $units+=(int)$q;
+        }
+        if (!$items) return self::err('Masukkan sekurang-kurangnya satu item.');
+        $this->db->beginTransaction();
+        try {
+            if (!$this->branchAllowed($u,$branch,true)) { $this->db->rollBack(); return self::err('Cawangan tidak aktif.'); }
+            $this->db->prepare('INSERT INTO fm_v2_purchase_invoices (branch_id,supplier,invoice_no,invoice_date,dedupe_key,units,created_by,received_by) VALUES (?,?,?,?,?,?,?,?)')->execute([$branch,$supplier,$number,$date,$key,$units,$u['id'],$u['id']]);
+            $id=(int)$this->db->lastInsertId();
+            $up=$this->db->prepare('UPDATE fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id SET p.qty=p.qty+? WHERE p.id=? AND p.branch_id=? AND p.item_id=? AND p.active=1 AND it.active=1 AND p.qty<=2147483647-?');
+            $log=$this->db->prepare("INSERT INTO fm_v2_part_movements (part_id,qty_change,reason,note,created_by) VALUES (?,?,'stock_in',?,?)");
+            $ins=$this->db->prepare('INSERT INTO fm_v2_purchase_lines (invoice_id,part_id,item_id,sku,name,qty,movement_id) VALUES (?,?,?,?,?,?,?)');
+            ksort($items,SORT_NUMERIC);
+            foreach($items as $r) {
+                $up->execute([$r['qty'],$r['part_id'],$branch,$r['item_id'],$r['qty']]);
+                if($up->rowCount()!==1){$this->db->rollBack();return self::err('Item atau stok tidak sah: '.$r['sku'].'. Tiada stok ditambah.');}
+                $log->execute([$r['part_id'],$r['qty'],'Stok masuk #'.$id.' · '.$supplier.' · Inv: '.$number.' · Tarikh invoice: '.$date,$u['id']]);
+                $movementId=(int)$this->db->lastInsertId();
+                $ins->execute([$id,$r['part_id'],$r['item_id'],$r['sku'],$r['name'],$r['qty'],$movementId]);
+            }
+            $this->db->commit();
+            return ['ok'=>true,'id'=>$id];
+        } catch(Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($e instanceof PDOException && ($e->errorInfo[1]??0)===1062) return self::err('Invoice supplier ini sudah direkodkan. Semak sejarah stok masuk.');
+            throw $e;
+        }
+    }
+}
