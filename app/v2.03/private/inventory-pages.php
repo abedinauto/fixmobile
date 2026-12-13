@@ -270,7 +270,7 @@ final class FmInventoryPages
             $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Pelarasan</h3><span class="muted small">Rosak, hilang, kiraan</span></div><form method="post" action="inventory.php">' . self::act('adjust', $id) . self::hidden($csrf)
                 . '<div class="fm-2"><label>Tambah / tolak<input name="change" type="number" min="-100000" max="100000" required placeholder="cth. -1"></label><label>Sebab<input name="note" maxlength="200" required></label></div>'
                 . '<button type="submit" class="ghost">Laraskan</button></form></section>'
-                . '<section class="panel fm-card"><div class="fm-section-head"><h3>Ubah item</h3></div><form method="post" action="inventory.php" enctype="multipart/form-data">' . self::act('update', $id) . self::hidden($csrf)
+                . '<section class="panel fm-card"><div class="fm-section-head"><h3>Ubah item</h3></div><p class="muted small">Butiran item (nama, harga, brand, gambar, status) berubah untuk semua cawangan. Stok minimum untuk cawangan ini sahaja.</p><form method="post" action="inventory.php" enctype="multipart/form-data">' . self::act('update', $id) . self::hidden($csrf)
                 . self::itemFields($errors ? $old + ['sku' => $r['sku']] : ['name' => $r['name'], 'sku' => $r['sku'], 'category' => $r['category'], 'barcode' => $r['barcode'], 'min_qty' => $r['min_qty'],
                     'cost' => number_format((int) $r['cost_sen'] / 100, 2, '.', ''), 'price' => number_format((int) $r['price_sen'] / 100, 2, '.', ''),
                     'brand' => $r['brand'] ?? '', 'colour' => $r['colour'] ?? '', 'point' => (string) ($r['point'] ?? 0), 'pointshop' => (string) ($r['pointshop'] ?? 0),

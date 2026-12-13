@@ -85,7 +85,7 @@ $cleanup = static function () use ($db): void {
     foreach (["UPDATE fm_v2_repairs SET parent_id = NULL WHERE branch_id IN ($br)", "DELETE FROM fm_v2_repair_assignments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
               "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_passcode_views WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($rp)",
               "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
-              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
+              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku IN ('LCD-A54', 'BAT-B', 'X1') AND id NOT IN (SELECT item_id FROM fm_v2_parts)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Ujian%'", "DELETE FROM fm_v2_service_packages WHERE name LIKE 'ZZ %'"] as $sql) $db->exec($sql);
 };
 $cleanup();

@@ -61,3 +61,9 @@ Adds ONE new public entry `pos.php` (to `public`, `entries` and `files`; may be 
 ## V2.18 Item baru (borang ADD ITEM lama) runner update
 
 No new public files. Adds `sql/testing-items.sql` (never run by the runner; new `fm_v2_parts` columns brand, colour, point, pointshop, warranty_months, promo_sen, image) and preflight checks those columns. Import the SQL manually first (after `testing-inventory.sql`), then reinstall the runner by hand and confirm `grep -c testing-items.sql ~/fixmobile-deploy/sync-php.sh` prints 1. Item pictures are stored OUTSIDE public in `<runtime>/uploads/items` (dir 0700, files 0600, random names, JPG/PNG/WEBP up to 2 MB, real type checked) and served only through `inventory.php?img=ID` to users who can see that item. CSP now adds `img-src 'self'`. `inventory.php` now loads `fm.js` (margin % and jumlah stok).
+
+## V2.19 Item induk (satu item satu baris) runner update
+
+No new public files. Adds `sql/testing-item-master.sql` (never run by the runner). It creates `fm_v2_items` (one row per item: sku, barcode, name, category, cost/price/promo, brand, colour, point, pointshop, warranty_months, image, active), fills it from existing `fm_v2_parts` (one item per SKU, details from the lowest-id row), links every branch stock row through new `fm_v2_parts.item_id`, and renames the old duplicated columns on `fm_v2_parts` to `old_*` (data kept, no longer read). `fm_v2_parts` ids are unchanged, so repair parts, Opay sales, transfers and stock movements keep pointing at the same rows. Preflight now checks `fm_v2_items` and `fm_v2_parts.item_id`.
+
+Order: stop cron, import the SQL via phpMyAdmin (runtime user lacks ALTER), reinstall the runner by hand and confirm `grep -c testing-item-master.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`, restore cron. Old code cannot read the migrated table, so do not import the SQL while cron could still deploy an older release, and do `--apply` straight after importing.
