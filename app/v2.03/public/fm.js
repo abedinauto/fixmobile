@@ -352,3 +352,26 @@
   window.addEventListener('beforeprint', updateDate);
   updateDate();
 })();
+
+// Fit the full name into the remaining label space without resizing code, price or date.
+(function () {
+  var names = document.querySelectorAll('[data-fm-sticker-fit]');
+  if (!names.length) return;
+  function fitNames() {
+    for (var i = 0; i < names.length; i++) {
+      var name = names[i], frame = name.parentElement;
+      if (!frame || !frame.clientHeight || !frame.clientWidth) continue;
+      var size = 10;
+      name.style.fontSize = size + 'pt';
+      // Measure actual wrapped text. Reserve one CSS pixel for rounding in print engines.
+      while ((name.getBoundingClientRect().height > frame.clientHeight - 1 || name.scrollWidth > frame.clientWidth) && size > 3.5) {
+        size -= 0.25;
+        name.style.fontSize = size + 'pt';
+      }
+    }
+  }
+  fitNames();
+  window.addEventListener('resize', fitNames);
+  window.addEventListener('beforeprint', fitNames);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNames);
+})();
