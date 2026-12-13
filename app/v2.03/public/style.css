@@ -339,3 +339,12 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* Inventory nested navigation; same fm-sub style as Advance & pinjaman. */
 .fm-inventory-menu{min-width:0}.fm-inventory-menu>.fm-link.is-parent{color:var(--yellow)}.fm-inventory-subnav{min-width:0}.fm-inventory-subnav .fm-sub{display:block}
 @media(max-width:700px){.fm-menu nav .fm-inventory-menu{flex:0 0 100%;min-width:0}.fm-menu nav .fm-inventory-subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 0;margin:3px 0 6px}.fm-menu nav .fm-inventory-subnav .fm-sub{margin-left:10px;padding-left:12px;overflow-wrap:anywhere}}
+
+/* Native expandable inventory submenu; no script or additional permissions needed. */
+.fm-menu .fm-inventory-menu>summary.fm-link{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;font-size:13px;font-weight:600;color:var(--fg);padding:10px 12px;margin:3px 0}
+.fm-menu .fm-inventory-menu>summary::-webkit-details-marker{display:none}
+.fm-menu .fm-inventory-menu>summary.is-parent{color:var(--yellow)}
+.fm-inventory-arrow{flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin-right:3px}
+.fm-inventory-menu[open]>summary .fm-inventory-arrow{transform:rotate(45deg)}
+.fm-inventory-menu:not([open])>.fm-inventory-subnav{display:none}
+@media(max-width:700px){.fm-menu .fm-inventory-menu>summary.fm-link{padding:7px 9px;margin:0}}
