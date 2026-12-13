@@ -8,8 +8,8 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
     $tabs = ['stock' => ['inventory.php', 'Stok']];
     if (fm_can($u, 'inventory.matrix')) $tabs['matrix'] = ['inventory.php?view=matrix', 'Matriks cawangan'];
-    if (fm_can($u, 'parts.manage')) $tabs['purchases'] = ['inventory.php?view=purchases', 'Belian Supplier'];
-    if (fm_can($u, 'parts.manage')) $tabs['stock_history'] = ['inventory.php?view=stock_history', 'Sejarah Stok Masuk'];
+    if (fm_can($u, 'parts.receive')) $tabs['purchases'] = ['inventory.php?view=purchases', 'Belian Supplier'];
+    if (fm_can($u, 'parts.receive')) $tabs['stock_history'] = ['inventory.php?view=stock_history', 'Sejarah Stok Masuk'];
     $tabs['transfers'] = ['inventory.php?view=transfers', 'Pindah stok'];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.20-purchase"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Inventori"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.20-purchase"></script></body></html><?php
@@ -65,7 +65,7 @@ function inv_purchase(array $u,FmPurchases $p,int $id,string $error=''): never {
     $r=$p->find($u,$id);
     if(!$r) { http_response_code(404); inv_page($u,'Tidak dijumpai','<p>Invoice tidak dijumpai.</p>','purchases'); }
     if($error!=='') http_response_code(422);
-    inv_page($u,'Belian Supplier',FmInventoryPages::purchase($r,csrf(),$error),'purchases');
+    inv_page($u,'Belian Supplier',FmInventoryPages::purchase($r,csrf(),$error,fm_can($u,'parts.manage')),'purchases');
 }
 
 function inv_transfer(array $u, FmTransfers $t, int $id, string $error = ''): never {
@@ -95,7 +95,7 @@ try {
         switch ($do) {
             case 'purchase_search':
             case 'purchase_create':
-                fm_require($u,'parts.manage');
+                fm_require($u,'parts.receive');
                 $branch=q_int($_POST,'branch_id');
                 $lines=inv_purchase_lines($_POST);
                 $error='';
@@ -106,10 +106,10 @@ try {
                     http_response_code(422);
                 }
                 $results=$buy->search($u,$branch,q_str($_POST,'item_q',120));
-                inv_page($u,'Invoice belian baru',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error),'purchases');
+                inv_page($u,'Invoice belian baru',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::isAdmin($u)),'purchases');
             case 'purchase_receive':
             case 'purchase_cancel':
-                fm_require($u,'parts.manage');
+                fm_require($u,$do==='purchase_cancel'?'parts.manage':'parts.receive');
                 $confirmed=q_str($_POST,$do==='purchase_receive'?'confirm_receipt':'confirm_cancel',1)==='1';
                 if(!$confirmed) inv_purchase($u,$buy,$id,'Pengesahan diperlukan.');
                 $res=$do==='purchase_receive'?$buy->receive($u,$id):$buy->cancel($u,$id);
@@ -189,7 +189,7 @@ try {
         inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($buy->stockHistory($u,$hf),$hf,$svc->branches($u)),'stock_history');
     }
     if ($view==='purchases') inv_page($u,'Belian Supplier',FmInventoryPages::purchases($buy->list($u)),'purchases');
-    if ($view==='purchase_new') { fm_require($u,'parts.manage'); inv_page($u,'Invoice belian baru',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u)),'purchases'); }
+    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Invoice belian baru',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u)),'purchases'); }
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
         inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');
