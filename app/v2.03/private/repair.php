@@ -1527,9 +1527,9 @@ final class FmParts
     }
 
     /** Item induk setiap halaman senarai Stok (V2.19.7 paging: 12k+ item dari sistem lama). */
-    public const PER_PAGE = 25;
+    public const PER_PAGE = 20;
     /** Pilihan "Papar N" (V2.19.12). */
-    public const PER_OPTIONS = [10, 25, 50, 100];
+    public const PER_OPTIONS = [10, 20, 25, 50, 100];
 
     public static function perPage(array $f): int
     {
