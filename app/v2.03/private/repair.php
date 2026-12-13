@@ -1077,6 +1077,8 @@ final class FmParts
             $qtys[$bid] = max(0, $n);
         }
         $sku = strtoupper($s('sku'));
+        // One-code UI: normalize the scanned code; legacy callers may still supply both.
+        if ($sku === '' && isset($input['barcode'])) $input['barcode'] = strtoupper(trim((string) $input['barcode']));
         if ($sku !== '' && !preg_match('/^[A-Z0-9._-]{2,40}$/', $sku)) {
             $errors['sku'] = 'SKU tidak sah (2-40 aksara A-Z 0-9 . _ -).';
         }
@@ -1473,7 +1475,9 @@ final class FmParts
             $errors['price'] = 'Harga tidak sah.';
         }
         [$category, $barcode, $minQty] = $this->extra($input, $errors);
-        if ($barcode !== null && !isset($errors['barcode']) && $this->barcodeTaken((int) $item['branch_id'], $barcode, $id)) {
+        // Ordinary detail edits must not clear or change the legacy scanner alias.
+        if (!array_key_exists('barcode', $input)) $barcode = $item['barcode'];
+        if ($barcode !== null && array_key_exists('barcode', $input) && !isset($errors['barcode']) && $this->barcodeTaken((int) $item['branch_id'], $barcode, $id)) {
             $errors['barcode'] = 'Barcode sudah digunakan di cawangan ini.';
         }
         $a = $this->attrs($input, $errors);

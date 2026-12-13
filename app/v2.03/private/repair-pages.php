@@ -132,7 +132,7 @@ final class FmRepairPages
         $url = static fn(string $mode, int $pg): string => fe(self::pickerUrl($id, $mode, $q, $pg));
         $h = '<div class="fm-picker"><div class="fm-picker-head"><div><a class="fm-back" href="repair.php">&larr; Tiket aktif</a><h2>Pilih alat ganti</h2><p class="muted small">' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</p></div><div class="fm-picker-branch"><span class="muted small">Cawangan tiket</span><strong>' . fe($r['branch_name']) . '</strong></div></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input name="q" aria-label="Cari alat ganti" placeholder="Cari nama, SKU, barcode, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button></form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
+            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input name="q" aria-label="Cari alat ganti" placeholder="Cari nama, kod item, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button></form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
         foreach (['grid'=>'Grid View', 'list'=>'List View'] as $mode=>$label) {
             $h .= '<a class="' . ($mode === $layout ? 'is-on' : '') . '" href="' . $url($mode, $page) . '"' . ($mode === $layout ? ' aria-current="page"' : '') . '>' . $label . '</a>';
         }
@@ -143,7 +143,7 @@ final class FmRepairPages
             $image = !empty($p['has_image']) && fm_can($u, 'parts.view')
                 ? '<img loading="lazy" src="inventory.php?img=' . $pid . '" alt="Gambar ' . fe($p['name']) . '">'
                 : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg>';
-            $meta = implode(' · ', array_filter([(string) $p['sku'], (string) ($p['barcode'] ?? ''), (string) ($p['brand'] ?? ''), (string) ($p['category'] ?? '')], static fn($v) => $v !== ''));
+            $meta = implode(' · ', array_filter([(string) $p['sku'], (string) ($p['brand'] ?? ''), (string) ($p['category'] ?? '')], static fn($v) => $v !== ''));
             $h .= '<article class="fm-picker-item"><div class="fm-picker-pic">' . $image . '</div><div class="fm-picker-name"><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($meta) . '</span><span class="muted small">Waranti item: ' . ((int) ($p['warranty_months'] ?? 0) > 0 ? (int) $p['warranty_months'] . ' bulan' : 'Tiada') . '</span></div><div class="fm-picker-price"><b>' . self::m((int) $p['price_sen']) . '</b><span class="fm-pill ' . ($qty > 2 ? 'fm-ok' : ($qty > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($qty > 0 ? $qty . ' stok' : 'Habis') . '</span></div>';
             if ($qty > 0) {
                 $h .= '<form method="post" action="repair.php" class="fm-picker-add">' . self::act('part_add', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="number" name="qty" min="1" max="' . min(100, $qty) . '" value="1" required aria-label="Kuantiti ' . fe($p['name']) . '"><button type="submit">+ Tambah</button></form>';
@@ -782,9 +782,9 @@ final class FmRepairPages
         $manage = fm_can($user, 'parts.manage');
         $html = '<h2>Stok alat ganti</h2>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="parts"><input name="q" placeholder="Cari SKU atau nama" maxlength="60" value="' . fe($search) . '"><button type="submit">Cari</button></form>';
+            . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="parts"><input name="q" placeholder="Cari kod item atau nama" maxlength="60" value="' . fe($search) . '"><button type="submit">Cari</button></form>';
         if ($rows) {
-            $html .= '<div class="fm-table-wrap"><table><thead><tr><th>SKU</th><th>Nama</th><th>Cawangan</th><th>Harga</th><th>Stok</th>' . ($manage ? '<th>Kos</th><th>Laraskan stok</th>' : '') . '</tr></thead><tbody>';
+            $html .= '<div class="fm-table-wrap"><table><thead><tr><th>Kod item</th><th>Nama</th><th>Cawangan</th><th>Harga</th><th>Stok</th>' . ($manage ? '<th>Kos</th><th>Laraskan stok</th>' : '') . '</tr></thead><tbody>';
             foreach ($rows as $p) {
                 $html .= '<tr><td>' . fe($p['sku']) . '</td><td>' . fe($p['name']) . '</td><td>' . fe($p['branch_name']) . '</td><td>'
                     . $m((int) $p['price_sen']) . '</td><td class="' . ((int) $p['qty'] <= 2 ? 'low' : '') . '">' . (int) $p['qty'] . '</td>';
@@ -815,7 +815,7 @@ final class FmRepairPages
             }
             $html .= '<label>Cawangan<select name="branch_id" required>' . $o . '</select>' . (isset($errors['branch_id']) ? '<span class="error">' . fe($errors['branch_id']) . '</span>' : '') . '</label>';
         }
-        return $html . $field('sku', 'SKU', 'required maxlength="40"') . $field('name', 'Nama', 'required maxlength="120"')
+        return $html . $field('barcode', 'Kod item (barcode)', 'maxlength="40"') . (isset($errors['sku']) ? '<span class="error">' . fe($errors['sku']) . '</span>' : '') . $field('name', 'Nama', 'required maxlength="120"')
             . $field('cost', 'Kos (RM)', 'inputmode="decimal"') . $field('price', 'Harga jual (RM)', 'inputmode="decimal"')
             . $field('qty', 'Stok awal', 'type="number" min="0" max="100000"')
             . '<div class="wide"><button type="submit">Simpan</button></div></form>';
