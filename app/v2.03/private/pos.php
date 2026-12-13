@@ -36,9 +36,9 @@ final class FmPos
             return [];
         }
         $like = '%' . addcslashes($q, '%_\\') . '%';
-        $st = $this->db->prepare('SELECT p.id, p.sku, p.barcode, p.name, p.category, p.price_sen, ' . self::AVAILABLE . ' AS available
-            FROM fm_v2_parts p WHERE p.branch_id = ? AND p.active = 1 AND (p.barcode = ? OR p.sku = ? OR p.name LIKE ? OR p.sku LIKE ?)
-            ORDER BY (p.barcode = ?) DESC, p.name LIMIT 20');
+        $st = $this->db->prepare('SELECT p.id, it.sku, it.barcode, it.name, it.category, it.price_sen, ' . self::AVAILABLE . ' AS available
+            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 AND (it.barcode = ? OR it.sku = ? OR it.name LIKE ? OR it.sku LIKE ?)
+            ORDER BY (it.barcode = ?) DESC, it.name LIMIT 20');
         $st->execute([$branch, $q, $q, $like, $like, $q]);
         return $st->fetchAll();
     }
@@ -55,8 +55,8 @@ final class FmPos
             return [];
         }
         $in = implode(',', array_fill(0, count($ids), '?'));
-        $st = $this->db->prepare("SELECT p.id, p.sku, p.name, p.category, p.price_sen, p.cost_sen, " . self::AVAILABLE . " AS available
-            FROM fm_v2_parts p WHERE p.branch_id = ? AND p.active = 1 AND p.id IN ($in) ORDER BY p.name");
+        $st = $this->db->prepare("SELECT p.id, it.sku, it.name, it.category, it.price_sen, it.cost_sen, " . self::AVAILABLE . " AS available
+            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 AND p.id IN ($in) ORDER BY it.name");
         $st->execute([$branch, ...$ids]);
         $rows = [];
         foreach ($st->fetchAll() as $r) {
@@ -184,7 +184,7 @@ final class FmPos
     /** @return list<array<string,mixed>> */
     public function items(int $saleId): array
     {
-        $st = $this->db->prepare('SELECT i.*, p.sku, p.category FROM fm_v2_sale_items i JOIN fm_v2_parts p ON p.id = i.part_id WHERE i.sale_id = ? ORDER BY i.id');
+        $st = $this->db->prepare('SELECT i.*, it.sku, it.category FROM fm_v2_sale_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE i.sale_id = ? ORDER BY i.id');
         $st->execute([$saleId]);
         return $st->fetchAll();
     }

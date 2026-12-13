@@ -444,7 +444,7 @@ final class FmRepair
     /** @return list<array<string,mixed>> */
     public function parts(int $repairId): array
     {
-        $st = $this->db->prepare('SELECT rp.*, p.sku, p.name, p.qty AS stock_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id WHERE rp.repair_id = ? ORDER BY rp.id');
+        $st = $this->db->prepare('SELECT rp.*, it.sku, it.name, p.qty AS stock_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
         $st->execute([$repairId]);
         return $st->fetchAll();
     }
@@ -464,7 +464,7 @@ final class FmRepair
      */
     public function availableParts(array $repair): array
     {
-        $st = $this->db->prepare('SELECT * FROM (SELECT id, sku, name, price_sen, qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty FROM fm_v2_parts p WHERE branch_id = ? AND active = 1) a WHERE qty > 0 ORDER BY name');
+        $st = $this->db->prepare('SELECT * FROM (SELECT p.id, it.sku, it.name, it.price_sen, p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1) a WHERE qty > 0 ORDER BY name');
         $st->execute([(int) $repair['branch_id']]);
         return $st->fetchAll();
     }
@@ -481,17 +481,17 @@ final class FmRepair
         $page = max(1, min(500, $page));
         $offset = ($page - 1) * self::PICKER_PAGE_SIZE;
         $limit = self::PICKER_PAGE_SIZE + 1;
-        $where = 'p.branch_id = ? AND p.active = 1';
+        $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1';
         $params = [(int) $r['branch_id']];
         if ($q !== '') {
-            $where .= ' AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.brand LIKE ? OR p.category LIKE ?)';
+            $where .= ' AND (it.name LIKE ? OR it.sku LIKE ? OR it.barcode LIKE ? OR it.brand LIKE ? OR it.category LIKE ?)';
             $like = '%' . addcslashes($q, '%_\\') . '%';
             array_push($params, $like, $like, $like, $like, $like);
         }
-        $st = $this->db->prepare("SELECT p.id, p.sku, p.name, p.barcode, p.brand, p.category, p.price_sen, p.warranty_months,
-            (p.image IS NOT NULL AND p.image <> '') AS has_image,
+        $st = $this->db->prepare("SELECT p.id, it.sku, it.name, it.barcode, it.brand, it.category, it.price_sen, it.warranty_months,
+            (it.image IS NOT NULL AND it.image <> '') AS has_image,
             p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty
-            FROM fm_v2_parts p WHERE {$where} ORDER BY p.name, p.id LIMIT {$limit} OFFSET {$offset}");
+            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where} ORDER BY it.name, p.id LIMIT {$limit} OFFSET {$offset}");
         $st->execute($params);
         $rows = $st->fetchAll();
         return ['rows' => array_slice($rows, 0, self::PICKER_PAGE_SIZE), 'more' => count($rows) > self::PICKER_PAGE_SIZE && $page < 500];
@@ -533,7 +533,7 @@ final class FmRepair
             }
             // Alat ganti mesti dari cawangan yang sama dengan tiket.
             // Kunci baris alat ganti; stok tersedia = stok - yang sudah ditempah tiket lain.
-            $st = $this->db->prepare('SELECT id, price_sen, qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty FROM fm_v2_parts p WHERE id = ? AND branch_id = ? AND active = 1 FOR UPDATE');
+            $st = $this->db->prepare('SELECT p.id, it.price_sen, p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.id = ? AND p.branch_id = ? AND p.active = 1 AND it.active = 1 FOR UPDATE');
             $st->execute([$partId, (int) $repair['branch_id']]);
             $part = $st->fetch();
             if (!$part) {
@@ -1096,6 +1096,14 @@ final class FmRepair
 /** Stok alat ganti ikut cawangan. Setiap perubahan stok direkod dalam part_movements. */
 final class FmParts
 {
+    /**
+     * V2.19 item induk: satu baris fm_v2_items setiap item (nama, SKU, barcode, harga, brand, gambar, status);
+     * fm_v2_parts = stok item itu di satu cawangan (kuantiti, minimum). Id fm_v2_parts kekal id stok cawangan.
+     */
+    public const FROM = 'fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id';
+    public const COLS = 'p.id, p.branch_id, p.item_id, p.qty, p.min_qty, p.created_at, it.sku, it.barcode, it.name, it.category, it.cost_sen, it.price_sen, it.promo_sen,
+        it.brand, it.colour, it.point, it.pointshop, it.warranty_months, it.image, it.active';
+
     public function __construct(private PDO $db) {}
 
     /** @return list<array<string,mixed>> */
@@ -1105,11 +1113,11 @@ final class FmParts
         [$where, $params] = FmRepair::scope($user, 'p.branch_id');
         $search = trim($search);
         if ($search !== '') {
-            $where .= ' AND (p.sku LIKE ? OR p.name LIKE ?)';
+            $where .= ' AND (it.sku LIKE ? OR it.name LIKE ?)';
             $like = '%' . addcslashes($search, '%_\\') . '%';
             array_push($params, $like, $like);
         }
-        $st = $this->db->prepare("SELECT p.*, b.name AS branch_name FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.active = 1 AND {$where} ORDER BY p.name LIMIT 500");
+        $st = $this->db->prepare('SELECT ' . self::COLS . ', b.name AS branch_name FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.active = 1 AND it.active = 1 AND {$where} ORDER BY it.name LIMIT 500");
         $st->execute($params);
         return $st->fetchAll();
     }
@@ -1185,7 +1193,7 @@ final class FmParts
                 $prefix = self::codePrefix((string) ($a['brand'] ?? ''), $name);
                 for ($n = $this->nextItemNo(); ; $n++) {
                     $barcode = $prefix . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
-                    if (!$this->skuUsed($barcode, array_keys($qtys)) && !$this->barcodeUsed($barcode)) {
+                    if (!$this->skuUsed($barcode) && !$this->barcodeUsed($barcode)) {
                         break;
                     }
                 }
@@ -1193,15 +1201,12 @@ final class FmParts
             if ($sku === '') {
                 $sku = strtoupper($barcode);
             }
-            foreach (array_keys($qtys) as $bid) {
-                $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND sku = ?');
-                $st->execute([$bid, $sku]);
-                if ($st->fetchColumn()) {
-                    $errors['sku'] = 'SKU sudah wujud' . (count($qtys) > 1 ? ' di salah satu cawangan.' : ' di cawangan ini.');
-                }
-                if ($this->barcodeTaken($bid, $barcode, 0)) {
-                    $errors['barcode'] = 'Barcode sudah digunakan' . (count($qtys) > 1 ? ' di salah satu cawangan.' : ' di cawangan ini.');
-                }
+            // Satu item induk sahaja; SKU dan barcode unik untuk semua cawangan.
+            if ($this->skuUsed($sku)) {
+                $errors['sku'] = 'SKU sudah wujud.';
+            }
+            if ($this->barcodeTaken($barcode, 0)) {
+                $errors['barcode'] = 'Barcode sudah digunakan.';
             }
             if ($errors) {
                 $this->db->query("SELECT RELEASE_LOCK('fm_v2_parts_barcode')")->fetchColumn();
@@ -1209,11 +1214,15 @@ final class FmParts
                 $this->dropImage($image);
                 return ['ok' => false, 'errors' => $errors];
             }
-            $ins = $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty, active, brand, colour, point, pointshop, warranty_months, promo_sen, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $this->db->prepare('INSERT INTO fm_v2_items (sku, barcode, name, category, cost_sen, price_sen, promo_sen, brand, colour, point, pointshop, warranty_months, image, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$sku, $barcode, $name, $category, $cost, $price, $a['promo_sen'], $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $image, $active]);
+            $itemId = (int) $this->db->lastInsertId();
+            // Stok cawangan: satu baris kecil (kuantiti + minimum) bagi setiap cawangan.
+            $ins = $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty, min_qty) VALUES (?, ?, ?, ?)');
             $first = 0;
             $firstStock = 0;
             foreach ($qtys as $bid => $qty) {
-                $ins->execute([$bid, $sku, $name, $cost, $price, $qty, $category, $barcode, $minQty, $active, $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $a['promo_sen'], $image]);
+                $ins->execute([$bid, $itemId, $qty, $minQty]);
                 $id = (int) $this->db->lastInsertId();
                 $first = $first ?: $id;
                 if ($qty > 0) {
@@ -1289,7 +1298,7 @@ final class FmParts
         if ($name === null || !preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name)) {
             return;
         }
-        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE image = ? LIMIT 1');
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_items WHERE image = ? LIMIT 1');
         $st->execute([$name]);
         if (!$st->fetchColumn() && is_file(self::imageDir() . '/' . $name)) {
             @unlink(self::imageDir() . '/' . $name);
@@ -1322,26 +1331,21 @@ final class FmParts
     /** Nombor id barang seterusnya (dikongsi semua awalan): nombor terbesar pada kod gaya AAA0000 + 1. */
     public function nextItemNo(): int
     {
-        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(SUBSTRING(barcode, 4) AS UNSIGNED)), 0) FROM fm_v2_parts WHERE barcode REGEXP '^[A-Z]{3}[0-9]{4,6}$'")->fetchColumn();
+        $max = (int) $this->db->query("SELECT COALESCE(MAX(CAST(SUBSTRING(barcode, 4) AS UNSIGNED)), 0) FROM fm_v2_items WHERE barcode REGEXP '^[A-Z]{3}[0-9]{4,6}$'")->fetchColumn();
         return $max + 1;
     }
 
     private function barcodeUsed(string $barcode): bool
     {
-        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE barcode = ? LIMIT 1');
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_items WHERE barcode = ? LIMIT 1');
         $st->execute([$barcode]);
         return (bool) $st->fetchColumn();
     }
 
-    /** @param list<int> $branchIds */
-    private function skuUsed(string $sku, array $branchIds): bool
+    private function skuUsed(string $sku): bool
     {
-        if (!$branchIds) {
-            return false;
-        }
-        $in = implode(',', array_fill(0, count($branchIds), '?'));
-        $st = $this->db->prepare("SELECT 1 FROM fm_v2_parts WHERE sku = ? AND branch_id IN ({$in}) LIMIT 1");
-        $st->execute([$sku, ...$branchIds]);
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_items WHERE sku = ? LIMIT 1');
+        $st->execute([$sku]);
         return (bool) $st->fetchColumn();
     }
 
@@ -1350,7 +1354,7 @@ final class FmParts
     {
         $out = [];
         foreach (['brand', 'colour'] as $c) {
-            $out[$c] = array_map('strval', $this->db->query("SELECT DISTINCT {$c} FROM fm_v2_parts WHERE {$c} IS NOT NULL AND {$c} <> '' ORDER BY {$c} LIMIT 300")->fetchAll(PDO::FETCH_COLUMN));
+            $out[$c] = array_map('strval', $this->db->query("SELECT DISTINCT {$c} FROM fm_v2_items WHERE {$c} IS NOT NULL AND {$c} <> '' ORDER BY {$c} LIMIT 300")->fetchAll(PDO::FETCH_COLUMN));
         }
         return $out;
     }
@@ -1448,10 +1452,14 @@ final class FmParts
         return [$category, $barcode === '' ? null : $barcode, max(0, $minQty)];
     }
 
-    private function barcodeTaken(int $branchId, string $barcode, int $exceptId): bool
+    /** Barcode sudah dipakai item lain (semua cawangan). */
+    private function barcodeTaken(?string $barcode, int $exceptItemId): bool
     {
-        $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND barcode = ? AND id <> ?');
-        $st->execute([$branchId, $barcode, $exceptId]);
+        if ($barcode === null) {
+            return false;
+        }
+        $st = $this->db->prepare('SELECT 1 FROM fm_v2_items WHERE barcode = ? AND id <> ? LIMIT 1');
+        $st->execute([$barcode, $exceptItemId]);
         return (bool) $st->fetchColumn();
     }
 
@@ -1465,16 +1473,16 @@ final class FmParts
         fm_require($user, 'parts.view');
         [$where, $params] = FmRepair::scope($user, 'p.branch_id');
         if (empty($f['inactive'])) {
-            $where .= ' AND p.active = 1';
+            $where .= ' AND p.active = 1 AND it.active = 1';
         }
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
-            $where .= ' AND (p.sku LIKE ? OR p.name LIKE ? OR p.barcode = ?)';
+            $where .= ' AND (it.sku LIKE ? OR it.name LIKE ? OR it.barcode = ?)';
             $like = '%' . addcslashes($q, '%_\\') . '%';
             array_push($params, $like, $like, $q);
         }
         if (isset(self::CATEGORIES[$f['category'] ?? ''])) {
-            $where .= ' AND p.category = ?';
+            $where .= ' AND it.category = ?';
             $params[] = $f['category'];
         }
         if (!empty($f['branch'])) {
@@ -1482,8 +1490,8 @@ final class FmParts
             $params[] = (int) $f['branch'];
         }
         $having = !empty($f['low']) ? ' HAVING available <= min_qty' : '';
-        $st = $this->db->prepare('SELECT p.*, b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . " AS available
-            FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE {$where}{$having} ORDER BY p.name, b.name LIMIT 1000");
+        $st = $this->db->prepare('SELECT ' . self::COLS . ', b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
+            FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE {$where}{$having} ORDER BY it.name, b.name LIMIT 1000");
         $st->execute($params);
         return $st->fetchAll();
     }
@@ -1492,7 +1500,8 @@ final class FmParts
     public function stats(array $user): array
     {
         $rows = $this->inventory($user);
-        $out = ['items' => count($rows), 'units' => 0, 'value_sen' => 0, 'retail_sen' => 0, 'low' => 0, 'out' => 0];
+        // Item = bilangan item induk (bukan baris stok cawangan).
+        $out = ['items' => count(array_unique(array_column($rows, 'item_id'))), 'units' => 0, 'value_sen' => 0, 'retail_sen' => 0, 'low' => 0, 'out' => 0];
         foreach ($rows as $r) {
             $out['units'] += (int) $r['qty'];
             $out['value_sen'] += (int) $r['qty'] * (int) $r['cost_sen'];
@@ -1511,8 +1520,8 @@ final class FmParts
     {
         fm_require($user, 'parts.view');
         [$where, $params] = FmRepair::scope($user, 'p.branch_id');
-        $st = $this->db->prepare('SELECT p.*, b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . " AS available
-            FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.id = ? AND {$where}");
+        $st = $this->db->prepare('SELECT ' . self::COLS . ', b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
+            FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
         return $st->fetch() ?: null;
     }
@@ -1524,6 +1533,14 @@ final class FmParts
             LEFT JOIN fm_v2_repairs r ON r.id = m.repair_id WHERE m.part_id = ? ORDER BY m.id DESC LIMIT ' . max(1, min($limit, 200)));
         $st->execute([$partId]);
         return $st->fetchAll();
+    }
+
+    /** Stok item (semua cawangan) yang masih ditempah tiket repair. */
+    private function reservedForItem(int $itemId): int
+    {
+        $st = $this->db->prepare('SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x JOIN fm_v2_parts p ON p.id = x.part_id WHERE p.item_id = ? AND x.deducted = 0');
+        $st->execute([$itemId]);
+        return (int) $st->fetchColumn();
     }
 
     /** @return array{ok:true}|array{ok:false,errors:array<string,string>} Ubah butiran item (bukan kuantiti). */
@@ -1550,30 +1567,25 @@ final class FmParts
         [$category, $barcode, $minQty] = $this->extra($input, $errors);
         // Ordinary detail edits must not clear or change the legacy scanner alias.
         if (!array_key_exists('barcode', $input)) $barcode = $item['barcode'];
-        if ($barcode !== null && array_key_exists('barcode', $input) && !isset($errors['barcode']) && $this->barcodeTaken((int) $item['branch_id'], $barcode, $id)) {
-            $errors['barcode'] = 'Barcode sudah digunakan di cawangan ini.';
+        if (array_key_exists('barcode', $input) && !isset($errors['barcode']) && $this->barcodeTaken($barcode, (int) $item['item_id'])) {
+            $errors['barcode'] = 'Barcode sudah digunakan item lain.';
         }
         $a = $this->attrs($input, $errors);
         $active = ($input['active'] ?? '1') === '0' ? 0 : 1;
-        if ($active === 0 && (int) $item['reserved'] > 0) {
+        if ($active === 0 && $this->reservedForItem((int) $item['item_id']) > 0) {
             $errors['active'] = 'Item masih ditempah tiket repair.';
         }
         $image = $errors ? null : $this->storeImage($file, $errors);
         if ($errors) {
             return ['ok' => false, 'errors' => $errors];
         }
-        if ($image !== null) {
-            // Gambar dikongsi semua cawangan untuk SKU yang sama.
-            $old = $this->db->prepare('SELECT DISTINCT image FROM fm_v2_parts WHERE sku = ? AND image IS NOT NULL');
-            $old->execute([$item['sku']]);
-            $olds = $old->fetchAll(PDO::FETCH_COLUMN);
-            $this->db->prepare('UPDATE fm_v2_parts SET image = ? WHERE sku = ?')->execute([$image, $item['sku']]);
-            foreach ($olds as $o) {
-                $this->dropImage((string) $o);
-            }
+        // Butiran item disimpan SEKALI pada item induk: semua cawangan berubah serentak. Stok minimum ikut cawangan ini.
+        $this->db->prepare('UPDATE fm_v2_items SET name = ?, cost_sen = ?, price_sen = ?, category = ?, barcode = ?, active = ?, brand = ?, colour = ?, point = ?, pointshop = ?, warranty_months = ?, promo_sen = ?' . ($image !== null ? ', image = ?' : '') . ' WHERE id = ?')
+            ->execute([$name, $cost, $price, $category, $barcode, $active, $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $a['promo_sen'], ...($image !== null ? [$image] : []), (int) $item['item_id']]);
+        $this->db->prepare('UPDATE fm_v2_parts SET min_qty = ? WHERE id = ?')->execute([$minQty, $id]);
+        if ($image !== null && $item['image'] !== null && $item['image'] !== $image) {
+            $this->dropImage((string) $item['image']);
         }
-        $this->db->prepare('UPDATE fm_v2_parts SET name = ?, cost_sen = ?, price_sen = ?, category = ?, barcode = ?, min_qty = ?, active = ?, brand = ?, colour = ?, point = ?, pointshop = ?, warranty_months = ?, promo_sen = ? WHERE id = ?')
-            ->execute([$name, $cost, $price, $category, $barcode, $minQty, $active, $a['brand'], $a['colour'], $a['point'], $a['pointshop'], $a['warranty_months'], $a['promo_sen'], $id]);
         return ['ok' => true];
     }
 

@@ -60,8 +60,8 @@ final class FmTransfers
     /** @return list<array<string,mixed>> */
     public function items(int $transferId): array
     {
-        $st = $this->db->prepare('SELECT i.*, p.sku, p.name, p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0) AS available
-            FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id WHERE i.transfer_id = ? ORDER BY i.id');
+        $st = $this->db->prepare('SELECT i.*, it.sku, it.name, p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0) AS available
+            FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE i.transfer_id = ? ORDER BY i.id');
         $st->execute([$transferId]);
         return $st->fetchAll();
     }
@@ -70,8 +70,8 @@ final class FmTransfers
     public function sourceItems(array $user, int $fromBranch): array
     {
         fm_require($user, 'transfer.request');
-        $st = $this->db->prepare('SELECT p.id, p.sku, p.name, p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0) AS available
-            FROM fm_v2_parts p WHERE p.branch_id = ? AND p.active = 1 ORDER BY p.name');
+        $st = $this->db->prepare('SELECT p.id, it.sku, it.name, p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0) AS available
+            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 ORDER BY it.name');
         $st->execute([$fromBranch]);
         return $st->fetchAll();
     }
@@ -99,7 +99,7 @@ final class FmTransfers
             return ['ok' => false, 'error' => 'Pilih sekurang-kurangnya satu item dengan kuantiti.'];
         }
         foreach ($lines as $partId => $q) {
-            $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE id = ? AND branch_id = ? AND active = 1');
+            $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.id = ? AND p.branch_id = ? AND p.active = 1 AND it.active = 1');
             $st->execute([$partId, $fromBranch]);
             if (!$st->fetchColumn() || $q > 100000) {
                 return ['ok' => false, 'error' => 'Item atau kuantiti tidak sah.'];
@@ -275,28 +275,20 @@ final class FmTransfers
         return $t;
     }
 
-    /** Item SKU sama di cawangan tujuan; cipta (qty 0) jika tiada. */
+    /** Stok item yang sama (item induk sama) di cawangan tujuan; cipta baris stok (qty 0) jika tiada. */
     private function destPart(int $srcPartId, int $toBranch): int
     {
-        $st = $this->db->prepare('SELECT * FROM fm_v2_parts WHERE id = ?');
+        $st = $this->db->prepare('SELECT item_id, min_qty FROM fm_v2_parts WHERE id = ?');
         $st->execute([$srcPartId]);
         $src = $st->fetch();
-        $st = $this->db->prepare('SELECT id FROM fm_v2_parts WHERE branch_id = ? AND sku = ? FOR UPDATE');
-        $st->execute([$toBranch, $src['sku']]);
+        $st = $this->db->prepare('SELECT id FROM fm_v2_parts WHERE branch_id = ? AND item_id = ? FOR UPDATE');
+        $st->execute([$toBranch, (int) $src['item_id']]);
         $id = $st->fetchColumn();
         if ($id !== false) {
             return (int) $id;
         }
-        $barcode = $src['barcode'];
-        if ($barcode !== null) {
-            $st = $this->db->prepare('SELECT 1 FROM fm_v2_parts WHERE branch_id = ? AND barcode = ?');
-            $st->execute([$toBranch, $barcode]);
-            if ($st->fetchColumn()) {
-                $barcode = null;
-            }
-        }
-        $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, cost_sen, price_sen, qty, category, barcode, min_qty, brand, colour, point, pointshop, warranty_months, promo_sen) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$toBranch, $src['sku'], $src['name'], $src['cost_sen'], $src['price_sen'], $src['category'], $barcode, $src['min_qty'], $src['brand'], $src['colour'], $src['point'], $src['pointshop'], $src['warranty_months'], $src['promo_sen']]);
+        $this->db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty, min_qty) VALUES (?, ?, 0, ?)')
+            ->execute([$toBranch, (int) $src['item_id'], (int) $src['min_qty']]);
         return (int) $this->db->lastInsertId();
     }
 

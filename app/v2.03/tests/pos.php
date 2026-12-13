@@ -13,7 +13,7 @@ $cleanup = static function () use ($db): void {
     $br = "SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ Pos%'";
     $sl = "SELECT id FROM fm_v2_sales WHERE branch_id IN ($br)";
     foreach (["DELETE FROM fm_v2_sale_payments WHERE sale_id IN ($sl)", "DELETE FROM fm_v2_sale_items WHERE sale_id IN ($sl)", "DELETE FROM fm_v2_sales WHERE branch_id IN ($br)",
-              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))", "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))", "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku LIKE 'ZZ-%' AND id NOT IN (SELECT item_id FROM fm_v2_parts)",
               "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_pos\\_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Pos%'"] as $sql) $db->exec($sql);
 };
 $cleanup();
@@ -30,7 +30,11 @@ $a = $mk('zz_pos_staffa', 'staff', $B1);
 $b = $mk('zz_pos_staffb', 'staff', $B2);
 $adm = $mk('zz_pos_admina', 'admin', $B1);
 $part = static function (int $branch, string $sku, string $name, string $cat, int $price, int $qty, ?string $barcode = null) use ($db): int {
-    $db->prepare('INSERT INTO fm_v2_parts (branch_id, sku, name, category, cost_sen, price_sen, qty, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$branch, $sku, $name, $cat, intdiv($price, 2), $price, $qty, $barcode]);
+    // V2.19: satu item induk setiap SKU (dikongsi cawangan) + baris stok cawangan.
+    $db->prepare('INSERT IGNORE INTO fm_v2_items (sku, name, category, cost_sen, price_sen, barcode) VALUES (?, ?, ?, ?, ?, ?)')->execute([$sku, $name, $cat, intdiv($price, 2), $price, $barcode]);
+    $st = $db->prepare('SELECT id FROM fm_v2_items WHERE sku = ?');
+    $st->execute([$sku]);
+    $db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty) VALUES (?, ?, ?)')->execute([$branch, (int) $st->fetchColumn(), $qty]);
     return (int) $db->lastInsertId();
 };
 $case = $part($B1, 'ZZ-CASE', 'ZZ Casing iPhone 13', 'accessory', 2500, 5, '9555000000011');

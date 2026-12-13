@@ -100,7 +100,7 @@ $cleanup = static function () use ($db): void {
     foreach (["UPDATE fm_v2_repairs SET parent_id = NULL WHERE branch_id IN ($br)", "DELETE FROM fm_v2_repair_assignments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
               "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_passcode_views WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($rp)",
               "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
-              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
+              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku IN ('LCD-A54', 'BAT-B', 'X1') AND id NOT IN (SELECT item_id FROM fm_v2_parts)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Ujian%'", "DELETE FROM fm_v2_service_packages WHERE name LIKE 'ZZ %'"] as $sql) $db->exec($sql);
 };
 $cleanup();
@@ -171,7 +171,7 @@ check('harga khas: item tiket lain ditolak', !$svc->setPartPrice($a,$idB,$rpId,'
 check('harga khas: kosong dan negatif ditolak', !$svc->setPartPrice($a,$idA,$rpId,'')['ok'] && !$svc->setPartPrice($a,$idA,$rpId,'-1')['ok']);
 check('harga khas: tidak kurang daripada deposit', !$svc->setPartPrice($a,$idA,$rpId,'10')['ok']);
 check('harga khas: jumlah dan baki dikira', $svc->setPartPrice($a,$idA,$rpId,'180')['ok'] && $svc->summary($idA)['parts_sen'] === 36000 && $svc->summary($idA)['balance_sen'] === 30950);
-check('harga khas: inventori dan stok kekal', $qty($p1['id']) === 3 && (int)$db->query('SELECT price_sen FROM fm_v2_parts WHERE id = '.(int)$p1['id'])->fetchColumn() === 20000);
+check('harga khas: inventori dan stok kekal', $qty($p1['id']) === 3 && (int)$db->query('SELECT it.price_sen FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.id = '.(int)$p1['id'])->fetchColumn() === 20000);
 check('harga khas: boleh betulkan harga', $svc->setPartPrice($a,$idA,$rpId,'200')['ok']);
 check('staff lain tidak boleh buang alat ganti (IDOR)', $svc->removePart($b, $idA, $rpId)['ok'] === false && $qty($p1['id']) === 3);
 check('buang tempahan tidak ubah stok', $svc->removePart($a, $idA, $rpId)['ok'] && $qty($p1['id']) === 3 && $svc->addPart($a, $idA, $p1['id'], 2)['ok']);

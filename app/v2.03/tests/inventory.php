@@ -8,14 +8,17 @@ function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT
 check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'active' => 1], 'transfer.request') && fm_can(['role' => 'staff', 'active' => 1], 'transfer.receive') && !fm_can(['role' => 'staff', 'active' => 1], 'transfer.ship'));
 check('matriks owner sahaja', fm_can(['role' => 'owner', 'active' => 1], 'inventory.matrix') && !fm_can(['role' => 'admin', 'active' => 1], 'inventory.matrix'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi Inventori: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
+// V2.19: butiran item dalam fm_v2_items; pv = stok cawangan + butiran item (untuk semakan terus).
+const PV = '(SELECT p.id, p.branch_id, p.item_id, p.qty, it.sku, it.name, it.barcode, it.brand, it.colour, it.point, it.pointshop, it.warranty_months, it.promo_sen, it.active FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id) pv';
 $cleanup = static function () use ($db): void {
     $br = "SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ Inv%'";
+    $zz = "SELECT id FROM fm_v2_items WHERE name IN ('ZZ Casing', 'ZZ X', 'ZZ Y', 'ZZ Off') OR sku LIKE 'ZZ-%'";
     foreach (["DELETE FROM fm_v2_transfer_items WHERE transfer_id IN (SELECT id FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br))",
               "DELETE FROM fm_v2_transfers WHERE from_branch IN ($br) OR to_branch IN ($br)",
               "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
-              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE name IN ('ZZ Casing', 'ZZ X', 'ZZ Y', 'ZZ Off'))",
-              "DELETE FROM fm_v2_parts WHERE name IN ('ZZ Casing', 'ZZ X', 'ZZ Y', 'ZZ Off')",
-              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_inv\\_%'",
+              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE item_id IN ($zz))",
+              "DELETE FROM fm_v2_parts WHERE item_id IN ($zz)",
+              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE id IN (SELECT id FROM ($zz) z) AND id NOT IN (SELECT item_id FROM fm_v2_parts)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_inv\\_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Inv%'"] as $sql) $db->exec($sql);
 };
 $cleanup();
@@ -94,7 +97,7 @@ $next = $p->nextItemNo();
 $code = static fn (string $pre, int $n): string => $pre . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
 $r = $p->create($owner, $qb + ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '25', 'promo' => '20', 'brand' => 'samsung', 'colour' => 'Black', 'point' => '3', 'pointshop' => '1', 'warranty' => '12', 'active' => '1']);
 check('V2.18 owner cipta item semua cawangan', $r['ok']);
-$rows = $db->query("SELECT * FROM fm_v2_parts WHERE name = 'ZZ Casing' AND branch_id IN ($A, $B, $C) ORDER BY branch_id")->fetchAll();
+$rows = $db->query("SELECT * FROM " . PV . " WHERE name = 'ZZ Casing' AND branch_id IN ($A, $B, $C) ORDER BY branch_id")->fetchAll();
 $byB = array_column($rows, null, 'branch_id');
 check('V2.18 stok awal ikut cawangan', count($rows) === 3 && (int) $byB[$A]['qty'] === 4 && (int) $byB[$B]['qty'] === 2 && (int) $byB[$C]['qty'] === 0);
 check('V2.18.3 barcode auto huruf nama + brand + nombor (ZSA0001) dan SKU sama', $byB[$A]['barcode'] === $code('ZSA', $next) && $byB[$A]['sku'] === $code('ZSA', $next) && $byB[$C]['barcode'] === $code('ZSA', $next));
@@ -103,23 +106,29 @@ check('V2.18 medan tambahan disimpan', $byB[$B]['brand'] === 'SAMSUNG' && $byB[$
 check('V2.18 pergerakan stok awal hanya cawangan berstok', (int) $db->query("SELECT COUNT(*) FROM fm_v2_part_movements WHERE part_id IN ({$byB[$A]['id']}, {$byB[$B]['id']}, {$byB[$C]['id']})")->fetchColumn() === 2);
 check('V2.18 nombor id seterusnya naik', $p->nextItemNo() === $next + 1);
 $again = $p->create($owner, ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '25', 'brand' => 'apple'] + $qb);
-check('V2.18.3 item kedua dapat nombor seterusnya', $again['ok'] && $db->query('SELECT barcode FROM fm_v2_parts WHERE id = ' . (int) $again['id'])->fetchColumn() === $code('ZAP', $next + 1));
+check('V2.18.3 item kedua dapat nombor seterusnya', $again['ok'] && $db->query('SELECT barcode FROM ' . PV . ' WHERE id = ' . (int) $again['id'])->fetchColumn() === $code('ZAP', $next + 1));
 $all = $p->create($owner, ['name' => 'ZZ Off', 'cost' => '1', 'price' => '2', 'brand' => 'nokia', 'all_branches' => '1']);
-check('V2.18.4 owner tanpa stok cawangan: item di semua cawangan, stok 0', $all['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_parts WHERE name = 'ZZ Off' AND qty = 0 AND branch_id IN ($A, $B, $C)")->fetchColumn() === 3);
-$db->exec("DELETE FROM fm_v2_parts WHERE name = 'ZZ Off'");
+check('V2.18.4 owner tanpa stok cawangan: item di semua cawangan, stok 0', $all['ok'] && (int) $db->query("SELECT COUNT(*) FROM " . PV . " WHERE name = 'ZZ Off' AND qty = 0 AND branch_id IN ($A, $B, $C)")->fetchColumn() === 3);
+$db->exec("DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE name = 'ZZ Off')"); $db->exec("DELETE FROM fm_v2_items WHERE name = 'ZZ Off'");
 $bad = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'promo' => 'abc', 'pointshop' => '1', 'point' => '-1', 'qty_b' . $A => 'x'] + $qb);
 check('V2.18 promo/point/kuantiti tidak sah ditolak', isset($bad['errors']['promo'], $bad['errors']['point'], $bad['errors']['qty_b' . $A]));
 $np = $p->create($owner, ['name' => 'ZZ X', 'cost' => '1', 'price' => '2', 'pointshop' => '1'] + $qb);
 check('V2.18.5 Pointshop Ya tanpa point ditolak', ($np['errors']['point'] ?? '') === 'Point wajib diisi bila Pointshop Ya.');
 $zp = $p->create($adA, ['name' => 'ZZ Y', 'cost' => '1', 'price' => '2', 'pointshop' => '0', 'point' => '7']);
-check('V2.18.5 Pointshop Tidak: point diabaikan (0)', $zp['ok'] && (int) $db->query('SELECT point FROM fm_v2_parts WHERE id = ' . (int) $zp['id'])->fetchColumn() === 0);
-$db->exec("DELETE FROM fm_v2_parts WHERE name = 'ZZ Y'");
+check('V2.18.5 Pointshop Tidak: point diabaikan (0)', $zp['ok'] && (int) $db->query('SELECT point FROM ' . PV . ' WHERE id = ' . (int) $zp['id'])->fetchColumn() === 0);
+$db->exec("DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE name = 'ZZ Y')"); $db->exec("DELETE FROM fm_v2_items WHERE name = 'ZZ Y'");
 $dup = $p->create($owner, $qb + ['name' => 'ZZ Y', 'cost' => '1', 'price' => '2', 'barcode' => (string) $next]);
 check('V2.18 barcode pendua ditolak', isset($dup['errors']['barcode']) || isset($dup['errors']['sku']));
 $off = $p->create($adA, ['name' => 'ZZ Off', 'cost' => '1', 'price' => '2', 'qty' => '1', 'active' => '0']);
-check('V2.18 admin cawangan cipta item tak aktif', $off['ok'] && (int) $db->query('SELECT active FROM fm_v2_parts WHERE id = ' . (int) $off['id'])->fetchColumn() === 0);
+check('V2.18 admin cawangan cipta item tak aktif', $off['ok'] && (int) $db->query('SELECT active FROM ' . PV . ' WHERE id = ' . (int) $off['id'])->fetchColumn() === 0);
 check('V2.18 kemas kini medan tambahan', $p->update($owner, (int) $byB[$A]['id'], ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '25', 'brand' => 'oppo', 'warranty' => '0', 'promo' => ''])['ok']
-    && $db->query('SELECT brand FROM fm_v2_parts WHERE id = ' . (int) $byB[$A]['id'])->fetchColumn() === 'OPPO');
+    && $db->query('SELECT brand FROM ' . PV . ' WHERE id = ' . (int) $byB[$A]['id'])->fetchColumn() === 'OPPO');
+check('V2.19 satu item induk: semua cawangan berkongsi satu baris item', (int) $db->query("SELECT COUNT(DISTINCT item_id) FROM fm_v2_parts WHERE id IN ({$byB[$A]['id']}, {$byB[$B]['id']}, {$byB[$C]['id']})")->fetchColumn() === 1
+    && (int) $db->query("SELECT COUNT(*) FROM fm_v2_items WHERE name = 'ZZ Casing' AND brand = 'OPPO'")->fetchColumn() === 1);
+check('V2.19 ubah item di cawangan A ubah semua cawangan', $p->update($owner, (int) $byB[$A]['id'], ['name' => 'ZZ Casing', 'cost' => '10', 'price' => '27', 'brand' => 'oppo', 'min_qty' => '4'])['ok']
+    && (int) $p->find($owner, (int) $byB[$C]['id'])['price_sen'] === 2700 && $p->find($owner, (int) $byB[$C]['id'])['brand'] === 'OPPO'
+    && (int) $p->find($owner, (int) $byB[$A]['id'])['min_qty'] === 4 && (int) $p->find($owner, (int) $byB[$C]['id'])['min_qty'] === 2);
+check('V2.19 SKU sama tidak boleh dicipta dua kali', isset($p->create($adB, ['sku' => 'ZZ-LCD', 'name' => 'Lain', 'cost' => '1', 'price' => '2'])['errors']['sku']));
 check('V2.18 tiada gambar = 404', $p->imageFile($owner, (int) $byB[$A]['id']) === null);
 check('V2.18 fail bukan gambar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_OK, 'tmp_name' => __FILE__, 'size' => 100], $e); return isset($e['image']); })());
 check('V2.18 gambar terlalu besar ditolak', (function () use ($p): bool { $e = []; $p->storeImage(['error' => UPLOAD_ERR_INI_SIZE, 'tmp_name' => '', 'size' => 0], $e); return ($e['image'] ?? '') === 'Gambar terlalu besar (maks 2 MB).'; })());
