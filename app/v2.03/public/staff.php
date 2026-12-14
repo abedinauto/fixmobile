@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.0-rosak"></head><body>
-<?php fm_shell_start($actor, 'staff', 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.3-carian-auto"></head><body>
+<?php fm_shell_start($actor, 'staff', 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.23.3-carian-auto"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -34,9 +34,9 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
         . '<div class="fm-mini"><span><span class="muted small">Aktif</span><strong>' . $active . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Juruteknik</span><strong>' . $tech . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Cawangan</span><strong>' . count($branches) . '</strong></span></div></div>'
-        . '<form class="filters" method="get" action="staff.php"><input name="q" placeholder="Cari nama, ID atau telefon" maxlength="60" value="' . fe($f['q']) . '">'
+        . '<form class="filters" method="get" action="staff.php" data-fm-auto><input type="search" name="q" placeholder="Cari nama, ID atau telefon" maxlength="60" value="' . fe($f['q']) . '">'
         . st_sel('branch', st_branch_opts($branches), $f['branch'] > 0 ? (string) $f['branch'] : '', 'Semua cawangan')
-        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button></form>';
+        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button>' . ($f['q'] !== '' || $f['branch'] > 0 || $f['position'] !== '' ? '<a class="btn ghost" href="staff.php">Reset</a>' : '') . '</form>';
     if (!$rows) return $h . '<p class="muted">Tiada staf.</p>';
     $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Jawatan</th><th>Telefon</th><th>Status</th><th></th></tr></thead><tbody>';
     foreach ($rows as $r) {
@@ -152,7 +152,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.0-rosak"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.3-carian-auto"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;

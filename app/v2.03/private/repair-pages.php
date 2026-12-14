@@ -132,7 +132,7 @@ final class FmRepairPages
         $url = static fn(string $mode, int $pg): string => fe(self::pickerUrl($id, $mode, $q, $pg));
         $h = '<div class="fm-picker"><div class="fm-picker-head"><div><a class="fm-back" href="repair.php">&larr; Tiket aktif</a><h2>Pilih alat ganti</h2><p class="muted small">' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</p></div><div class="fm-picker-branch"><span class="muted small">Cawangan tiket</span><strong>' . fe($r['branch_name']) . '</strong></div></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input name="q" aria-label="Cari alat ganti" placeholder="Cari nama, kod item, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button></form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
+            . '<div class="fm-picker-body"><section class="fm-picker-catalog"><div class="fm-picker-tools"><form method="get" action="repair.php" class="fm-picker-search" data-fm-auto><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="focus" value="parts"><input type="hidden" name="layout" value="' . fe($layout) . '"><input type="search" name="q" aria-label="Cari alat ganti" placeholder="Cari nama, kod item, kategori..." maxlength="60" value="' . fe($q) . '"><button type="submit">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="' . fe(self::pickerUrl($id, $layout, '', 1)) . '">Reset</a>' : '') . '</form><nav class="fm-picker-toggle" aria-label="Paparan katalog">';
         foreach (['grid'=>'Grid View', 'list'=>'List View'] as $mode=>$label) {
             $h .= '<a class="' . ($mode === $layout ? 'is-on' : '') . '" href="' . $url($mode, $page) . '"' . ($mode === $layout ? ' aria-current="page"' : '') . '>' . $label . '</a>';
         }
@@ -281,9 +281,9 @@ final class FmRepairPages
             $opts .= '<option value="' . fe($status) . '" selected>' . fe(FmRepair::displayStatus(['status' => $status]) . ' · ' . FmRepair::STATUSES[$status]) . '</option>';
         }
         $html = '<div class="row"><h2>Semua tiket</h2></div>'
-            . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="all">'
-            . '<input name="q" placeholder="Cari tiket, nama, telefon, IMEI" maxlength="60" value="' . fe($search) . '">'
-            . '<select name="status">' . $opts . '</select><button type="submit">Tapis</button></form>';
+            . '<form class="filters" method="get" action="repair.php" data-fm-auto><input type="hidden" name="view" value="all">'
+            . '<input type="search" name="q" placeholder="Cari tiket, nama, telefon, IMEI" maxlength="60" value="' . fe($search) . '">'
+            . '<select name="status">' . $opts . '</select><button type="submit">Tapis</button>' . (($search !== '' || ($status !== null && $status !== '')) ? '<a class="btn ghost" href="repair.php?view=all">Reset</a>' : '') . '</form>';
         if (!$rows) {
             return $html . '<p class="muted">Tiada tiket.</p>';
         }
@@ -577,7 +577,7 @@ final class FmRepairPages
     {
         $h = '<div class="fm-rtabs fm-subtabs"><a href="repair.php?view=warranty"' . (!$claims ? ' class="is-on"' : '') . '>Waranti aktif</a><a href="repair.php?view=warranty&amp;claims=1"' . ($claims ? ' class="is-on"' : '') . '>Tuntutan waranti</a></div>'
             . '<form method="get" action="repair.php" class="panel fm-card inline" data-fm-auto><input type="hidden" name="view" value="warranty">' . ($claims ? '<input type="hidden" name="claims" value="1">' : '')
-            . '<label class="grow">Cari no tiket, telefon atau nama<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Cari</button></form>';
+            . '<label class="grow">Cari no tiket, telefon atau nama<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="repair.php?view=warranty' . ($claims ? '&amp;claims=1' : '') . '">Reset</a>' : '') . '</form>';
         if (!$rows) {
             return $h . '<p class="muted">' . ($claims ? 'Tiada tuntutan waranti.' : 'Tiada waranti aktif.') . '</p>';
         }
@@ -809,7 +809,7 @@ final class FmRepairPages
         $manage = fm_can($user, 'parts.manage');
         $html = '<h2>Stok alat ganti</h2>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<form class="filters" method="get" action="repair.php"><input type="hidden" name="view" value="parts"><input name="q" placeholder="Cari kod item atau nama" maxlength="60" value="' . fe($search) . '"><button type="submit">Cari</button></form>';
+            . '<form class="filters" method="get" action="repair.php" data-fm-auto><input type="hidden" name="view" value="parts"><input type="search" name="q" placeholder="Cari kod item atau nama" maxlength="60" value="' . fe($search) . '"><button type="submit">Cari</button>' . ($search !== '' ? '<a class="btn ghost" href="repair.php?view=parts">Reset</a>' : '') . '</form>';
         if ($rows) {
             $html .= '<div class="fm-table-wrap"><table><thead><tr><th>Kod item</th><th>Nama</th><th>Cawangan</th><th>Harga</th><th>Stok</th>' . ($manage ? '<th>Kos</th><th>Laraskan stok</th>' : '') . '</tr></thead><tbody>';
             foreach ($rows as $p) {

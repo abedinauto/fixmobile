@@ -31,7 +31,7 @@ function ad_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['advance.php', 'Menunggu'], 'approved' => ['advance.php?status=approved', 'Untuk dibayar'], 'all' => ['advance.php?status=all', 'Semua']]
         : ['mine' => ['advance.php', 'Permohonan saya'], 'advance' => ['advance.php?new=advance', 'Mohon advance'], 'loan' => ['advance.php?new=loan', 'Mohon pinjaman']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.0-rosak"><script src="fm.js?v=2.23.0-rosak" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.3-carian-auto"><script src="fm.js?v=2.23.3-carian-auto" defer></script></head><body>
 <?php fm_shell_start($u, 'advance', 'Advance & pinjaman / ' . $title); ?><div class="fm-repair fm-inv fm-adv"><nav class="fm-rtabs" aria-label="Advance & pinjaman"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -292,7 +292,7 @@ try {
         $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php" data-fm-auto>'
             . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '')
             . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select><select name="status" aria-label="Status">' . $sopts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
-            . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Kosongkan</a>' : '') . '</form>';
+            . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Reset</a>' : '') . '</form>';
         ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $status === 'all' ? '' : $status, $kind, 0, $year, $search, $branch), true, $url([])), $tab);
     }
     $years = $svc->years($u);

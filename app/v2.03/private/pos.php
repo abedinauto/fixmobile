@@ -327,7 +327,7 @@ final class FmPosPages
         }
         // Cari / scan
         $h .= '<div class="fm-pos"><div class="fm-pos-left"><form method="get" action="pos.php" class="panel fm-card inline">' . (FmRepair::isAdmin($user) ? '<input type="hidden" name="branch" value="' . $branch . '">' : '')
-            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button></form>';
+            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="pos.php' . (FmRepair::isAdmin($user) ? '?branch=' . $branch : '') . '">Reset</a>' : '') . '</form>';
         if ($q !== '') {
             if (!$results) {
                 $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
@@ -392,7 +392,7 @@ final class FmPosPages
             }
             $h .= '</select></label>';
         }
-        $h .= '<label class="grow">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Tapis</button></form>';
+        $h .= '<label class="grow">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Tapis</button>' . ($q !== '' || $date !== date('Y-m-d') || (FmRepair::isAdmin($user) && $branch > 0) ? '<a class="btn ghost" href="pos.php?view=sales">Reset</a>' : '') . '</form>';
         $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
         $h .= '<div class="fm-mini-stats fm-inv-stats">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
         foreach ($day['by_method'] as $m => $sen) {
