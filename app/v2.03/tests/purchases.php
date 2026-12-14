@@ -69,11 +69,17 @@ try {
     pc('Supplier normalized duplicate denied',!$sup->create($o,['name'=>'zz  sup test'])['ok']);
     try{$sup->create($staff,['name'=>'ZZ Staff']);pc('Staff cannot create supplier',false);}catch(FmForbidden){pc('Staff cannot create supplier',true);}
     try{$sup->directory($u);pc('Admin cannot read supplier contacts',false);}catch(FmForbidden){pc('Admin cannot read supplier contacts',true);}
-    pc('Staff reads supplier names only',in_array('ZZ Sup Test',$sup->names($staff),true));
+    $sid=(int)$db->query("SELECT id FROM fm_v2_suppliers WHERE name='ZZ Sup Test'")->fetchColumn();
+    pc('Owner searches supplier by phone',count($sup->directory($o,'0123456'))===1&&!$sup->directory($o,'zz-tiada-padanan'));
+    pc('Owner updates supplier',$sup->update($o,$sid,['name'=>'ZZ Sup Baru','contact_name'=>'<Contact>','phone'=>'0199999999','address'=>'<Address>'])['ok']&&$sup->find($o,$sid)['name']==='ZZ Sup Baru');
+    pc('Duplicate rename blocked',($sup->create($o,['name'=>'ZZ Sup Lain'])['ok']&&!$sup->update($o,$sid,['name'=>' zz  sup LAIN '])['ok']));
+    pc('Bad email blocked on update',!$sup->update($o,$sid,['name'=>'ZZ Sup Baru','email'=>'bukan-emel'])['ok']);
+    try{$sup->update($staff,$sid,['name'=>'ZZ Hack']);pc('Staff cannot update supplier',false);}catch(FmForbidden){pc('Staff cannot update supplier',true);}
+    pc('Staff reads supplier names only',in_array('ZZ Sup Baru',$sup->names($staff),true));
     $sf=FmInventoryPages::supplierForm('test-token',$sup->directory($o));
     pc('Supplier form CSRF and escaped contact details',str_contains($sf,'name="csrf"')&&str_contains($sf,'supplier_create')&&str_contains($sf,'&lt;Contact&gt;')&&str_contains($sf,'&lt;Address&gt;'));
     $pf=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[],[],'',true,$sup->names($o));
-    pc('Receipt supplier suggestions and owner add link',str_contains($pf,'value="ZZ Sup Test"')&&str_contains($pf,'view=supplier_new'));
+    pc('Receipt supplier suggestions and owner add link',str_contains($pf,'value="ZZ Sup Baru"')&&str_contains($pf,'view=supplier_new'));
 } finally {
     if($ownerId) $db->exec('DELETE FROM fm_v2_suppliers WHERE created_by='.$ownerId);
     if($a && $b){

@@ -32,6 +32,7 @@ function fm_inventory_navigation(array $user): array {
         $links['stock_history']=['inventory.php?view=stock_history','Sejarah Stok Masuk'];
     }
     $links['transfers']=['inventory.php?view=transfers','Pindah stok'];
+    if (fm_can($user,'supplier.manage')) $links['suppliers']=['inventory.php?view=supplier_new','Supplier'];
     return $links;
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
