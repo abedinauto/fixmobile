@@ -83,7 +83,7 @@ try {
     pc('Supplier paging 10 per page across search',count($sp1['rows'])===10&&$sp1['pages']===2&&$sp1['total']===12&&count($sp2['rows'])===2&&$sp9['page']===2);
     pc('Supplier pager keeps search term',str_contains(FmInventoryPages::supplierForm('t',$sp1,[],'','ZZ Page'),'sq=ZZ+Page&amp;page=2'));
     $pf=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[],[],'',true,$sup->names($o));
-    pc('Receipt supplier suggestions and owner add link',str_contains($pf,'value="ZZ Sup Baru"')&&str_contains($pf,'view=supplier_new'));
+    pc('Receipt supplier suggestions and owner add link',str_contains($pf,'<select name="supplier" required>')&&str_contains($pf,'<option value="ZZ Sup Baru">')&&!str_contains($pf,'<datalist')&&str_contains($pf,'view=supplier_new'));
 } finally {
     if($ownerId) $db->exec('DELETE FROM fm_v2_suppliers WHERE created_by='.$ownerId);
     if($a && $b){
