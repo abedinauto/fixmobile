@@ -625,7 +625,7 @@ final class FmRepairPages
     }
 
     /** Panel Caj (ringkas, dalam butiran tiket) atau halaman Bayaran sahaja ($page). */
-    private static function payPanel(array $user, array $r, array $d, string $csrf, bool $page): string
+    private static function payPanel(array $user, array $r, array $d, string $csrf, bool $page, string $afterBox = ''): string
     {
         $id = (int) $r['id'];
         $open = !in_array($r['status'], FmRepair::FINAL, true);
@@ -662,6 +662,7 @@ final class FmRepairPages
         $html .= '<div class="fm-paybox' . ($bal < 0 ? ' is-refund' : ($bal === 0 ? ' is-paid' : '')) . '"><span class="muted">' . ($bal < 0 ? 'Perlu refund' : ($bal === 0 ? 'Telah lunas' : 'Baki perlu dibayar')) . '</span><b>' . $m(abs($bal)) . '</b>'
             . '<div class="fm-paybar" role="img" aria-label="Dibayar ' . $pct . ' peratus"><i class="fm-pw-' . (int) (round($pct / 5) * 5) . '"></i></div>'
             . '<span class="muted small">Jumlah ' . $m($total) . ' · Dibayar ' . $m($paid) . ' (' . $pct . '%)</span></div>';
+        if ($page) $html .= $afterBox;
 
         if ($page) {
             $html .= '<div class="fm-line"><span>Jumlah alat ganti</span><b>' . $m((int) $sum['parts_sen']) . '</b></div>'
@@ -748,13 +749,14 @@ final class FmRepairPages
             . $cell('Peranti', fe(trim((string) $r['device_brand'] . ' ' . (string) $r['device_model'])))
             . $cell('Kerosakan', fe(mb_strimwidth((string) $r['issue'], 0, 60, '…')))
             . '</div>' . ($hasPayForm ? '<label class="fm-pc-note">Nota bayaran<input type="text" name="note" form="fm-payform" maxlength="255" placeholder="Letak catatan di sini (pilihan)"></label>' : '') . '</section>';
-        $left = $cust . '<section class="panel fm-card fm-pd-parts"><div class="fm-section-head"><h3>Butiran alat ganti</h3></div>'
+        $left = $cust;
+        $partsBlock = '<div class="fm-pd-parts"><h4>Butiran alat ganti</h4>'
             . '<table class="fm-pd-table"><thead><tr><th>No</th><th>Item</th><th class="num">RM/PC</th><th class="num">Qty</th></tr></thead><tbody>' . $rows . '</tbody></table>'
-            . '<p class="small fm-pd-hint">Harga diedit di <a href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a>.</p></section>';
+            . '<p class="small fm-pd-hint">Harga diedit di <a href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a>.</p></div>';
         return '<p><a class="fm-back" href="repair.php?id=' . $id . '">&larr; Butiran tiket</a></p>'
             . '<div class="fm-thead"><h2>Bayaran ' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<div class="fm-payduo">' . $left . self::payPanel($user, $r, $d, $csrf, true) . '</div>';
+            . '<div class="fm-payduo">' . $left . self::payPanel($user, $r, $d, $csrf, true, $partsBlock) . '</div>';
     }
 
     public static function show(array $user, array $r, array $d, string $csrf, string $error = ''): string
