@@ -71,6 +71,12 @@ try {
     $deny = false; try { $svc->requestStock($other, $rid, $A[$b1], 1, ''); } catch (FmForbidden) { $deny = true; }
     tc('staf cawangan lain tidak boleh minta untuk tiket ini', $deny || !($svc->requestStock($other, $rid, $A[$b1], 1, '')['ok'] ?? false));
     tc('nota terlalu panjang ditolak', !$svc->requestStock($staff, $rid, $A[$b1], 1, str_repeat('a', 151))['ok']);
+    // V2.26.3 Teks kad: tiada kategori, waranti setahun + ACTIVE
+    $db->exec("UPDATE fm_v2_items SET warranty_months = 12 WHERE sku = 'ZZ-PKR-N'");
+    $db->exec("UPDATE fm_v2_items SET warranty_months = 6 WHERE sku = 'ZZ-PKR-ACC'");
+    $htmlW = FmRepairPages::partPicker($staff, $t, [], $svc->pickerCatalog($staff, $rid, 'ZZ Pkr'), 'tok', 'grid', 'ZZ Pkr', 1);
+    tc('waranti 12 bulan = Waranti setahun + ACTIVE; tiada = Tiada; kategori tidak dipapar', str_contains($htmlW, 'Waranti setahun <span class="fm-pill fm-ok fm-active-tag">ACTIVE</span>') && str_contains($htmlW, 'Waranti: Tiada') && !str_contains($htmlW, 'Waranti item:') && !str_contains($htmlW, 'ZZ-PKR-N · part'));
+    tc('meta kod tanpa perkataan part', !preg_match('/ZZ-PKR-[A-Z]+( · [^<]*)? · part</', $htmlW));
     // V2.26 Tekan kad = tambah 1 unit; tekan berulang kali menggabung baris yang sama dan menghormati stok
     $htmlHit = FmRepairPages::partPicker($staff, $t, [], $svc->pickerCatalog($staff, $rid, 'ZZ Pkr'), 'tok', 'grid', 'ZZ Pkr', 1);
     tc('kad item ada stok = butang tambah seluruh kad; item habis tiada', str_contains($htmlHit, 'aria-label="Tambah ZZ Pkr Tiada Stor ke tiket"') && !str_contains($htmlHit, 'aria-label="Tambah ZZ Pkr Item A ke tiket"'));
