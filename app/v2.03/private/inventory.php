@@ -460,6 +460,26 @@ final class FmSuppliers
         $s->execute([$like,$like,$like,$like,$like]);
         return $s->fetchAll();
     }
+    public const PER_PAGE=10;
+    /** @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int} */
+    public function page(array $u,string $q='',int $page=1): array {
+        fm_require($u,'supplier.manage');
+        $q=mb_substr(trim($q),0,80);
+        $where='';$args=[];
+        if($q!==''){
+            $like='%'.addcslashes($q,'\\%_').'%';
+            $where=' WHERE name LIKE ? OR contact_name LIKE ? OR phone LIKE ? OR email LIKE ? OR address LIKE ?';
+            $args=[$like,$like,$like,$like,$like];
+        }
+        $c=$this->db->prepare('SELECT COUNT(*) FROM fm_v2_suppliers'.$where);
+        $c->execute($args);
+        $total=(int)$c->fetchColumn();
+        $pages=max(1,(int)ceil($total/self::PER_PAGE));
+        $page=min(max(1,$page),$pages);
+        $s=$this->db->prepare('SELECT id,name,contact_name,phone,email,address FROM fm_v2_suppliers'.$where.' ORDER BY name,id LIMIT '.self::PER_PAGE.' OFFSET '.(($page-1)*self::PER_PAGE));
+        $s->execute($args);
+        return ['rows'=>$s->fetchAll(),'page'=>$page,'pages'=>$pages,'total'=>$total];
+    }
     public function find(array $u,int $id): ?array {
         fm_require($u,'supplier.manage');
         $s=$this->db->prepare('SELECT id,name,contact_name,phone,email,address FROM fm_v2_suppliers WHERE id=?');

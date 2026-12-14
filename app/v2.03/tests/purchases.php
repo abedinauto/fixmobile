@@ -76,8 +76,12 @@ try {
     pc('Bad email blocked on update',!$sup->update($o,$sid,['name'=>'ZZ Sup Baru','email'=>'bukan-emel'])['ok']);
     try{$sup->update($staff,$sid,['name'=>'ZZ Hack']);pc('Staff cannot update supplier',false);}catch(FmForbidden){pc('Staff cannot update supplier',true);}
     pc('Staff reads supplier names only',in_array('ZZ Sup Baru',$sup->names($staff),true));
-    $sf=FmInventoryPages::supplierForm('test-token',$sup->directory($o));
+    $sf=FmInventoryPages::supplierForm('test-token',$sup->page($o));
     pc('Supplier form CSRF and escaped contact details',str_contains($sf,'name="csrf"')&&str_contains($sf,'supplier_create')&&str_contains($sf,'&lt;Contact&gt;')&&str_contains($sf,'&lt;Address&gt;'));
+    for($i=1;$i<=12;$i++) $sup->create($o,['name'=>sprintf('ZZ Page %02d',$i)]);
+    $sp1=$sup->page($o,'ZZ Page');$sp2=$sup->page($o,'ZZ Page',2);$sp9=$sup->page($o,'ZZ Page',9);
+    pc('Supplier paging 10 per page across search',count($sp1['rows'])===10&&$sp1['pages']===2&&$sp1['total']===12&&count($sp2['rows'])===2&&$sp9['page']===2);
+    pc('Supplier pager keeps search term',str_contains(FmInventoryPages::supplierForm('t',$sp1,[],'','ZZ Page'),'sq=ZZ+Page&amp;page=2'));
     $pf=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[],[],'',true,$sup->names($o));
     pc('Receipt supplier suggestions and owner add link',str_contains($pf,'value="ZZ Sup Baru"')&&str_contains($pf,'view=supplier_new'));
 } finally {
