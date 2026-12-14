@@ -488,3 +488,37 @@
     }
   });
 })();
+
+// V2.31 Kaunter bayaran: kalkulator wang diterima dan baki dikembalikan (hanya untuk Tunai; tidak dihantar ke pelayan).
+(function () {
+  var boxes = document.querySelectorAll('[data-fm-cash]');
+  var num = function (v) { var n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
+  var fmt = function (n) { return 'RM ' + n.toFixed(2); };
+  for (var i = 0; i < boxes.length; i++) (function (box) {
+    var form = box.closest('form');
+    if (!form) return;
+    var input = box.querySelector('.fm-cashin');
+    var out = box.querySelector('[data-fm-change]');
+    var amountIn = form.querySelector('input[name="amount"]');
+    var due = function () { return amountIn ? num(amountIn.value) : num(box.getAttribute('data-due')); };
+    var upd = function () {
+      var c = num(input.value) - due();
+      out.textContent = fmt(c > 0 ? c : 0);
+      out.classList.toggle('is-short', input.value !== '' && c < 0);
+    };
+    var cash = function () { var r = form.querySelector('input[name="method"]:checked'); return !r || r.value === 'cash'; };
+    var sync = function () { box.hidden = !cash(); };
+    var radios = form.querySelectorAll('input[name="method"]');
+    for (var j = 0; j < radios.length; j++) radios[j].addEventListener('change', sync);
+    input.addEventListener('input', upd);
+    if (amountIn) amountIn.addEventListener('input', upd);
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-q]') : null;
+      if (!b) return;
+      var q = b.getAttribute('data-q');
+      input.value = q === 'exact' ? due().toFixed(2) : (q === '0' ? '' : parseFloat(q).toFixed(2));
+      upd();
+    });
+    sync(); upd();
+  })(boxes[i]);
+})();
