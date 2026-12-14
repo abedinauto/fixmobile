@@ -473,7 +473,7 @@ final class FmRepair
         return $st->fetchAll();
     }
 
-    public const PICKER_PAGE_SIZE = 12;
+    public const PICKER_PAGE_SIZE = 15;
     /** 12 item satu halaman: cawangan 12k+ baris perlu lebih daripada 500 halaman. */
     public const PICKER_MAX_PAGE = 2000;
 
