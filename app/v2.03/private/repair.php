@@ -605,8 +605,20 @@ final class FmRepair
                     return ['ok' => false, 'error' => 'Stok tidak mencukupi.'];
                 }
             }
-            $this->db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, deducted) VALUES (?, ?, ?, ?, ?, ?)')
-                ->execute([$id, $partId, $qty, (int) $part['price_sen'], $user['id'], $deducted]);
+            // V2.26 Tekan kad item berulang kali menambah kuantiti baris yang sama (bukan baris baharu setiap kali).
+            $ex = $this->db->prepare('SELECT id, qty FROM fm_v2_repair_parts WHERE repair_id = ? AND part_id = ? AND deducted = ? ORDER BY id LIMIT 1 FOR UPDATE');
+            $ex->execute([$id, $partId, $deducted]);
+            $line = $ex->fetch();
+            if ($line) {
+                if ((int) $line['qty'] + $qty > 100000) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+                }
+                $this->db->prepare('UPDATE fm_v2_repair_parts SET qty = qty + ? WHERE id = ?')->execute([$qty, (int) $line['id']]);
+            } else {
+                $this->db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, deducted) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$id, $partId, $qty, (int) $part['price_sen'], $user['id'], $deducted]);
+            }
             if ($deducted === 1) {
                 $this->logMovement($partId, -$qty, 'repair', $id, null, (int) $user['id']);
             }
