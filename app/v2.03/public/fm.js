@@ -36,10 +36,12 @@
   for (var i = 0; i < forms.length; i++) (function (f) {
     var btn = f.querySelector('button[type="submit"]');
     if (btn) btn.hidden = true;
-    var go = function () { if (f.requestSubmit) f.requestSubmit(); else f.submit(); };
+    // data-fm-auto-btn: borang POST (cth. Minta stok) mesti hantar butang "browse" supaya kuantiti yang ditaip dikekalkan.
+    var sb = f.querySelector('[data-fm-auto-btn]');
+    var go = function () { if (f.requestSubmit) { if (sb) f.requestSubmit(sb); else f.requestSubmit(); } else f.submit(); };
     var sels = f.querySelectorAll('select');
     for (var j = 0; j < sels.length; j++) sels[j].addEventListener('change', go);
-    var cbs = f.querySelectorAll('input[type="checkbox"]');
+    var cbs = f.querySelectorAll('input[type="checkbox"], input[type="date"]');
     for (var k = 0; k < cbs.length; k++) cbs[k].addEventListener('change', go);
     var q = f.querySelector('input[type="search"]');
     if (!q) return;

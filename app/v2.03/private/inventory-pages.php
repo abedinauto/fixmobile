@@ -35,7 +35,7 @@ final class FmInventoryPages
         $v=static fn(string $k):string=>fe((string)($f[$k]??''));
         $opts=[0=>'Semua cawangan'];foreach($branches as $b)$opts[(int)$b['id']]=$b['name'];
         $html='<div class="row"><h2>Sejarah Stok Masuk</h2><a class="fm-back" href="inventory.php">Kembali ke stok</a></div>'
-            .'<form method="get" action="inventory.php" class="panel fm-card"><input type="hidden" name="view" value="stock_history"><div class="fm-item-grid"><label>Cawangan'.self::select('branch',$opts,(string)($f['branch']??0)).'</label><label>Dari<input type="date" name="from" value="'.$v('from').'"></label><label>Hingga<input type="date" name="to" value="'.$v('to').'"></label><label>Sumber'.self::select('source',[''=>'Semua','invoice'=>'Invoice supplier','manual'=>'Manual / lama'],(string)($f['source']??'')).'</label><label class="fm-span4">Cari item, supplier, invoice atau staf<input name="q" maxlength="120" value="'.$v('q').'"></label></div><button type="submit">Tapis</button></form>'
+            .'<form method="get" action="inventory.php" class="panel fm-card" data-fm-auto><input type="hidden" name="view" value="stock_history"><div class="fm-item-grid"><label>Cawangan'.self::select('branch',$opts,(string)($f['branch']??0)).'</label><label>Dari<input type="date" name="from" value="'.$v('from').'"></label><label>Hingga<input type="date" name="to" value="'.$v('to').'"></label><label>Sumber'.self::select('source',[''=>'Semua','invoice'=>'Invoice supplier','manual'=>'Manual / lama'],(string)($f['source']??'')).'</label><label class="fm-span4">Cari item, supplier, invoice atau staf<input type="search" name="q" maxlength="120" value="'.$v('q').'"></label></div><button type="submit">Tapis</button></form>'
             .($data['error']!==''?'<p class="error">'.fe($data['error']).'</p>':'')
             .'<p><strong>'.(int)$data['total'].' rekod · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Staf</th></tr></thead><tbody>';
         foreach($data['rows'] as $r){
@@ -151,7 +151,7 @@ final class FmInventoryPages
         $add='<details class="panel fm-card"'.($error!==''?' open':'').'><summary><strong>+ Tambah supplier baru</strong></summary><form method="post" action="inventory.php">'.self::hidden($csrf).'<input type="hidden" name="do" value="supplier_create">'.self::supplierFields($f).'<button type="submit">Simpan Supplier</button></form></details>';
         $html='<div class="row"><h2>Supplier ('.(int)$pg['total'].')</h2><a class="fm-back" href="inventory.php?view=purchase_new">Kembali ke Tambah Stok</a></div>'
             .($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
-            .'<form method="get" action="inventory.php" class="panel fm-card"><input type="hidden" name="view" value="supplier_new"><div class="fm-item-grid"><label class="fm-span2">Cari supplier<input name="sq" maxlength="80" placeholder="Nama, contact, telefon, emel atau alamat" value="'.fe($q).'"></label></div><button type="submit">Cari</button>'.($q!==''?' <a href="inventory.php?view=supplier_new">Reset</a>':'').'</form>'
+            .'<form method="get" action="inventory.php" class="panel fm-card" data-fm-auto><input type="hidden" name="view" value="supplier_new"><div class="fm-item-grid"><label class="fm-span2">Cari supplier<input type="search" name="sq" maxlength="80" placeholder="Nama, contact, telefon, emel atau alamat" value="'.fe($q).'"></label></div><button type="submit">Cari</button>'.($q!==''?' <a href="inventory.php?view=supplier_new">Reset</a>':'').'</form>'
             .'<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama supplier</th><th>Contact person</th><th>Telefon</th><th>Emel</th><th>Alamat</th><th>Tindakan</th></tr></thead><tbody>';
         foreach($rows as $r) $html.='<tr><td>'.fe($r['name']).'</td><td>'.fe($r['contact_name']).'</td><td>'.fe($r['phone']).'</td><td>'.fe($r['email']).'</td><td>'.fe($r['address']).'</td><td><a href="inventory.php?view=supplier_edit&amp;sid='.(int)$r['id'].'">Ubah</a></td></tr>';
         return $html.(!$rows?'<tr><td colspan="6">Tiada supplier'.($q!==''?' dijumpai':' berdaftar').'.</td></tr>':'').'</tbody></table></div><p class="muted small">Menukar nama tidak mengubah invois yang sudah direkodkan.</p>'.self::supplierPager($pg,$q).$add;
@@ -441,7 +441,7 @@ final class FmInventoryPages
     public static function matrix(array $mx, array $f): string
     {
         $html = '<div class="row"><h2>Matriks stok cawangan</h2></div><p class="muted small">Kuantiti tersedia (tolak tempahan repair). Merah = tinggal 1 unit (bawah 2), 0 = tiada stok, "–" = tiada item di cawangan itu.</p>'
-            . '<form class="filters" method="get" action="inventory.php"><input type="hidden" name="view" value="matrix"><input name="q" placeholder="Cari nama atau kod item" maxlength="60" value="' . fe($f['q'] ?? '') . '">'
+            . '<form class="filters" method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="matrix"><input type="search" name="q" placeholder="Cari nama atau kod item" maxlength="60" value="' . fe($f['q'] ?? '') . '">'
             . self::select('category', ['' => 'Semua kategori'] + FmParts::CATEGORIES, (string) ($f['category'] ?? '')) . '<button type="submit">Tapis</button></form>';
         if (!$mx['rows']) {
             return $html . '<p class="muted">Tiada item.</p>';
@@ -696,10 +696,10 @@ final class FmInventoryPages
             $onPage[(int) $it['id']] = true;
         }
         $sel = array_filter($sel, static fn (int $q): bool => $q > 0);
-        $html .= '<form method="post" action="inventory.php" class="panel fm-card fm-transfer-pick">' . self::act('request', 0) . self::hidden($csrf)
+        $html .= '<form method="post" action="inventory.php" class="panel fm-card fm-transfer-pick" data-fm-auto>' . self::act('request', 0) . self::hidden($csrf)
             . '<input type="hidden" name="from" value="' . $from . '"><input type="hidden" name="to" value="' . $to . '">'
             . '<div class="filters"><input type="search" name="sq" maxlength="60" placeholder="Cari nama, kod atau brand item" value="' . fe($sq) . '" aria-label="Cari item">'
-            . '<button type="submit" name="browse" value="1" class="ghost" formnovalidate>Cari</button>'
+            . '<button type="submit" name="browse" value="1" class="ghost" formnovalidate data-fm-auto-btn>Cari</button>'
             . ($sq !== '' ? '<button type="submit" name="browse" value="reset" class="ghost" formnovalidate>Reset</button>' : '') . '</div>';
         // Pilihan di halaman/carian lain dibawa sebagai input tersembunyi.
         foreach ($sel as $pid => $qty) {
