@@ -71,5 +71,11 @@ try {
     $deny = false; try { $svc->requestStock($other, $rid, $A[$b1], 1, ''); } catch (FmForbidden) { $deny = true; }
     tc('staf cawangan lain tidak boleh minta untuk tiket ini', $deny || !($svc->requestStock($other, $rid, $A[$b1], 1, '')['ok'] ?? false));
     tc('nota terlalu panjang ditolak', !$svc->requestStock($staff, $rid, $A[$b1], 1, str_repeat('a', 151))['ok']);
+    // V2.26 Tekan kad = tambah 1 unit; tekan berulang kali menggabung baris yang sama dan menghormati stok
+    $htmlHit = FmRepairPages::partPicker($staff, $t, [], $svc->pickerCatalog($staff, $rid, 'ZZ Pkr'), 'tok', 'grid', 'ZZ Pkr', 1);
+    tc('kad item ada stok = butang tambah seluruh kad; item habis tiada', str_contains($htmlHit, 'aria-label="Tambah ZZ Pkr Tiada Stor ke tiket"') && !str_contains($htmlHit, 'aria-label="Tambah ZZ Pkr Item A ke tiket"'));
+    tc('butang Minta stok di luar borang tambah (tidak mencetuskan tambah)', !preg_match('/<form[^>]*fm-picker-hitform[^>]*>(?:(?!<\/form>).)*fm-pill-btn/s', $htmlHit));
+    tc('tambah kali pertama dan kedua = satu baris kuantiti 2', $svc->addPart($staff, $rid, $N[$b1], 1)['ok'] && $svc->addPart($staff, $rid, $N[$b1], 1)['ok'] && count($svc->parts($rid)) === 1 && (int) $svc->parts($rid)[0]['qty'] === 2);
+    tc('baris digabung masih hormati stok (3 sahaja)', $svc->addPart($staff, $rid, $N[$b1], 2)['ok'] === false && $svc->addPart($staff, $rid, $N[$b1], 1)['ok'] && (int) $svc->parts($rid)[0]['qty'] === 3 && $svc->addPart($staff, $rid, $N[$b1], 1)['ok'] === false);
 } finally { $clean(); if (!$hadStore) $db->exec("DELETE FROM fm_v2_branches WHERE name = '" . FmParts::STORE_NAME . "'"); }
 exit($fail === 0 ? 0 : 1);

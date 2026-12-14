@@ -371,3 +371,12 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-rq-modal{width:min(440px,94vw)}.fm-rq-modal .fm-section-head{display:flex;justify-content:space-between;align-items:center}.fm-rq-modal .fm-section-head button{width:auto;margin:0;padding:6px 10px}
 .fm-rq-info{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}.fm-rq-info dt{color:var(--muted)}.fm-rq-info dd{margin:0}.fm-rq-form label{display:grid;gap:4px;margin:8px 0}.fm-rq-actions{display:flex;gap:8px}.fm-rq-actions button{flex:1;margin:0}
 .fm-tr-list td .small{display:block}
+
+/* V2.26 Pilih alat ganti: seluruh kad item = butang tambah ke tiket */
+.fm-picker-item{position:relative}.fm-picker-item.is-avail{padding-bottom:34px;cursor:pointer}.fm-picker-hitform{display:contents}
+.fm-picker-add button.fm-picker-hit,.fm-picker-hit{position:absolute;inset:0;z-index:1;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:transparent;box-shadow:none;cursor:pointer;display:block;text-align:left;color:inherit;font:inherit}
+.fm-picker-hit:hover{background:rgba(245,197,24,.07)}.fm-picker-hit:focus-visible{outline:2px solid var(--accent,#f5c518);outline-offset:-2px}
+.fm-picker-tip{position:absolute;left:10px;right:10px;bottom:8px;text-align:center;font-size:12px;font-weight:700;color:#f5c518;padding:4px 6px;border:1px dashed rgba(245,197,24,.45);border-radius:8px;pointer-events:none}
+.fm-picker-item.is-avail:hover .fm-picker-tip{background:#f5c518;color:#111;border-style:solid}.fm-picker-item.is-busy{opacity:.6}.fm-picker-item.is-busy .fm-picker-hit{cursor:progress}
+.fm-picker-item .fm-pill-btn{position:relative;z-index:2}
+@media(min-width:551px){.fm-picker-list .fm-picker-item.is-avail{padding-bottom:10px}.fm-picker-list .fm-picker-tip{left:auto;right:10px;bottom:auto;top:50%;transform:translateY(-50%);width:122px;white-space:nowrap}}

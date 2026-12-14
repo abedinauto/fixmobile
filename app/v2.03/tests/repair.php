@@ -71,7 +71,7 @@ $selected = [['id'=>9,'name'=>'LCD','sku'=>'LCD1','qty'=>2,'unit_price_sen'=>150
 $picker = FmRepairPages::partPicker($owner, $ticket, $selected, $catalog, 'fake-csrf', 'grid', 'AB&123', 1);
 check('picker grid and list toggle', str_contains($picker,'fm-picker-grid') && str_contains($picker,'layout=list') && str_contains($picker,'AB%26123'));
 check('picker escapes labels', !str_contains($picker,'<script>') && str_contains($picker,'&lt;script&gt;Part&lt;/script&gt;'));
-check('picker add only in-stock', substr_count($picker,'class="fm-picker-add"') === 1 && str_contains($picker,'max="2"') && str_contains($picker,'Stok habis'));
+check('picker add only in-stock', substr_count($picker,'class="fm-picker-add fm-picker-hitform"') === 1 && substr_count($picker,'class="fm-picker-hit"') === 1 && str_contains($picker,'name="qty" value="1"') && str_contains($picker,'Stok habis'));
 check('picker image uses existing route', str_contains($picker,'inventory.php?img=5') && !str_contains($picker,'inventory.php?img=6'));
 check('picker selected total and removal', str_contains($picker,'300.00') && str_contains($picker,'name="rp" value="9"') && str_contains($picker,'fake-csrf'));
 check('picker editable unit price', str_contains($picker, 'part_price') && str_contains($picker, 'name="unit_price"') && str_contains($picker, 'value="150.00"'));

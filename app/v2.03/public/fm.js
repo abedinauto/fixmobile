@@ -434,3 +434,25 @@
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   })(ds[j]);
 })();
+
+// V2.26 Pilih alat ganti: tekan kad item = tambah ke tiket. Cegah hantar dua kali bila ditekan pantas.
+(function () {
+  var forms = document.querySelectorAll('form.fm-picker-hitform');
+  for (var i = 0; i < forms.length; i++) forms[i].addEventListener('submit', function (e) {
+    var f = e.currentTarget;
+    if (f.getAttribute('data-fm-busy') === '1') { e.preventDefault(); return; }
+    f.setAttribute('data-fm-busy', '1');
+    var card = f.closest('.fm-picker-item');
+    if (card) card.classList.add('is-busy');
+    var tip = f.querySelector('.fm-picker-tip');
+    if (tip) tip.textContent = 'Menambah\u2026';
+  });
+  window.addEventListener('pageshow', function () {
+    var busy = document.querySelectorAll('.fm-picker-item.is-busy');
+    for (var j = 0; j < busy.length; j++) {
+      busy[j].classList.remove('is-busy');
+      var f = busy[j].querySelector('form.fm-picker-hitform');
+      if (f) { f.removeAttribute('data-fm-busy'); var t = f.querySelector('.fm-picker-tip'); if (t) t.textContent = '+ Tambah ke tiket'; }
+    }
+  });
+})();
