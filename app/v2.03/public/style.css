@@ -394,3 +394,19 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-picker-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:760px){.fm-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:550px){.fm-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* V2.28 Item dipilih: jadual gaya sistem lama (No, Item, Waranti, Harga, Qty, Baki, X) */
+.fm-pl-row{display:grid;grid-template-columns:26px minmax(0,1fr) 32px;gap:6px 8px;align-items:start;border-top:1px solid var(--line);padding:10px 0}
+.fm-pl-no{width:24px;height:24px;border-radius:50%;background:#1b1b1d;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:700}
+.fm-pl-name{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.fm-pl-del{margin:0}.fm-pl-del button{margin:0;width:32px;height:28px;padding:0;color:#ff9c9c}
+.fm-pl-fields{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.8fr) 58px;gap:6px}
+.fm-pl-fields label,.fm-pl-left{display:grid;gap:3px;margin:0;min-width:0;font-size:11px;color:var(--muted)}
+.fm-pl-fields select,.fm-pl-fields input{width:100%;min-width:0;margin:0;padding:6px 6px;font-size:13px;min-height:34px}
+.fm-pl-static{display:flex;align-items:center;min-height:34px;font-size:13px;color:#f2f2f4}
+.fm-pl-left b{display:grid;place-items:center;min-height:34px;border-radius:8px;border:1px solid rgba(248,113,113,.7);background:rgba(220,38,38,.2);color:#fecaca;font-size:13px}
+.fm-pl-sum{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fm-pl-sum form{margin:0}.fm-pl-sum form button{margin:0;min-height:30px;padding:3px 12px}
+.fm-pl-row.is-busy{opacity:.6}
+@media(max-width:1050px){.fm-pl-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:430px){.fm-pl-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}

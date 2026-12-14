@@ -10,8 +10,8 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     if (fm_can($u, 'parts.view')) $tabs['parts'] = ['inventory.php', 'Stok (Inventori)'];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.27.0-picker-12x4"></head><body>
-<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.27.0-picker-12x4"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.28.0-part-lines"></head><body>
+<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : 'repair', ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.28.0-part-lines"></script></body></html><?php
     exit;
 }
 function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null, bool $focusPayment = false): never {
@@ -72,9 +72,9 @@ function repair_print(FmRepair $svc, array $r, string $kind): never {
     $id = (int) $r['id'];
     $d = ['summary' => $svc->summary($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id)];
     $label = FmRepairPages::PRINTS[$kind];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.27.0-picker-12x4"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.28.0-part-lines"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
 <p class="fm-rec-bar"><a class="fm-back" href="repair.php?id=<?=$id?>">&larr; Kembali ke tiket</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small"><?=$kind === 'sticker' ? 'Label 50 x 25 mm.' : 'Kertas resit 80 mm.'?> Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.27.0-picker-12x4"></script></body></html><?php
+<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.28.0-part-lines"></script></body></html><?php
     exit;
 }
 function post_str(string $k): string { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; }
@@ -148,13 +148,14 @@ try {
             'settle' => $svc->settle($u, $id, post_str('method'), post_str('reference')),
             'part_add' => $svc->addPart($u, $id, (int)post_str('part_id'), (int)post_str('qty')),
             'part_remove' => $svc->removePart($u, $id, (int)post_str('rp')),
+            'part_line' => $svc->setPartLine($u, $id, (int)post_str('rp'), isset($_POST['warranty']) ? post_str('warranty') : null, isset($_POST['unit_price']) ? post_str('unit_price') : null, isset($_POST['qty']) ? post_str('qty') : null),
             'part_price' => $svc->setPartPrice($u, $id, (int)post_str('rp'), post_str('unit_price')),
             'stock_req' => $svc->requestStock($u, $id, (int)post_str('part_id'), (int)post_str('qty'), post_str('note')),
             'payment' => $svc->addPayment($u, $id, post_str('type'), post_str('method'), post_str('amount'), post_str('reference'), post_str('note')),
             default => null,
         };
         if ($res === null) { http_response_code(400); exit; }
-        if (in_array($do, ['part_add','part_remove','part_price','stock_req'], true) && post_str('back') === 'picker') {
+        if (in_array($do, ['part_add','part_remove','part_price','part_line','stock_req'], true) && post_str('back') === 'picker') {
             $layout = post_str('layout') === 'list' ? 'list' : 'grid';
             $q = mb_substr(post_str('q'), 0, 60);
             $pg = max(1, min(FmRepair::PICKER_MAX_PAGE, (int) post_str('pg')));

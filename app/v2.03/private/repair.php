@@ -448,7 +448,7 @@ final class FmRepair
     /** @return list<array<string,mixed>> */
     public function parts(int $repairId): array
     {
-        $st = $this->db->prepare('SELECT rp.*, it.sku, it.name, p.qty AS stock_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
+        $st = $this->db->prepare('SELECT rp.*, it.sku, it.name, it.warranty_months AS item_warranty, COALESCE(rp.warranty_months, it.warranty_months) AS line_warranty, p.qty AS stock_qty, IF(rp.deducted = 1, p.qty, p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0)) AS left_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
         $st->execute([$repairId]);
         return $st->fetchAll();
     }
@@ -622,6 +622,7 @@ final class FmRepair
             if ($deducted === 1) {
                 $this->logMovement($partId, -$qty, 'repair', $id, null, (int) $user['id']);
             }
+            $this->syncLineWarranty($id, (int) $user['id']);
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();
@@ -672,6 +673,120 @@ final class FmRepair
         return ['ok'=>true];
     }
 
+    public const LINE_WARRANTY_MAX = 12;
+
+    /** Hari waranti bagi N bulan (12 bulan = setahun penuh). */
+    public static function warrantyDays(int $months): int
+    {
+        return $months >= 12 ? 365 : max(0, $months) * 30;
+    }
+
+    /**
+     * V2.28 Waranti tiket ikut waranti item. Hanya apabila sekurang-kurangnya satu baris dipilih secara jelas
+     * (warranty_months bukan NULL); waranti asas tiket = yang terpanjang antara semua baris. Selain itu waranti asas tidak diubah.
+     */
+    private function syncLineWarranty(int $id, int $userId): void
+    {
+        $lines = $this->parts($id);
+        $explicit = false;
+        $days = 0;
+        foreach ($lines as $l) {
+            if ($l['warranty_months'] !== null) $explicit = true;
+            $days = max($days, self::warrantyDays((int) $l['line_warranty']));
+        }
+        if (!$explicit) return;
+        $st = $this->db->prepare('SELECT status, warranty_days FROM fm_v2_repairs WHERE id = ? FOR UPDATE');
+        $st->execute([$id]);
+        $r = $st->fetch();
+        if (!$r || (int) $r['warranty_days'] === $days) return;
+        $this->db->prepare('UPDATE fm_v2_repairs SET warranty_days = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$days, $id]);
+        $this->logStatus($id, $r['status'], $r['status'], 'Waranti tiket ikut item: ' . $days . ' hari', $userId);
+    }
+
+    /**
+     * Kemas kini satu baris "Item dipilih": waranti (bulan), harga unit dan kuantiti. Medan yang tidak dihantar/diubah dibiarkan.
+     * @return array{ok:bool,error?:string}
+     */
+    public function setPartLine(array $user, int $id, int $repairPartId, ?string $warranty, ?string $amount, ?string $qty): array
+    {
+        fm_require($user, 'repair.parts');
+        $w = null; $sen = null; $newQty = null;
+        if ($warranty !== null && $warranty !== '') {
+            if (!ctype_digit($warranty) || (int) $warranty > self::LINE_WARRANTY_MAX) return ['ok' => false, 'error' => 'Waranti item tidak sah.'];
+            $w = (int) $warranty;
+        }
+        if ($amount !== null && trim($amount) !== '') {
+            fm_require($user, 'repair.charge');
+            $sen = self::parseMoney($amount);
+            if ($sen === null || $sen < 0) return ['ok' => false, 'error' => 'Harga unit tidak sah.'];
+        }
+        if ($qty !== null && $qty !== '') {
+            if (!ctype_digit($qty) || (int) $qty < 1 || (int) $qty > 100000) return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+            $newQty = (int) $qty;
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->lockRepair($user, $id);
+            $r = $this->find($user, $id);
+            if ($r === null || in_array($r['status'], [...self::FINAL, 'rejected'], true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Tiket tidak boleh dikemas kini.'];
+            }
+            $st = $this->db->prepare('SELECT rp.id, rp.part_id, rp.qty, rp.unit_price_sen, rp.deducted, rp.warranty_months, it.warranty_months AS item_w FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.id = ? AND rp.repair_id = ? FOR UPDATE');
+            $st->execute([$repairPartId, $id]);
+            $line = $st->fetch();
+            if (!$line) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Alat ganti tidak dijumpai.'];
+            }
+            $oldQty = (int) $line['qty'];
+            $oldSen = (int) $line['unit_price_sen'];
+            $finalQty = $oldQty;
+            if ($newQty !== null && $newQty !== $oldQty) {
+                if ((int) $line['deducted'] === 1) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Kuantiti item yang stoknya sudah ditolak tidak boleh diubah. Buang dan tambah semula.'];
+                }
+                // Stok tersedia = stok - semua tempahan (termasuk baris ini); baris ini boleh naik sebanyak baki itu.
+                $sp = $this->db->prepare('SELECT p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS free FROM fm_v2_parts p WHERE p.id = ? FOR UPDATE');
+                $sp->execute([(int) $line['part_id']]);
+                $free = (int) $sp->fetchColumn();
+                if ($newQty - $oldQty > $free) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Stok tidak mencukupi.'];
+                }
+                $finalQty = $newQty;
+            }
+            $finalSen = $sen ?? $oldSen;
+            if ($finalQty !== $oldQty || $finalSen !== $oldSen) {
+                $sum = $this->summary($id);
+                $total = $sum['total_sen'] + $finalSen * $finalQty - $oldSen * $oldQty;
+                if ($total < $sum['paid_sen']) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Jumlah baharu kurang daripada bayaran diterima. Buat refund dahulu.'];
+                }
+                $this->db->prepare('UPDATE fm_v2_repair_parts SET qty = ?, unit_price_sen = ? WHERE id = ? AND repair_id = ?')->execute([$finalQty, $finalSen, $repairPartId, $id]);
+                if ($finalSen !== $oldSen) {
+                    $this->logStatus($id, $r['status'], $r['status'], 'Harga unit item #' . $repairPartId . ': ' . self::formatMoney($oldSen) . ' → ' . self::formatMoney($finalSen), (int) $user['id']);
+                }
+                if ($finalQty !== $oldQty) {
+                    $this->logStatus($id, $r['status'], $r['status'], 'Kuantiti item #' . $repairPartId . ': ' . $oldQty . ' → ' . $finalQty, (int) $user['id']);
+                }
+            }
+            $effective = (int) ($line['warranty_months'] ?? $line['item_w']);
+            if ($w !== null && $w !== $effective) {
+                $this->db->prepare('UPDATE fm_v2_repair_parts SET warranty_months = ? WHERE id = ? AND repair_id = ?')->execute([$w, $repairPartId, $id]);
+                $this->logStatus($id, $r['status'], $r['status'], 'Waranti item #' . $repairPartId . ': ' . $effective . ' → ' . $w . ' bulan', (int) $user['id']);
+            }
+            $this->syncLineWarranty($id, (int) $user['id']);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+
     /** Serialize ticket-price, payment, status and part mutations within branch scope. */
     private function lockRepair(array $user, int $id): void
     {
@@ -701,6 +816,7 @@ final class FmRepair
                 return ['ok' => false, 'error' => 'Alat ganti tidak dijumpai.'];
             }
             $this->returnPart($rp, (int) $user['id']);
+            $this->syncLineWarranty($id, (int) $user['id']);
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();
