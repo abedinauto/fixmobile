@@ -99,9 +99,14 @@ final class FmInventoryPages
             $x=static fn(string $k):string=>fe(is_string($r[$k]??null)?$r[$k]:'');
             return '<tr data-fm-purchase-row><td><input name="sku[]" maxlength="40" value="'.$x('sku').'" placeholder="Kod item" data-fm-purchase-sku></td><td><input name="qty[]" type="number" min="1" max="100000" value="'.$x('qty').'" data-fm-purchase-qty></td><td><button type="button" class="ghost fm-purchase-remove" data-fm-purchase-remove aria-label="Buang item">×</button></td></tr>';
         };
+        $chosen=is_string($old['supplier']??null)?trim($old['supplier']):'';
+        $names=array_map('strval',$supplierNames);
+        if($chosen!==''&&!in_array($chosen,$names,true)) $names[]=$chosen;
+        $supplierOptions='<option value="">Pilih supplier</option>';
+        foreach($names as $name) $supplierOptions.='<option value="'.fe($name).'"'.($name===$chosen?' selected':'').'>'.fe($name).'</option>';
         $html='<div class="row"><h2>Tambah Stok daripada Invoice Supplier</h2><a class="fm-back" href="inventory.php?view=stock_history">Kembali</a></div>'.($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
             .'<form method="post" action="inventory.php" class="panel fm-card" data-fm-purchase-form>'.self::hidden($csrf)
-            .'<div class="fm-item-grid"><label>Cawangan penerima'.$branchField.'</label><label>Supplier<input name="supplier" list="fm-supplier-names" required maxlength="80" value="'.$v('supplier').'"><datalist id="fm-supplier-names">'.implode('',array_map(static fn($name)=>'<option value="'.fe($name).'"></option>',$supplierNames)).'</datalist>'.($owner?'<a href="inventory.php?view=supplier_new">+ Tambah Supplier</a>':'').'</label><label>No. invoice<input name="invoice_no" required maxlength="40" value="'.$v('invoice_no').'"></label><label>Tarikh invoice<input type="date" name="invoice_date" required value="'.fe((string)($old['invoice_date']??(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d'))).'"></label></div>'
+            .'<div class="fm-item-grid"><label>Cawangan penerima'.$branchField.'</label><label>Supplier<select name="supplier" required>'.$supplierOptions.'</select>'.($owner?'<a href="inventory.php?view=supplier_new">+ Tambah Supplier</a>':'').'</label><label>No. invoice<input name="invoice_no" required maxlength="40" value="'.$v('invoice_no').'"></label><label>Tarikh invoice<input type="date" name="invoice_date" required value="'.fe((string)($old['invoice_date']??(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d'))).'"></label></div>'
             .'<div class="fm-purchase-search"><label>Cari nama item / kod<input name="item_q" maxlength="120" value="'.$v('item_q').'"></label><button name="do" value="purchase_search" formnovalidate type="submit">Cari item</button></div>';
         if ($results) {
             $html.='<div class="fm-purchase-results">';
