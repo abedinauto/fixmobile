@@ -473,7 +473,9 @@ final class FmRepair
         return $st->fetchAll();
     }
 
-    public const PICKER_PAGE_SIZE = 48;
+    public const PICKER_PAGE_SIZE = 12;
+    /** 12 item satu halaman: cawangan 12k+ baris perlu lebih daripada 500 halaman. */
+    public const PICKER_MAX_PAGE = 2000;
 
     /** Inventory from the scoped ticket branch; stock excludes all outstanding reservations. */
     public function pickerCatalog(array $user, int $id, string $q = '', int $page = 1): array
@@ -482,7 +484,7 @@ final class FmRepair
         $r = $this->find($user, $id);
         if ($r === null || in_array($r['status'], self::FINAL, true)) throw new FmForbidden('repair.parts');
         $q = trim($q);
-        $page = max(1, min(500, $page));
+        $page = max(1, min(self::PICKER_MAX_PAGE, $page));
         $offset = ($page - 1) * self::PICKER_PAGE_SIZE;
         $limit = self::PICKER_PAGE_SIZE + 1;
         $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1';
@@ -498,7 +500,10 @@ final class FmRepair
             FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where} ORDER BY it.name, p.id LIMIT {$limit} OFFSET {$offset}");
         $st->execute($params);
         $rows = $st->fetchAll();
-        return ['rows' => array_slice($rows, 0, self::PICKER_PAGE_SIZE), 'more' => count($rows) > self::PICKER_PAGE_SIZE && $page < 500];
+        $cnt = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where}");
+        $cnt->execute($params);
+        $total = (int) $cnt->fetchColumn();
+        return ['rows' => array_slice($rows, 0, self::PICKER_PAGE_SIZE), 'more' => count($rows) > self::PICKER_PAGE_SIZE && $page < self::PICKER_MAX_PAGE, 'total' => $total, 'pages' => max(1, min(self::PICKER_MAX_PAGE, (int) ceil($total / self::PICKER_PAGE_SIZE)))];
     }
 
     /** @return array{ok:bool,error?:string} */
