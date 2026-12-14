@@ -522,3 +522,14 @@
     sync(); upd();
   })(boxes[i]);
 })();
+
+// V2.36 Invois dibayar: klik mana-mana baris buka tiket (pautan dan butang sendiri tetap berfungsi).
+(function () {
+  document.addEventListener('click', function (ev) {
+    var tr = ev.target.closest ? ev.target.closest('tr[data-href]') : null;
+    if (!tr || ev.target.closest('a, button, input, select, textarea, label, form')) return;
+    if (window.getSelection && String(window.getSelection())) return;
+    var href = tr.getAttribute('data-href');
+    if (href && /^repair\.php\?id=\d+$/.test(href)) window.location.href = href;
+  });
+})();

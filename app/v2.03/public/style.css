@@ -518,3 +518,28 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media (min-width:900px){.fm-shell:has(.fm-payduo) .fm-sidebar{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}.fm-shell:has(.fm-payduo){min-height:0}}
 @media (min-width:900px){.fm-main:has(.fm-payduo){padding-bottom:8px}}
 @media (min-width:900px){.fm-main:has(.fm-payduo){padding-top:14px;padding-bottom:4px}.fm-main:has(.fm-payduo) .fm-breadcrumb{font-size:12px}}
+
+/* V2.36 Invois dibayar */
+.fm-paid-sum{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:10px;margin:0 0 10px}.fm-paid-sum>div{background:#111113;border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:2px}.fm-paid-sum b{font-size:22px;color:var(--yellow,#f5c518)}
+.fm-paid-filter{display:grid;gap:8px}.fm-paid-grid{display:grid;grid-template-columns:minmax(200px,2fr) repeat(4,minmax(120px,1fr));gap:8px 12px;align-items:end}.fm-paid-grid label{margin:0;font-size:12px;color:var(--muted)}.fm-paid-filter button[type=submit]{justify-self:start}
+.fm-paid-table{min-width:980px}.fm-paid-table tbody tr[data-href]{cursor:pointer}.fm-paid-table td{vertical-align:middle}.fm-paid-table .num{text-align:right;white-space:nowrap}.fm-paid-table td .small{display:block}
+.fm-paid-act{white-space:nowrap}.fm-paid-act .btn{padding:5px 10px;font-size:12px;margin:0 4px 0 0}
+@media(max-width:800px){
+.fm-paid-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.fm-paid-q{grid-column:1/-1}.fm-paid-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fm-paid-table{min-width:0!important}.fm-paid-table thead{display:none}
+.fm-paid-table,.fm-paid-table tbody,.fm-paid-table tr,.fm-paid-table td{display:block;width:100%}
+.fm-paid-table tr{border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:6px 10px;background:var(--panel)}
+.fm-paid-table td{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border:0;text-align:right;white-space:normal}
+.fm-paid-table td::before{content:attr(data-label);color:var(--muted);font-size:12px;text-align:left;flex:0 0 auto}
+.fm-paid-table td.num{text-align:right}.fm-paid-act{justify-content:flex-end}.fm-paid-act::before{display:none}
+}
+@media(min-width:801px){
+.fm-paid-table{min-width:0;font-size:13px}.fm-repair .fm-paid-table td,.fm-paid-table th{padding:8px 8px}.fm-paid-table td:nth-child(3),.fm-paid-table td:nth-child(4){white-space:normal;min-width:0}
+.fm-paid-table td[data-label="Tarikh bayar"]{white-space:nowrap}.fm-paid-table td[data-label="Kaedah"],.fm-paid-table td[data-label="Staf"],.fm-paid-table td[data-label="Cawangan"]{font-size:12px}
+.fm-paid-act{display:grid;gap:4px}.fm-paid-act .btn{display:block;text-align:center;margin:0}
+}
+@media(max-width:800px){
+.fm-paid-table td{padding:3px 0;font-size:13px;align-items:center}.fm-paid-table td .small{display:inline;margin-left:8px}.fm-paid-table td[data-label="Jumlah"] b{font-size:16px}
+.fm-paid-table tr{padding:8px 12px}.fm-paid-act{padding-top:6px!important}.fm-paid-act .btn{padding:6px 16px;margin:0 0 0 8px}
+}
+@media(max-width:800px){.fm-paid-table td[data-label="Pelanggan"]>span{text-align:right}}
