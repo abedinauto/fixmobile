@@ -47,7 +47,7 @@ $buttons = FmRepairPages::boardShortcuts($owner, $row);
 check('payment shortcut disabled without parts', str_contains($buttons, 'disabled title="Tambah alat ganti dahulu" aria-label="Payment: tambah alat ganti dahulu"') && !str_contains($buttons, 'focus=payment'));
 $row['part_qty'] = 2;
 $buttons = FmRepairPages::boardShortcuts($owner, $row);
-check('payment shortcut enabled with parts', str_contains($buttons, '&amp;focus=payment#fm-repair-payment'));
+check('payment shortcut enabled with parts', str_contains($buttons, '&amp;pay=1'));
 check('four icon-only shortcuts', substr_count($buttons, '<svg class="fm-action-icon"') === 4 && trim(strip_tags($buttons)) === '');
 check('accessible shortcut names', substr_count($buttons, 'aria-label=') === 4);
 foreach (['invoice','sticker'] as $kind) check('print shortcut ' . $kind, str_contains($buttons, '&amp;print=' . $kind));
@@ -61,7 +61,7 @@ $row['customer_phone'] = 'javascript:alert(1)';
 check('WhatsApp invalid phone rejected', FmRepairPages::statusWhatsApp($row) === null);
 check('inactive user no shortcuts', FmRepairPages::boardShortcuts(['role'=>'owner','active'=>0], $row) === '');
 $row['status'] = 'collected';
-check('closed ticket payment disabled', !str_contains(FmRepairPages::boardShortcuts($owner, $row), 'focus=payment'));
+check('closed ticket payment disabled', !str_contains(FmRepairPages::boardShortcuts($owner, $row), 'pay=1'));
 $ticket = ['id'=>3,'status'=>'repairing','ticket_no'=>'ZZ-3','device_brand'=>'Test','device_model'=>'<script>x</script>','branch_name'=>'A','customer_name'=>'Test & user'];
 $catalog = ['rows'=>[
     ['id'=>5,'sku'=>'LCD1','name'=>'<script>Part</script>','barcode'=>'AB123','brand'=>'Test','category'=>'LCD','price_sen'=>15000,'qty'=>2,'has_image'=>1,'warranty_months'=>12],

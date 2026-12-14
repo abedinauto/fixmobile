@@ -420,3 +420,32 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-payinfo{background:#0d0d0f;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}.fm-payinfo-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .fm-payinfo dl{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 8px;margin:0;font-size:13px}.fm-payinfo dt{color:var(--muted)}.fm-payinfo dd{margin:0;overflow-wrap:anywhere}
 .fm-paycall{color:var(--yellow,#f5c518);font-weight:700}.fm-paywa{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;border:1px solid #14532d;color:#4ade80;font-size:12px;text-decoration:none}
+
+/* V2.30 Halaman Bayaran sahaja */
+.fm-payonly{max-width:520px}.fm-paygo{display:block;text-align:center;margin-top:12px;text-decoration:none}
+.fm-bill a.fm-paygo{background:linear-gradient(#ffd83a,#f5c518);color:#111;padding:13px;border-radius:10px;font-weight:800;font-size:15px}
+
+/* V2.31 Halaman Bayaran susunan Kaunter: kiri bayar, kanan tiket dan caj */
+.fm-payonly{max-width:1000px}.fm-paygrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
+.fm-payR{order:2;display:grid;gap:12px}.fm-payL{order:1;min-width:0}
+.fm-payR .fm-payinfo{margin:0}
+.fm-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fm-repair .fm-methods label.fm-chip{justify-content:center;padding:16px 8px;font-size:15px;font-weight:700;border-radius:12px;margin:0}
+.fm-methods .fm-chip:has(input:checked){background:var(--yellow,#f5c518);color:#111;border-color:var(--yellow,#f5c518)}.fm-methods .fm-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.fm-cash{display:grid;gap:8px;margin:4px 0}.fm-cash[hidden]{display:none}.fm-cash .fm-cashin{font-size:30px;font-weight:800;text-align:right;padding:12px}
+.fm-cashq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.fm-cashq button{margin:0;padding:12px 4px;font-size:15px;font-weight:700;background:#161618;border:1px solid #333;border-radius:10px;color:#f2f2f4}
+.fm-chg{display:flex;justify-content:space-between;align-items:center;background:#0d1f14;border:1px solid #14532d;border-radius:12px;padding:12px 14px}.fm-chg b{font-size:26px;color:#4ade80}.fm-chg b.is-short{color:#fb7185}
+@media(max-width:800px){.fm-paygrid{grid-template-columns:minmax(0,1fr)}.fm-payR{order:3}}
+.fm-repair .fm-cash input.fm-cashin{font-size:30px;font-weight:800;text-align:right;padding:12px;min-height:60px}
+
+/* V2.32 Halaman Bayaran: dua kad (Butiran alat ganti | Pembayaran) ikut sistem lama */
+.fm-payonly{max-width:none}.fm-payduo{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:14px;align-items:start}
+.fm-pd-table{width:100%;border-collapse:collapse;font-size:14px}.fm-pd-table th{text-align:left;color:var(--muted);font-size:12px;padding:8px 6px;border-bottom:1px solid var(--line)}.fm-pd-table td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}.fm-pd-table .num{text-align:right;white-space:nowrap}.fm-pd-sku{display:block}.fm-pd-warr{margin-left:6px}
+.fm-pd-hint{margin:6px 0 12px;color:#fb7185}.fm-pd-hint a{color:#fb7185;text-decoration:underline}
+.fm-pd-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px}.fm-pd-info{display:grid;gap:10px;align-content:start}.fm-pd-f{display:grid;gap:4px;margin:0;font-size:12px;color:var(--muted)}
+.fm-pd-f input[readonly],.fm-pd-ro{background:#0d0d0f;border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:#f2f2f4;font-size:14px;min-height:38px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fm-pd-notes textarea{min-height:200px;width:100%}
+@media(max-width:900px){.fm-payduo,.fm-pd-grid{grid-template-columns:minmax(0,1fr)}}
+.fm-repair .fm-pd-f{margin:0;align-content:start}.fm-pd-notes{align-self:start}.fm-pd-notes textarea{margin:0}
+/* V2.32.2 Halaman Bayaran: Butiran alat ganti lebar penuh di atas, Pembayaran lebar penuh di bawah */
+.fm-payduo{grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.fm-payduo .fm-bill{column-count:2;column-gap:28px}.fm-payduo .fm-bill>.fm-section-head{column-span:all}.fm-payduo .fm-bill>*{break-inside:avoid}.fm-payduo .fm-bill>form.inline{break-before:column}}
