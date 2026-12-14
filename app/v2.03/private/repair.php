@@ -99,9 +99,9 @@ final class FmRepair
 
     public const FINAL = ['collected', 'cancelled'];
     /** Mod bayaran (sama seperti sistem lama dan POS). Kunci <= 10 aksara (lajur method VARCHAR(10)). */
-    public const METHODS = ['cash' => 'Tunai', 'bankin' => 'Bank in', 'boost' => 'Boost', 'cash_tf' => 'Tunai & transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit', 'drawing' => 'Drawing', 'transfer' => 'Transfer', 'tng' => 'Touch N Go eWallet'];
+    public const METHODS = ['cash' => 'Tunai', 'bankin' => 'Bank in', 'cash_tf' => 'Tunai & transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit', 'transfer' => 'Transfer', 'tng' => 'Touch N Go eWallet'];
     /** Kod lama dalam data sedia ada; hanya untuk paparan, tidak boleh dipilih lagi. */
-    public const METHODS_LEGACY = ['ewallet' => 'E-wallet'];
+    public const METHODS_LEGACY = ['ewallet' => 'E-wallet', 'boost' => 'Boost', 'drawing' => 'Drawing'];
 
     public static function methodLabel(string $method): string
     {

@@ -11,6 +11,7 @@ check('owner semua kebenaran', fm_can($owner, 'parts.manage') && fm_can($owner, 
 check('akaun tidak aktif tiada kebenaran', !fm_can(['role' => 'owner', 'active' => 0], 'repair.view'));
 check('peranan tidak dikenali ditolak', !fm_can(['role' => 'x', 'active' => 1], 'repair.view'));
 check('staff tidak boleh batal/refund/urus stok', !fm_can(['role' => 'staff', 'active' => 1], 'repair.cancel') && !fm_can(['role' => 'staff', 'active' => 1], 'payment.refund') && !fm_can(['role' => 'staff', 'active' => 1], 'parts.manage'));
+check('mod bayaran: boost/drawing tidak boleh dipilih tetapi label lama kekal', !isset(FmRepair::METHODS['boost']) && !isset(FmRepair::METHODS['drawing']) && FmRepair::methodLabel('boost') === 'Boost' && FmRepair::methodLabel('drawing') === 'Drawing' && FmRepair::methodLabel('ewallet') === 'E-wallet' && FmRepair::methodLabel('cash') === 'Tunai');
 check('parseMoney', FmRepair::parseMoney('150.5') === 15050 && FmRepair::parseMoney('-5') === null);
 foreach (['received'=>'Pending','diagnosing'=>'Repair','waiting_parts'=>'Pending','repairing'=>'Repair','ready'=>'Complete','rejected'=>'Reject','collected'=>'Delivered','cancelled'=>'Cancelled'] as $st=>$label) {
     check('display status ' . $st, FmRepair::displayStatus(['status'=>$st,'kind'=>'repair']) === $label);
