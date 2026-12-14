@@ -386,3 +386,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 
 /* V2.26.3 Waranti kad item: lencana ACTIVE */
 .fm-picker-warranty{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fm-active-tag{font-size:10px;letter-spacing:.04em;padding:2px 7px;border-radius:999px}
+
+/* V2.26.4 Kod item pada kad: bold dan jelas */
+.fm-picker-name .fm-picker-code{font-size:12.5px;font-weight:800;color:#f2f2f4;letter-spacing:.02em}
