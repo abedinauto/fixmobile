@@ -63,7 +63,19 @@ try {
     try{$manual->adjust($staff,$p1,-1,'x');pc('Staff adjustment denied',false);}catch(FmForbidden){pc('Staff adjustment denied',true);}
     $form=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[$line[0]],[['sku'=>'ZZ-PUR-A','name'=>'<LCD>']]);
     pc('Purchase form has search, multiple item arrays and escaped results',str_contains($form,'purchase_search') && str_contains($form,'name="sku[]"') && str_contains($form,'name="invoice_no" required') && str_contains($form,'name="invoice_date" required') && str_contains($form,'data-fm-purchase-template') && str_contains($form,'&lt;LCD&gt;') && str_contains($form,'type="hidden" name="branch_id" value="'.$a.'"') && !str_contains($form,'<select name="branch_id"') && !str_contains($form,'name="cost[]"') && str_contains($form,'Sahkan Tambah Stok'));
+    $sup=new FmSuppliers($db);
+    pc('Supplier name required and email validated',!$sup->create($o,[])['ok']&&!$sup->create($o,['name'=>'ZZ Sup Test','email'=>'invalid'])['ok']);
+    pc('Owner creates supplier',$sup->create($o,['name'=>'ZZ Sup Test','contact_name'=>'<Contact>','phone'=>'0123456789','email'=>'test@example.invalid','address'=>'<Address>'])['ok']);
+    pc('Supplier normalized duplicate denied',!$sup->create($o,['name'=>'zz  sup test'])['ok']);
+    try{$sup->create($staff,['name'=>'ZZ Staff']);pc('Staff cannot create supplier',false);}catch(FmForbidden){pc('Staff cannot create supplier',true);}
+    try{$sup->directory($u);pc('Admin cannot read supplier contacts',false);}catch(FmForbidden){pc('Admin cannot read supplier contacts',true);}
+    pc('Staff reads supplier names only',in_array('ZZ Sup Test',$sup->names($staff),true));
+    $sf=FmInventoryPages::supplierForm('test-token',$sup->directory($o));
+    pc('Supplier form CSRF and escaped contact details',str_contains($sf,'name="csrf"')&&str_contains($sf,'supplier_create')&&str_contains($sf,'&lt;Contact&gt;')&&str_contains($sf,'&lt;Address&gt;'));
+    $pf=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[],[],'',true,$sup->names($o));
+    pc('Receipt supplier suggestions and owner add link',str_contains($pf,'value="ZZ Sup Test"')&&str_contains($pf,'view=supplier_new'));
 } finally {
+    if($ownerId) $db->exec('DELETE FROM fm_v2_suppliers WHERE created_by='.$ownerId);
     if($a && $b){
         $db->exec('DELETE FROM fm_v2_purchase_lines WHERE invoice_id IN (SELECT id FROM fm_v2_purchase_invoices WHERE branch_id IN ('.$a.','.$b.'))');
         $db->exec('DELETE FROM fm_v2_purchase_invoices WHERE branch_id IN ('.$a.','.$b.')');
