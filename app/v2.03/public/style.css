@@ -462,3 +462,59 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-repair .fm-methods label.fm-chip{padding:7px 6px;font-size:13px;border-radius:9px}.fm-methods{gap:6px}
 .fm-repair .fm-cashq{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.fm-repair .fm-cashq button{padding:6px 2px;font-size:12px;border-radius:8px;min-height:0}
 @media (max-width:550px){.fm-repair .fm-cashq{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* V2.35 Halaman Bayaran desktop: muat satu skrin tanpa skrol (telefon kekal satu lajur) */
+@media (min-width:900px){
+.fm-main:has(.fm-payduo) .fm-breadcrumb{margin-bottom:8px;padding-bottom:8px}
+.fm-repair:has(.fm-payduo) .fm-rtabs{display:none}
+.fm-repair:has(.fm-payduo)>p:first-child{margin:0;display:inline-block}.fm-repair:has(.fm-payduo) .fm-back{padding:5px 12px;font-size:13px}
+.fm-repair:has(.fm-payduo) .fm-thead{display:inline-flex;margin:0 0 8px 14px;vertical-align:middle}.fm-repair:has(.fm-payduo) .fm-thead h2{font-size:20px}
+.fm-payduo{gap:8px}
+.fm-pc{padding:8px 14px}.fm-pc-grid{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(240px,1.6fr);gap:4px 14px;align-items:end}
+.fm-pc .fm-pc-note{margin:0;display:grid}.fm-pc-note input{min-height:32px;padding:5px 10px;font-size:13px}
+.fm-pc{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,24%);gap:14px;align-items:end}.fm-pc-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.fm-payduo .fm-bill{padding:10px 14px;column-gap:20px}.fm-payduo .fm-bill>.fm-section-head{margin:0 0 4px}.fm-payduo .fm-bill>.fm-section-head h3{font-size:15px;margin:0}
+.fm-payduo .fm-paybox{margin:4px 0 6px;padding:8px 10px;gap:1px}.fm-payduo .fm-paybox b{font-size:24px}.fm-payduo .fm-paybar{height:5px;margin:3px 0}
+.fm-payduo .fm-pd-parts{margin:2px 0 4px}.fm-payduo .fm-pd-parts h4{margin:2px 0 0;font-size:13px}
+.fm-payduo .fm-pd-table th{padding:4px 6px}.fm-payduo .fm-pd-table td{padding:5px 6px}.fm-payduo .fm-pd-table{font-size:12px}
+.fm-payduo .fm-pd-parts .fm-pd-hint{margin:2px 0 4px;font-size:11px}
+.fm-payduo .fm-bill .fm-line{padding:3px 0;font-size:13px}
+.fm-payduo .fm-bill form.inline{margin:0 0 6px;gap:8px;align-items:end}.fm-payduo .fm-bill form.inline label{margin:0;font-size:12px}.fm-payduo .fm-bill form.inline input{min-height:34px;padding:5px 10px;font-size:14px}.fm-payduo .fm-bill form.inline button{min-height:34px;padding:5px 12px;font-size:13px;margin:0}
+.fm-payduo .fm-settle{gap:5px}.fm-payduo .fm-settle p{margin:2px 0}.fm-payduo .fm-settle label{margin:0;font-size:12px}.fm-payduo .fm-settle input[name=reference]{min-height:32px;padding:5px 10px;font-size:13px}
+.fm-payduo .fm-settle .fm-big-btn,.fm-payduo .fm-payform .fm-big-btn{padding:10px;font-size:15px;min-height:0}
+.fm-payduo .fm-methods{gap:5px}.fm-payduo .fm-methods{grid-template-columns:repeat(4,minmax(0,1fr))}.fm-repair .fm-payduo .fm-methods label.fm-chip{padding:5px 2px;font-size:12px}
+.fm-payduo .fm-cash{gap:4px;margin:2px 0}.fm-payduo .fm-cash label{font-size:12px}
+.fm-repair .fm-payduo .fm-cash input.fm-cashin{font-size:20px;min-height:40px;padding:4px 10px}
+.fm-payduo .fm-chg{padding:6px 12px}.fm-payduo .fm-chg b{font-size:20px}
+.fm-payduo .fm-payprint{margin-top:6px;padding:7px;font-size:13px}
+.fm-payduo .fm-payhead{margin:6px 0 0}.fm-payduo .fm-payline{font-size:12px;padding:2px 0}
+}
+@media (min-width:900px){
+.fm-payduo .fm-bill form.inline{break-before:auto}
+.fm-pc{align-items:center;padding:6px 14px}.fm-pc-grid{grid-template-columns:1fr 1.5fr 1.4fr 1.4fr}.fm-pc-c b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-pc-note input{font-size:13px}
+.fm-payduo .fm-payform label,.fm-payduo .fm-settle>label{font-size:12px}
+.fm-repair:has(.fm-payduo) .fm-thead{margin:0 0 6px 14px}
+}
+@media (min-width:900px){
+.fm-repair:has(.fm-payduo){display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+.fm-repair:has(.fm-payduo)>.fm-payduo,.fm-repair:has(.fm-payduo)>.error{flex:0 0 100%;min-width:0}
+.fm-repair:has(.fm-payduo) .fm-thead{margin:0 0 8px}
+.fm-repair:has(.fm-payduo)>p:first-child{margin:0 0 8px}
+.fm-payduo .fm-cash{margin:0}.fm-payduo .fm-cash>label{line-height:1.1}
+.fm-payduo .fm-chg{padding:4px 12px}.fm-payduo .fm-chg b{font-size:18px}
+.fm-payduo .fm-cashq button{padding:4px 2px}
+.fm-payduo .fm-bill>.fm-section-head{margin:0 0 2px}
+.fm-payduo .fm-payform,.fm-payduo .fm-settle{margin-top:0}
+.fm-payduo .fm-payform input[name=amount]{min-height:34px;padding:5px 10px;font-size:16px}
+.fm-payduo .fm-settle .fm-big-btn,.fm-payduo .fm-payform .fm-big-btn{padding:8px}
+.fm-payduo .fm-payprint{display:inline-block;margin-top:4px;padding:5px 12px}
+}
+@media (min-width:900px){
+.fm-pc .fm-pc-note input{height:32px;min-height:0;padding:4px 10px}
+.fm-payduo input,.fm-payduo .fm-bill form.inline input,.fm-payduo .fm-bill form.inline button{height:34px;min-height:0}
+.fm-repair .fm-payduo .fm-cash input.fm-cashin{height:38px;min-height:0}
+}
+@media (min-width:900px){.fm-shell:has(.fm-payduo) .fm-sidebar{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}.fm-shell:has(.fm-payduo){min-height:0}}
+@media (min-width:900px){.fm-main:has(.fm-payduo){padding-bottom:8px}}
+@media (min-width:900px){.fm-main:has(.fm-payduo){padding-top:14px;padding-bottom:4px}.fm-main:has(.fm-payduo) .fm-breadcrumb{font-size:12px}}
