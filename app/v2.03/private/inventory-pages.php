@@ -683,7 +683,7 @@ final class FmInventoryPages
 
     /** Langkah 1: pilih cawangan; langkah 2: pilih item & kuantiti. */
     /**
-     * V2.23.1 Minta stok: carian item + paging 10 satu halaman. Kuantiti yang sudah ditaip dibawa antara halaman/carian
+     * V2.23.1 Minta stok: carian item + paging 15 satu halaman. Kuantiti yang sudah ditaip dibawa antara halaman/carian
      * sebagai input tersembunyi q[id] (borang yang sama dihantar semula dengan butang "browse"), jadi tiada yang hilang.
      * @param array{rows:list<array<string,mixed>>,page:int,pages:int,total:int}|array{} $pg
      * @param array<int,int> $sel part_id => kuantiti yang sudah dipilih (Reset carian: butang browse=reset)

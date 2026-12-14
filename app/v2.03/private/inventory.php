@@ -139,9 +139,9 @@ final class FmTransfers
         return $st->fetchAll();
     }
 
-    public const SOURCE_PER_PAGE = 10;
+    public const SOURCE_PER_PAGE = 15;
     /**
-     * Item di cawangan pengirim yang ada stok tersedia, dengan carian dan paging 10 satu halaman.
+     * Item di cawangan pengirim yang ada stok tersedia, dengan carian dan paging 15 satu halaman.
      * @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int}
      */
     public function sourceItemsPage(array $user, int $fromBranch, string $search = '', int $page = 1): array
