@@ -436,3 +436,13 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-chg{display:flex;justify-content:space-between;align-items:center;background:#0d1f14;border:1px solid #14532d;border-radius:12px;padding:12px 14px}.fm-chg b{font-size:26px;color:#4ade80}.fm-chg b.is-short{color:#fb7185}
 @media(max-width:800px){.fm-paygrid{grid-template-columns:minmax(0,1fr)}.fm-payR{order:3}}
 .fm-repair .fm-cash input.fm-cashin{font-size:30px;font-weight:800;text-align:right;padding:12px;min-height:60px}
+
+/* V2.32 Halaman Bayaran: dua kad (Butiran alat ganti | Pembayaran) ikut sistem lama */
+.fm-payonly{max-width:none}.fm-payduo{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:14px;align-items:start}
+.fm-pd-table{width:100%;border-collapse:collapse;font-size:14px}.fm-pd-table th{text-align:left;color:var(--muted);font-size:12px;padding:8px 6px;border-bottom:1px solid var(--line)}.fm-pd-table td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}.fm-pd-table .num{text-align:right;white-space:nowrap}.fm-pd-sku{display:block}.fm-pd-warr{margin-left:6px}
+.fm-pd-hint{margin:6px 0 12px;color:#fb7185}.fm-pd-hint a{color:#fb7185;text-decoration:underline}
+.fm-pd-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px}.fm-pd-info{display:grid;gap:10px;align-content:start}.fm-pd-f{display:grid;gap:4px;margin:0;font-size:12px;color:var(--muted)}
+.fm-pd-f input[readonly],.fm-pd-ro{background:#0d0d0f;border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:#f2f2f4;font-size:14px;min-height:38px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fm-pd-notes textarea{min-height:200px;width:100%}
+@media(max-width:900px){.fm-payduo,.fm-pd-grid{grid-template-columns:minmax(0,1fr)}}
+.fm-repair .fm-pd-f{margin:0;align-content:start}.fm-pd-notes{align-self:start}.fm-pd-notes textarea{margin:0}
