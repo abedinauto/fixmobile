@@ -460,3 +460,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-repair .fm-pc-c b{color:#f2f2f4}.fm-pc-note{margin-top:12px}
 .fm-pd-parts{margin:4px 0 8px}.fm-pd-parts h4{margin:6px 0 2px;font-size:14px}.fm-pd-parts .fm-pd-table{font-size:13px}.fm-pd-parts .fm-pd-hint{margin:4px 0 6px}
 .fm-repair .fm-methods label.fm-chip{padding:7px 6px;font-size:13px;border-radius:9px}.fm-methods{gap:6px}
+.fm-repair .fm-cashq{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.fm-repair .fm-cashq button{padding:6px 2px;font-size:12px;border-radius:8px;min-height:0}
+@media (max-width:550px){.fm-repair .fm-cashq{grid-template-columns:repeat(3,minmax(0,1fr))}}
