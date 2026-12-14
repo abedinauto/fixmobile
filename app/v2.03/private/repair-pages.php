@@ -712,6 +712,13 @@ final class FmRepairPages
 
         // Lajur kanan: caj & bayaran
         $html .= '<div class="fm-tside"><section id="fm-repair-payment" class="panel fm-card fm-bill"><div class="fm-section-head"><h3>Caj</h3></div>';
+        $phoneRaw = trim((string) ($r['customer_phone'] ?? ''));
+        $tel = preg_match('/^\+?[0-9]{8,15}$/D', $phoneRaw) ? '<a class="fm-paycall" href="tel:' . fe($phoneRaw) . '">' . fe($phoneRaw) . '</a>' : fe($phoneRaw !== '' ? $phoneRaw : '-');
+        $waLink = self::statusWhatsApp($r);
+        $html .= '<div class="fm-payinfo"><div class="fm-payinfo-top"><strong>' . fe($r['ticket_no']) . '</strong>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</div>'
+            . '<dl><dt>Pelanggan</dt><dd>' . fe((string) $r['customer_name']) . '</dd><dt>Telefon</dt><dd>' . $tel . ($waLink !== null ? ' <a class="fm-paywa" href="' . fe($waLink) . '" target="_blank" rel="noopener">WhatsApp</a>' : '') . '</dd>'
+            . '<dt>Peranti</dt><dd>' . fe(trim((string) $r['device_brand'] . ' ' . (string) $r['device_model'])) . '</dd>'
+            . '<dt>Cawangan</dt><dd>' . fe((string) ($r['branch_name'] ?? '')) . '</dd><dt>Diterima</dt><dd>' . fe(substr((string) $r['created_at'], 0, 16)) . '</dd></dl></div>';
         foreach ($d['parts'] as $p) {
             $html .= '<div class="fm-line"><span>' . fe($p['name']) . ' × ' . (int) $p['qty'] . '</span><b>' . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</b></div>';
         }

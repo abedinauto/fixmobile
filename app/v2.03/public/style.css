@@ -417,3 +417,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-payform{display:grid;gap:8px;margin-top:10px}.fm-payform label{margin:0}.fm-payform .fm-chips{margin:0}.fm-payform .fm-big-btn{margin:0}
 .fm-payhead{margin:14px 0 2px}.fm-payline{font-size:13px}.fm-pos{color:#4ade80}.fm-neg{color:#fb7185}
 .fm-payprint{display:block;text-align:center;margin-top:12px}
+.fm-payinfo{background:#0d0d0f;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}.fm-payinfo-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.fm-payinfo dl{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 8px;margin:0;font-size:13px}.fm-payinfo dt{color:var(--muted)}.fm-payinfo dd{margin:0;overflow-wrap:anywhere}
+.fm-paycall{color:var(--yellow,#f5c518);font-weight:700}.fm-paywa{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;border:1px solid #14532d;color:#4ade80;font-size:12px;text-decoration:none}
