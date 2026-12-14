@@ -414,3 +414,23 @@
   });
   form.addEventListener('input',calc);calc();
 })();
+
+// V2.24 Pilih alat ganti: butang jumlah stok buka pop-up Minta stok (data-fm-dlg = id dialog).
+(function () {
+  var btns = document.querySelectorAll('[data-fm-dlg]');
+  for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', function (e) {
+    var id = e.currentTarget.getAttribute('data-fm-dlg') || '';
+    if (!/^fm-rq-\d+$/.test(id)) return;
+    var d = document.getElementById(id);
+    if (!d || typeof d.showModal !== 'function') return;
+    d.showModal();
+    var f = d.querySelector('input[name="qty"]');
+    if (f) { f.focus(); f.select(); }
+  });
+  var ds = document.querySelectorAll('dialog.fm-rq-modal');
+  for (var j = 0; j < ds.length; j++) (function (d) {
+    var cs = d.querySelectorAll('[data-fm-dlg-close]');
+    for (var k = 0; k < cs.length; k++) cs[k].addEventListener('click', function () { d.close(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  })(ds[j]);
+})();
