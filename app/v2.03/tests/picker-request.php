@@ -39,6 +39,10 @@ try {
     };
     $A = $item('ZZ-PKR-A', 'ZZ Pkr Item A', [$b1 => 0, $store => 7]);
     $N = $item('ZZ-PKR-N', 'ZZ Pkr Tiada Stor', [$b1 => 3]);
+    $ACC = $item('ZZ-PKR-ACC', 'ZZ Pkr Aksesori', [$b1 => 5]);
+    $db->exec("UPDATE fm_v2_items SET category = 'accessory' WHERE sku = 'ZZ-PKR-ACC'");
+    $PH = $item('ZZ-PKR-PH', 'ZZ Pkr Telefon', [$b1 => 5]);
+    $db->exec("UPDATE fm_v2_items SET category = 'phone' WHERE sku = 'ZZ-PKR-PH'");
     $svc = new FmRepair($db);
     $r = $svc->create($staff, ['customer_name' => 'ZZ Pkr', 'customer_phone' => '0123456789', 'device_brand' => 'X', 'device_model' => 'Y', 'serial_imei' => '356789012345678', 'issue' => 'Ujian', 'estimate' => '10', 'deposit' => '0', 'deposit_method' => 'cash', 'branch_id' => (string) $b1]);
     tc('tiket dicipta', $r['ok'] === true); $rid = (int) $r['id'];
@@ -48,6 +52,9 @@ try {
     tc('katalog bawa stok Stor Utama', $row !== null && (int) $row['store_qty'] === 7 && (int) $row['qty'] === 0);
     $rowN = array_values(array_filter($cat['rows'], static fn($x) => $x['sku'] === 'ZZ-PKR-N'))[0] ?? null;
     tc('item tanpa rekod Stor Utama: store_qty null', $rowN !== null && $rowN['store_qty'] === null);
+    $skus = array_column($cat['rows'], 'sku');
+    tc('Pilih alat ganti hanya kategori Alat ganti (aksesori dan telefon tidak dipapar)', $cat['total'] === 2 && !in_array('ZZ-PKR-ACC', $skus, true) && !in_array('ZZ-PKR-PH', $skus, true) && in_array('ZZ-PKR-A', $skus, true));
+    tc('carian tidak jumpa aksesori/telefon', $svc->pickerCatalog($staff, $rid, 'ZZ-PKR-ACC')['total'] === 0 && $svc->pickerCatalog($staff, $rid, 'Telefon')['total'] === 0);
     $html = FmRepairPages::partPicker($staff, $t, [], $cat, 'tok', 'grid', 'ZZ Pkr', 1);
     tc('butang jumlah stok + pop-up dipapar', str_contains($html, 'data-fm-dlg="fm-rq-' . $A[$b1] . '"') && str_contains($html, 'id="fm-rq-' . $A[$b1] . '"') && str_contains($html, 'stock_req'));
     tc('pop-up tunjuk stok Stor Utama', str_contains($html, '<dt>Stor Utama</dt><dd><strong>7</strong>') && str_contains($html, 'Tiada rekod'));

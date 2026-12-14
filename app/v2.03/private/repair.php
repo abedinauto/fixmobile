@@ -487,8 +487,8 @@ final class FmRepair
         $page = max(1, min(self::PICKER_MAX_PAGE, $page));
         $offset = ($page - 1) * self::PICKER_PAGE_SIZE;
         $limit = self::PICKER_PAGE_SIZE + 1;
-        $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1';
-        $params = [(int) $r['branch_id']];
+        $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1 AND it.category = ?'; // V2.25: hanya kategori Alat ganti
+        $params = [(int) $r['branch_id'], 'part'];
         if ($q !== '') {
             $where .= ' AND (it.name LIKE ? OR it.sku LIKE ? OR it.barcode LIKE ? OR it.brand LIKE ? OR it.category LIKE ?)';
             $like = '%' . addcslashes($q, '%_\\') . '%';
