@@ -673,11 +673,13 @@ final class FmRepair
         return ['ok'=>true];
     }
 
-    public const LINE_WARRANTY_MAX = 12;
+    /** Pilihan waranti item (sama seperti sistem lama). Kod 99 = 1 minggu (7 hari); lain-lain = bilangan bulan. */
+    public const LINE_WARRANTY = [0 => 'Tiada', 99 => '1 minggu', 1 => '1 bulan', 2 => '2 bulan', 3 => '3 bulan', 4 => '4 bulan', 5 => '5 bulan', 6 => '6 bulan', 12 => '12 bulan'];
 
     /** Hari waranti bagi N bulan (12 bulan = setahun penuh). */
     public static function warrantyDays(int $months): int
     {
+        if ($months === 99) return 7;
         return $months >= 12 ? 365 : max(0, $months) * 30;
     }
 
@@ -712,7 +714,7 @@ final class FmRepair
         fm_require($user, 'repair.parts');
         $w = null; $sen = null; $newQty = null;
         if ($warranty !== null && $warranty !== '') {
-            if (!ctype_digit($warranty) || (int) $warranty > self::LINE_WARRANTY_MAX) return ['ok' => false, 'error' => 'Waranti item tidak sah.'];
+            if (!ctype_digit($warranty) || !isset(self::LINE_WARRANTY[(int) $warranty])) return ['ok' => false, 'error' => 'Waranti item tidak sah.'];
             $w = (int) $warranty;
         }
         if ($amount !== null && trim($amount) !== '') {

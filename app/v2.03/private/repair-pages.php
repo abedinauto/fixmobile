@@ -182,10 +182,10 @@ final class FmRepairPages
             $sum = $n * (int) $p['unit_price_sen'];
             $units += $n; $total += $sum;
             $w = (int) ($p['line_warranty'] ?? $p['item_warranty'] ?? $p['warranty_months'] ?? 0);
-            $left = isset($p['left_qty']) ? (int) $p['left_qty'] : (int) ($p['stock_qty'] ?? 0);
             $fid = 'fm-pl-' . $rp;
-            $wsel = '<select name="warranty" form="' . $fid . '" aria-label="Waranti ' . fe($p['name']) . '"' . ($canEdit ? '' : ' disabled') . '><option value="0"' . ($w === 0 ? ' selected' : '') . '>Tiada</option>';
-            for ($m = 1; $m <= FmRepair::LINE_WARRANTY_MAX; $m++) $wsel .= '<option value="' . $m . '"' . ($w === $m ? ' selected' : '') . '>' . $m . ' bulan</option>';
+            $wsel = '<select name="warranty" form="' . $fid . '" aria-label="Waranti ' . fe($p['name']) . '"' . ($canEdit ? '' : ' disabled') . '>';
+            if (!isset(FmRepair::LINE_WARRANTY[$w])) $wsel .= '<option value="' . $w . '" selected>' . $w . ' bulan</option>';
+            foreach (FmRepair::LINE_WARRANTY as $wv => $wl) $wsel .= '<option value="' . $wv . '"' . ($w === $wv ? ' selected' : '') . '>' . $wl . '</option>';
             $wsel .= '</select>';
             $priceIn = $canCharge && $canEdit
                 ? '<input type="number" name="unit_price" form="' . $fid . '" min="0" max="9999999.99" step="0.01" required value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga unit ' . fe($p['name']) . '">'
@@ -195,7 +195,7 @@ final class FmRepairPages
                 : '<span class="fm-pl-static">' . $n . '</span>';
             $h .= '<div class="fm-pl-row"><span class="fm-pl-no">' . $no . '</span><div class="fm-pl-name"><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span></div>'
                 . ($canEdit ? '<form method="post" action="repair.php" class="fm-pl-del">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . $rp . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form>' : '')
-                . '<div class="fm-pl-fields"><label><span>Waranti</span>' . $wsel . '</label><label><span>Harga (RM)</span>' . $priceIn . '</label><label><span>Qty</span>' . $qtyIn . '</label><div class="fm-pl-left' . ($left < 1 ? ' is-neg' : '') . '"><span>Baki</span><b>' . $left . '</b></div></div>'
+                . '<div class="fm-pl-fields"><label><span>Waranti</span>' . $wsel . '</label><label><span>Harga (RM)</span>' . $priceIn . '</label><label><span>Qty</span>' . $qtyIn . '</label></div>'
                 . '<div class="fm-pl-sum"><span class="muted small">' . $n . ' × ' . self::m((int) $p['unit_price_sen']) . '</span><b>' . self::m($sum) . '</b>'
                 . ($canEdit ? '<form method="post" action="repair.php" id="' . $fid . '" class="fm-pl-form" data-fm-pl>' . self::act('part_line', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . $rp . '"><button type="submit" class="ghost">Simpan</button></form>' : '')
                 . '</div></div>';

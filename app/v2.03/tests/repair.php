@@ -75,7 +75,7 @@ check('picker add only in-stock', substr_count($picker,'class="fm-picker-add fm-
 check('picker image uses existing route', str_contains($picker,'inventory.php?img=5') && !str_contains($picker,'inventory.php?img=6'));
 check('picker selected total and removal', str_contains($picker,'300.00') && str_contains($picker,'name="rp" value="9"') && str_contains($picker,'fake-csrf'));
 check('picker editable unit price', str_contains($picker, 'part_line') && str_contains($picker, 'name="unit_price"') && str_contains($picker, 'value="150.00"'));
-check('picker jadual: waranti, qty, baki dan buang', str_contains($picker, 'name="warranty"') && str_contains($picker, '12 bulan') && str_contains($picker, 'name="qty" form="fm-pl-9"') && str_contains($picker, 'fm-pl-left') && str_contains($picker, 'part_remove'));
+check('picker jadual: waranti, qty, baki dan buang', str_contains($picker, 'name="warranty"') && str_contains($picker, '12 bulan') && str_contains($picker, '1 minggu') && !str_contains($picker, 'fm-pl-left') && str_contains($picker, 'name="qty" form="fm-pl-9"') && str_contains($picker, 'part_remove'));
 check('picker rejected hides price control', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'rejected']),$selected,$catalog,'fake','grid','',1),'name="unit_price"'));
 check('picker list mode', str_contains(FmRepairPages::partPicker($owner,$ticket,[],$catalog,'fake','list','',1),'fm-picker-list'));
 check('picker forbidden controls', !str_contains(FmRepairPages::partPicker(['role'=>'owner','active'=>0],$ticket,[],$catalog,'fake','grid','',1),'<form'));
@@ -198,7 +198,8 @@ check('harga khas: boleh betulkan harga', $svc->setPartPrice($a,$idA,$rpId,'200'
 $wd = static fn (int $id): int => (int) $db->query("SELECT warranty_days FROM fm_v2_repairs WHERE id = {$id}")->fetchColumn();
 $base0 = $wd($idA);
 check('baris: tiada waranti jelas = waranti tiket tidak diubah', $svc->setPartLine($a,$idA,$rpId,null,'200.00','2')['ok'] && $wd($idA) === $base0 && $svc->parts($idA)[0]['warranty_months'] === null);
-check('baris: waranti 13 bulan ditolak', !$svc->setPartLine($a,$idA,$rpId,'13',null,null)['ok'] && !$svc->setPartLine($a,$idA,$rpId,'abc',null,null)['ok']);
+check('baris: 1 minggu = 7 hari', $svc->setPartLine($a,$idA,$rpId,'99',null,null)['ok'] && $wd($idA) === 7);
+check('baris: waranti 13 bulan ditolak', !$svc->setPartLine($a,$idA,$rpId,'13',null,null)['ok'] && !$svc->setPartLine($a,$idA,$rpId,'7',null,null)['ok'] && !$svc->setPartLine($a,$idA,$rpId,'abc',null,null)['ok']);
 check('baris: cawangan lain ditolak', !$svc->setPartLine($b,$idA,$rpId,'6',null,null)['ok'] && !$svc->setPartLine($a,$idB,$rpId,'6',null,null)['ok']);
 check('baris: waranti 6 bulan ikut tiket 180 hari', $svc->setPartLine($a,$idA,$rpId,'6',null,null)['ok'] && (int)$svc->parts($idA)[0]['line_warranty'] === 6 && $wd($idA) === 180);
 check('baris: 12 bulan = 365 hari', $svc->setPartLine($a,$idA,$rpId,'12',null,null)['ok'] && $wd($idA) === 365);
