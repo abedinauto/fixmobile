@@ -67,8 +67,13 @@ expected_sql=$(printf '%s\n' "50d4aa8a82b77f01f0406643941444122faab0a0f4922cecef
 actual_sql=$(for s in $(git ls-tree -r --name-only "$release" "$base/sql/" | sort); do printf '%s  %s\n' "$(git show "$release:$s" | sha256sum | cut -d' ' -f1)" "${s##*/}"; done)
 # Permit the previous approved schema for rollback, or exactly the reviewed stock-intake schema.
 expected_intake_sql=$(printf '%s\n' "$expected_sql" "6fc2039c5a6f49a739f5ff2380f7f16b106a3cf4e5d3e954e667a74d49652dc9  testing-purchase-invoices.sql" | sort -k2)
+expected_supplier_sql=$(printf '%s\n' "$expected_intake_sql" "c263b69e48fba9af25046e55e6600fa2dd770785875ca525924fd7290b615782  testing-suppliers.sql" | sort -k2)
 intake_schema=0
-if [[ "$actual_sql" == "$expected_intake_sql" ]]; then
+supplier_schema=0
+if [[ "$actual_sql" == "$expected_supplier_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+elif [[ "$actual_sql" == "$expected_intake_sql" ]]; then
   intake_schema=1
 elif [[ "$actual_sql" != "$expected_sql" ]]; then
   stop 'SQL changed; manual migration review required'
@@ -108,6 +113,10 @@ for f in unit staff navigation repair inventory pos; do "$php" "$work/app/tests/
 # The new schema is checked read-only; never import or alter it from the runner.
 if (( intake_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,branch_id,supplier,invoice_no,invoice_date,dedupe_key,units,created_by,created_at,received_by,received_at FROM fm_v2_purchase_invoices LIMIT 0"); $p->query("SELECT id,invoice_id,part_id,item_id,sku,name,qty,movement_id FROM fm_v2_purchase_lines LIMIT 0"); foreach (["fm_v2_purchase_invoices","fm_v2_purchase_lines"] as $t) { $s=$p->prepare("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?"); $s->execute([$t]); if (strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); } foreach ([["fm_v2_purchase_invoices","uq_fm_purchase_dedupe","dedupe_key"],["fm_v2_purchase_lines","uq_fm_purchase_movement","movement_id"],["fm_v2_purchase_lines","uq_fm_purchase_line","invoice_id,part_id"]] as [$t,$k,$cols]) { $s=$p->prepare("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=? AND NON_UNIQUE=0"); $s->execute([$t,$k]); if ($s->fetchColumn()!==$cols) throw new RuntimeException("unique key"); } echo "STOCK INTAKE DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"STOCK INTAKE DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Supplier migration must already be applied manually; validate without modifying data.
+if (( supplier_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,name,name_key,contact_name,phone,email,address,created_by,created_at FROM fm_v2_suppliers LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_suppliers\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); $s=$p->query("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_suppliers\" AND INDEX_NAME=\"uq_fm_supplier_name\" AND NON_UNIQUE=0"); if($s->fetchColumn()!=="name_key") throw new RuntimeException("unique key"); echo "SUPPLIER DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"SUPPLIER DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP
