@@ -446,3 +446,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pd-notes textarea{min-height:200px;width:100%}
 @media(max-width:900px){.fm-payduo,.fm-pd-grid{grid-template-columns:minmax(0,1fr)}}
 .fm-repair .fm-pd-f{margin:0;align-content:start}.fm-pd-notes{align-self:start}.fm-pd-notes textarea{margin:0}
+/* V2.32.2 Halaman Bayaran: Butiran alat ganti lebar penuh di atas, Pembayaran lebar penuh di bawah */
+.fm-payduo{grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.fm-payduo .fm-bill{column-count:2;column-gap:28px}.fm-payduo .fm-bill>.fm-section-head{column-span:all}.fm-payduo .fm-bill>*{break-inside:avoid}.fm-payduo .fm-bill>form.inline{break-before:column}}
