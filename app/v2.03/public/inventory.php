@@ -6,8 +6,8 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.20.1-inventory-sidebar"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.20.1-inventory-sidebar"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.0-rosak"></head><body>
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.23.0-rosak"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -33,13 +33,13 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.20.1-inventory-sidebar"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.23.0-rosak"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
     <p class="muted small">Harga jualan sentiasa dipaparkan.</p><button type="submit">Kemas kini preview</button></form>
     <button type="button" data-fm-print hidden>Cetak</button><p>Label 50 × 25 mm. Skala 100%, margin tiada, matikan header/footer. Tekan Ctrl+P jika perlu.</p></div>
-    <div class="fm-item-sticker-sheet"><?php for ($i=0; $i<$copies; $i++) echo $label; ?></div><script src="fm.js?v=2.20.1-inventory-sidebar"></script></body></html><?php
+    <div class="fm-item-sticker-sheet"><?php for ($i=0; $i<$copies; $i++) echo $label; ?></div><script src="fm.js?v=2.23.0-rosak"></script></body></html><?php
     exit;
 }
 
@@ -132,6 +132,15 @@ try {
                 $res = $p->defect($u, $id, q_str($_POST, 'act', 10), q_int($_POST, 'qty'), q_str($_POST, 'note', 200));
                 if (!$res['ok']) inv_item($u, $p, $id, $res['error'] ?? 'Ralat.');
                 redirect(q_str($_POST, 'back', 4) === 'list' ? 'inventory.php' : 'inventory.php?id=' . $id);
+            case 'rosak_new':
+            case 'rosak_off':
+            case 'rosak_main':
+                fm_require($u, 'parts.manage');
+                $res = $do === 'rosak_new' ? $p->defectBySku($u, q_int($_POST, 'branch_id'), q_str($_POST, 'sku', 40), q_int($_POST, 'qty'), q_str($_POST, 'reason', 40), q_str($_POST, 'other', 150))
+                    : ($do === 'rosak_off' ? $p->writeoffRosak($u, $id, q_int($_POST, 'qty'), q_str($_POST, 'reason', 40), q_str($_POST, 'other', 150)) : $p->defectToStore($u, $id, q_int($_POST, 'qty')));
+                if ($res['ok']) redirect('inventory.php?view=rosak&done=1');
+                http_response_code(422);
+                inv_page($u, 'Stok Rosak', FmInventoryPages::rosak($u, $p->defectPage($u), ['q' => '', 'branch' => 0], $svc->branches($u), csrf(), (string) ($res['error'] ?? 'Ralat.'), false, $do === 'rosak_new' ? $input : []), 'rosak');
             case 'request':
                 $res = $t->request($u, q_int($_POST, 'from'), q_int($_POST, 'to'), q_map(), q_str($_POST, 'note', 255));
                 if (!$res['ok']) {
@@ -185,6 +194,10 @@ try {
     if ($view==='stock_history') {
         $hf=['branch'=>q_int($_GET,'branch'),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10),'q'=>q_str($_GET,'q',120),'source'=>q_str($_GET,'source',12),'page'=>max(1,q_int($_GET,'page'))];
         inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($buy->stockHistory($u,$hf),$hf,$svc->branches($u)),'stock_history');
+    }
+    if ($view==='rosak') {
+        $rf=['q'=>q_str($_GET,'q'),'branch'=>q_int($_GET,'branch'),'page'=>max(1,q_int($_GET,'page'))];
+        inv_page($u,'Stok Rosak',FmInventoryPages::rosak($u,$p->defectPage($u,$rf),$rf,$svc->branches($u),csrf(),'',q_str($_GET,'done',1)==='1'),'rosak');
     }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
     if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }

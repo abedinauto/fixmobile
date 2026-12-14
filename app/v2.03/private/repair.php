@@ -1465,6 +1465,131 @@ final class FmParts
         return ['ok' => true];
     }
 
+    public const DEFECT_REASONS = ['Skrin pecah', 'Tidak berfungsi / mati', 'Rosak semasa pasang', 'Rosak dari pembekal', 'Terkena air / lembap', 'Lain-lain'];
+    public const WRITEOFF_REASONS = ['Dilupuskan', 'Dipulang kepada pembekal', 'Lain-lain'];
+    public const DEFECT_PER_PAGE = 10;
+
+    /** Sebab daripada senarai tetap (+ teks bebas untuk "Lain-lain") menjadi satu nota pergerakan. @return array{0:string,1:string} nota, ralat */
+    public static function reasonNote(string $reason, string $other, array $allowed): array
+    {
+        $reason = trim($reason);
+        $other = trim($other);
+        if (!in_array($reason, $allowed, true)) {
+            return ['', 'Pilih sebab.'];
+        }
+        if ($reason === 'Lain-lain') {
+            return $other === '' || mb_strlen($other) > 150 ? ['', 'Nyatakan sebab lain-lain (maks 150 aksara).'] : ['Lain-lain: ' . $other, ''];
+        }
+        return [$reason, ''];
+    }
+
+    /**
+     * V2.23 halaman Stok Rosak: satu baris setiap item+cawangan yang ada unit rosak, 10 satu halaman.
+     * @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int,units:int,items:int}
+     */
+    public function defectPage(array $user, array $f = []): array
+    {
+        fm_require($user, 'parts.view');
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $where .= ' AND p.defect_qty > 0';
+        $q = trim((string) ($f['q'] ?? ''));
+        if ($q !== '') {
+            $where .= ' AND (it.sku LIKE ? OR it.name LIKE ? OR it.brand LIKE ? OR it.barcode = ?)';
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            array_push($params, $like, $like, $like, $q);
+        }
+        if (!empty($f['branch'])) {
+            $where .= ' AND p.branch_id = ?';
+            $params[] = (int) $f['branch'];
+        }
+        $base = ' FROM ' . self::FROM . ' JOIN fm_v2_branches b ON b.id = p.branch_id WHERE ' . $where;
+        $sum = $this->db->prepare('SELECT COUNT(*), COALESCE(SUM(p.defect_qty), 0), COUNT(DISTINCT p.item_id)' . $base);
+        $sum->execute($params);
+        [$total, $units, $items] = array_map('intval', $sum->fetch(PDO::FETCH_NUM));
+        $pages = max(1, (int) ceil($total / self::DEFECT_PER_PAGE));
+        $page = min(max(1, (int) ($f['page'] ?? 1)), $pages);
+        $last = "(SELECT %s FROM fm_v2_part_movements m WHERE m.part_id = p.id AND m.reason IN ('defect', 'defect_from_br') ORDER BY m.id DESC LIMIT 1)";
+        $st = $this->db->prepare('SELECT p.id, p.branch_id, p.item_id, p.defect_qty, it.sku, it.name, it.brand, it.category, b.name AS branch_name, '
+            . sprintf($last, 'm.note') . ' AS last_note, ' . sprintf($last, 'm.created_at') . ' AS last_at'
+            . $base . ' ORDER BY it.name, (b.name = \'' . self::STORE_NAME . '\') DESC, b.name, p.id LIMIT ' . self::DEFECT_PER_PAGE . ' OFFSET ' . (($page - 1) * self::DEFECT_PER_PAGE));
+        $st->execute($params);
+        return ['rows' => $st->fetchAll(), 'page' => $page, 'pages' => $pages, 'total' => $total, 'units' => $units, 'items' => $items];
+    }
+
+    /** Catat rosak baharu ikut kod/barcode item dalam satu cawangan (sebab daripada senarai). @return array{ok:bool,error?:string} */
+    public function defectBySku(array $user, int $branch, string $sku, int $qty, string $reason, string $other): array
+    {
+        fm_require($user, 'parts.manage');
+        $sku = trim($sku);
+        if ($sku === '' || mb_strlen($sku) > 40) {
+            return ['ok' => false, 'error' => 'Kod item diperlukan.'];
+        }
+        [$note, $err] = self::reasonNote($reason, $other, self::DEFECT_REASONS);
+        if ($err !== '') {
+            return ['ok' => false, 'error' => $err];
+        }
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $st = $this->db->prepare('SELECT p.id FROM ' . self::FROM . " WHERE p.branch_id = ? AND (it.sku = ? OR it.barcode = ?) AND {$where} LIMIT 1");
+        $st->execute([$branch, $sku, $sku, ...$params]);
+        $id = (int) $st->fetchColumn();
+        if ($id < 1) {
+            return ['ok' => false, 'error' => 'Item dengan kod itu tiada di cawangan dipilih.'];
+        }
+        return $this->defect($user, $id, 'mark', $qty, $note);
+    }
+
+    /** Buang rosak (hapus kira) dengan sebab daripada senarai. @return array{ok:bool,error?:string} */
+    public function writeoffRosak(array $user, int $id, int $qty, string $reason, string $other): array
+    {
+        [$note, $err] = self::reasonNote($reason, $other, self::WRITEOFF_REASONS);
+        return $err !== '' ? ['ok' => false, 'error' => $err] : $this->defect($user, $id, 'writeoff', $qty, $note);
+    }
+
+    /** Hantar unit rosak sebuah cawangan ke Stor Utama (rosak cawangan tolak, rosak Stor Utama tambah). @return array{ok:bool,error?:string} */
+    public function defectToStore(array $user, int $id, int $qty): array
+    {
+        fm_require($user, 'parts.manage');
+        if ($qty < 1 || $qty > 100000) {
+            return ['ok' => false, 'error' => 'Kuantiti rosak tidak sah.'];
+        }
+        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare('SELECT p.item_id, p.defect_qty, b.name AS branch_name FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.id = ? AND ' . $where . ' FOR UPDATE');
+            $st->execute([$id, ...$params]);
+            $row = $st->fetch();
+            if (!$row) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Item tidak ditemui.'];
+            }
+            if ($row['branch_name'] === self::STORE_NAME) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Unit ini sudah berada di ' . self::STORE_NAME . '.'];
+            }
+            $sp = $this->db->prepare('SELECT p2.id FROM fm_v2_parts p2 JOIN fm_v2_branches b2 ON b2.id = p2.branch_id WHERE p2.item_id = ? AND b2.name = ? FOR UPDATE');
+            $sp->execute([(int) $row['item_id'], self::STORE_NAME]);
+            $storeId = (int) $sp->fetchColumn();
+            if ($storeId < 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Rekod item ini tiada di ' . self::STORE_NAME . '.'];
+            }
+            $out = $this->db->prepare('UPDATE fm_v2_parts SET defect_qty = defect_qty - ? WHERE id = ? AND defect_qty >= ?');
+            $out->execute([$qty, $id, $qty]);
+            if ($out->rowCount() !== 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Unit rosak tidak cukup.'];
+            }
+            $this->db->prepare('UPDATE fm_v2_parts SET defect_qty = defect_qty + ? WHERE id = ?')->execute([$qty, $storeId]);
+            $this->log($id, -$qty, 'defect_to_main', 'Hantar rosak ke ' . self::STORE_NAME, (int) $user['id']);
+            $this->log($storeId, $qty, 'defect_from_br', 'Rosak diterima dari ' . $row['branch_name'], (int) $user['id']);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true];
+    }
+
     private function log(int $partId, int $change, string $reason, ?string $note, int $userId): void
     {
         $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
@@ -1502,7 +1627,8 @@ final class FmParts
     public const REASONS = ['stock_in' => 'Stok masuk', 'adjust' => 'Pelarasan', 'repair' => 'Guna repair', 'return' => 'Pulang dari repair',
                             'transfer_out' => 'Pindah keluar', 'transfer_in' => 'Pindah masuk',
                             'sale' => 'Jualan Opay', 'sale_refund' => 'Refund Opay',
-                            'defect' => 'Tanda rosak', 'defect_out' => 'Rosak dibuang'];
+                            'defect' => 'Tanda rosak', 'defect_out' => 'Rosak dibuang',
+                            'defect_to_main' => 'Rosak dihantar ke Stor Utama', 'defect_from_br' => 'Rosak diterima dari cawangan'];
     /** Stok yang ditempah tiket repair (belum ditolak). */
     private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
 

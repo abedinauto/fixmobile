@@ -348,3 +348,20 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-inventory-menu[open]>summary .fm-inventory-arrow{transform:rotate(45deg)}
 .fm-inventory-menu:not([open])>.fm-inventory-subnav{display:none}
 @media(max-width:700px){.fm-menu .fm-inventory-menu>summary.fm-link{padding:7px 9px;margin:0}}
+
+/* V2.23 Stok Rosak */
+.fm-ok-note{background:#10331f;border:1px solid #1f8a4c;color:#8ff0b6;border-radius:8px;padding:8px 12px;margin:8px 0}
+.fm-rosak-table td{vertical-align:top}.fm-rosak-table th:first-child,.fm-rosak-table td:first-child{width:44px;min-width:44px}
+.fm-rosak-act{min-width:150px}.fm-rosak-act>summary{display:inline-block;cursor:pointer;list-style:none}.fm-rosak-act>summary::-webkit-details-marker{display:none}
+.fm-rosak-act form{display:grid;gap:8px;margin-top:10px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;min-width:220px}.fm-rosak-act h4{margin:0}
+.fm-rosak-new>summary{cursor:pointer}.fm-rosak-new form{margin-top:12px}
+@media(max-width:700px){
+.fm-rosak-table{min-width:0!important}.fm-rosak-table thead{display:none}
+.fm-rosak-table,.fm-rosak-table tbody,.fm-rosak-table tr,.fm-rosak-table td{display:block;width:100%}
+.fm-rosak-table tr{border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:6px 10px;background:var(--panel)}
+.fm-rosak-table td,.fm-rosak-table td:first-child,.fm-rosak-table td:nth-child(3){display:flex;justify-content:space-between;gap:12px;width:auto;min-width:0;padding:7px 0;border:0;text-align:right}
+.fm-rosak-table td::before{content:attr(data-label);color:var(--muted);font-size:12px;text-align:left;flex:0 0 auto}
+.fm-rosak-table td[data-label="Item"]{flex-direction:column;text-align:left;gap:2px}.fm-rosak-table td[data-label="Item"]::before{display:none}
+.fm-rosak-table td[data-label="Tindakan"]{display:block;text-align:left}.fm-rosak-table td[data-label="Tindakan"]::before{display:none}
+.fm-rosak-act form{min-width:0}
+}
