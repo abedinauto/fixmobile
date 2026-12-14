@@ -36,7 +36,7 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
         . '<div class="fm-mini"><span><span class="muted small">Cawangan</span><strong>' . count($branches) . '</strong></span></div></div>'
         . '<form class="filters" method="get" action="staff.php" data-fm-auto><input type="search" name="q" placeholder="Cari nama, ID atau telefon" maxlength="60" value="' . fe($f['q']) . '">'
         . st_sel('branch', st_branch_opts($branches), $f['branch'] > 0 ? (string) $f['branch'] : '', 'Semua cawangan')
-        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button></form>';
+        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button>' . ($f['q'] !== '' || $f['branch'] > 0 || $f['position'] !== '' ? '<a class="btn ghost" href="staff.php">Reset</a>' : '') . '</form>';
     if (!$rows) return $h . '<p class="muted">Tiada staf.</p>';
     $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Jawatan</th><th>Telefon</th><th>Status</th><th></th></tr></thead><tbody>';
     foreach ($rows as $r) {
