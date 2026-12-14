@@ -1,0 +1,69 @@
+<?php
+declare(strict_types=1);
+// V2.36 Invois dibayar: hanya tiket yang bayaran bersihnya cukup, skop cawangan, tapisan, paging. Data rekaan "ZZ Paid", dibuang semula.
+ob_start();
+require dirname(__DIR__) . '/private/repair.php';
+require_once dirname(__DIR__) . '/private/repair-pages.php';
+$fail = 0;
+function pc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 'FAIL ') . $name . "\n"; if (!$ok) $fail++; }
+try { $db = db(); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; exit(0); }
+$clean = static function () use ($db): void {
+    $ids = "SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ Paid%'";
+    foreach (["DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)",
+              "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ Paid%'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_pd_%'",
+              "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Paid%'"] as $sql) $db->exec($sql);
+};
+try {
+    $clean();
+    $db->exec("INSERT INTO fm_v2_branches(name) VALUES ('ZZ Paid A'),('ZZ Paid B')");
+    $A = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ Paid A'")->fetchColumn();
+    $B = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ Paid B'")->fetchColumn();
+    $mk = static function (string $n, string $role, ?int $b) use ($db): array {
+        $db->prepare('INSERT INTO fm_v2_users(username,password_hash,role,branch_id) VALUES(?,?,?,?)')->execute([$n, 'x', $role, $b]);
+        return ['id' => (int) $db->lastInsertId(), 'role' => $role, 'branch_id' => $b, 'active' => 1];
+    };
+    $owner = $mk('zz_pd_owner', 'owner', null); $staffA = $mk('zz_pd_a', 'staff', $A);
+    $svc = new FmRepair($db);
+    $ticket = static function (string $name, int $branch, int $labour) use ($svc, $db, $owner): int {
+        $r = $svc->create($owner, ['customer_name' => $name, 'customer_phone' => '0123450000', 'device_brand' => 'Apple', 'device_model' => 'ZZ', 'issue' => 'x', 'estimate' => '1', 'deposit' => '0', 'deposit_method' => 'cash', 'branch_id' => (string) $branch]);
+        $id = (int) $r['id'];
+        $db->prepare('UPDATE fm_v2_repairs SET labour_sen = ? WHERE id = ?')->execute([$labour, $id]);
+        return $id;
+    };
+    $pay = static function (int $id, string $type, string $method, int $sen, int $uid, string $at = null) use ($db): void {
+        $db->prepare('INSERT INTO fm_v2_repair_payments(repair_id,type,method,amount_sen,created_by,created_at) VALUES(?,?,?,?,?,?)')->execute([$id, $type, $method, $sen, $uid, $at ?? date('Y-m-d H:i:s')]);
+    };
+    $a = $ticket('ZZ Paid Penuh A', $A, 10000); $pay($a, 'payment', 'cash', 10000, $owner['id']);
+    $p = $ticket('ZZ Paid Separuh', $A, 10000); $pay($p, 'payment', 'cash', 5000, $owner['id']);
+    $c = $ticket('ZZ Paid Penuh C', $B, 10000); $pay($c, 'payment', 'cash', 3000, $owner['id']); $pay($c, 'payment', 'card', 7000, $owner['id']);
+    $d = $ticket('ZZ Paid Refund', $A, 10000); $pay($d, 'payment', 'cash', 10000, $owner['id']); $pay($d, 'refund', 'cash', 2000, $owner['id']);
+    $old = $ticket('ZZ Paid Lama', $B, 2000); $pay($old, 'payment', 'tng', 2000, $owner['id'], '2020-01-15 10:00:00');
+
+    $names = static fn (array $res): array => array_map(static fn (array $r): string => (string) $r['customer_name'], $res['rows']);
+    $all = $svc->paidInvoices($owner, ['q' => 'ZZ Paid']);
+    $n = $names($all);
+    pc('hanya tiket yang cukup bayar (A, C, Lama)', count($n) === 3 && in_array('ZZ Paid Penuh A', $n, true) && in_array('ZZ Paid Penuh C', $n, true) && in_array('ZZ Paid Lama', $n, true));
+    pc('separuh bayar dan refund tidak masuk', !in_array('ZZ Paid Separuh', $n, true) && !in_array('ZZ Paid Refund', $n, true));
+    pc('jumlah keseluruhan = 10000+10000+2000', $all['sum_sen'] === 22000 && $all['total'] === 3);
+    $rowC = array_values(array_filter($all['rows'], static fn (array $r): bool => $r['customer_name'] === 'ZZ Paid Penuh C'))[0];
+    pc('kaedah gabungan dan staf', $rowC['methods'] === 'card,cash' && $rowC['staff'] === 'zz_pd_owner');
+    $sa = $names($svc->paidInvoices($staffA, ['q' => 'ZZ Paid']));
+    pc('staf cawangan A hanya nampak cawangan sendiri', $sa === ['ZZ Paid Penuh A']);
+    pc('tapis kaedah card', $names($svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'method' => 'card'])) === ['ZZ Paid Penuh C']);
+    pc('kaedah tidak sah diabaikan', count($svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'method' => "x' OR 1=1"])['rows']) === 3);
+    pc('tapis cawangan B', count($svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'branch' => $B])['rows']) === 2);
+    pc('tapis tarikh 2020', $names($svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'from' => '2020-01-01', 'to' => '2020-12-31'])) === ['ZZ Paid Lama']);
+    pc('tarikh rosak diabaikan', count($svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'from' => 'abc', 'to' => '2020-13-99x'])['rows']) === 3);
+    pc('susun terkini dahulu', $n[count($n) - 1] === 'ZZ Paid Lama');
+    for ($i = 0; $i < 11; $i++) { $t = $ticket('ZZ Paid Banyak ' . $i, $A, 100); $pay($t, 'payment', 'cash', 100, $owner['id']); }
+    $pg1 = $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 1]); $pg2 = $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 2]);
+    pc('paging 10 setiap halaman', count($pg1['rows']) === 10 && count($pg2['rows']) === 4 && $pg1['pages'] === 2 && $pg1['total'] === 14);
+    pc('halaman melebihi had dikunci', $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 99])['page'] === 2);
+    $html = FmRepairPages::paidList($pg1, ['q' => 'ZZ Paid'], $svc->branches($owner));
+    pc('HTML: jadual, cetak, reset, paging', str_contains($html, 'fm-paid-table') && str_contains($html, 'print=receipt') && str_contains($html, 'Reset') && str_contains($html, 'Halaman 1 dari 2'));
+    pc('HTML: nama pelanggan di-escape', !str_contains(FmRepairPages::paidList(['rows' => [['id' => 1, 'ticket_no' => 'R-1', 'customer_name' => '<b>x</b>', 'customer_phone' => '1', 'device_brand' => 'a', 'device_model' => 'b', 'paid_sen' => 100, 'total_sen' => 100, 'last_paid' => null, 'branch_name' => 'c', 'methods' => 'cash', 'staff' => null, 'status' => 'collected', 'kind' => null]], 'total' => 1, 'pages' => 1, 'page' => 1, 'sum_sen' => 100], [], []), '<b>x</b>'));
+} finally {
+    $clean();
+}
+echo $fail === 0 ? "OK\n" : "$fail GAGAL\n";
+exit($fail === 0 ? 0 : 1);

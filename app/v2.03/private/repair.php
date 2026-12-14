@@ -1106,6 +1106,62 @@ final class FmRepair
         return $st->fetchAll();
     }
 
+    public const PAID_PER_PAGE = 10;
+
+    /**
+     * Invois dibayar: tiket yang jumlah bayaran bersih (tolak refund) sudah cukup menampung jumlah caj.
+     * Guna data fm_v2_repair_payments sedia ada. Tarikh = bayaran terakhir (bukan refund).
+     * @param array{q?:string,from?:string,to?:string,branch?:int,method?:string,page?:int} $f
+     * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int,sum_sen:int}
+     */
+    public function paidInvoices(array $user, array $f): array
+    {
+        fm_require($user, 'repair.view');
+        [$where, $params] = $this->scope($user);
+        $where .= ' AND r.paid_sen > 0 AND r.paid_sen >= r.total_sen';
+        $q = trim((string) ($f['q'] ?? ''));
+        if ($q !== '') {
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            $digits = preg_replace('/\D/', '', $q);
+            $where .= ' AND (r.ticket_no LIKE ? OR r.customer_name LIKE ? OR r.customer_phone LIKE ?)';
+            array_push($params, $like, $like, '%' . addcslashes($digits !== '' ? $digits : $q, '%_\\') . '%');
+        }
+        $date = static fn (string $d): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) === 1 && strtotime($d) !== false;
+        if ($date((string) ($f['from'] ?? ''))) {
+            $where .= ' AND DATE(r.last_paid) >= ?';
+            $params[] = $f['from'];
+        }
+        if ($date((string) ($f['to'] ?? ''))) {
+            $where .= ' AND DATE(r.last_paid) <= ?';
+            $params[] = $f['to'];
+        }
+        if ((int) ($f['branch'] ?? 0) > 0) {
+            $where .= ' AND r.branch_id = ?';
+            $params[] = (int) $f['branch'];
+        }
+        $method = (string) ($f['method'] ?? '');
+        if ($method !== '' && isset(self::METHODS[$method])) {
+            $where .= " AND EXISTS (SELECT 1 FROM fm_v2_repair_payments px WHERE px.repair_id = r.id AND px.type <> 'refund' AND px.method = ?)";
+            $params[] = $method;
+        }
+        $from = "FROM (SELECT x.*, COALESCE(pp.parts, 0) + x.labour_sen + x.warranty_extra_sen AS total_sen, pay.paid_sen, pay.last_paid
+                FROM fm_v2_repairs x
+                JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = x.id
+                LEFT JOIN (SELECT repair_id, SUM(qty * unit_price_sen) AS parts FROM fm_v2_repair_parts GROUP BY repair_id) pp ON pp.repair_id = x.id) r
+            JOIN fm_v2_branches b ON b.id = r.branch_id WHERE {$where}";
+        $st = $this->db->prepare("SELECT COUNT(*), COALESCE(SUM(r.paid_sen), 0) {$from}");
+        $st->execute($params);
+        [$total, $sum] = array_map('intval', $st->fetch(\PDO::FETCH_NUM));
+        $pages = max(1, (int) ceil($total / self::PAID_PER_PAGE));
+        $page = max(1, min($pages, (int) ($f['page'] ?? 1)));
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, b.name AS branch_name,
+                (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ',') FROM fm_v2_repair_payments p WHERE p.repair_id = r.id AND p.type <> 'refund') AS methods,
+                (SELECT GROUP_CONCAT(DISTINCT u.username ORDER BY u.username SEPARATOR ', ') FROM fm_v2_repair_payments p JOIN fm_v2_users u ON u.id = p.created_by WHERE p.repair_id = r.id AND p.type <> 'refund') AS staff
+            {$from} ORDER BY r.last_paid DESC, r.id DESC LIMIT " . self::PAID_PER_PAGE . ' OFFSET ' . (($page - 1) * self::PAID_PER_PAGE));
+        $st->execute($params);
+        return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum];
+    }
+
     /** @return array{ok:bool,error?:string} */
     public function setTechNotes(array $user, int $id, string $notes): array
     {
