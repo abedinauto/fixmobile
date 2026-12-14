@@ -380,3 +380,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-picker-item.is-avail:hover .fm-picker-tip{background:#f5c518;color:#111;border-style:solid}.fm-picker-item.is-busy{opacity:.6}.fm-picker-item.is-busy .fm-picker-hit{cursor:progress}
 .fm-picker-item .fm-pill-btn{position:relative;z-index:2}
 @media(min-width:551px){.fm-picker-list .fm-picker-item.is-avail{padding-bottom:10px}.fm-picker-list .fm-picker-tip{left:auto;right:10px;bottom:auto;top:50%;transform:translateY(-50%);width:122px;white-space:nowrap}}
+
+/* V2.26 Kad item stok habis = merah */
+.fm-picker-item.is-out{background:rgba(220,38,38,.10);border-color:rgba(248,113,113,.6)}
+.fm-picker-item.is-out .fm-picker-unavailable{background:rgba(220,38,38,.22);color:#fecaca;border:1px solid rgba(248,113,113,.5)}
+.fm-picker-item.is-out .fm-picker-name strong{color:#fecaca}
