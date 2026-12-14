@@ -50,7 +50,18 @@ final class FmInventoryPages
         return $html.'<span>Halaman '.(int)$data['page'].' / '.(int)$data['pages'].'</span></div>';
     }
 
-    public static function purchaseNew(string $csrf,array $branches,array $old=[],array $lines=[],array $results=[],string $error='',bool $owner=false): string
+    public static function supplierForm(string $csrf,array $rows,array $old=[],string $error=''): string
+    {
+        $v=static fn(string $k):string=>fe(is_string($old[$k]??null)?$old[$k]:'');
+        $html='<div class="row"><h2>Tambah Supplier</h2><a class="fm-back" href="inventory.php?view=purchase_new">Kembali ke Tambah Stok</a></div>'
+            .($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
+            .'<form class="panel fm-card" method="post" action="inventory.php">'.self::hidden($csrf).'<input type="hidden" name="do" value="supplier_create"><div class="fm-item-grid"><label>Nama supplier<input name="name" maxlength="80" required value="'.$v('name').'"></label><label>Nama contact person<input name="contact_name" maxlength="80" value="'.$v('contact_name').'"></label><label>No. telefon / WhatsApp<input name="phone" type="tel" maxlength="40" value="'.$v('phone').'"></label><label>Emel<input name="email" type="email" maxlength="120" value="'.$v('email').'"></label><label class="fm-span4">Alamat<textarea name="address" maxlength="255">'.$v('address').'</textarea></label></div><button type="submit">Simpan Supplier</button></form>'
+            .'<h3>Supplier berdaftar</h3><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama supplier</th><th>Contact person</th><th>Telefon</th><th>Emel</th><th>Alamat</th></tr></thead><tbody>';
+        foreach($rows as $r) $html.='<tr><td>'.fe($r['name']).'</td><td>'.fe($r['contact_name']).'</td><td>'.fe($r['phone']).'</td><td>'.fe($r['email']).'</td><td>'.fe($r['address']).'</td></tr>';
+        return $html.(!$rows?'<tr><td colspan="5">Tiada supplier berdaftar.</td></tr>':'').'</tbody></table></div><p class="muted small">Paparan sehingga 200 supplier.</p>';
+    }
+
+    public static function purchaseNew(string $csrf,array $branches,array $old=[],array $lines=[],array $results=[],string $error='',bool $owner=false,array $supplierNames=[]): string
     {
         $v=static fn(string $k):string=>fe(is_string($old[$k]??null)?$old[$k]:'');
         $branch=(int)($old['branch_id']??(count($branches)===1?$branches[0]['id']:0));
@@ -64,7 +75,7 @@ final class FmInventoryPages
         };
         $html='<div class="row"><h2>Tambah Stok daripada Invoice Supplier</h2><a class="fm-back" href="inventory.php?view=stock_history">Kembali</a></div>'.($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
             .'<form method="post" action="inventory.php" class="panel fm-card" data-fm-purchase-form>'.self::hidden($csrf)
-            .'<div class="fm-item-grid"><label>Cawangan penerima'.$branchField.'</label><label>Supplier<input name="supplier" required maxlength="80" value="'.$v('supplier').'"></label><label>No. invoice<input name="invoice_no" required maxlength="40" value="'.$v('invoice_no').'"></label><label>Tarikh invoice<input type="date" name="invoice_date" required value="'.fe((string)($old['invoice_date']??(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d'))).'"></label></div>'
+            .'<div class="fm-item-grid"><label>Cawangan penerima'.$branchField.'</label><label>Supplier<input name="supplier" list="fm-supplier-names" required maxlength="80" value="'.$v('supplier').'"><datalist id="fm-supplier-names">'.implode('',array_map(static fn($name)=>'<option value="'.fe($name).'"></option>',$supplierNames)).'</datalist>'.($owner?'<a href="inventory.php?view=supplier_new">+ Tambah Supplier</a>':'').'</label><label>No. invoice<input name="invoice_no" required maxlength="40" value="'.$v('invoice_no').'"></label><label>Tarikh invoice<input type="date" name="invoice_date" required value="'.fe((string)($old['invoice_date']??(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d'))).'"></label></div>'
             .'<div class="fm-purchase-search"><label>Cari nama item / kod<input name="item_q" maxlength="120" value="'.$v('item_q').'"></label><button name="do" value="purchase_search" formnovalidate type="submit">Cari item</button></div>';
         if ($results) {
             $html.='<div class="fm-purchase-results">';
