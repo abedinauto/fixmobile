@@ -78,6 +78,7 @@ try {
     $t = new FmTransfers($pdo);
     $svc = new FmRepair($pdo);
     $buy = new FmPurchases($pdo);
+    $sup = new FmSuppliers($pdo);
 
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
@@ -87,6 +88,11 @@ try {
         $img = $_FILES['image'] ?? null;
         $img = is_array($img) && is_int($img['error'] ?? null) && is_string($img['tmp_name'] ?? null) ? $img : null;
         switch ($do) {
+            case 'supplier_create':
+                $res=$sup->create($u,$input);
+                if($res['ok']) redirect('inventory.php?view=purchase_new');
+                http_response_code(422);
+                inv_page($u,'Tambah Supplier',FmInventoryPages::supplierForm(csrf(),$sup->directory($u),$input,$res['error']),'purchases');
             case 'purchase_search':
             case 'purchase_create':
                 fm_require($u,'parts.receive');
@@ -100,7 +106,7 @@ try {
                     http_response_code(422);
                 }
                 $results=$buy->search($u,$branch,q_str($_POST,'item_q',120));
-                inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::isAdmin($u)),'purchases');
+                inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::isAdmin($u),$sup->names($u)),'purchases');
             case 'create':
                 $res = $p->create($u, $input, $img);
                 if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors'], $p->suggestions(), $p->nextItemNo()), 'stock'); }
@@ -174,7 +180,8 @@ try {
         inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($buy->stockHistory($u,$hf),$hf,$svc->branches($u)),'stock_history');
     }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
-    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u)),'purchases'); }
+    if ($view==='supplier_new') { fm_require($u,'supplier.manage'); inv_page($u,'Tambah Supplier',FmInventoryPages::supplierForm(csrf(),$sup->directory($u)),'purchases'); }
+    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u),$sup->names($u)),'purchases'); }
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
         inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');

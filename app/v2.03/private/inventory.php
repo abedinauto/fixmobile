@@ -441,3 +441,36 @@ final class FmPurchases
         }
     }
 }
+
+
+/** Shared supplier directory. Only owner can create/view contact details. */
+final class FmSuppliers
+{
+    public function __construct(private PDO $db) {}
+    public function names(array $u): array {
+        fm_require($u,'parts.receive');
+        return $this->db->query('SELECT name FROM fm_v2_suppliers ORDER BY name')->fetchAll(PDO::FETCH_COLUMN);
+    }
+    public function directory(array $u): array {
+        fm_require($u,'supplier.manage');
+        return $this->db->query('SELECT name,contact_name,phone,email,address FROM fm_v2_suppliers ORDER BY name LIMIT 200')->fetchAll();
+    }
+    public function create(array $u,array $input): array {
+        fm_require($u,'supplier.manage');
+        $v=[];
+        foreach(['name'=>80,'contact_name'=>80,'phone'=>40,'email'=>120,'address'=>255] as $key=>$max){
+            $v[$key]=is_string($input[$key]??null)?trim($input[$key]):'';
+            if(mb_strlen($v[$key])>$max) return ['ok'=>false,'error'=>'Maklumat melebihi had aksara.'];
+        }
+        if($v['name']==='') return ['ok'=>false,'error'=>'Nama supplier diperlukan.'];
+        if($v['email']!==''&&!filter_var($v['email'],FILTER_VALIDATE_EMAIL)) return ['ok'=>false,'error'=>'Alamat emel tidak sah.'];
+        $normalized=mb_strtolower(preg_replace('/\s+/u',' ',$v['name'])??$v['name']);
+        try{
+            $this->db->prepare('INSERT INTO fm_v2_suppliers (name,name_key,contact_name,phone,email,address,created_by) VALUES (?,?,?,?,?,?,?)')->execute([$v['name'],hash('sha256',$normalized),$v['contact_name'],$v['phone'],$v['email'],$v['address'],$u['id']]);
+            return ['ok'=>true,'name'=>$v['name']];
+        } catch(PDOException $e) {
+            if(($e->errorInfo[1]??0)===1062) return ['ok'=>false,'error'=>'Supplier ini sudah berdaftar.'];
+            throw $e;
+        }
+    }
+}
