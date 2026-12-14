@@ -650,6 +650,27 @@ final class FmRepairPages
             . '<dt>Anggaran</dt><dd>' . $m((int) $r['estimate_sen']) . '</dd>'
             . '</dl></section>';
 
+        // Alat ganti
+        $html .= '<section id="fm-repair-parts" class="panel fm-card"><div class="fm-section-head"><h3>Alat ganti</h3><span class="muted small">Stok ditolak semasa Siap</span></div>';
+        if ($d['parts']) {
+            $html .= '<table><thead><tr><th>Alat ganti</th><th>Kuantiti</th><th>Jumlah</th><th>Stok</th><th></th></tr></thead><tbody>';
+            foreach ($d['parts'] as $p) {
+                $rm = ($open && fm_can($user, 'repair.parts'))
+                    ? '<form method="post" action="repair.php">' . self::act('part_remove', $id) . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '">' . self::hidden($csrf) . '<button type="submit" class="link">Buang</button></form>'
+                    : '';
+                $html .= '<tr><td>' . fe($p['name']) . '<br><span class="muted small">' . fe($p['sku']) . '</span></td><td>' . (int) $p['qty'] . '</td><td>'
+                    . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</td><td>'
+                    . ((int) $p['deducted'] === 1 ? '<span class="fm-pill fm-ok">Ditolak</span>' : '<span class="fm-pill fm-warn">Ditempah</span>') . '</td><td>' . $rm . '</td></tr>';
+            }
+            $html .= '</tbody></table>';
+        } else {
+            $html .= '<p class="muted small">Tiada alat ganti.</p>';
+        }
+        if ($open && fm_can($user, 'repair.parts')) {
+            $html .= '<p><a class="btn" href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a></p>';
+        }
+        $html .= '</section>';
+
         // Password telefon
         $pc = '<section class="panel fm-card"><div class="fm-section-head"><h3>Password telefon</h3><span class="muted small">' . fe(FmRepair::PASSCODE_TYPES[$r['passcode_type']] ?? '-') . '</span></div>';
         if ($r['passcode_type'] === 'none') {
@@ -675,27 +696,6 @@ final class FmRepairPages
                 . '<textarea name="tech_notes" rows="3" maxlength="2000">' . fe($r['tech_notes'] ?? '') . '</textarea><button type="submit" class="ghost">Simpan nota</button></form>';
         } else {
             $html .= '<p class="pre">' . fe($r['tech_notes'] ?? '-') . '</p>';
-        }
-        $html .= '</section>';
-
-        // Alat ganti
-        $html .= '<section id="fm-repair-parts" class="panel fm-card"><div class="fm-section-head"><h3>Alat ganti</h3><span class="muted small">Stok ditolak semasa Siap</span></div>';
-        if ($d['parts']) {
-            $html .= '<table><thead><tr><th>Alat ganti</th><th>Kuantiti</th><th>Jumlah</th><th>Stok</th><th></th></tr></thead><tbody>';
-            foreach ($d['parts'] as $p) {
-                $rm = ($open && fm_can($user, 'repair.parts'))
-                    ? '<form method="post" action="repair.php">' . self::act('part_remove', $id) . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '">' . self::hidden($csrf) . '<button type="submit" class="link">Buang</button></form>'
-                    : '';
-                $html .= '<tr><td>' . fe($p['name']) . '<br><span class="muted small">' . fe($p['sku']) . '</span></td><td>' . (int) $p['qty'] . '</td><td>'
-                    . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</td><td>'
-                    . ((int) $p['deducted'] === 1 ? '<span class="fm-pill fm-ok">Ditolak</span>' : '<span class="fm-pill fm-warn">Ditempah</span>') . '</td><td>' . $rm . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<p class="muted small">Tiada alat ganti.</p>';
-        }
-        if ($open && fm_can($user, 'repair.parts')) {
-            $html .= '<p><a class="btn" href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a></p>';
         }
         $html .= '</section>';
 
