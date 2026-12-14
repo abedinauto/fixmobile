@@ -424,3 +424,15 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.30 Halaman Bayaran sahaja */
 .fm-payonly{max-width:520px}.fm-paygo{display:block;text-align:center;margin-top:12px;text-decoration:none}
 .fm-bill a.fm-paygo{background:linear-gradient(#ffd83a,#f5c518);color:#111;padding:13px;border-radius:10px;font-weight:800;font-size:15px}
+
+/* V2.31 Halaman Bayaran susunan Kaunter: kiri bayar, kanan tiket dan caj */
+.fm-payonly{max-width:1000px}.fm-paygrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
+.fm-payR{order:2;display:grid;gap:12px}.fm-payL{order:1;min-width:0}
+.fm-payR .fm-payinfo{margin:0}
+.fm-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fm-repair .fm-methods label.fm-chip{justify-content:center;padding:16px 8px;font-size:15px;font-weight:700;border-radius:12px;margin:0}
+.fm-methods .fm-chip:has(input:checked){background:var(--yellow,#f5c518);color:#111;border-color:var(--yellow,#f5c518)}.fm-methods .fm-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.fm-cash{display:grid;gap:8px;margin:4px 0}.fm-cash[hidden]{display:none}.fm-cash .fm-cashin{font-size:30px;font-weight:800;text-align:right;padding:12px}
+.fm-cashq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.fm-cashq button{margin:0;padding:12px 4px;font-size:15px;font-weight:700;background:#161618;border:1px solid #333;border-radius:10px;color:#f2f2f4}
+.fm-chg{display:flex;justify-content:space-between;align-items:center;background:#0d1f14;border:1px solid #14532d;border-radius:12px;padding:12px 14px}.fm-chg b{font-size:26px;color:#4ade80}.fm-chg b.is-short{color:#fb7185}
+@media(max-width:800px){.fm-paygrid{grid-template-columns:minmax(0,1fr)}.fm-payR{order:3}}
+.fm-repair .fm-cash input.fm-cashin{font-size:30px;font-weight:800;text-align:right;padding:12px;min-height:60px}

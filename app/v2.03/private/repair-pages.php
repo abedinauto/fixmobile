@@ -631,7 +631,11 @@ final class FmRepairPages
         $open = !in_array($r['status'], FmRepair::FINAL, true);
         $sum = $d['summary'];
         $m = [self::class, 'm'];
-        $html = '<section id="fm-repair-payment" class="panel fm-card fm-bill"><div class="fm-section-head"><h3>' . ($page ? 'Bayaran' : 'Caj') . '</h3></div>';
+        $head = '<section id="fm-repair-payment" class="panel fm-card fm-bill"><div class="fm-section-head"><h3>' . ($page ? 'Kaunter bayaran' : 'Caj') . '</h3></div>';
+        $html = '';
+        $cashBlock = static fn (int $due): string => '<div class="fm-cash" data-fm-cash data-due="' . fe(number_format($due / 100, 2, '.', '')) . '" hidden><label>Wang diterima (RM)<input type="text" class="fm-cashin" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>'
+            . '<div class="fm-cashq"><button type="button" data-q="exact">Tepat</button><button type="button" data-q="50">RM 50</button><button type="button" data-q="100">RM 100</button><button type="button" data-q="200">RM 200</button><button type="button" data-q="500">RM 500</button><button type="button" data-q="0">Kosongkan</button></div>'
+            . '<div class="fm-chg"><span>Baki dikembalikan</span><b data-fm-change>RM 0.00</b></div></div>';
         $bk = $page ? '<input type="hidden" name="back" value="pay">' : '';
         if ($page) {
         $phoneRaw = trim((string) ($r['customer_phone'] ?? ''));
@@ -649,6 +653,8 @@ final class FmRepairPages
         if ((int) ($sum['warranty_sen'] ?? 0) > 0) {
             $html .= '<div class="fm-line"><span>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</span><b>' . $m((int) $sum['warranty_sen']) . '</b></div>';
         }
+        $right = $page ? $html : '';
+        if ($page) $html = '';
         $bal = $sum['balance_sen'];
         $total = (int) $sum['total_sen'];
         $paid = (int) $sum['paid_sen'];
@@ -666,27 +672,27 @@ final class FmRepairPages
             if (fm_can($user, 'payment.create') || fm_can($user, 'repair.update') || fm_can($user, 'payment.refund')) {
                 $html .= '<a class="fm-big-btn fm-paygo" href="repair.php?id=' . $id . '&amp;pay=1">Bayaran' . (in_array($r['status'], FmRepair::WAITING, true) ? ' &amp; serah' : '') . ' &rarr;</a>';
             }
-            return $html . '</section>';
+            return $head . $html . '</section>';
         }
         if (in_array($r['status'], FmRepair::WAITING, true) && fm_can($user, 'repair.update') && $bal >= 0) {
             $methods = '';
             foreach (FmRepair::METHODS as $k => $label) {
-                $methods .= '<label class="fm-chip"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
+                $methods .= '<label class="fm-chip fm-meth"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
             }
             $html .= '<form method="post" action="repair.php" class="fm-settle">' . self::act('settle', $id) . self::hidden($csrf) . $bk
-                . ($bal > 0 ? '<p class="muted small">Kaedah bayaran</p><div class="fm-chips">' . $methods . '</div><label>Rujukan (pilihan)<input name="reference" maxlength="60"></label>' : '<input type="hidden" name="method" value="cash">')
+                . ($bal > 0 ? '<p class="muted small">Kaedah bayaran</p><div class="fm-chips fm-methods">' . $methods . '</div>' . $cashBlock($bal) . '<label>Rujukan (pilihan)<input name="reference" maxlength="60"></label>' : '<input type="hidden" name="method" value="cash">')
                 . '<button type="submit" class="fm-big-btn">' . ($bal > 0 ? 'Bayar &amp; serah · ' . $m($bal) : ($r['status'] === 'rejected' ? 'Pulangkan kepada pelanggan' : 'Serah kepada pelanggan')) . '</button></form>'
                 . ($r['status'] === 'rejected' ? '<p class="muted small">Tak dapat dibaiki: set upah kepada caj semakan (atau RM0) dan refund deposit jika perlu sebelum pulangkan.</p>' : '');
         } elseif ($r['status'] !== 'cancelled' && $r['status'] !== 'collected' && $bal > 0 && fm_can($user, 'payment.create')) {
             $chips = '';
             foreach (FmRepair::METHODS as $k => $label) {
-                $chips .= '<label class="fm-chip"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
+                $chips .= '<label class="fm-chip fm-meth"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
             }
             $html .= '<form method="post" action="repair.php" class="fm-payform" id="fm-payform">' . self::act('payment', $id) . self::hidden($csrf) . $bk
                 . '<input type="hidden" name="type" value="payment">'
                 . '<label>Terima bayaran (RM)<input name="amount" inputmode="decimal" required value="' . fe(number_format($bal / 100, 2, '.', '')) . '"' . (!empty($d['focus_payment']) ? ' autofocus' : '') . '></label>'
-                . '<div class="fm-chips">' . $chips . '</div>'
-                . '<button type="submit" class="fm-big-btn">Terima bayaran</button></form>';
+                . '<div class="fm-chips fm-methods">' . $chips . '</div>' . $cashBlock($bal)
+                . '<button type="submit" class="fm-big-btn">Terima &amp; simpan bayaran</button></form>';
         }
         if ($d['payments']) {
             $types = ['deposit' => 'Deposit', 'payment' => 'Bayaran', 'refund' => 'Refund'];
@@ -707,7 +713,7 @@ final class FmRepairPages
                 . '<label class="grow">Sebab<input name="note" maxlength="255" required></label>'
                 . '<button type="submit" class="ghost">Refund</button></form></details>';
         }
-        return $html . '</section>';
+        return $head . '<div class="fm-paygrid"><div class="fm-payL">' . $html . '</div><div class="fm-payR">' . $right . '</div></div></section>';
     }
 
     /** Halaman Bayaran sahaja: ringkasan tiket, caj, baki, terima bayaran, senarai bayaran, resit. */
