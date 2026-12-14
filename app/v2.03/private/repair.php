@@ -98,7 +98,15 @@ final class FmRepair
     }
 
     public const FINAL = ['collected', 'cancelled'];
-    public const METHODS = ['cash' => 'Tunai', 'card' => 'Kad', 'transfer' => 'Pindahan bank', 'ewallet' => 'E-wallet'];
+    /** Mod bayaran (sama seperti sistem lama dan POS). Kunci <= 10 aksara (lajur method VARCHAR(10)). */
+    public const METHODS = ['cash' => 'Tunai', 'bankin' => 'Bank in', 'boost' => 'Boost', 'cash_tf' => 'Tunai & transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit', 'drawing' => 'Drawing', 'transfer' => 'Transfer', 'tng' => 'Touch N Go eWallet'];
+    /** Kod lama dalam data sedia ada; hanya untuk paparan, tidak boleh dipilih lagi. */
+    public const METHODS_LEGACY = ['ewallet' => 'E-wallet'];
+
+    public static function methodLabel(string $method): string
+    {
+        return self::METHODS[$method] ?? self::METHODS_LEGACY[$method] ?? $method;
+    }
     /** Anggaran masa repair. Nilai = minit; 'pkg' ikut pakej; 'today' = hari ini jam 9 malam. */
     public const DUE = ['pkg' => 'Ikut pakej', '60' => '1 jam', '180' => '3 jam', 'today' => 'Hari ini', '1440' => '1 hari', '4320' => '3 hari', '10080' => '1 minggu'];
     public const DAMAGES = ['LCD', 'Bateri', 'Port cas', 'Kamera', 'Speaker / mic', 'Butang', 'Software', 'Lain-lain'];
