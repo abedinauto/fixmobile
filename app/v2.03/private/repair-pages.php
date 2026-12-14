@@ -712,6 +712,13 @@ final class FmRepairPages
 
         // Lajur kanan: caj & bayaran
         $html .= '<div class="fm-tside"><section id="fm-repair-payment" class="panel fm-card fm-bill"><div class="fm-section-head"><h3>Caj</h3></div>';
+        $phoneRaw = trim((string) ($r['customer_phone'] ?? ''));
+        $tel = preg_match('/^\+?[0-9]{8,15}$/D', $phoneRaw) ? '<a class="fm-paycall" href="tel:' . fe($phoneRaw) . '">' . fe($phoneRaw) . '</a>' : fe($phoneRaw !== '' ? $phoneRaw : '-');
+        $waLink = self::statusWhatsApp($r);
+        $html .= '<div class="fm-payinfo"><div class="fm-payinfo-top"><strong>' . fe($r['ticket_no']) . '</strong>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</div>'
+            . '<dl><dt>Pelanggan</dt><dd>' . fe((string) $r['customer_name']) . '</dd><dt>Telefon</dt><dd>' . $tel . ($waLink !== null ? ' <a class="fm-paywa" href="' . fe($waLink) . '" target="_blank" rel="noopener">WhatsApp</a>' : '') . '</dd>'
+            . '<dt>Peranti</dt><dd>' . fe(trim((string) $r['device_brand'] . ' ' . (string) $r['device_model'])) . '</dd>'
+            . '<dt>Cawangan</dt><dd>' . fe((string) ($r['branch_name'] ?? '')) . '</dd><dt>Diterima</dt><dd>' . fe(substr((string) $r['created_at'], 0, 16)) . '</dd></dl></div>';
         foreach ($d['parts'] as $p) {
             $html .= '<div class="fm-line"><span>' . fe($p['name']) . ' × ' . (int) $p['qty'] . '</span><b>' . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</b></div>';
         }
@@ -719,13 +726,13 @@ final class FmRepairPages
         if ((int) ($sum['warranty_sen'] ?? 0) > 0) {
             $html .= '<div class="fm-line"><span>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</span><b>' . $m((int) $sum['warranty_sen']) . '</b></div>';
         }
-        $types = ['deposit' => 'Deposit', 'payment' => 'Bayaran', 'refund' => 'Refund'];
-        foreach ($d['payments'] as $p) {
-            $sign = $p['type'] === 'refund' ? '+ ' : '− ';
-            $html .= '<div class="fm-line muted"><span>' . fe(($types[$p['type']] ?? $p['type']) . ' (' . substr((string) $p['created_at'], 8, 2) . '/' . substr((string) $p['created_at'], 5, 2) . ', ' . (FmRepair::METHODS[$p['method']] ?? $p['method']) . ')') . '</span><b>' . $sign . $m((int) $p['amount_sen']) . '</b></div>';
-        }
         $bal = $sum['balance_sen'];
-        $html .= '<div class="fm-line fm-grand"><span>' . ($bal < 0 ? 'Perlu refund' : 'Perlu dibayar') . '</span><b>' . $m(abs($bal)) . '</b></div>';
+        $total = (int) $sum['total_sen'];
+        $paid = (int) $sum['paid_sen'];
+        $pct = $total > 0 ? max(0, min(100, (int) round($paid * 100 / $total))) : 100;
+        $html .= '<div class="fm-paybox' . ($bal < 0 ? ' is-refund' : ($bal === 0 ? ' is-paid' : '')) . '"><span class="muted">' . ($bal < 0 ? 'Perlu refund' : ($bal === 0 ? 'Telah lunas' : 'Baki perlu dibayar')) . '</span><b>' . $m(abs($bal)) . '</b>'
+            . '<div class="fm-paybar" role="img" aria-label="Dibayar ' . $pct . ' peratus"><i class="fm-pw-' . (int) (round($pct / 5) * 5) . '"></i></div>'
+            . '<span class="muted small">Jumlah ' . $m($total) . ' · Dibayar ' . $m($paid) . ' (' . $pct . '%)</span></div>';
 
         if ($open && fm_can($user, 'repair.charge')) {
             $html .= '<form method="post" action="repair.php" class="inline">' . self::act('labour', $id) . self::hidden($csrf)
@@ -742,11 +749,26 @@ final class FmRepairPages
                 . '<button type="submit" class="fm-big-btn">' . ($bal > 0 ? 'Bayar &amp; serah · ' . $m($bal) : ($r['status'] === 'rejected' ? 'Pulangkan kepada pelanggan' : 'Serah kepada pelanggan')) . '</button></form>'
                 . ($r['status'] === 'rejected' ? '<p class="muted small">Tak dapat dibaiki: set upah kepada caj semakan (atau RM0) dan refund deposit jika perlu sebelum pulangkan.</p>' : '');
         } elseif ($r['status'] !== 'cancelled' && $r['status'] !== 'collected' && $bal > 0 && fm_can($user, 'payment.create')) {
-            $html .= '<details' . (!empty($d['focus_payment']) ? ' open' : '') . '><summary>Terima bayaran awal</summary><form method="post" action="repair.php" class="inline">' . self::act('payment', $id) . self::hidden($csrf)
+            $chips = '';
+            foreach (FmRepair::METHODS as $k => $label) {
+                $chips .= '<label class="fm-chip"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
+            }
+            $html .= '<form method="post" action="repair.php" class="fm-payform" id="fm-payform">' . self::act('payment', $id) . self::hidden($csrf)
                 . '<input type="hidden" name="type" value="payment">'
-                . '<label>Amaun (RM)<input name="amount" inputmode="decimal" required></label>'
-                . '<label>Kaedah<select name="method">' . implode('', array_map(static fn ($k, $l) => '<option value="' . fe($k) . '">' . fe($l) . '</option>', array_keys(FmRepair::METHODS), FmRepair::METHODS)) . '</select></label>'
-                . '<button type="submit" class="ghost">Terima</button></form></details>';
+                . '<label>Terima bayaran (RM)<input name="amount" inputmode="decimal" required value="' . fe(number_format($bal / 100, 2, '.', '')) . '"' . (!empty($d['focus_payment']) ? ' autofocus' : '') . '></label>'
+                . '<div class="fm-chips">' . $chips . '</div>'
+                . '<button type="submit" class="fm-big-btn">Terima bayaran</button></form>';
+        }
+        if ($d['payments']) {
+            $types = ['deposit' => 'Deposit', 'payment' => 'Bayaran', 'refund' => 'Refund'];
+            $html .= '<p class="muted small fm-payhead">Bayaran diterima</p>';
+            foreach ($d['payments'] as $p) {
+                $sign = $p['type'] === 'refund' ? '+ ' : '';
+                $html .= '<div class="fm-line fm-payline"><span>' . fe(substr((string) $p['created_at'], 8, 2) . '/' . substr((string) $p['created_at'], 5, 2) . ' ' . substr((string) $p['created_at'], 11, 5) . ' · ' . ($types[$p['type']] ?? $p['type']) . ' · ' . (FmRepair::METHODS[$p['method']] ?? $p['method'])) . '</span><b class="' . ($p['type'] === 'refund' ? 'fm-neg' : 'fm-pos') . '">' . $sign . $m((int) $p['amount_sen']) . '</b></div>';
+            }
+        }
+        if (fm_can($user, 'repair.view')) {
+            $html .= '<a class="btn ghost fm-payprint" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener">Cetak resit</a>';
         }
         if ($sum['paid_sen'] > 0 && fm_can($user, 'payment.refund')) {
             $html .= '<details><summary>Refund</summary><form method="post" action="repair.php" class="inline">' . self::act('payment', $id) . self::hidden($csrf)
