@@ -13,7 +13,7 @@ if ($active === 'repair') redirect('repair.php');
 if ($active === 'inventory') redirect('inventory.php');
 $title = $active === 'home' ? 'Dashboard '.ucfirst($u['role']) : $menu[$active][0];
 ?>
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.26.2-kad-tanpa-label"></head><body>
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.26.3-kad-waranti"></head><body>
 <?php fm_shell_start($u,$active,$title); ?>
 <?php if ($active === 'home'): fm_dashboard_home($u, $menu); else: ?><p class="kicker">FIX MOBILE / TESTING</p><h2><?=e($title)?></h2><section class="panel"><h3><?=e($title)?></h3><p class="muted">Ruang modul sedang disediakan. Tiada transaksi atau rekod sebenar dipaparkan.</p><a class="fm-back" href="dashboard.php">Kembali ke dashboard</a></section><?php endif; ?>
 <p class="muted small">Fix Mobile · Testing sahaja. Modul operasi belum disambungkan.</p><?php fm_shell_end(); ?></body></html>
