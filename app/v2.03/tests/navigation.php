@@ -23,8 +23,8 @@ verify(!preg_match('/\sstyle=/',$home),'no inline styles (CSP style-src self)');
 $owner=['username'=>'owner','role'=>'owner','active'=>1];
 $staff=['username'=>'staff','role'=>'staff','active'=>1,'branch_id'=>2];
 $admin=['username'=>'admin','role'=>'admin','active'=>1,'branch_id'=>2];
-verify(array_keys(fm_inventory_navigation($owner))===['stock','purchases','stock_history','transfers','suppliers'],'owner inventory submenu order with matrix hidden');
-verify(array_keys(fm_inventory_navigation($staff))===['stock','purchases','stock_history','transfers'] && fm_inventory_navigation($admin)===fm_inventory_navigation($staff),'staff/admin inventory submenu excludes owner matrix');
+verify(array_keys(fm_inventory_navigation($owner))===['stock','purchases','stock_history','transfers','rosak','suppliers'],'owner inventory submenu order with matrix hidden');
+verify(array_keys(fm_inventory_navigation($staff))===['stock','purchases','stock_history','transfers','rosak'] && fm_inventory_navigation($admin)===fm_inventory_navigation($staff),'staff/admin inventory submenu excludes owner matrix');
 verify(fm_inventory_navigation(array_replace($staff,['active'=>0]))===[] && fm_inventory_navigation(['role'=>'unknown','active'=>1])===[],'inactive and unknown inventory submenu denied');
 foreach([$owner,$staff,$admin] as $actor){
     ob_start();fm_shell_start($actor,'inventory','Inventori / Tambah Stok','purchases');fm_shell_end();$out=ob_get_clean();
