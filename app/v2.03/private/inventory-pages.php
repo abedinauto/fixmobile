@@ -35,7 +35,7 @@ final class FmInventoryPages
         $v=static fn(string $k):string=>fe((string)($f[$k]??''));
         $opts=[0=>'Semua cawangan'];foreach($branches as $b)$opts[(int)$b['id']]=$b['name'];
         $html='<div class="row"><h2>Sejarah Stok Masuk</h2><a class="fm-back" href="inventory.php">Kembali ke stok</a></div>'
-            .'<form method="get" action="inventory.php" class="panel fm-card" data-fm-auto><input type="hidden" name="view" value="stock_history"><div class="fm-item-grid"><label>Cawangan'.self::select('branch',$opts,(string)($f['branch']??0)).'</label><label>Dari<input type="date" name="from" value="'.$v('from').'"></label><label>Hingga<input type="date" name="to" value="'.$v('to').'"></label><label>Sumber'.self::select('source',[''=>'Semua','invoice'=>'Invoice supplier','manual'=>'Manual / lama'],(string)($f['source']??'')).'</label><label class="fm-span4">Cari item, supplier, invoice atau staf<input type="search" name="q" maxlength="120" value="'.$v('q').'"></label></div><button type="submit">Tapis</button></form>'
+            .'<form method="get" action="inventory.php" class="panel fm-card" data-fm-auto><input type="hidden" name="view" value="stock_history"><div class="fm-item-grid"><label>Cawangan'.self::select('branch',$opts,(string)($f['branch']??0)).'</label><label>Dari<input type="date" name="from" value="'.$v('from').'"></label><label>Hingga<input type="date" name="to" value="'.$v('to').'"></label><label>Sumber'.self::select('source',[''=>'Semua','invoice'=>'Invoice supplier','manual'=>'Manual / lama'],(string)($f['source']??'')).'</label><label class="fm-span4">Cari item, supplier, invoice atau staf<input type="search" name="q" maxlength="120" value="'.$v('q').'"></label></div><button type="submit">Tapis</button>'.(((int)($f['branch']??0)>0||($f['from']??'')!==''||($f['to']??'')!==''||($f['source']??'')!==''||($f['q']??'')!=='')?' <a class="btn ghost" href="inventory.php?view=stock_history">Reset</a>':'').'</form>'
             .($data['error']!==''?'<p class="error">'.fe($data['error']).'</p>':'')
             .'<p><strong>'.(int)$data['total'].' rekod · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Staf</th></tr></thead><tbody>';
         foreach($data['rows'] as $r){
@@ -442,7 +442,7 @@ final class FmInventoryPages
     {
         $html = '<div class="row"><h2>Matriks stok cawangan</h2></div><p class="muted small">Kuantiti tersedia (tolak tempahan repair). Merah = tinggal 1 unit (bawah 2), 0 = tiada stok, "–" = tiada item di cawangan itu.</p>'
             . '<form class="filters" method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="matrix"><input type="search" name="q" placeholder="Cari nama atau kod item" maxlength="60" value="' . fe($f['q'] ?? '') . '">'
-            . self::select('category', ['' => 'Semua kategori'] + FmParts::CATEGORIES, (string) ($f['category'] ?? '')) . '<button type="submit">Tapis</button></form>';
+            . self::select('category', ['' => 'Semua kategori'] + FmParts::CATEGORIES, (string) ($f['category'] ?? '')) . '<button type="submit">Tapis</button>' . ((($f['q'] ?? '') !== '' || ($f['category'] ?? '') !== '') ? '<a class="btn ghost" href="inventory.php?view=matrix">Reset</a>' : '') . '</form>';
         if (!$mx['rows']) {
             return $html . '<p class="muted">Tiada item.</p>';
         }

@@ -292,7 +292,7 @@ try {
         $filter .= '<form class="filters fm-adv-search" method="get" action="advance.php" data-fm-auto>'
             . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '')
             . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select><select name="status" aria-label="Status">' . $sopts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
-            . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Kosongkan</a>' : '') . '</form>';
+            . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Reset</a>' : '') . '</form>';
         ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $status === 'all' ? '' : $status, $kind, 0, $year, $search, $branch), true, $url([])), $tab);
     }
     $years = $svc->years($u);
