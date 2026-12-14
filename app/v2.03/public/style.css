@@ -420,3 +420,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-payinfo{background:#0d0d0f;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}.fm-payinfo-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .fm-payinfo dl{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 8px;margin:0;font-size:13px}.fm-payinfo dt{color:var(--muted)}.fm-payinfo dd{margin:0;overflow-wrap:anywhere}
 .fm-paycall{color:var(--yellow,#f5c518);font-weight:700}.fm-paywa{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;border:1px solid #14532d;color:#4ade80;font-size:12px;text-decoration:none}
+
+/* V2.30 Halaman Bayaran sahaja */
+.fm-payonly{max-width:520px}.fm-paygo{display:block;text-align:center;margin-top:12px;text-decoration:none}
+.fm-bill a.fm-paygo{background:linear-gradient(#ffd83a,#f5c518);color:#111;padding:13px;border-radius:10px;font-weight:800;font-size:15px}
