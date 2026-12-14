@@ -496,7 +496,9 @@ final class FmRepair
         }
         $st = $this->db->prepare("SELECT p.id, it.sku, it.name, it.barcode, it.brand, it.category, it.price_sen, it.warranty_months,
             (it.image IS NOT NULL AND it.image <> '') AS has_image,
-            p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty
+            p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0) AS qty,
+            (SELECT s.qty - COALESCE((SELECT SUM(y.qty) FROM fm_v2_repair_parts y WHERE y.part_id = s.id AND y.deducted = 0), 0)
+               FROM fm_v2_parts s JOIN fm_v2_branches sb ON sb.id = s.branch_id WHERE s.item_id = p.item_id AND sb.name = '" . FmParts::STORE_NAME . "' AND s.active = 1 LIMIT 1) AS store_qty
             FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where} ORDER BY it.name, p.id LIMIT {$limit} OFFSET {$offset}");
         $st->execute($params);
         $rows = $st->fetchAll();
@@ -504,6 +506,46 @@ final class FmRepair
         $cnt->execute($params);
         $total = (int) $cnt->fetchColumn();
         return ['rows' => array_slice($rows, 0, self::PICKER_PAGE_SIZE), 'more' => count($rows) > self::PICKER_PAGE_SIZE && $page < self::PICKER_MAX_PAGE, 'total' => $total, 'pages' => max(1, min(self::PICKER_MAX_PAGE, (int) ceil($total / self::PICKER_PAGE_SIZE)))];
+    }
+
+    /**
+     * V2.24 Minta stok terus dari halaman Pilih alat ganti: permintaan ke Stor Utama untuk cawangan tiket,
+     * masuk aliran Minta stok sedia ada (Pindah stok). Item yang sudah dipilih pada tiket tidak disentuh.
+     * @return array{ok:bool,error?:string,id?:int}
+     */
+    public function requestStock(array $user, int $id, int $partId, int $qty, string $note): array
+    {
+        fm_require($user, 'repair.parts');
+        fm_require($user, 'transfer.request');
+        $r = $this->find($user, $id);
+        if ($r === null || in_array($r['status'], self::FINAL, true)) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai atau sudah ditutup.'];
+        }
+        if ($qty < 1 || $qty > 100000) {
+            return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+        }
+        $note = trim($note);
+        if (mb_strlen($note) > 150) {
+            return ['ok' => false, 'error' => 'Nota terlalu panjang.'];
+        }
+        $item = $this->db->prepare('SELECT item_id FROM fm_v2_parts WHERE id = ? AND branch_id = ? AND active = 1');
+        $item->execute([$partId, (int) $r['branch_id']]);
+        $itemId = $item->fetchColumn();
+        if ($itemId === false) {
+            return ['ok' => false, 'error' => 'Item tidak sah untuk cawangan tiket.'];
+        }
+        $store = $this->db->prepare('SELECT s.id, s.branch_id FROM fm_v2_parts s JOIN fm_v2_branches b ON b.id = s.branch_id WHERE s.item_id = ? AND b.name = ? AND s.active = 1 AND b.active = 1 LIMIT 1');
+        $store->execute([(int) $itemId, FmParts::STORE_NAME]);
+        $s = $store->fetch();
+        if (!$s) {
+            return ['ok' => false, 'error' => 'Item ini tiada rekod di ' . FmParts::STORE_NAME . '.'];
+        }
+        if ((int) $s['branch_id'] === (int) $r['branch_id']) {
+            return ['ok' => false, 'error' => 'Tiket ini sudah di ' . FmParts::STORE_NAME . '.'];
+        }
+        require_once __DIR__ . '/inventory.php';
+        $full = 'Tiket ' . $r['ticket_no'] . ($note !== '' ? ': ' . $note : '');
+        return (new FmTransfers($this->db))->request($user, (int) $s['branch_id'], (int) $r['branch_id'], [(int) $s['id'] => $qty], $full);
     }
 
     /** @return array{ok:bool,error?:string} */
