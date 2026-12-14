@@ -528,7 +528,7 @@ final class FmRepairPages
             . '<table class="fm-pr-items"><thead><tr><th>Bayaran</th><th>Kaedah</th><th>RM</th></tr></thead><tbody>';
         foreach ($d['payments'] as $pm) {
             $refund = $pm['type'] === 'refund';
-            $html .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <b>Refund</b>' : '') . '</td><td>' . fe(FmRepair::METHODS[$pm['method']] ?? $pm['method']) . '</td><td>'
+            $html .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <b>Refund</b>' : '') . '</td><td>' . fe(FmRepair::methodLabel((string) $pm['method'])) . '</td><td>'
                 . ($refund ? '-' : '') . fe(number_format((int) $pm['amount_sen'] / 100, 2)) . '</td></tr>';
         }
         if (!$d['payments']) {
@@ -706,7 +706,7 @@ final class FmRepairPages
             $html .= '<p class="muted small fm-payhead">Bayaran diterima</p>';
             foreach ($d['payments'] as $p) {
                 $sign = $p['type'] === 'refund' ? '+ ' : '';
-                $html .= '<div class="fm-line fm-payline"><span>' . fe(substr((string) $p['created_at'], 8, 2) . '/' . substr((string) $p['created_at'], 5, 2) . ' ' . substr((string) $p['created_at'], 11, 5) . ' · ' . ($types[$p['type']] ?? $p['type']) . ' · ' . (FmRepair::METHODS[$p['method']] ?? $p['method'])) . '</span><b class="' . ($p['type'] === 'refund' ? 'fm-neg' : 'fm-pos') . '">' . $sign . $m((int) $p['amount_sen']) . '</b></div>';
+                $html .= '<div class="fm-line fm-payline"><span>' . fe(substr((string) $p['created_at'], 8, 2) . '/' . substr((string) $p['created_at'], 5, 2) . ' ' . substr((string) $p['created_at'], 11, 5) . ' · ' . ($types[$p['type']] ?? $p['type']) . ' · ' . (FmRepair::methodLabel((string) $p['method']))) . '</span><b class="' . ($p['type'] === 'refund' ? 'fm-neg' : 'fm-pos') . '">' . $sign . $m((int) $p['amount_sen']) . '</b></div>';
             }
         }
         if (fm_can($user, 'repair.view')) {
@@ -741,16 +741,18 @@ final class FmRepairPages
         $bal = (int) $d['summary']['balance_sen'];
         $hasPayForm = !(in_array($r['status'], FmRepair::WAITING, true) && fm_can($user, 'repair.update') && $bal >= 0) && !in_array($r['status'], ['cancelled', 'collected'], true) && $bal > 0 && fm_can($user, 'payment.create');
         $ro = static fn (string $label, string $v): string => '<label class="fm-pd-f">' . fe($label) . '<input type="text" readonly value="' . fe($v) . '"></label>';
-        $left = '<section class="panel fm-card fm-pd-parts"><div class="fm-section-head"><h3>Butiran alat ganti</h3><span class="muted small">' . fe((string) ($r['branch_name'] ?? '')) . '</span></div>'
+        $cell = static fn (string $label, string $html): string => '<div class="fm-pc-c"><span>' . fe($label) . '</span><b>' . $html . '</b></div>';
+        $cust = '<section class="panel fm-card fm-pc"><div class="fm-pc-grid">'
+            . $cell('Pelanggan', fe((string) $r['customer_name']))
+            . $cell('Telefon', ($phoneRaw !== '' ? '<a class="fm-paycall" href="tel:' . fe($phoneRaw) . '">' . fe($phoneRaw) . '</a>' : '-') . ($waLink !== null ? ' <a class="fm-paywa" href="' . fe($waLink) . '" target="_blank" rel="noopener">WA</a>' : ''))
+            . $cell('Peranti', fe(trim((string) $r['device_brand'] . ' ' . (string) $r['device_model'])))
+            . $cell('Kerosakan', fe(mb_strimwidth((string) $r['issue'], 0, 60, '…')))
+            . $cell('Status', self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . ' ' . fe(FmRepair::STATUSES[$r['status']] ?? ''))
+            . $cell('Cawangan', fe((string) ($r['branch_name'] ?? '')))
+            . '</div>' . ($hasPayForm ? '<label class="fm-pc-note">Nota bayaran<input type="text" name="note" form="fm-payform" maxlength="255" placeholder="Letak catatan di sini (pilihan)"></label>' : '') . '</section>';
+        $left = $cust . '<section class="panel fm-card fm-pd-parts"><div class="fm-section-head"><h3>Butiran alat ganti</h3></div>'
             . '<table class="fm-pd-table"><thead><tr><th>No</th><th>Item</th><th class="num">RM/PC</th><th class="num">Qty</th></tr></thead><tbody>' . $rows . '</tbody></table>'
-            . '<p class="small fm-pd-hint">Harga diedit di <a href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a>.</p>'
-            . '<div class="fm-pd-grid"><div class="fm-pd-info">'
-            . $ro('Pelanggan', (string) $r['customer_name'])
-            . '<label class="fm-pd-f">Telefon<span class="fm-pd-ro">' . ($phoneRaw !== '' ? '<a class="fm-paycall" href="tel:' . fe($phoneRaw) . '">' . fe($phoneRaw) . '</a>' : '-') . ($waLink !== null ? ' <a class="fm-paywa" href="' . fe($waLink) . '" target="_blank" rel="noopener">WhatsApp</a>' : '') . '</span></label>'
-            . $ro('Peranti', trim((string) $r['device_brand'] . ' ' . (string) $r['device_model']))
-            . $ro('Kerosakan', (string) $r['issue'])
-            . '<label class="fm-pd-f">Status<span class="fm-pd-ro">' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . ' ' . fe(FmRepair::STATUSES[$r['status']] ?? '') . '</span></label>'
-            . '</div>' . ($hasPayForm ? '<label class="fm-pd-f fm-pd-notes">Nota bayaran<textarea name="note" form="fm-payform" maxlength="255" rows="6" placeholder="Letak catatan di sini"></textarea></label>' : '') . '</div></section>';
+            . '<p class="small fm-pd-hint">Harga diedit di <a href="repair.php?id=' . $id . '&amp;focus=parts">Pilih alat ganti</a>.</p></section>';
         return '<p><a class="fm-back" href="repair.php?id=' . $id . '">&larr; Butiran tiket</a></p>'
             . '<div class="fm-thead"><h2>Bayaran ' . fe($r['ticket_no']) . '</h2>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')

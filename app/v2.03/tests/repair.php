@@ -236,7 +236,7 @@ $psvc->adjust($mgr, $p1['id'], 2, '');
 check('Siap tolak stok', $svc->changeStatus($a, $idA, 'ready', 'Siap')['ok'] && $qty($p1['id']) === 1 && (int) $svc->parts($idA)[0]['deducted'] === 1);
 check('Siap semula tidak tolak dua kali', $svc->changeStatus($a, $idA, 'repairing')['ok'] && $svc->changeStatus($a, $idA, 'ready')['ok'] && $qty($p1['id']) === 1);
 check('tidak boleh ambil jika ada baki', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
-check('bayar baki', $svc->addPayment($a, $idA, 'payment', 'ewallet', '399.50', 'TNG123')['ok'] && $svc->summary($idA)['balance_sen'] === 0);
+check('bayar baki', $svc->addPayment($a, $idA, 'payment', 'tng', '399.50', 'TNG123')['ok'] && $svc->summary($idA)['balance_sen'] === 0);
 check('ambil selepas jelas', $svc->changeStatus($a, $idA, 'collected')['ok']);
 check('harga khas: tiket selesai dikunci', !$svc->setPartPrice($a,$idA,(int)$svc->parts($idA)[0]['id'],'200')['ok']);
 check('tiket ditutup: tiada perubahan alat ganti / upah', $svc->addPart($a, $idA, $p1['id'], 1)['ok'] === false && $svc->setLabour($a, $idA, '1')['ok'] === false);
@@ -296,7 +296,7 @@ check('terima terus ke sedang dibaiki', $svc->changeStatus($c2, $idD, 'repairing
 check('serah ditolak sebelum Siap', $svc->settle($a, $idD, 'cash')['ok'] === false);
 $svc->setLabour($a, $idD, '180');
 check('Siap', $svc->changeStatus($c2, $idD, 'ready')['ok']);
-check('bayar & serah sekali', $svc->settle($a, $idD, 'ewallet', 'TNG1')['ok'] && $svc->find($a, $idD)['status'] === 'collected' && $svc->summary($idD)['balance_sen'] === 0);
+check('bayar & serah sekali', $svc->settle($a, $idD, 'tng', 'TNG1')['ok'] && $svc->find($a, $idD)['status'] === 'collected' && $svc->summary($idD)['balance_sen'] === 0);
 check('password dipadam selepas tiket ditutup', $svc->find($a, $idD)['passcode_enc'] === null);
 $dm = ['customer_name' => 'ZZ Dmg', 'customer_phone' => '0191113333', 'device_brand' => 'Oppo', 'device_model' => 'A5', 'issue' => ''];
 check('kerosakan: tiada pilihan & tiada catatan ditolak', isset($svc->create($a, $dm)['errors']['issue']));

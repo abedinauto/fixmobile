@@ -449,3 +449,12 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.32.2 Halaman Bayaran: Butiran alat ganti lebar penuh di atas, Pembayaran lebar penuh di bawah */
 .fm-payduo{grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.fm-payduo .fm-bill{column-count:2;column-gap:28px}.fm-payduo .fm-bill>.fm-section-head{column-span:all}.fm-payduo .fm-bill>*{break-inside:avoid}.fm-payduo .fm-bill>form.inline{break-before:column}}
+
+/* V2.33 Halaman Bayaran: kad pelanggan padat di atas, mod bayaran 9 pilihan */
+.fm-payduo{gap:12px}
+.fm-pc{padding:12px 16px}.fm-pc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px}
+.fm-pc-c{display:grid;gap:1px;min-width:0}.fm-pc-c span{font-size:11px;color:var(--muted)}.fm-pc-c b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.fm-pc-note{display:grid;gap:3px;margin:10px 0 0;font-size:11px;color:var(--muted)}.fm-pc-note input{margin:0;padding:8px 10px;font-size:14px;min-height:36px}
+.fm-methods{grid-template-columns:repeat(3,minmax(0,1fr))}.fm-repair .fm-methods label.fm-chip{padding:12px 6px;font-size:14px;text-align:center}
+@media(max-width:520px){.fm-methods{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fm-repair .fm-pc-c b{color:#f2f2f4}.fm-pc-note{margin-top:12px}
