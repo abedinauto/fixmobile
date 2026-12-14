@@ -44,6 +44,68 @@ final class FmTransfers
         return $st->fetchAll();
     }
 
+    public const PER_PAGE = 10;
+
+    /**
+     * V2.24.1 Senarai Pindah stok: carian (no, nota/tiket, item, cawangan), tapis status/cawangan, paging 10.
+     * status 'todo' = perlu tindakan saya (hantar permintaan masuk / sahkan terima).
+     * @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int,counts:array<string,int>}
+     */
+    public function page(array $user, ?string $status = null, string $search = '', int $branch = 0, int $page = 1): array
+    {
+        fm_require($user, 'parts.view');
+        [$scope, $sp] = self::scope($user);
+        $admin = FmRepair::isAdmin($user);
+        $own = self::branchOf($user);
+        $mine = static fn (string $col): array => $admin ? ['1 = 1', []] : ["t.{$col} = ?", [$own]];
+        [$shipW, $shipP] = fm_can($user, 'transfer.ship') ? $mine('from_branch') : ['1 = 0', []];
+        [$recvW, $recvP] = fm_can($user, 'transfer.receive') ? $mine('to_branch') : ['1 = 0', []];
+        $todoW = "((t.status = 'requested' AND {$shipW}) OR (t.status = 'shipped' AND {$recvW}))";
+        $todoP = [...$shipP, ...$recvP];
+
+        $c = $this->db->prepare("SELECT COALESCE(SUM(t.status = 'requested'), 0) AS requested, COALESCE(SUM(t.status = 'shipped'), 0) AS shipped,
+                COALESCE(SUM({$todoW}), 0) AS todo
+            FROM fm_v2_transfers t WHERE {$scope}");
+        $c->execute([...$todoP, ...$sp]);
+        $counts = array_map('intval', $c->fetch() ?: ['requested' => 0, 'shipped' => 0, 'todo' => 0]);
+
+        $where = $scope;
+        $params = $sp;
+        if ($status === 'todo') {
+            $where .= " AND {$todoW}";
+            array_push($params, ...$todoP);
+        } elseif ($status !== null && isset(self::STATUSES[$status])) {
+            $where .= ' AND t.status = ?';
+            $params[] = $status;
+        }
+        if ($branch > 0) {
+            $where .= ' AND (t.from_branch = ? OR t.to_branch = ?)';
+            array_push($params, $branch, $branch);
+        }
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $where .= ' AND (t.transfer_no LIKE ? OR t.note LIKE ? OR fb.name LIKE ? OR tb.name LIKE ? OR u.username LIKE ?
+                OR EXISTS (SELECT 1 FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id
+                           WHERE i.transfer_id = t.id AND (it.name LIKE ? OR it.sku LIKE ?)))';
+            array_push($params, $like, $like, $like, $like, $like, $like, $like);
+        }
+        $from = 'FROM fm_v2_transfers t JOIN fm_v2_branches fb ON fb.id = t.from_branch JOIN fm_v2_branches tb ON tb.id = t.to_branch JOIN fm_v2_users u ON u.id = t.requested_by';
+        $n = $this->db->prepare("SELECT COUNT(*) {$from} WHERE {$where}");
+        $n->execute($params);
+        $total = (int) $n->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, $page), $pages);
+        $st = $this->db->prepare("SELECT t.*, fb.name AS from_name, tb.name AS to_name, u.username AS requested_name,
+                (SELECT COUNT(*) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS line_count,
+                (SELECT COALESCE(SUM(i.qty_requested), 0) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS units,
+                (SELECT COUNT(*) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id AND i.qty_received IS NOT NULL AND i.qty_received <> i.qty_shipped) AS diff_lines,
+                (SELECT GROUP_CONCAT(it.name ORDER BY i.id SEPARATOR ', ') FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE i.transfer_id = t.id) AS item_names
+            {$from} WHERE {$where} ORDER BY (t.status = 'requested') DESC, t.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $st->execute($params);
+        return ['rows' => $st->fetchAll(), 'page' => $page, 'pages' => $pages, 'total' => $total, 'counts' => $counts];
+    }
+
     /** @return array<string,mixed>|null */
     public function find(array $user, int $id): ?array
     {

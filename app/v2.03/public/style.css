@@ -370,3 +370,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pill-btn{border:0;font:inherit;cursor:pointer;margin:0;width:auto;min-height:0;padding:3px 9px;border-radius:999px}.fm-pill-btn:hover{filter:brightness(1.15)}.fm-pill-btn:focus-visible{outline:2px solid var(--accent,#f5c518);outline-offset:2px}
 .fm-rq-modal{width:min(440px,94vw)}.fm-rq-modal .fm-section-head{display:flex;justify-content:space-between;align-items:center}.fm-rq-modal .fm-section-head button{width:auto;margin:0;padding:6px 10px}
 .fm-rq-info{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}.fm-rq-info dt{color:var(--muted)}.fm-rq-info dd{margin:0}.fm-rq-form label{display:grid;gap:4px;margin:8px 0}.fm-rq-actions{display:flex;gap:8px}.fm-rq-actions button{flex:1;margin:0}
+.fm-tr-list td .small{display:block}

@@ -629,27 +629,56 @@ final class FmInventoryPages
         return $html . '</section></div>';
     }
 
-    public static function transfers(array $user, array $rows, ?string $status): string
+    /**
+     * V2.24.1 Senarai Pindah stok / permintaan stok cawangan: kad ringkasan, carian auto, tapis status + cawangan, Reset, paging 10.
+     * @param array{rows:list<array<string,mixed>>,page:int,pages:int,total:int,counts:array<string,int>} $pg
+     * @param list<array<string,mixed>> $branches
+     */
+    public static function transfers(array $user, array $pg, ?string $status, string $q = '', int $branch = 0, array $branches = []): string
     {
+        $c = $pg['counts'];
+        $card = static fn (string $label, int $n, string $cls = ''): string => '<div class="fm-mini ' . $cls . '"><span><span class="muted small">' . fe($label) . '</span><strong>' . $n . '</strong></span></div>';
         $html = '<div class="row"><h2>Pindah stok</h2>' . (fm_can($user, 'transfer.request') ? '<a class="btn" href="inventory.php?view=transfer_new">+ Minta stok</a>' : '') . '</div>'
-            . '<nav class="fm-filter"><a href="inventory.php?view=transfers"' . ($status === null ? ' class="is-on"' : '') . '>Semua</a>';
+            . '<div class="fm-mini-stats fm-inv-stats">' . $card('Perlu tindakan saya', (int) $c['todo']) . $card('Permintaan (Diminta)', (int) $c['requested']) . $card('Dalam perjalanan', (int) $c['shipped']) . '</div>';
+        $opts = '<option value="">Semua status</option><option value="todo"' . ($status === 'todo' ? ' selected' : '') . '>Perlu tindakan saya</option>';
         foreach (FmTransfers::STATUSES as $k => $label) {
-            $html .= '<a href="inventory.php?view=transfers&amp;status=' . fe($k) . '"' . ($status === $k ? ' class="is-on"' : '') . '>' . fe($label) . '</a>';
+            $opts .= '<option value="' . fe($k) . '"' . ($status === $k ? ' selected' : '') . '>' . fe($label) . '</option>';
         }
-        $html .= '</nav>';
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $b) {
+            $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        }
+        $filtered = $status !== null || $q !== '' || $branch > 0;
+        $html .= '<form method="get" action="inventory.php" class="filters" data-fm-auto><input type="hidden" name="view" value="transfers">'
+            . '<input type="search" name="q" placeholder="Cari no., tiket, item, cawangan atau staf" maxlength="60" value="' . fe($q) . '">'
+            . '<select name="status" aria-label="Status">' . $opts . '</select><select name="branch" aria-label="Cawangan">' . $bo . '</select><button type="submit">Tapis</button>'
+            . ($filtered ? '<a class="btn ghost" href="inventory.php?view=transfers">Reset</a>' : '') . '</form>';
+        $rows = $pg['rows'];
         if (!$rows) {
-            return $html . '<p class="muted">Tiada pindahan.</p>';
+            return $html . '<p class="muted">' . ($filtered ? 'Tiada pindahan sepadan.' : 'Tiada pindahan.') . '</p>';
         }
-        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Item</th><th>Diminta oleh</th><th>Status</th><th></th></tr></thead><tbody>';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-tr-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Item</th><th>Nota / tiket</th><th>Diminta oleh</th><th>Status</th><th></th></tr></thead><tbody>';
         foreach ($rows as $t) {
             $acts = FmTransfers::actions($user, $t);
-            $todo = in_array('ship', $acts, true) ? 'Perlu dihantar' : (in_array('receive', $acts, true) ? 'Perlu disahkan' : '');
-            $html .= '<tr><td><a class="fm-tno" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($t['transfer_no']) . '</a><span class="muted small">' . fe(substr((string) $t['requested_at'], 0, 16)) . '</span></td>'
-                . '<td>' . fe($t['from_name']) . '</td><td>' . fe($t['to_name']) . '</td><td>' . (int) $t['line_count'] . ' item · ' . (int) $t['units'] . ' unit</td>'
-                . '<td>' . fe($t['requested_name']) . '</td><td>' . self::tstatus((string) $t['status']) . ((int) $t['diff_lines'] > 0 ? ' <span class="fm-pill fm-bad">Beza</span>' : '') . '</td>'
+            $todo = in_array('ship', $acts, true) ? 'Hantar / Tolak' : (in_array('receive', $acts, true) ? 'Sahkan terima' : '');
+            $names = (string) ($t['item_names'] ?? '');
+            $html .= '<tr><td data-label="No."><a class="fm-tno" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($t['transfer_no']) . '</a><span class="muted small">' . fe(substr((string) $t['requested_at'], 0, 16)) . '</span></td>'
+                . '<td data-label="Dari">' . fe($t['from_name']) . '</td><td data-label="Ke">' . fe($t['to_name']) . '</td>'
+                . '<td data-label="Item">' . (int) $t['line_count'] . ' item · ' . (int) $t['units'] . ' unit' . ($names !== '' ? '<span class="muted small">' . fe(mb_strimwidth($names, 0, 70, '…')) . '</span>' : '') . '</td>'
+                . '<td data-label="Nota">' . (($t['note'] ?? '') !== '' ? fe(mb_strimwidth((string) $t['note'], 0, 90, '…')) : '<span class="muted">–</span>') . '</td>'
+                . '<td data-label="Diminta oleh">' . fe($t['requested_name']) . '</td><td data-label="Status">' . self::tstatus((string) $t['status']) . ((int) $t['diff_lines'] > 0 ? ' <span class="fm-pill fm-bad">Beza</span>' : '') . '</td>'
                 . '<td>' . ($todo !== '' ? '<a class="btn" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($todo) . '</a>' : '') . '</td></tr>';
         }
-        return $html . '</tbody></table></div>';
+        $html .= '</tbody></table></div>';
+        $keep = array_filter(['view' => 'transfers', 'q' => $q, 'status' => $status ?? '', 'branch' => $branch > 0 ? (string) $branch : ''], static fn ($v) => $v !== '');
+        $html .= '<div class="row">';
+        foreach ([-1 => 'Sebelum', 1 => 'Seterusnya'] as $step => $label) {
+            $p = (int) $pg['page'] + $step;
+            if ($p >= 1 && $p <= (int) $pg['pages']) {
+                $html .= '<a class="btn ghost" href="inventory.php?' . fe(http_build_query($keep + ['page' => $p])) . '">' . $label . '</a>';
+            }
+        }
+        return $html . '<span>Halaman ' . (int) $pg['page'] . ' dari ' . (int) $pg['pages'] . ' (' . (int) $pg['total'] . ' pindahan)</span></div>';
     }
 
     /** Langkah 1: pilih cawangan; langkah 2: pilih item & kuantiti. */
