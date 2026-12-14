@@ -747,8 +747,6 @@ final class FmRepairPages
             . $cell('Telefon', ($phoneRaw !== '' ? '<a class="fm-paycall" href="tel:' . fe($phoneRaw) . '">' . fe($phoneRaw) . '</a>' : '-') . ($waLink !== null ? ' <a class="fm-paywa" href="' . fe($waLink) . '" target="_blank" rel="noopener">WA</a>' : ''))
             . $cell('Peranti', fe(trim((string) $r['device_brand'] . ' ' . (string) $r['device_model'])))
             . $cell('Kerosakan', fe(mb_strimwidth((string) $r['issue'], 0, 60, '…')))
-            . $cell('Status', self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . ' ' . fe(FmRepair::STATUSES[$r['status']] ?? ''))
-            . $cell('Cawangan', fe((string) ($r['branch_name'] ?? '')))
             . '</div>' . ($hasPayForm ? '<label class="fm-pc-note">Nota bayaran<input type="text" name="note" form="fm-payform" maxlength="255" placeholder="Letak catatan di sini (pilihan)"></label>' : '') . '</section>';
         $left = $cust . '<section class="panel fm-card fm-pd-parts"><div class="fm-section-head"><h3>Butiran alat ganti</h3></div>'
             . '<table class="fm-pd-table"><thead><tr><th>No</th><th>Item</th><th class="num">RM/PC</th><th class="num">Qty</th></tr></thead><tbody>' . $rows . '</tbody></table>'
