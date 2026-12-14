@@ -451,25 +451,58 @@ final class FmSuppliers
         fm_require($u,'parts.receive');
         return $this->db->query('SELECT name FROM fm_v2_suppliers ORDER BY name')->fetchAll(PDO::FETCH_COLUMN);
     }
-    public function directory(array $u): array {
+    public function directory(array $u,string $q=''): array {
         fm_require($u,'supplier.manage');
-        return $this->db->query('SELECT name,contact_name,phone,email,address FROM fm_v2_suppliers ORDER BY name LIMIT 200')->fetchAll();
+        $q=mb_substr(trim($q),0,80);
+        if($q==='') return $this->db->query('SELECT id,name,contact_name,phone,email,address FROM fm_v2_suppliers ORDER BY name LIMIT 200')->fetchAll();
+        $like='%'.addcslashes($q,'\\%_').'%';
+        $s=$this->db->prepare('SELECT id,name,contact_name,phone,email,address FROM fm_v2_suppliers WHERE name LIKE ? OR contact_name LIKE ? OR phone LIKE ? OR email LIKE ? OR address LIKE ? ORDER BY name LIMIT 200');
+        $s->execute([$like,$like,$like,$like,$like]);
+        return $s->fetchAll();
     }
-    public function create(array $u,array $input): array {
+    public function find(array $u,int $id): ?array {
         fm_require($u,'supplier.manage');
+        $s=$this->db->prepare('SELECT id,name,contact_name,phone,email,address FROM fm_v2_suppliers WHERE id=?');
+        $s->execute([$id]);
+        return $s->fetch()?:null;
+    }
+    /** @return array{0:array<string,string>,1:string} cleaned values and error text */
+    private function clean(array $input): array {
         $v=[];
         foreach(['name'=>80,'contact_name'=>80,'phone'=>40,'email'=>120,'address'=>255] as $key=>$max){
             $v[$key]=is_string($input[$key]??null)?trim($input[$key]):'';
-            if(mb_strlen($v[$key])>$max) return ['ok'=>false,'error'=>'Maklumat melebihi had aksara.'];
+            if(mb_strlen($v[$key])>$max) return [$v,'Maklumat melebihi had aksara.'];
         }
-        if($v['name']==='') return ['ok'=>false,'error'=>'Nama supplier diperlukan.'];
-        if($v['email']!==''&&!filter_var($v['email'],FILTER_VALIDATE_EMAIL)) return ['ok'=>false,'error'=>'Alamat emel tidak sah.'];
-        $normalized=mb_strtolower(preg_replace('/\s+/u',' ',$v['name'])??$v['name']);
+        if($v['name']==='') return [$v,'Nama supplier diperlukan.'];
+        if($v['email']!==''&&!filter_var($v['email'],FILTER_VALIDATE_EMAIL)) return [$v,'Alamat emel tidak sah.'];
+        return [$v,''];
+    }
+    private static function key(string $name): string {
+        return hash('sha256',mb_strtolower(preg_replace('/\s+/u',' ',$name)??$name));
+    }
+    public function create(array $u,array $input): array {
+        fm_require($u,'supplier.manage');
+        [$v,$err]=$this->clean($input);
+        if($err!=='') return ['ok'=>false,'error'=>$err];
         try{
-            $this->db->prepare('INSERT INTO fm_v2_suppliers (name,name_key,contact_name,phone,email,address,created_by) VALUES (?,?,?,?,?,?,?)')->execute([$v['name'],hash('sha256',$normalized),$v['contact_name'],$v['phone'],$v['email'],$v['address'],$u['id']]);
+            $this->db->prepare('INSERT INTO fm_v2_suppliers (name,name_key,contact_name,phone,email,address,created_by) VALUES (?,?,?,?,?,?,?)')->execute([$v['name'],self::key($v['name']),$v['contact_name'],$v['phone'],$v['email'],$v['address'],$u['id']]);
             return ['ok'=>true,'name'=>$v['name']];
         } catch(PDOException $e) {
             if(($e->errorInfo[1]??0)===1062) return ['ok'=>false,'error'=>'Supplier ini sudah berdaftar.'];
+            throw $e;
+        }
+    }
+    /** Invois lama menyimpan nama sebagai teks, jadi ubah nama tidak mengubah invois yang sudah direkodkan. */
+    public function update(array $u,int $id,array $input): array {
+        fm_require($u,'supplier.manage');
+        if($id<1||!$this->find($u,$id)) return ['ok'=>false,'error'=>'Supplier tidak ditemui.'];
+        [$v,$err]=$this->clean($input);
+        if($err!=='') return ['ok'=>false,'error'=>$err];
+        try{
+            $this->db->prepare('UPDATE fm_v2_suppliers SET name=?,name_key=?,contact_name=?,phone=?,email=?,address=? WHERE id=?')->execute([$v['name'],self::key($v['name']),$v['contact_name'],$v['phone'],$v['email'],$v['address'],$id]);
+            return ['ok'=>true,'name'=>$v['name']];
+        } catch(PDOException $e) {
+            if(($e->errorInfo[1]??0)===1062) return ['ok'=>false,'error'=>'Nama supplier ini sudah digunakan.'];
             throw $e;
         }
     }
