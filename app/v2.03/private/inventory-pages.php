@@ -653,7 +653,13 @@ final class FmInventoryPages
     }
 
     /** Langkah 1: pilih cawangan; langkah 2: pilih item & kuantiti. */
-    public static function transferNew(array $user, string $csrf, array $branches, int $from, int $to, array $items, string $error = ''): string
+    /**
+     * V2.23.1 Minta stok: carian item + paging 10 satu halaman. Kuantiti yang sudah ditaip dibawa antara halaman/carian
+     * sebagai input tersembunyi q[id] (borang yang sama dihantar semula dengan butang "browse"), jadi tiada yang hilang.
+     * @param array{rows:list<array<string,mixed>>,page:int,pages:int,total:int}|array{} $pg
+     * @param array<int,int> $sel part_id => kuantiti yang sudah dipilih (Reset carian: butang browse=reset)
+     */
+    public static function transferNew(array $user, string $csrf, array $branches, int $from, int $to, array $pg, string $error = '', string $sq = '', array $sel = [], string $note = ''): string
     {
         $owner = FmRepair::isAdmin($user);
         $own = (int) ($user['branch_id'] ?? 0);
@@ -677,20 +683,47 @@ final class FmInventoryPages
             $html .= '<label class="grow">Hantar ke<input value="' . fe($name) . '" disabled></label>';
         }
         $html .= '<button type="submit" class="ghost">Tunjuk item</button></form>';
-        if ($from <= 0 || ($owner && $to <= 0)) {
+        if ($from <= 0 || ($owner && $to <= 0) || !isset($pg['rows'])) {
             return $html;
         }
-        if (!$items) {
+        if ($pg['total'] === 0 && $sq === '' && !$sel) {
             return $html . '<p class="muted">Tiada item aktif di cawangan itu.</p>';
         }
-        $html .= '<form method="post" action="inventory.php" class="panel fm-card">' . self::act('request', 0) . self::hidden($csrf)
-            . '<input type="hidden" name="from" value="' . $from . '"><input type="hidden" name="to" value="' . $to . '">'
-            . '<table class="fm-list"><thead><tr><th>Item</th><th>Tersedia di pengirim</th><th>Kuantiti diminta</th></tr></thead><tbody>';
-        foreach ($items as $it) {
-            $html .= '<tr><td><strong>' . fe($it['name']) . '</strong><span class="muted small">' . fe($it['sku']) . '</span></td><td>' . (int) $it['available'] . '</td>'
-                . '<td><input class="fm-qty" type="number" min="0" max="100000" name="q[' . (int) $it['id'] . ']" placeholder="0" aria-label="Kuantiti ' . fe($it['name']) . '"></td></tr>';
+        $page = (int) $pg['page'];
+        $pages = (int) $pg['pages'];
+        $onPage = [];
+        foreach ($pg['rows'] as $it) {
+            $onPage[(int) $it['id']] = true;
         }
-        return $html . '</tbody></table><label>Nota (pilihan)<input name="note" maxlength="255"></label><button type="submit" class="fm-big-btn">Hantar permintaan</button></form>';
+        $sel = array_filter($sel, static fn (int $q): bool => $q > 0);
+        $html .= '<form method="post" action="inventory.php" class="panel fm-card fm-transfer-pick">' . self::act('request', 0) . self::hidden($csrf)
+            . '<input type="hidden" name="from" value="' . $from . '"><input type="hidden" name="to" value="' . $to . '">'
+            . '<div class="filters"><input type="search" name="sq" maxlength="60" placeholder="Cari nama, kod atau brand item" value="' . fe($sq) . '" aria-label="Cari item">'
+            . '<button type="submit" name="browse" value="1" class="ghost" formnovalidate>Cari</button>'
+            . ($sq !== '' ? '<button type="submit" name="browse" value="reset" class="ghost" formnovalidate>Reset</button>' : '') . '</div>';
+        // Pilihan di halaman/carian lain dibawa sebagai input tersembunyi.
+        foreach ($sel as $pid => $qty) {
+            if (!isset($onPage[$pid])) {
+                $html .= '<input type="hidden" name="q[' . (int) $pid . ']" value="' . (int) $qty . '">';
+            }
+        }
+        $picked = count($sel);
+        $html .= '<p class="muted small">' . (int) $pg['total'] . ' item' . ($sq !== '' ? ' dijumpai' : ' tersedia') . ' · Dipilih: <strong>' . $picked . '</strong> item (' . array_sum($sel) . ' unit)</p>';
+        if (!$pg['rows']) {
+            $html .= '<p class="muted">Tiada item sepadan dengan carian.</p>';
+        } else {
+            $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Tersedia di pengirim</th><th>Kuantiti diminta</th></tr></thead><tbody>';
+            foreach ($pg['rows'] as $it) {
+                $id = (int) $it['id'];
+                $html .= '<tr><td><strong>' . fe($it['name']) . '</strong><span class="muted small">' . fe($it['sku']) . '</span></td><td>' . (int) $it['available'] . '</td>'
+                    . '<td><input class="fm-qty" type="number" min="0" max="100000" name="q[' . $id . ']" placeholder="0"' . (isset($sel[$id]) ? ' value="' . (int) $sel[$id] . '"' : '') . ' aria-label="Kuantiti ' . fe($it['name']) . '"></td></tr>';
+            }
+            $html .= '</tbody></table></div>';
+        }
+        $html .= '<nav class="fm-pager">' . ($page > 1 ? '<button type="submit" name="browse" value="' . ($page - 1) . '" class="btn ghost" formnovalidate>&lsaquo; Sebelum</button>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
+            . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . '</span>'
+            . ($page < $pages ? '<button type="submit" name="browse" value="' . ($page + 1) . '" class="btn ghost" formnovalidate>Seterusnya &rsaquo;</button>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>';
+        return $html . '<label>Nota (pilihan)<input name="note" maxlength="255" value="' . fe($note) . '"></label><button type="submit" class="fm-big-btn">Hantar permintaan</button></form>';
     }
 
     public static function transfer(array $user, array $t, array $items, string $csrf, string $error = ''): string

@@ -77,6 +77,33 @@ final class FmTransfers
         return $st->fetchAll();
     }
 
+    public const SOURCE_PER_PAGE = 10;
+    /**
+     * Item di cawangan pengirim yang ada stok tersedia, dengan carian dan paging 10 satu halaman.
+     * @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int}
+     */
+    public function sourceItemsPage(array $user, int $fromBranch, string $search = '', int $page = 1): array
+    {
+        fm_require($user, 'transfer.request');
+        $avail = 'p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
+        $where = "p.branch_id = ? AND p.active = 1 AND it.active = 1 AND ({$avail}) > 0";
+        $params = [$fromBranch];
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') {
+            $where .= ' AND (it.name LIKE ? OR it.sku LIKE ? OR it.brand LIKE ? OR it.barcode = ?)';
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            array_push($params, $like, $like, $like, $search);
+        }
+        $c = $this->db->prepare('SELECT COUNT(*) FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE ' . $where);
+        $c->execute($params);
+        $total = (int) $c->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::SOURCE_PER_PAGE));
+        $page = min(max(1, $page), $pages);
+        $st = $this->db->prepare("SELECT p.id, it.sku, it.name, {$avail} AS available FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where} ORDER BY it.name, p.id LIMIT " . self::SOURCE_PER_PAGE . ' OFFSET ' . (($page - 1) * self::SOURCE_PER_PAGE));
+        $st->execute($params);
+        return ['rows' => $st->fetchAll(), 'page' => $page, 'pages' => $pages, 'total' => $total];
+    }
+
     /**
      * Minta stok. Staff/admin minta untuk cawangan sendiri; owner pilih kedua-dua cawangan.
      * @param array<int,int> $lines part_id => kuantiti
