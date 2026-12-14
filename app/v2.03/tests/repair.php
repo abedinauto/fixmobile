@@ -79,7 +79,7 @@ check('picker rejected hides price control', !str_contains(FmRepairPages::partPi
 check('picker list mode', str_contains(FmRepairPages::partPicker($owner,$ticket,[],$catalog,'fake','list','',1),'fm-picker-list'));
 check('picker forbidden controls', !str_contains(FmRepairPages::partPicker(['role'=>'owner','active'=>0],$ticket,[],$catalog,'fake','grid','',1),'<form'));
 check('picker closed controls', !str_contains(FmRepairPages::partPicker($owner,array_replace($ticket,['status'=>'collected']),[],$catalog,'fake','grid','',1),'<form'));
-check('picker URL clamps layout and page', FmRepairPages::pickerUrl(3,'bad','a&b',999) === 'repair.php?id=3&focus=parts&layout=grid&q=a%26b&pg=500');
+check('picker URL clamps layout and page', FmRepairPages::pickerUrl(3,'bad','a&b',99999) === 'repair.php?id=3&focus=parts&layout=grid&q=a%26b&pg=2000');
 $smart = FmRepairPages::smartStatus($owner,$ticket,'fake-csrf');
 check('smart status uses real allowed transitions', str_contains($smart,'value="ready"') && str_contains($smart,'value="waiting_parts"') && str_contains($smart,'value="rejected"') && !str_contains($smart,'value="collected"'));
 check('smart status safe labels and csrf', !str_contains($smart,'<script>') && str_contains($smart,'fake-csrf') && str_contains($smart,'name="expected" value="repairing"'));
@@ -112,7 +112,7 @@ $cleanup = static function () use ($db): void {
     foreach (["UPDATE fm_v2_repairs SET parent_id = NULL WHERE branch_id IN ($br)", "DELETE FROM fm_v2_repair_assignments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))",
               "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_passcode_views WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($rp)",
               "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($rp)", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
-              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku IN ('LCD-A54', 'BAT-B', 'X1') AND id NOT IN (SELECT item_id FROM fm_v2_parts)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
+              "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku LIKE 'ZZ-PK-%' AND id NOT IN (SELECT item_id FROM fm_v2_parts)", "DELETE FROM fm_v2_items WHERE sku IN ('LCD-A54', 'BAT-B', 'X1') AND id NOT IN (SELECT item_id FROM fm_v2_parts)", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_rep\\_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Ujian%'", "DELETE FROM fm_v2_service_packages WHERE name LIKE 'ZZ %'"] as $sql) $db->exec($sql);
 };
 $cleanup();
@@ -169,6 +169,15 @@ check('manager tambah alat ganti', $p1['ok'] === true);
 $p2 = $psvc->create($admin, ['sku' => 'BAT-B', 'name' => 'Bateri B', 'price' => '80', 'qty' => '5', 'branch_id' => (string) $B2]);
 check('SKU pendua ditolak', $psvc->create($mgr, ['sku' => 'LCD-A54', 'name' => 'x'])['ok'] === false);
 check('skop stok: staff A nampak stok A sahaja', count($psvc->list($a)) === 1 && count(array_filter($psvc->list($admin), fn ($p) => in_array((int) $p['branch_id'], [$B1, $B2], true))) === 2);
+for ($i = 1; $i <= 14; $i++) {
+    $db->prepare('INSERT INTO fm_v2_items (sku, name, cost_sen, price_sen) VALUES (?, ?, 100, 200)')->execute([sprintf('ZZ-PK-%02d', $i), sprintf('ZZ Pickpage %02d', $i)]);
+    $db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty) VALUES (?, ?, 1)')->execute([$B1, (int) $db->lastInsertId()]);
+}
+$pc1 = $svc->pickerCatalog($a, $idA, 'ZZ Pickpage', 1); $pc2 = $svc->pickerCatalog($a, $idA, 'ZZ Pickpage', 2);
+check('picker 12 item satu halaman', FmRepair::PICKER_PAGE_SIZE === 12 && count($pc1['rows']) === 12 && $pc1['more'] === true && $pc1['total'] === 14 && $pc1['pages'] === 2 && count($pc2['rows']) === 2 && $pc2['more'] === false);
+check('picker carian tapis jumlah', $svc->pickerCatalog($a, $idA, 'ZZ-PK-03', 1)['total'] === 1);
+$ph = FmRepairPages::partPicker($a, $svc->find($a, $idA), [], $pc1, 'tok', 'list', 'ZZ Pickpage', 1);
+check('picker pager: halaman X dari Y, kekal layout dan carian', str_contains($ph, 'Halaman 1 dari 2 (14 item)') && str_contains($ph, 'layout=list') && str_contains($ph, 'q=ZZ%20Pickpage') && str_contains($ph, 'pg=2'));
 check('alat ganti cawangan lain ditolak', $svc->addPart($a, $idA, $p2['id'], 1)['ok'] === false);
 check('tambah alat ganti ke tiket', $svc->addPart($a, $idA, $p1['id'], 2)['ok']);
 $qty = static fn (int $id): int => (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = {$id}")->fetchColumn();

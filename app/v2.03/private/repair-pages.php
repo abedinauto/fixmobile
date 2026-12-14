@@ -119,7 +119,7 @@ final class FmRepairPages
 
     public static function pickerUrl(int $id, string $layout = 'grid', string $q = '', int $page = 1): string
     {
-        return 'repair.php?' . http_build_query(['id'=>$id, 'focus'=>'parts', 'layout'=>$layout === 'list' ? 'list' : 'grid', 'q'=>$q, 'pg'=>max(1, min(500, $page))], '', '&', PHP_QUERY_RFC3986);
+        return 'repair.php?' . http_build_query(['id'=>$id, 'focus'=>'parts', 'layout'=>$layout === 'list' ? 'list' : 'grid', 'q'=>$q, 'pg'=>max(1, min(FmRepair::PICKER_MAX_PAGE, $page))], '', '&', PHP_QUERY_RFC3986);
     }
 
     public static function partPicker(array $u, array $r, array $selected, array $catalog, string $csrf, string $layout, string $q, int $page, string $error = ''): string
@@ -127,7 +127,7 @@ final class FmRepairPages
         if (!fm_can($u, 'repair.parts') || in_array($r['status'], FmRepair::FINAL, true)) return '<p class="error">Tiket tidak boleh dikemas kini.</p>';
         $id = (int) $r['id'];
         $layout = $layout === 'list' ? 'list' : 'grid';
-        $page = max(1, min(500, $page));
+        $page = max(1, min(FmRepair::PICKER_MAX_PAGE, $page));
         $keep = '<input type="hidden" name="back" value="picker"><input type="hidden" name="layout" value="' . fe($layout) . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '">';
         $url = static fn(string $mode, int $pg): string => fe(self::pickerUrl($id, $mode, $q, $pg));
         $h = '<div class="fm-picker"><div class="fm-picker-head"><div><a class="fm-back" href="repair.php">&larr; Tiket aktif</a><h2>Pilih alat ganti</h2><p class="muted small">' . fe($r['ticket_no']) . ' · ' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</p></div><div class="fm-picker-branch"><span class="muted small">Cawangan tiket</span><strong>' . fe($r['branch_name']) . '</strong></div></div>'
@@ -155,7 +155,7 @@ final class FmRepairPages
         if (!$catalog['rows']) $h .= '<p class="muted">Tiada item dijumpai.</p>';
         $h .= '</div><nav class="fm-picker-pages" aria-label="Halaman katalog">';
         if ($page > 1) $h .= '<a class="fm-back" href="' . $url($layout, $page - 1) . '">&larr; Sebelum</a>';
-        $h .= '<span class="muted small">Halaman ' . $page . '</span>';
+        $h .= '<span class="muted small">Halaman ' . $page . (isset($catalog['pages']) ? ' dari ' . (int) $catalog['pages'] : '') . (isset($catalog['total']) ? ' (' . (int) $catalog['total'] . ' item)' : '') . '</span>';
         if (!empty($catalog['more'])) $h .= '<a class="btn ghost" href="' . $url($layout, $page + 1) . '">Seterusnya &rarr;</a>';
         $h .= '</nav></section><aside class="fm-picker-cart" aria-label="Item dipilih"><h3>Item dipilih</h3><p class="muted small">' . fe($r['customer_name']) . ' · ' . fe($r['ticket_no']) . '</p>';
         $total = 0; $units = 0;

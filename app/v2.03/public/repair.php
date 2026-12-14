@@ -151,7 +151,7 @@ try {
         if (in_array($do, ['part_add','part_remove','part_price'], true) && post_str('back') === 'picker') {
             $layout = post_str('layout') === 'list' ? 'list' : 'grid';
             $q = mb_substr(post_str('q'), 0, 60);
-            $pg = max(1, min(500, (int) post_str('pg')));
+            $pg = max(1, min(FmRepair::PICKER_MAX_PAGE, (int) post_str('pg')));
             if (!$res['ok']) repair_picker($u, $svc, $id, $layout, $q, $pg, $res['error'] ?? 'Ralat.');
             redirect(FmRepairPages::pickerUrl($id, $layout, $q, $pg));
         }
@@ -170,7 +170,7 @@ try {
             repair_print($svc, $r, $kind);
         }
         if (get_str('focus', 12) === 'status') repair_status($u, $svc, (int) $_GET['id'], get_str('back', 10), get_str('g', 20), '', [], get_str('q'));
-        if (get_str('focus', 12) === 'parts') repair_picker($u, $svc, (int) $_GET['id'], get_str('layout', 10), get_str('q'), max(1, min(500, (int) get_str('pg', 4))));
+        if (get_str('focus', 12) === 'parts') repair_picker($u, $svc, (int) $_GET['id'], get_str('layout', 10), get_str('q'), max(1, min(FmRepair::PICKER_MAX_PAGE, (int) get_str('pg', 4))));
         repair_show($u, $svc, (int)$_GET['id'], '', null, get_str('focus', 12) === 'payment');
     }
     if ($view === 'new') repair_form($u, $svc, get_str('phone', 20));
