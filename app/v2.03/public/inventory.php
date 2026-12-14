@@ -142,11 +142,21 @@ try {
                 http_response_code(422);
                 inv_page($u, 'Stok Rosak', FmInventoryPages::rosak($u, $p->defectPage($u), ['q' => '', 'branch' => 0], $svc->branches($u), csrf(), (string) ($res['error'] ?? 'Ralat.'), false, $do === 'rosak_new' ? $input : []), 'rosak');
             case 'request':
-                $res = $t->request($u, q_int($_POST, 'from'), q_int($_POST, 'to'), q_map(), q_str($_POST, 'note', 255));
+                $from = q_int($_POST, 'from');
+                $to = FmRepair::isAdmin($u) ? q_int($_POST, 'to') : (int) ($u['branch_id'] ?? 0);
+                $sq = q_str($_POST, 'sq', 60);
+                $browse = q_str($_POST, 'browse', 6);
+                if ($browse !== '') {
+                    // Carian / tukar halaman: papar semula dengan kuantiti yang sudah ditaip dikekalkan (tiada permintaan dihantar).
+                    fm_require($u, 'transfer.request');
+                    if ($browse === 'reset') { $sq = ''; $browse = '1'; }
+                    $ok = $from > 0 && $to > 0 && $from !== $to;
+                    inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, $to, $ok ? $t->sourceItemsPage($u, $from, $sq, max(1, q_int(['b' => $browse], 'b'))) : [], '', $sq, q_map(), q_str($_POST, 'note', 255)), 'transfers');
+                }
+                $res = $t->request($u, $from, q_int($_POST, 'to'), q_map(), q_str($_POST, 'note', 255));
                 if (!$res['ok']) {
                     http_response_code(422);
-                    $from = q_int($_POST, 'from');
-                    inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, q_int($_POST, 'to'), $from > 0 ? $t->sourceItems($u, $from) : [], $res['error']), 'transfers');
+                    inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, q_int($_POST, 'to'), $from > 0 ? $t->sourceItemsPage($u, $from, $sq, 1) : [], $res['error'], $sq, q_map(), q_str($_POST, 'note', 255)), 'transfers');
                 }
                 redirect('inventory.php?transfer=' . $res['id']);
             case 'ship':
@@ -221,7 +231,7 @@ try {
         $from = q_int($_GET, 'from');
         $to = FmRepair::isAdmin($u) ? q_int($_GET, 'to') : (int) ($u['branch_id'] ?? 0);
         $ok = $from > 0 && $to > 0 && $from !== $to;
-        inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, $to, $ok ? $t->sourceItems($u, $from) : [], ($from > 0 && $from === $to) ? 'Cawangan pengirim dan penerima mesti berbeza.' : ''), 'transfers');
+        inv_page($u, 'Minta stok', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, $to, $ok ? $t->sourceItemsPage($u, $from, q_str($_GET, 'sq', 60), max(1, q_int($_GET, 'page'))) : [], ($from > 0 && $from === $to) ? 'Cawangan pengirim dan penerima mesti berbeza.' : '', q_str($_GET, 'sq', 60)), 'transfers');
     }
     $pg = $p->inventoryPage($u, $f);
     $f['page'] = $pg['page'];
