@@ -172,20 +172,36 @@ final class FmRepairPages
         $h .= '<span class="muted small">Halaman ' . $page . (isset($catalog['pages']) ? ' dari ' . (int) $catalog['pages'] : '') . (isset($catalog['total']) ? ' (' . (int) $catalog['total'] . ' item)' : '') . '</span>';
         if (!empty($catalog['more'])) $h .= '<a class="btn ghost" href="' . $url($layout, $page + 1) . '">Seterusnya &rarr;</a>';
         $h .= '</nav></section><aside class="fm-picker-cart" aria-label="Item dipilih"><h3>Item dipilih</h3><p class="muted small">' . fe($r['customer_name']) . ' · ' . fe($r['ticket_no']) . '</p>';
-        $total = 0; $units = 0;
+        $total = 0; $units = 0; $no = 0;
+        $canCharge = fm_can($u, 'repair.charge') && $r['status'] !== 'rejected';
+        $canEdit = fm_can($u, 'repair.parts') && !in_array($r['status'], ['collected', 'cancelled', 'rejected'], true);
         foreach ($selected as $p) {
+            $no++;
             $n = (int) $p['qty'];
+            $rp = (int) $p['id'];
             $sum = $n * (int) $p['unit_price_sen'];
             $units += $n; $total += $sum;
-            $priceForm = '';
-            if (fm_can($u, 'repair.charge') && $r['status'] !== 'rejected') {
-                $priceForm = '<form class="fm-picker-price-edit" method="post" action="repair.php">' . self::act('part_price', $id) . self::hidden($csrf) . $keep
-                    . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><label>Harga unit (RM)<input type="number" name="unit_price" min="0" max="9999999.99" step="0.01" required value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '"></label><button type="submit" class="ghost">Simpan harga</button></form>';
-            }
-            $h .= '<div class="fm-picker-line"><div><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . $n . ' unit × ' . self::m((int) $p['unit_price_sen']) . '</span><span class="muted small">' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span><b>' . self::m($sum) . '</b>' . $priceForm . '</div><form method="post" action="repair.php">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form></div>';
+            $w = (int) ($p['line_warranty'] ?? $p['item_warranty'] ?? $p['warranty_months'] ?? 0);
+            $fid = 'fm-pl-' . $rp;
+            $wsel = '<select name="warranty" form="' . $fid . '" aria-label="Waranti ' . fe($p['name']) . '"' . ($canEdit ? '' : ' disabled') . '>';
+            if (!isset(FmRepair::LINE_WARRANTY[$w])) $wsel .= '<option value="' . $w . '" selected>' . $w . ' bulan</option>';
+            foreach (FmRepair::LINE_WARRANTY as $wv => $wl) $wsel .= '<option value="' . $wv . '"' . ($w === $wv ? ' selected' : '') . '>' . $wl . '</option>';
+            $wsel .= '</select>';
+            $priceIn = $canCharge && $canEdit
+                ? '<input type="number" name="unit_price" form="' . $fid . '" min="0" max="9999999.99" step="0.01" required value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga unit ' . fe($p['name']) . '">'
+                : '<span class="fm-pl-static">' . number_format((int) $p['unit_price_sen'] / 100, 2) . '</span>';
+            $qtyIn = $canEdit && (int) $p['deducted'] === 0
+                ? '<input type="number" name="qty" form="' . $fid . '" min="1" max="100000" step="1" required value="' . $n . '" inputmode="numeric" aria-label="Kuantiti ' . fe($p['name']) . '">'
+                : '<span class="fm-pl-static">' . $n . '</span>';
+            $h .= '<div class="fm-pl-row"><span class="fm-pl-no">' . $no . '</span><div class="fm-pl-name"><strong>' . fe($p['name']) . '</strong><span class="muted small">' . fe($p['sku']) . ' · ' . ((int) $p['deducted'] === 1 ? 'Stok ditolak' : 'Stok ditempah') . '</span></div>'
+                . ($canEdit ? '<form method="post" action="repair.php" class="fm-pl-del">' . self::act('part_remove', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . $rp . '"><button type="submit" class="ghost" aria-label="Buang ' . fe($p['name']) . '" title="Buang item">×</button></form>' : '')
+                . '<div class="fm-pl-fields"><label><span>Waranti</span>' . $wsel . '</label><label><span>Harga (RM)</span>' . $priceIn . '</label><label><span>Qty</span>' . $qtyIn . '</label></div>'
+                . '<div class="fm-pl-sum"><span class="muted small">' . $n . ' × ' . self::m((int) $p['unit_price_sen']) . '</span><b>' . self::m($sum) . '</b>'
+                . ($canEdit ? '<form method="post" action="repair.php" id="' . $fid . '" class="fm-pl-form" data-fm-pl>' . self::act('part_line', $id) . self::hidden($csrf) . $keep . '<input type="hidden" name="rp" value="' . $rp . '"><button type="submit" class="ghost">Simpan</button></form>' : '')
+                . '</div></div>';
         }
         if (!$selected) $h .= '<p class="muted">Belum ada item dipilih.</p>';
-        return $h . '<div class="fm-picker-total"><span>' . $units . ' unit</span><strong>' . self::m($total) . '</strong></div><p class="muted small">Tambah atau Buang terus menyimpan perubahan. Jumlah alat ganti sahaja; upah dan bayaran di detail tiket.</p><a class="btn fm-picker-done" href="repair.php">Selesai · Tiket aktif</a><a class="fm-picker-detail" href="repair.php?id=' . $id . '">Lihat detail tiket</a></aside></div></div>';
+        return $h . '<div class="fm-picker-total"><span>' . $units . ' unit</span><strong>' . self::m($total) . '</strong></div><p class="muted small">Tambah atau Buang terus menyimpan perubahan; tukar Waranti, Harga atau Qty dan perubahan disimpan sendiri. Jumlah alat ganti sahaja; upah dan bayaran di detail tiket.</p><a class="btn fm-picker-done" href="repair.php">Selesai · Tiket aktif</a><a class="fm-picker-detail" href="repair.php?id=' . $id . '">Lihat detail tiket</a></aside></div></div>';
     }
 
     public static function boardParts(array $user, array $r): string

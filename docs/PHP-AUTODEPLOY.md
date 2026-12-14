@@ -75,3 +75,7 @@ No new public files. Adds `sql/testing-defect.sql` (never run by the runner): on
 ## V2.19.5 Stor Utama runner update
 
 No new public files. Adds `sql/testing-store.sql` (never run by the runner): inserts the branch `Stor Utama` (only if missing) and a qty-0 stock row for every existing item there. Safe to run twice. Import via phpMyAdmin after `testing-item-master.sql` and `testing-defect.sql`, then reinstall the runner (`grep -c testing-store.sql ~/fixmobile-deploy/sync-php.sh` = 1), `--check`, `--apply`, restore cron.
+
+## V2.28 Waranti item pada tiket runner update
+
+No new runtime files. Adds `sql/testing-part-warranty.sql` (never run by the runner): one nullable column `fm_v2_repair_parts.warranty_months` (NULL = follow the item's own warranty). The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the column read-only. Order: stop cron, import the SQL via phpMyAdmin, reinstall the runner by hand and confirm `grep -c testing-part-warranty.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`, restore cron.

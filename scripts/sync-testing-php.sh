@@ -68,9 +68,15 @@ actual_sql=$(for s in $(git ls-tree -r --name-only "$release" "$base/sql/" | sor
 # Permit the previous approved schema for rollback, or exactly the reviewed stock-intake schema.
 expected_intake_sql=$(printf '%s\n' "$expected_sql" "6fc2039c5a6f49a739f5ff2380f7f16b106a3cf4e5d3e954e667a74d49652dc9  testing-purchase-invoices.sql" | sort -k2)
 expected_supplier_sql=$(printf '%s\n' "$expected_intake_sql" "c263b69e48fba9af25046e55e6600fa2dd770785875ca525924fd7290b615782  testing-suppliers.sql" | sort -k2)
+expected_partwarranty_sql=$(printf '%s\n' "$expected_supplier_sql" "2eaca187847ac88c317f5674e08e8c7986437317bfe35f7968271ac9c9a6a0f5  testing-part-warranty.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
-if [[ "$actual_sql" == "$expected_supplier_sql" ]]; then
+partwarranty_schema=0
+if [[ "$actual_sql" == "$expected_partwarranty_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+elif [[ "$actual_sql" == "$expected_supplier_sql" ]]; then
   intake_schema=1
   supplier_schema=1
 elif [[ "$actual_sql" == "$expected_intake_sql" ]]; then
@@ -117,6 +123,10 @@ fi
 # Supplier migration must already be applied manually; validate without modifying data.
 if (( supplier_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,name,name_key,contact_name,phone,email,address,created_by,created_at FROM fm_v2_suppliers LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_suppliers\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); $s=$p->query("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_suppliers\" AND INDEX_NAME=\"uq_fm_supplier_name\" AND NON_UNIQUE=0"); if($s->fetchColumn()!=="name_key") throw new RuntimeException("unique key"); echo "SUPPLIER DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"SUPPLIER DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Part-line warranty column must already be applied manually; validate without modifying data.
+if (( partwarranty_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT warranty_months FROM fm_v2_repair_parts LIMIT 0"); echo "PART WARRANTY DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"PART WARRANTY DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

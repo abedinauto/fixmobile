@@ -456,3 +456,35 @@
     }
   });
 })();
+
+// V2.28 Item dipilih: tukar Waranti / Harga / Qty terus disimpan (butang Simpan kekal tanpa JS).
+(function () {
+  var forms = document.querySelectorAll('form[data-fm-pl]');
+  if (!forms.length) return;
+  for (var i = 0; i < forms.length; i++) {
+    var b = forms[i].querySelector('button[type="submit"]');
+    if (b) b.hidden = true;
+    forms[i].addEventListener('submit', function (e) {
+      var f = e.currentTarget;
+      if (f.getAttribute('data-fm-busy') === '1') { e.preventDefault(); return; }
+      f.setAttribute('data-fm-busy', '1');
+      var row = f.closest('.fm-pl-row');
+      if (row) row.classList.add('is-busy');
+    });
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    var f = t && t.form;
+    if (!f || !f.hasAttribute('data-fm-pl')) return;
+    if (t.validity && !t.validity.valid) { t.reportValidity(); return; }
+    if (f.requestSubmit) f.requestSubmit(); else f.submit();
+  });
+  window.addEventListener('pageshow', function () {
+    var busy = document.querySelectorAll('.fm-pl-row.is-busy');
+    for (var j = 0; j < busy.length; j++) {
+      busy[j].classList.remove('is-busy');
+      var f = busy[j].querySelector('form[data-fm-pl]');
+      if (f) f.removeAttribute('data-fm-busy');
+    }
+  });
+})();
