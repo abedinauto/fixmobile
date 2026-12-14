@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// V2.23.1 Minta stok: carian + paging 15 + kuantiti dibawa antara halaman. Data rekaan "ZZ Pick", dibuang semula.
+// V2.23.1 Minta stok: carian + paging 10 + kuantiti dibawa antara halaman. Data rekaan "ZZ Pick", dibuang semula.
 ob_start();
 require dirname(__DIR__) . '/private/inventory.php';
 require_once dirname(__DIR__) . '/private/inventory-pages.php';
@@ -25,7 +25,7 @@ try {
     $staff = ['id' => (int) $db->lastInsertId(), 'role' => 'staff', 'branch_id' => $to, 'active' => 1];
     $ids = [];
     $ins = $db->prepare('INSERT INTO fm_v2_parts(branch_id,item_id,qty) VALUES(?,?,?)');
-    for ($i = 1; $i <= 38; $i++) {
+    for ($i = 1; $i <= 23; $i++) {
         $db->prepare('INSERT INTO fm_v2_items(sku,name,cost_sen,price_sen,brand) VALUES(?,?,100,200,?)')->execute([sprintf('ZZ-PICK-%02d', $i), sprintf('ZZ Pick Item %02d', $i), $i % 2 ? 'BrandOdd' : 'BrandEven']);
         $ins->execute([$from, (int) $db->lastInsertId(), 5]);
         $ids[$i] = (int) $db->lastInsertId();
@@ -35,9 +35,9 @@ try {
     $ins->execute([$from, (int) $db->lastInsertId(), 0]);
     $t = new FmTransfers($db);
     $p1 = $t->sourceItemsPage($staff, $from, 'ZZ Pick', 1); $p2 = $t->sourceItemsPage($staff, $from, 'ZZ Pick', 2); $p3 = $t->sourceItemsPage($staff, $from, 'ZZ Pick', 3); $p9 = $t->sourceItemsPage($staff, $from, 'ZZ Pick', 9);
-    tc('Paging 15 item satu halaman', count($p1['rows']) === 15 && count($p2['rows']) === 15 && count($p3['rows']) === 8 && $p1['total'] === 38 && $p1['pages'] === 3 && $p9['page'] === 3);
+    tc('Paging 10 item satu halaman', count($p1['rows']) === 10 && count($p2['rows']) === 10 && count($p3['rows']) === 3 && $p1['total'] === 23 && $p1['pages'] === 3 && $p9['page'] === 3);
     tc('Item tanpa stok tidak dipaparkan', !array_filter($p1['rows'] + $p2['rows'] + $p3['rows'], static fn($r) => $r['sku'] === 'ZZ-PICK-99'));
-    tc('Carian ikut kod/brand/nama', $t->sourceItemsPage($staff, $from, 'ZZ-PICK-07')['total'] === 1 && $t->sourceItemsPage($staff, $from, 'BrandOdd')['total'] === 19 && $t->sourceItemsPage($staff, $from, 'tiada-padanan')['total'] === 0);
+    tc('Carian ikut kod/brand/nama', $t->sourceItemsPage($staff, $from, 'ZZ-PICK-07')['total'] === 1 && $t->sourceItemsPage($staff, $from, 'BrandOdd')['total'] === 12 && $t->sourceItemsPage($staff, $from, 'tiada-padanan')['total'] === 0);
     $branches = [['id' => $from, 'name' => 'ZZ Pick Dari'], ['id' => $to, 'name' => 'ZZ Pick Ke']];
     // Pilihan pada halaman 1 (id 1) dan halaman 3 (id 23) dibawa ke halaman 2
     $sel = [$p1['rows'][0]['id'] => 3, $p3['rows'][2]['id'] => 4];
