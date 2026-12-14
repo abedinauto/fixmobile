@@ -174,7 +174,7 @@ for ($i = 1; $i <= 17; $i++) {
     $db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty) VALUES (?, ?, 1)')->execute([$B1, (int) $db->lastInsertId()]);
 }
 $pc1 = $svc->pickerCatalog($a, $idA, 'ZZ Pickpage', 1); $pc2 = $svc->pickerCatalog($a, $idA, 'ZZ Pickpage', 2);
-check('picker 15 item satu halaman', FmRepair::PICKER_PAGE_SIZE === 15 && count($pc1['rows']) === 15 && $pc1['more'] === true && $pc1['total'] === 17 && $pc1['pages'] === 2 && count($pc2['rows']) === 2 && $pc2['more'] === false);
+check('picker 12 item satu halaman', FmRepair::PICKER_PAGE_SIZE === 12 && count($pc1['rows']) === 12 && $pc1['more'] === true && $pc1['total'] === 17 && $pc1['pages'] === 2 && count($pc2['rows']) === 5 && $pc2['more'] === false);
 check('picker carian tapis jumlah', $svc->pickerCatalog($a, $idA, 'ZZ-PK-03', 1)['total'] === 1);
 $ph = FmRepairPages::partPicker($a, $svc->find($a, $idA), [], $pc1, 'tok', 'list', 'ZZ Pickpage', 1);
 check('picker pager: halaman X dari Y, kekal layout dan carian', str_contains($ph, 'Halaman 1 dari 2 (17 item)') && str_contains($ph, 'layout=list') && str_contains($ph, 'q=ZZ%20Pickpage') && str_contains($ph, 'pg=2'));
