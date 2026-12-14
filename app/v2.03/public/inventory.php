@@ -92,7 +92,7 @@ try {
                 $res=$sup->create($u,$input);
                 if($res['ok']) redirect('inventory.php?view=purchase_new');
                 http_response_code(422);
-                inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->directory($u),$input,$res['error']),'suppliers');
+                inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u),$input,$res['error']),'suppliers');
             case 'supplier_update':
                 $res=$sup->update($u,$id,$input);
                 if($res['ok']) redirect('inventory.php?view=supplier_new');
@@ -187,7 +187,7 @@ try {
         inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($buy->stockHistory($u,$hf),$hf,$svc->branches($u)),'stock_history');
     }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
-    if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->directory($u,$sq),[],'',$sq),'suppliers'); }
+    if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }
     if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
     if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u),$sup->names($u)),'purchases'); }
     if ($view === 'new') {

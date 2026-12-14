@@ -55,17 +55,27 @@ final class FmInventoryPages
         return '<div class="fm-item-grid"><label>Nama supplier<input name="name" maxlength="80" required value="'.$v['name'].'"></label><label>Nama contact person<input name="contact_name" maxlength="80" value="'.$v['contact_name'].'"></label><label>No. telefon / WhatsApp<input name="phone" type="tel" maxlength="40" value="'.$v['phone'].'"></label><label>Emel<input name="email" type="email" maxlength="120" value="'.$v['email'].'"></label><label class="fm-span4">Alamat<textarea name="address" maxlength="255">'.$v['address'].'</textarea></label></div>';
     }
 
-    public static function supplierForm(string $csrf,array $rows,array $old=[],string $error='',string $q=''): string
+    public static function supplierForm(string $csrf,array $pg,array $old=[],string $error='',string $q=''): string
     {
+        $rows=$pg['rows'];
         $v=static function(array $src,string $k):string{ return fe(is_string($src[$k]??null)?$src[$k]:''); };
         $f=[]; foreach(['name','contact_name','phone','email','address'] as $k) $f[$k]=$v($old,$k);
         $add='<details class="panel fm-card"'.($error!==''?' open':'').'><summary><strong>+ Tambah supplier baru</strong></summary><form method="post" action="inventory.php">'.self::hidden($csrf).'<input type="hidden" name="do" value="supplier_create">'.self::supplierFields($f).'<button type="submit">Simpan Supplier</button></form></details>';
-        $html='<div class="row"><h2>Supplier ('.count($rows).')</h2><a class="fm-back" href="inventory.php?view=purchase_new">Kembali ke Tambah Stok</a></div>'
+        $html='<div class="row"><h2>Supplier ('.(int)$pg['total'].')</h2><a class="fm-back" href="inventory.php?view=purchase_new">Kembali ke Tambah Stok</a></div>'
             .($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
             .'<form method="get" action="inventory.php" class="panel fm-card"><input type="hidden" name="view" value="supplier_new"><div class="fm-item-grid"><label class="fm-span2">Cari supplier<input name="sq" maxlength="80" placeholder="Nama, contact, telefon, emel atau alamat" value="'.fe($q).'"></label></div><button type="submit">Cari</button>'.($q!==''?' <a href="inventory.php?view=supplier_new">Reset</a>':'').'</form>'
             .'<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama supplier</th><th>Contact person</th><th>Telefon</th><th>Emel</th><th>Alamat</th><th>Tindakan</th></tr></thead><tbody>';
         foreach($rows as $r) $html.='<tr><td>'.fe($r['name']).'</td><td>'.fe($r['contact_name']).'</td><td>'.fe($r['phone']).'</td><td>'.fe($r['email']).'</td><td>'.fe($r['address']).'</td><td><a href="inventory.php?view=supplier_edit&amp;sid='.(int)$r['id'].'">Ubah</a></td></tr>';
-        return $html.(!$rows?'<tr><td colspan="6">Tiada supplier'.($q!==''?' dijumpai':' berdaftar').'.</td></tr>':'').'</tbody></table></div><p class="muted small">Paparan sehingga 200 supplier. Menukar nama tidak mengubah invois yang sudah direkodkan.</p>'.$add;
+        return $html.(!$rows?'<tr><td colspan="6">Tiada supplier'.($q!==''?' dijumpai':' berdaftar').'.</td></tr>':'').'</tbody></table></div><p class="muted small">Menukar nama tidak mengubah invois yang sudah direkodkan.</p>'.self::supplierPager($pg,$q).$add;
+    }
+
+    private static function supplierPager(array $pg,string $q): string
+    {
+        $page=(int)$pg['page'];$pages=(int)$pg['pages'];
+        $url=static fn(int $n):string=>'inventory.php?'.http_build_query(array_filter(['view'=>'supplier_new','sq'=>$q,'page'=>$n>1?$n:null],static fn($x)=>$x!==null&&$x!==''));
+        return '<nav class="fm-pager">'.($page>1?'<a class="btn ghost" href="'.fe($url($page-1)).'">&lsaquo; Sebelum</a>':'<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
+            .'<span class="muted small">Halaman '.$page.' dari '.$pages.' ('.(int)$pg['total'].' supplier)</span>'
+            .($page<$pages?'<a class="btn ghost" href="'.fe($url($page+1)).'">Seterusnya &rsaquo;</a>':'<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>').'</nav>';
     }
 
     public static function supplierEdit(string $csrf,array $row,string $error=''): string
