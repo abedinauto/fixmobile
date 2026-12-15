@@ -834,8 +834,12 @@ final class FmInventoryPages
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '');
         $steps = [['Diminta', $t['requested_name'], $t['requested_at']], ['Dihantar', $t['shipped_name'], $t['shipped_at']], ['Diterima', $t['received_name'], $t['received_at']]];
         $html .= '<ol class="fm-steps">';
-        foreach ($steps as [$label, $who, $when]) {
-            $html .= '<li class="' . ($when !== null ? 'done' : '') . '"><strong>' . fe($label) . '</strong><span class="muted small">' . ($when !== null ? fe($who . ' · ' . substr((string) $when, 0, 16)) : 'Belum') . '</span></li>';
+        $stc = ['requested' => 'st-req', 'shipped' => 'st-ship', 'received' => 'st-recv'];
+        $end = ['rejected' => 'st-bad', 'cancelled' => 'st-off'][(string) $t['status']] ?? '';
+        foreach ($steps as $i => [$label, $who, $when]) {
+            $cls = $when !== null ? 'done ' . array_values($stc)[$i] : '';
+            if ($i === 0 && $end !== '') { $cls = 'done ' . $end; }
+            $html .= '<li class="' . $cls . '"><strong>' . fe($label) . '</strong><span class="muted small">' . ($when !== null ? fe($who . ' · ' . substr((string) $when, 0, 16)) : 'Belum') . '</span></li>';
         }
         $html .= '</ol>' . ($t['note'] !== null ? '<p class="muted">Nota permintaan: ' . fe($t['note']) . '</p>' : '')
             . ($t['closed_note'] !== null ? '<p class="fm-notice">' . fe(($t['status'] === 'received' ? 'Nota penerimaan: ' : 'Sebab: ') . $t['closed_note']) . '</p>' : '');
