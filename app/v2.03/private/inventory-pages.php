@@ -87,7 +87,7 @@ final class FmInventoryPages
             . ($done ? '<p class="fm-ok-note" role="status">Berjaya disimpan.</p>' : '')
             . '<div class="fm-mini-stats fm-inv-stats"><div class="fm-mini"><span><span class="muted small">Unit rosak</span><strong class="fm-defect">' . (int) $pg['units'] . '</strong></span></div>'
             . '<div class="fm-mini"><span><span class="muted small">Item rosak</span><strong>' . (int) $pg['items'] . '</strong></span></div>'
-            . '<div class="fm-mini"><span><span class="muted small">Rekod cawangan</span><strong>' . (int) $pg['total'] . '</strong></span></div></div>'
+            . '<div class="fm-mini"><span><span class="muted small">Rekod cawangan</span><strong>' . (int) $pg['records'] . '</strong></span></div></div>'
             . '<form class="filters" method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="rosak"><input type="search" name="q" placeholder="Cari nama, kod atau brand" maxlength="60" value="' . fe($f['q'] ?? '') . '">';
         if ($owner) {
             $b = ['' => 'Semua cawangan'];
@@ -97,48 +97,57 @@ final class FmInventoryPages
             $html .= self::select('branch', $b, (string) ($f['branch'] ?? ''));
         }
         $html .= '<button type="submit">Tapis</button>' . (($f['q'] ?? '') !== '' || !empty($f['branch']) ? ' <a class="btn ghost" href="inventory.php?view=rosak">Reset</a>' : '') . '</form>'
-            . '<div class="fm-table-wrap"><table class="fm-list fm-rosak-table"><thead><tr><th>Bil</th><th>Item</th><th>Cawangan</th><th class="fm-num">Rosak</th><th>Sebab terakhir</th>' . ($manage ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
+            . '<div class="fm-table-wrap"><table class="fm-list fm-rosak-table"><thead><tr><th>Bil</th><th>Item</th><th class="fm-num">Rosak</th><th>Cawangan</th></tr></thead><tbody>';
         $n = ($pg['page'] - 1) * FmParts::DEFECT_PER_PAGE;
         foreach ($pg['rows'] as $r) {
             $n++;
-            $id = (int) $r['id'];
-            $qty = (int) $r['defect_qty'];
-            $isStore = (string) $r['branch_name'] === FmParts::STORE_NAME;
+            $iid = (int) $r['item_id'];
             $meta = array_filter([(string) $r['sku'], FmParts::CATEGORIES[$r['category']] ?? '', (string) ($r['brand'] ?? '')], static fn ($x) => $x !== '');
-            $when = '';
-            if (!empty($r['last_at'])) {
-                try {
-                    $when = (new DateTimeImmutable((string) $r['last_at']))->format('d/m/Y');
-                } catch (Throwable) {
-                    $when = '';
+            $list = '';
+            $codes = [];
+            foreach ($pg['branches'][$iid] ?? [] as $br) {
+                $id = (int) $br['id'];
+                $qty = (int) $br['defect_qty'];
+                $isStore = (string) $br['branch_name'] === FmParts::STORE_NAME;
+                $when = '';
+                if (!empty($br['last_at'])) {
+                    try {
+                        $when = (new DateTimeImmutable((string) $br['last_at']))->format('d/m/Y');
+                    } catch (Throwable) {
+                        $when = '';
+                    }
                 }
+                $reason = $br['last_note'] !== null && $br['last_note'] !== '' ? fe((string) $br['last_note']) . ($when !== '' ? ' <span class="muted small">' . fe($when) . '</span>' : '') : '<span class="muted">–</span>';
+                $act = '';
+                if ($manage) {
+                    $hid = self::hidden($csrf) . '<input type="hidden" name="id" value="' . $id . '">';
+                    $act = '<details class="fm-rosak-actin"><summary class="btn ghost">Tindakan</summary>'
+                        . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_off">' . $hid . '<h4>Hapus kira</h4>'
+                        . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label>'
+                        . '<label>Sebab' . $reasonSelect('reason', FmParts::WRITEOFF_REASONS, '') . '</label>'
+                        . '<label>Butiran (jika Lain-lain)<input name="other" maxlength="150"></label><button type="submit" class="ghost">Hapus kira</button></form>'
+                        . ($isStore ? '' : '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_main">' . $hid . '<h4>Hantar ke ' . fe(FmParts::STORE_NAME) . '</h4>'
+                            . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label><button type="submit" class="ghost">Hantar ke ' . fe(FmParts::STORE_NAME) . '</button></form>')
+                        . '</details>';
+                }
+                $codes[] = FmParts::branchCode((string) $br['branch_name']);
+                $list .= '<div class="fm-rosak-brrow"><div class="fm-rosak-brhead"><span><b>' . fe(FmParts::branchCode((string) $br['branch_name'])) . '</b> <span class="muted">' . fe((string) $br['branch_name']) . '</span></span>'
+                    . '<span class="fm-num fm-defect">' . $qty . '</span><span class="small">' . $reason . '</span></div>' . $act . '</div>';
             }
-            $reason = $r['last_note'] !== null && $r['last_note'] !== '' ? fe((string) $r['last_note']) . ($when !== '' ? '<br><span class="muted small">' . fe($when) . '</span>' : '') : '<span class="muted">–</span>';
-            $actions = '';
-            if ($manage) {
-                $hid = self::hidden($csrf) . '<input type="hidden" name="id" value="' . $id . '">';
-                $actions = '<td data-label="Tindakan"><details class="fm-rosak-act" data-fm-rosak-title="' . fe((string) $r['name'] . ' · ' . FmParts::branchCode((string) $r['branch_name'])) . '"><summary class="btn ghost">Tindakan</summary>'
-                    . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_off">' . $hid . '<h4>Hapus kira</h4>'
-                    . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label>'
-                    . '<label>Sebab' . $reasonSelect('reason', FmParts::WRITEOFF_REASONS, '') . '</label>'
-                    . '<label>Butiran (jika Lain-lain)<input name="other" maxlength="150"></label><button type="submit" class="ghost">Hapus kira</button></form>'
-                    . ($isStore ? '' : '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_main">' . $hid . '<h4>Hantar ke ' . fe(FmParts::STORE_NAME) . '</h4>'
-                        . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label><button type="submit" class="ghost">Hantar ke ' . fe(FmParts::STORE_NAME) . '</button></form>')
-                    . '</details></td>';
-            }
+            $cnt = (int) $r['branch_count'];
+            $branchCell = '<details class="fm-rosak-br" data-fm-rosak-title="' . fe((string) $r['name']) . ' · ' . $cnt . ' cawangan"><summary class="btn ghost">' . $cnt . ' cawangan</summary>' . $list . '</details>';
             $html .= '<tr><td data-label="Bil">' . $n . '</td>'
-                . '<td data-label="Item"><a href="inventory.php?id=' . (int) $r['item_id'] . '">' . fe((string) $r['name']) . '</a><br><span class="muted small">' . fe(implode(' · ', $meta)) . '</span></td>'
-                . '<td data-label="Cawangan"><span>' . fe(FmParts::branchCode((string) $r['branch_name'])) . '<br><span class="muted small">' . fe((string) $r['branch_name']) . '</span></span></td>'
-                . '<td data-label="Rosak" class="fm-num fm-defect">' . $qty . '</td><td data-label="Sebab terakhir"><span>' . $reason . '</span></td>' . $actions . '</tr>';
+                . '<td data-label="Item"><a href="inventory.php?id=' . (int) $iid . '">' . fe((string) $r['name']) . '</a><br><span class="muted small">' . fe(implode(' · ', $meta)) . '</span></td>'
+                . '<td data-label="Rosak" class="fm-num fm-defect">' . (int) $r['defect_qty'] . '</td><td data-label="Cawangan">' . $branchCell . '</td></tr>';
         }
-        $html .= !$pg['rows'] ? '<tr><td colspan="' . ($manage ? 6 : 5) . '">Tiada stok rosak' . ((($f['q'] ?? '') !== '' || !empty($f['branch'])) ? ' dijumpai' : '') . '.</td></tr>' : '';
+        $html .= !$pg['rows'] ? '<tr><td colspan="4">Tiada stok rosak' . ((($f['q'] ?? '') !== '' || !empty($f['branch'])) ? ' dijumpai' : '') . '.</td></tr>' : '';
         $html .= '</tbody></table></div>';
         $keep = array_filter(['view' => 'rosak', 'q' => (string) ($f['q'] ?? ''), 'branch' => !empty($f['branch']) ? (string) (int) $f['branch'] : ''], static fn ($x) => $x !== '');
         $url = static fn (int $page): string => 'inventory.php?' . http_build_query($keep + ($page > 1 ? ['page' => $page] : []));
         $page = (int) $pg['page'];
         $pages = (int) $pg['pages'];
         $html .= '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
-            . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . (int) $pg['total'] . ' rekod)</span>'
+            . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . (int) $pg['total'] . ' item)</span>'
             . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>';
         if ($manage) {
             $opts = '<option value="">Pilih cawangan</option>';

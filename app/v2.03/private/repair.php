@@ -1768,8 +1768,9 @@ final class FmParts
     }
 
     /**
-     * V2.23 halaman Stok Rosak: satu baris setiap item+cawangan yang ada unit rosak, 10 satu halaman.
-     * @return array{rows:list<array<string,mixed>>,page:int,pages:int,total:int,units:int,items:int}
+     * V2.50 halaman Stok Rosak: satu baris setiap ITEM (jumlah rosak semua cawangan), 10 item satu halaman.
+     * 'branches' = baris rosak setiap cawangan bagi item di halaman itu (untuk pop-up cawangan).
+     * @return array{rows:list<array<string,mixed>>,branches:array<int,list<array<string,mixed>>>,page:int,pages:int,total:int,units:int,items:int,records:int}
      */
     public function defectPage(array $user, array $f = []): array
     {
@@ -1787,17 +1788,27 @@ final class FmParts
             $params[] = (int) $f['branch'];
         }
         $base = ' FROM ' . self::FROM . ' JOIN fm_v2_branches b ON b.id = p.branch_id WHERE ' . $where;
-        $sum = $this->db->prepare('SELECT COUNT(*), COALESCE(SUM(p.defect_qty), 0), COUNT(DISTINCT p.item_id)' . $base);
+        $sum = $this->db->prepare('SELECT COUNT(DISTINCT p.item_id), COALESCE(SUM(p.defect_qty), 0), COUNT(*)' . $base);
         $sum->execute($params);
-        [$total, $units, $items] = array_map('intval', $sum->fetch(PDO::FETCH_NUM));
+        [$total, $units, $records] = array_map('intval', $sum->fetch(PDO::FETCH_NUM));
         $pages = max(1, (int) ceil($total / self::DEFECT_PER_PAGE));
         $page = min(max(1, (int) ($f['page'] ?? 1)), $pages);
-        $last = "(SELECT %s FROM fm_v2_part_movements m WHERE m.part_id = p.id AND m.reason IN ('defect', 'defect_from_br') ORDER BY m.id DESC LIMIT 1)";
-        $st = $this->db->prepare('SELECT p.id, p.branch_id, p.item_id, p.defect_qty, it.sku, it.name, it.brand, it.category, b.name AS branch_name, '
-            . sprintf($last, 'm.note') . ' AS last_note, ' . sprintf($last, 'm.created_at') . ' AS last_at'
-            . $base . ' ORDER BY it.name, (b.name = \'' . self::STORE_NAME . '\') DESC, b.name, p.id LIMIT ' . self::DEFECT_PER_PAGE . ' OFFSET ' . (($page - 1) * self::DEFECT_PER_PAGE));
+        $st = $this->db->prepare('SELECT p.item_id, it.sku, it.name, it.brand, it.category, SUM(p.defect_qty) AS defect_qty, COUNT(*) AS branch_count' . $base
+            . ' GROUP BY p.item_id, it.sku, it.name, it.brand, it.category ORDER BY it.name, p.item_id LIMIT ' . self::DEFECT_PER_PAGE . ' OFFSET ' . (($page - 1) * self::DEFECT_PER_PAGE));
         $st->execute($params);
-        return ['rows' => $st->fetchAll(), 'page' => $page, 'pages' => $pages, 'total' => $total, 'units' => $units, 'items' => $items];
+        $rows = $st->fetchAll();
+        $branches = [];
+        if ($rows) {
+            $ids = array_map(static fn (array $r): int => (int) $r['item_id'], $rows);
+            $last = "(SELECT %s FROM fm_v2_part_movements m WHERE m.part_id = p.id AND m.reason IN ('defect', 'defect_from_br') ORDER BY m.id DESC LIMIT 1)";
+            $bs = $this->db->prepare('SELECT p.id, p.branch_id, p.item_id, p.defect_qty, b.name AS branch_name, ' . sprintf($last, 'm.note') . ' AS last_note, ' . sprintf($last, 'm.created_at') . ' AS last_at'
+                . $base . ' AND p.item_id IN (' . implode(',', $ids) . ') ORDER BY (b.name = \'' . self::STORE_NAME . '\') DESC, b.name, p.id');
+            $bs->execute($params);
+            foreach ($bs->fetchAll() as $r) {
+                $branches[(int) $r['item_id']][] = $r;
+            }
+        }
+        return ['rows' => $rows, 'branches' => $branches, 'page' => $page, 'pages' => $pages, 'total' => $total, 'units' => $units, 'items' => $total, 'records' => $records];
     }
 
     /** Catat rosak baharu ikut kod/barcode item dalam satu cawangan (sebab daripada senarai). @return array{ok:bool,error?:string} */

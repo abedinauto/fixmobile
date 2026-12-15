@@ -598,25 +598,26 @@
   })(ds[j]);
 })();
 
-// V2.49 Stok Rosak: butang Tindakan buka pop-up (borang dipindah ke <dialog>). Tanpa JS kekal panel <details> biasa.
+// V2.49/V2.50 Stok Rosak: butang (Tindakan / N cawangan) buka pop-up; kandungan <details> dipindah ke <dialog>. Tanpa JS kekal panel <details>.
 (function () {
   if (typeof HTMLDialogElement === 'undefined') return;
-  var dets = document.querySelectorAll('details.fm-rosak-act');
+  var dets = document.querySelectorAll('details.fm-rosak-act, details.fm-rosak-br');
   for (var i = 0; i < dets.length; i++) (function (det) {
     var sum = det.querySelector('summary');
-    var forms = det.querySelectorAll('form');
-    if (!sum || !forms.length) return;
+    if (!sum || det.children.length < 2) return;
     var d = document.createElement('dialog');
-    d.className = 'fm-modal fm-rosak-modal';
+    d.className = 'fm-modal fm-rosak-modal' + (det.className.indexOf('fm-rosak-br') >= 0 ? ' fm-rosak-brmodal' : '');
     var head = document.createElement('div');
     head.className = 'fm-section-head';
     var h = document.createElement('h3');
-    h.textContent = det.getAttribute('data-fm-rosak-title') || 'Tindakan stok rosak';
+    h.textContent = det.getAttribute('data-fm-rosak-title') || 'Stok rosak';
     var x = document.createElement('button');
     x.type = 'button'; x.className = 'ghost'; x.textContent = 'Tutup';
     x.addEventListener('click', function () { d.close(); });
     head.appendChild(h); head.appendChild(x); d.appendChild(head);
-    for (var k = 0; k < forms.length; k++) d.appendChild(forms[k]);
+    var kids = [];
+    for (var k = 0; k < det.children.length; k++) if (det.children[k] !== sum) kids.push(det.children[k]);
+    for (var m = 0; m < kids.length; m++) d.appendChild(kids[m]);
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
     det.parentNode.appendChild(d);
     sum.addEventListener('click', function (e) { e.preventDefault(); d.showModal(); });

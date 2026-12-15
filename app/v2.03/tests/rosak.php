@@ -43,8 +43,8 @@ try {
     try { $p->defectBySku($staff, $a, 'ZZ-ROS-1', 1, 'Skrin pecah', ''); rc('Staf tidak boleh catat rosak', false); } catch (FmForbidden) { rc('Staf tidak boleh catat rosak', true); }
 
     $pg = $p->defectPage($o, ['q' => 'ZZ Rosak']);
-    rc('Senarai rosak: 2 rekod, 6 unit', $pg['total'] === 2 && $pg['units'] === 6 && $pg['items'] === 1 && count($pg['rows']) === 2);
-    rc('Senarai ikut sebab terakhir', (string) array_values(array_filter($pg['rows'], static fn($r) => (int) $r['id'] === $pa))[0]['last_note'] === 'Lain-lain: jatuh');
+    rc('Senarai rosak: satu baris setiap item (1 item, 2 cawangan, 6 unit)', $pg['total'] === 1 && $pg['units'] === 6 && $pg['items'] === 1 && $pg['records'] === 2 && count($pg['rows']) === 1 && (int) $pg['rows'][0]['defect_qty'] === 6 && (int) $pg['rows'][0]['branch_count'] === 2 && count($pg['branches'][(int) $pg['rows'][0]['item_id']]) === 2);
+    rc('Senarai ikut sebab terakhir', (string) array_values(array_filter($pg['branches'][(int) $pg['rows'][0]['item_id']], static fn($r) => (int) $r['id'] === $pa))[0]['last_note'] === 'Lain-lain: jatuh');
     rc('Skop cawangan: staf B nampak B sahaja', $p->defectPage($staffB, ['q' => 'ZZ Rosak'])['total'] === 1 && $p->defectPage($staff, ['q' => 'ZZ Rosak', 'branch' => $b])['total'] === 0);
     rc('Tapis cawangan owner', $p->defectPage($o, ['q' => 'ZZ Rosak', 'branch' => $b])['total'] === 1);
 
@@ -54,7 +54,7 @@ try {
         $ins->execute([$a, $iid, 5, 1]);
     }
     $p1 = $p->defectPage($o, ['q' => 'ZZ Rosak']); $p2 = $p->defectPage($o, ['q' => 'ZZ Rosak', 'page' => 2]); $p9 = $p->defectPage($o, ['q' => 'ZZ Rosak', 'page' => 9]);
-    rc('Paging 10 satu halaman', count($p1['rows']) === 10 && $p1['pages'] === 2 && $p1['total'] === 13 && count($p2['rows']) === 3 && $p9['page'] === 2);
+    rc('Paging 10 satu halaman', count($p1['rows']) === 10 && $p1['pages'] === 2 && $p1['total'] === 12 && $p1['records'] === 13 && count($p2['rows']) === 2 && $p9['page'] === 2);
 
     rc('Hantar rosak ke Stor Utama', $p->defectToStore($o, $pb, 2)['ok'] && $val($pb, 'defect_qty') === 1 && $val($ps, 'defect_qty') === 2);
     rc('Hantar lebih daripada rosak ditolak', !$p->defectToStore($o, $pb, 5)['ok'] && $val($pb, 'defect_qty') === 1);

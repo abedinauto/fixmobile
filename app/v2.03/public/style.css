@@ -694,3 +694,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 }
 @media(min-width:900px){.fm-rosak-page .fm-rosak-table td .small{display:inline}.fm-rosak-page .fm-rosak-table td a{font-weight:600}}
 @media(min-width:900px){.fm-rosak-page .fm-rosak-act{margin:0}.fm-rosak-page .fm-rosak-table td{padding:1px 10px}.fm-rosak-page .fm-rosak-act>summary{height:24px;line-height:16px;padding:3px 12px}.fm-rosak-page .fm-inv-stats .fm-mini{padding:3px 14px}.fm-rosak-page .fm-inv-stats{margin:0 0 6px}.fm-rosak-page form.filters{margin:0 0 6px}.fm-rosak-page .row{margin:0 0 4px}.fm-rosak-page .fm-pager{margin:4px 0}.fm-rosak-page .fm-rosak-new{margin-top:4px;padding:6px 14px}.fm-rosak-page .fm-back{padding:5px 14px;font-size:13px}}
+
+/* V2.50 Stok Rosak satu baris setiap item; pop-up cawangan */
+.fm-rosak-brmodal{width:min(760px,96vw)}.fm-rosak-brrow{border-top:1px solid var(--line);padding:8px 0}.fm-rosak-brhead{display:grid;grid-template-columns:minmax(0,1.3fr) 60px minmax(0,1.6fr);gap:10px;align-items:center}.fm-rosak-brhead .fm-num{text-align:right;font-weight:700}.fm-rosak-actin{margin-top:6px}.fm-rosak-actin>summary{display:inline-block;cursor:pointer;list-style:none;padding:3px 12px;font-size:12px}.fm-rosak-actin>summary::-webkit-details-marker{display:none}.fm-rosak-actin form{display:grid;gap:6px;margin-top:8px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;min-width:240px}.fm-rosak-actin h4{margin:0}
+.fm-rosak-br{min-width:0}.fm-rosak-br>summary{display:inline-block;cursor:pointer;list-style:none;padding:3px 12px;font-size:12px}.fm-rosak-br>summary::-webkit-details-marker{display:none}
+@media(max-width:700px){.fm-rosak-brhead{grid-template-columns:1fr auto}.fm-rosak-brhead .small{grid-column:1/-1}}
+@media(min-width:900px){.fm-rosak-page .fm-rosak-br{margin:0}.fm-rosak-page .fm-rosak-br>summary{height:24px;line-height:16px;padding:3px 12px;border-radius:9px}}
