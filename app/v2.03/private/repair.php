@@ -459,7 +459,7 @@ final class FmRepair
     /** @return list<array<string,mixed>> */
     public function parts(int $repairId): array
     {
-        $st = $this->db->prepare('SELECT rp.*, it.sku, it.name, it.warranty_months AS item_warranty, COALESCE(rp.warranty_months, it.warranty_months) AS line_warranty, p.qty AS stock_qty, IF(rp.deducted = 1, p.qty, p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0)) AS left_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
+        $st = $this->db->prepare('SELECT rp.*, it.sku, it.barcode, it.name, it.warranty_months AS item_warranty, COALESCE(rp.warranty_months, it.warranty_months) AS line_warranty, p.qty AS stock_qty, IF(rp.deducted = 1, p.qty, p.qty - COALESCE((SELECT SUM(x.qty) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0), 0)) AS left_qty FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
         $st->execute([$repairId]);
         return $st->fetchAll();
     }
