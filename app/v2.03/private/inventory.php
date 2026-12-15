@@ -482,7 +482,7 @@ final class FmPurchases
         $ids=array_values(array_unique(array_map(static fn(array $r):int=>(int)$r['purchase_id'],array_filter($rows,static fn(array $r):bool=>$r['purchase_id']!==null))));
         if($ids){
             $in=implode(',',array_fill(0,count($ids),'?'));
-            $q=$this->db->prepare("SELECT l.invoice_id,p.id AS part_id,it.sku,it.name,m.qty_change FROM fm_v2_purchase_lines l JOIN fm_v2_part_movements m ON m.id=l.movement_id JOIN fm_v2_parts p ON p.id=l.part_id JOIN fm_v2_items it ON it.id=p.item_id WHERE l.invoice_id IN ($in) AND m.qty_change>0 ORDER BY l.id");
+            $q=$this->db->prepare("SELECT l.invoice_id,p.id AS part_id,it.sku,it.name,m.qty_change,l.qty,l.invoice_cost_sen FROM fm_v2_purchase_lines l JOIN fm_v2_part_movements m ON m.id=l.movement_id JOIN fm_v2_parts p ON p.id=l.part_id JOIN fm_v2_items it ON it.id=p.item_id WHERE l.invoice_id IN ($in) AND m.qty_change>0 ORDER BY l.id");
             $q->execute($ids);
             foreach($q->fetchAll() as $l)$lines[(int)$l['invoice_id']][]=$l;
         }

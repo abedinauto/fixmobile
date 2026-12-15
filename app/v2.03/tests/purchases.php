@@ -98,6 +98,11 @@ try {
     pc('Mod kos terakhir + guna harga cadangan',($c1=$svc->create($u,$a,'ZZ Cost','INV-C2','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'4','cost'=>'12.00','mode'=>'last','use'=>true,'price'=>'25.00']]))['ok']&&$cost($item1)===1200&&$price($item1)===2500);
     $l1=$svc->find($u,$c1['id'])['lines'][0];
     pc('Baris simpan sejarah kos',(int)$l1['invoice_cost_sen']===1200&&$l1['cost_mode']==='last'&&(int)$l1['cost_before_sen']===1000&&(int)$l1['cost_after_sen']===1200&&(int)$l1['price_before_sen']===2000&&(int)$l1['price_after_sen']===2500);
+    $hc=$svc->stockHistory($o,['q'=>'INV-C2']);
+    $hm=FmInventoryPages::stockHistory($hc,[],[['id'=>$a,'name'=>'ZZ A']],[],true);$hn=FmInventoryPages::stockHistory($hc,[],[['id'=>$a,'name'=>'ZZ A']]);
+    pc('Sejarah: lajur Jumlah invois = qty x kos invois (pengurus sahaja)',str_contains($hm,'<th>Jumlah invois</th>')&&str_contains($hm,'RM 48.00')&&!str_contains($hn,'Jumlah invois')&&!str_contains($hn,'RM 48.00'));
+    $hz=FmInventoryPages::stockHistory($svc->stockHistory($o,['q'=>'INV-1']),[],[['id'=>$a,'name'=>'ZZ A']],[],true);
+    pc('Invois lama tanpa kos papar tanda sengkang',str_contains($hz,'<td><span class="muted">–</span></td>'));
     $S=$stockOf($item2);
     pc('Mod purata wajaran ikut stok semua cawangan',$svc->create($u,$a,'ZZ Cost','INV-C3','2026-12-15',[['sku'=>'ZZ-PUR-B','qty'=>'5','cost'=>'30.00','mode'=>'avg']])['ok']&&$cost($item2)===intdiv($S*2000+5*3000+intdiv($S+5,2),$S+5)&&$price($item2)===4000);
     pc('Mod kekal simpan kos invois sahaja',$svc->create($u,$a,'ZZ Cost','INV-C4','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'1','cost'=>'99.00','mode'=>'keep']])['ok']&&$cost($item1)===1200);
