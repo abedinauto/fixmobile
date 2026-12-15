@@ -466,7 +466,7 @@ final class FmRepairPages
     private static function pbrand(array $r, string $title): string
     {
         return fm_receipt_header_html((int) $r['branch_id'], (string) $r['branch_name'])
-            . '<h1 class="fm-pr-title">' . fe($title) . '</h1>';
+            . ($title === '' ? '' : '<h1 class="fm-pr-title">' . fe($title) . '</h1>');
     }
 
     /**
@@ -510,38 +510,37 @@ final class FmRepairPages
             return $html . '</ol></section><div class="fm-pr-sign"><span>Tandatangan pelanggan</span><span>Tandatangan syarikat</span></div>'
                 . '<p class="fm-pr-foot">YOUR SATISFACTION OUR PRIORITY</p>';
         }
-        // Resit
-        $html = self::pbrand($r, 'RESIT BAYARAN SERVIS') . $head . '<dl class="fm-pr-dl">'
-            . self::prow('Nama', fe($r['customer_name'])) . self::prow('No. telefon', fe($r['customer_phone']))
-            . self::prow('Peranti', fe($device)) . '</dl>'
-            . '<table class="fm-pr-items"><thead><tr><th>Perkara</th><th>Qty</th><th>RM</th></tr></thead><tbody>';
+        // Resit (susun atur B: logo kiri, no. invois besar + status, kad pelanggan, item, blok jumlah)
+        $bal = (int) $sum['balance_sen'];
+        $money = static fn (int $sen): string => fe(number_format($sen / 100, 2));
+        $html = self::pbrand($r, '') . '<div class="fm-b-top"><div><span class="fm-b-lbl">RESIT SERVIS</span><b class="fm-b-no">' . fe($r['ticket_no']) . '</b>'
+            . '<span class="fm-b-lbl">' . fe(date('d/m/Y', strtotime($created) ?: 0)) . ' · ' . fe(substr($created, 11, 5)) . '</span></div>'
+            . '<span class="fm-b-pill">' . ($bal > 0 ? 'BELUM LUNAS' : 'LUNAS') . '</span></div>'
+            . '<div class="fm-b-box"><div><b>' . fe($r['customer_name']) . '</b> · ' . fe($r['customer_phone']) . '</div><div>' . fe($device) . '</div>'
+            . '<small>Juruteknik: ' . fe($r['tech_name'] ?? '-') . ' · Status: ' . fe(FmRepair::displayStatus($r) . (FmRepair::displayStatus($r) === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $r['status']]) : '')) . '</small></div>'
+            . '<table class="fm-b-items"><tbody>';
         if ((int) $sum['labour_sen'] > 0 || !$d['parts']) {
-            $html .= '<tr><td>Upah servis' . ($r['package_name'] !== null ? '<br><small>' . fe($r['package_name']) . '</small>' : '') . '</td><td>1</td><td>' . fe(number_format((int) $sum['labour_sen'] / 100, 2)) . '</td></tr>';
+            $html .= '<tr><td>Upah servis' . ($r['package_name'] !== null ? '<small>' . fe($r['package_name']) . '</small>' : '') . '</td><td>' . $money((int) $sum['labour_sen']) . '</td></tr>';
         }
         foreach ($d['parts'] as $p) {
-            $html .= '<tr><td>' . fe($p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td>' . fe(number_format((int) $p['qty'] * (int) $p['unit_price_sen'] / 100, 2)) . '</td></tr>';
+            $lw = (int) ($p['line_warranty'] ?? 0);
+            $html .= '<tr><td>' . fe($p['name']) . ' x' . (int) $p['qty'] . ($lw > 0 ? '<small>Waranti ' . ($lw === 99 ? '1 minggu' : $lw . ' bulan') . '</small>' : '') . '</td><td>' . $money((int) $p['qty'] * (int) $p['unit_price_sen']) . '</td></tr>';
         }
         if ((int) ($sum['warranty_sen'] ?? 0) > 0) {
-            $html .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</td><td>1</td><td>' . fe(number_format((int) $sum['warranty_sen'] / 100, 2)) . '</td></tr>';
+            $html .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</td><td>' . $money((int) $sum['warranty_sen']) . '</td></tr>';
         }
-        $html .= '</tbody><tfoot><tr><th colspan="2">Jumlah</th><th>' . fe(number_format((int) $sum['total_sen'] / 100, 2)) . '</th></tr></tfoot></table>'
-            . '<table class="fm-pr-items"><thead><tr><th>Bayaran</th><th>Kaedah</th><th>RM</th></tr></thead><tbody>';
+        $html .= '</tbody></table><div class="fm-b-sum"><div><span>Jumlah</span><b>RM ' . $money((int) $sum['total_sen']) . '</b></div>';
         foreach ($d['payments'] as $pm) {
             $refund = $pm['type'] === 'refund';
-            $html .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <b>Refund</b>' : '') . '</td><td>' . fe(FmRepair::methodLabel((string) $pm['method'])) . '</td><td>'
-                . ($refund ? '-' : '') . fe(number_format((int) $pm['amount_sen'] / 100, 2)) . '</td></tr>';
+            $html .= '<div><span>' . ($refund ? 'Refund' : 'Dibayar') . ' (' . fe(FmRepair::methodLabel((string) $pm['method'])) . ') ' . fe(date('d/m', strtotime((string) $pm['created_at']) ?: 0)) . '</span><span>' . ($refund ? '-' : '') . $money((int) $pm['amount_sen']) . '</span></div>';
         }
         if (!$d['payments']) {
-            $html .= '<tr><td colspan="3">Tiada bayaran lagi</td></tr>';
+            $html .= '<div><span>Tiada bayaran lagi</span><span></span></div>';
         }
-        $bal = (int) $sum['balance_sen'];
-        $html .= '</tbody><tfoot><tr><th colspan="2">Dibayar</th><th>' . fe(number_format((int) $sum['paid_sen'] / 100, 2)) . '</th></tr>'
-            . '<tr><th colspan="2">' . ($bal > 0 ? 'Baki perlu dibayar' : ($bal < 0 ? 'Lebihan bayaran' : 'Baki')) . '</th><th>' . fe(number_format(abs($bal) / 100, 2)) . '</th></tr></tfoot></table>'
-            . ($bal > 0 ? '<p class="fm-pr-due">BELUM LUNAS</p>' : '<p class="fm-pr-paid">LUNAS</p>')
-            . '<dl class="fm-pr-dl">' . self::prow('Status', fe(FmRepair::displayStatus($r) . (FmRepair::displayStatus($r) === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $r['status']]) : ''))) . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
-            . self::prow('Waranti', fe(self::warrantyText($r)) . (($r['warranty_until'] ?? null) !== null ? '<br><small>sehingga ' . fe(self::dmy($r['warranty_until'])) . '</small>' : (((int) $r['warranty_days'] + (int) $r['warranty_extra_days']) > 0 ? '<br><small>bermula tarikh peranti diambil</small>' : '')))
-            . (($r['parent_no'] ?? null) !== null ? self::prow('Tuntutan untuk', fe($r['parent_no'])) : '') . '</dl>'
-            . '<p class="fm-pr-foot">Terima kasih. Simpan resit ini untuk tuntutan.<br>YOUR SATISFACTION OUR PRIORITY</p>';
+        $html .= '<div class="fm-b-big"><span>' . ($bal > 0 ? 'BAKI' : ($bal < 0 ? 'LEBIHAN' : 'BAKI')) . '</span><span>RM ' . $money(abs($bal)) . '</span></div></div>'
+            . '<p class="fm-b-war"><b>Waranti:</b> ' . fe(self::warrantyText($r)) . (($r['warranty_until'] ?? null) !== null ? ' sehingga ' . fe(self::dmy($r['warranty_until'])) : (((int) $r['warranty_days'] + (int) $r['warranty_extra_days']) > 0 ? ' (bermula tarikh peranti diambil)' : ''))
+            . (($r['parent_no'] ?? null) !== null ? '<br><b>Tuntutan untuk:</b> ' . fe($r['parent_no']) : '') . '</p>'
+            . '<p class="fm-b-foot">Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
         return $html;
     }
 

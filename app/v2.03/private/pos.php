@@ -452,38 +452,40 @@ final class FmPosPages
         return $h . '</section></div></div>';
     }
 
-    /** Resit 80 mm. */
+    /** Resit 80 mm (susun atur B, sama seperti resit Repair). */
     public static function receipt(array $s, array $items, array $pays): string
     {
-        $row = static fn (string $l, string $v): string => '<div class="fm-pr-row"><dt>' . fe($l) . '</dt><dd>' . $v . '</dd></div>';
         $created = strtotime((string) $s['created_at']) ?: time();
+        $money = static fn (int $sen): string => fe(number_format($sen / 100, 2));
+        $refunded = $s['status'] === 'refunded';
         $h = fm_receipt_header_html((int) $s['branch_id'], (string) $s['branch_name'])
-            . '<h1 class="fm-pr-title">' . ($s['status'] === 'refunded' ? 'RESIT JUALAN (REFUND)' : 'RESIT JUALAN') . '</h1><dl class="fm-pr-dl">'
-            . $row('No. resit', '<b>' . fe($s['sale_no']) . '</b>') . $row('Tarikh', fe(date('d/m/Y H:i', $created))) . $row('Juruwang', fe($s['cashier']))
-            . ($s['customer_name'] !== null || $s['customer_phone'] !== null ? $row('Pelanggan', fe(trim(($s['customer_name'] ?? '') . ' ' . ($s['customer_phone'] ?? '')))) : '')
-            . '</dl><table class="fm-pr-items"><thead><tr><th>Item</th><th>Qty</th><th>RM</th></tr></thead><tbody>';
+            . '<div class="fm-b-top"><div><span class="fm-b-lbl">' . ($refunded ? 'RESIT JUALAN (REFUND)' : 'RESIT JUALAN') . '</span><b class="fm-b-no">' . fe($s['sale_no']) . '</b>'
+            . '<span class="fm-b-lbl">' . fe(date('d/m/Y H:i', $created)) . '</span></div><span class="fm-b-pill">' . ($refunded ? 'REFUND' : 'LUNAS') . '</span></div>'
+            . '<div class="fm-b-box"><div>Juruwang: <b>' . fe($s['cashier']) . '</b></div>'
+            . ($s['customer_name'] !== null || $s['customer_phone'] !== null ? '<div>' . fe(trim(($s['customer_name'] ?? '') . ' ' . ($s['customer_phone'] ?? ''))) . '</div>' : '') . '</div>'
+            . '<table class="fm-b-items"><tbody>';
         foreach ($items as $it) {
             $wd = (int) $it['warranty_days'] + (int) $it['warranty_extra_days'];
-            $h .= '<tr><td>' . fe($it['name']) . ($it['imei'] !== null ? '<br><small>IMEI ' . fe($it['imei']) . '</small>' : '')
-                . ($wd > 0 ? '<br><small>Waranti ' . fe(FmRepairPages::warrantyText($it)) . ' (sehingga ' . fe(date('d/m/Y', $created + $wd * 86400)) . ')</small>' : '') . '</td>'
-                . '<td>' . (int) $it['qty'] . '</td><td>' . fe(number_format((int) $it['qty'] * (int) $it['unit_price_sen'] / 100, 2)) . '</td></tr>';
+            $h .= '<tr><td>' . fe($it['name']) . ' x' . (int) $it['qty'] . ($it['imei'] !== null ? '<small>IMEI ' . fe($it['imei']) . '</small>' : '')
+                . ($wd > 0 ? '<small>Waranti ' . fe(FmRepairPages::warrantyText($it)) . ' → ' . fe(date('d/m/Y', $created + $wd * 86400)) . '</small>' : '') . '</td>'
+                . '<td>' . $money((int) $it['qty'] * (int) $it['unit_price_sen']) . '</td></tr>';
             if ((int) $it['warranty_extra_sen'] > 0) {
-                $h .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $it['warranty_extra_days']] ?? '') . '</td><td>1</td><td>' . fe(number_format((int) $it['warranty_extra_sen'] / 100, 2)) . '</td></tr>';
+                $h .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $it['warranty_extra_days']] ?? '') . '</td><td>' . $money((int) $it['warranty_extra_sen']) . '</td></tr>';
             }
         }
-        $h .= '</tbody><tfoot><tr><th colspan="2">Jumlah kecil</th><th>' . fe(number_format((int) $s['subtotal_sen'] / 100, 2)) . '</th></tr>'
-            . ((int) $s['discount_sen'] > 0 ? '<tr><th colspan="2">Potongan</th><th>-' . fe(number_format((int) $s['discount_sen'] / 100, 2)) . '</th></tr>' : '')
-            . '<tr><th colspan="2">JUMLAH</th><th>' . fe(number_format((int) $s['total_sen'] / 100, 2)) . '</th></tr>';
+        $h .= '</tbody></table><div class="fm-b-sum"><div><span>Jumlah kecil</span><span>' . $money((int) $s['subtotal_sen']) . '</span></div>'
+            . ((int) $s['discount_sen'] > 0 ? '<div><span>Potongan</span><span>-' . $money((int) $s['discount_sen']) . '</span></div>' : '')
+            . '<div class="fm-b-big"><span>JUMLAH</span><span>RM ' . $money((int) $s['total_sen']) . '</span></div>';
         foreach ($pays as $p) {
             if ($p['type'] === 'payment') {
                 $tendered = (int) ($p['tendered_sen'] ?? $p['amount_sen']);
-                $h .= '<tr><th colspan="2">Bayar (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</th><th>' . fe(number_format($tendered / 100, 2)) . '</th></tr>'
-                    . '<tr><th colspan="2">Baki</th><th>' . fe(number_format(($tendered - (int) $p['amount_sen']) / 100, 2)) . '</th></tr>';
+                $h .= '<div><span>Bayar (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</span><span>' . $money($tendered) . '</span></div>'
+                    . '<div><span>Baki</span><span>' . $money($tendered - (int) $p['amount_sen']) . '</span></div>';
             } else {
-                $h .= '<tr><th colspan="2">Refund (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</th><th>-' . fe(number_format((int) $p['amount_sen'] / 100, 2)) . '</th></tr>';
+                $h .= '<div><span>Refund (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</span><span>-' . $money((int) $p['amount_sen']) . '</span></div>';
             }
         }
-        return $h . '</tfoot></table>' . ($s['note'] !== null ? '<p class="small">Nota: ' . fe($s['note']) . '</p>' : '')
-            . '<p class="fm-pr-foot">Terima kasih. Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
+        return $h . '</div>' . ($s['note'] !== null ? '<p class="fm-b-war"><b>Nota:</b> ' . fe($s['note']) . '</p>' : '')
+            . '<p class="fm-b-foot">Terima kasih. Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
     }
 }
