@@ -457,7 +457,7 @@ final class FmPosPages
     {
         $row = static fn (string $l, string $v): string => '<div class="fm-pr-row"><dt>' . fe($l) . '</dt><dd>' . $v . '</dd></div>';
         $created = strtotime((string) $s['created_at']) ?: time();
-        $h = '<header class="fm-pr-brand"><b>FIX MOBILE</b><span>SALE &amp; SERVICES</span><span>' . fe(strtoupper((string) $s['branch_name'])) . '</span>' . fm_receipt_address_html((int) $s['branch_id'], (string) $s['branch_name']) . '</header>'
+        $h = fm_receipt_header_html((int) $s['branch_id'], (string) $s['branch_name'])
             . '<h1 class="fm-pr-title">' . ($s['status'] === 'refunded' ? 'RESIT JUALAN (REFUND)' : 'RESIT JUALAN') . '</h1><dl class="fm-pr-dl">'
             . $row('No. resit', '<b>' . fe($s['sale_no']) . '</b>') . $row('Tarikh', fe(date('d/m/Y H:i', $created))) . $row('Juruwang', fe($s['cashier']))
             . ($s['customer_name'] !== null || $s['customer_phone'] !== null ? $row('Pelanggan', fe(trim(($s['customer_name'] ?? '') . ' ' . ($s['customer_phone'] ?? '')))) : '')
