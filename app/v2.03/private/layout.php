@@ -72,6 +72,77 @@ function fm_receipt_info(int $branchId): array {
     } catch (Throwable $ex) { error_log('Fix Mobile receipt header: ' . $ex->getMessage()); }
     return ['reg_no' => $reg, 'address' => $addr, 'phone' => $phone];
 }
+/** Kod QR tetap ke pautan FIXMOBILE GENG (matriks 29x29 pra-jana, tiada pustaka/fail baharu). */
+const FM_GENG_QR = [
+    '11111110111101110111101111111',
+    '10000010101111001100101000001',
+    '10111010001100001010101011101',
+    '10111010111110110100001011101',
+    '10111010011010101011001011101',
+    '10000010001101011001101000001',
+    '11111110101010101010101111111',
+    '00000000110010011101000000000',
+    '10110111001011010110001001011',
+    '11010101100001110011011110001',
+    '10111110110001001010011000110',
+    '01110000010100001011010110001',
+    '11100011000010110101100001100',
+    '00101000100100101101001000111',
+    '11110110110011011011101000111',
+    '00101101101100101000111000010',
+    '10100111001100111011110011010',
+    '01001000000110101100100101110',
+    '10100111001011111100011110100',
+    '00111000101111100101010110100',
+    '01010011011101101110111111100',
+    '00000000111100011010100011111',
+    '11111110101110110011101011010',
+    '10000010101011110011100011001',
+    '10111010010000001010111110101',
+    '10111010110110000001110111010',
+    '10111010110100000110000100101',
+    '10000010010101010110101001010',
+    '11111110111101000111100000010',
+];
+const FM_GENG_URL = 'https://fixmobile.my/fixgeng';
+
+/** SVG QR sebaris (atribut sahaja, selamat dengan CSP). */
+function fm_geng_qr_svg(): string
+{
+    $d = '';
+    foreach (FM_GENG_QR as $y => $row) {
+        $x = 0;
+        $n = strlen($row);
+        while ($x < $n) {
+            if ($row[$x] === '1') {
+                $e = $x;
+                while ($e < $n && $row[$e] === '1') {
+                    $e++;
+                }
+                $d .= 'M' . $x . ' ' . $y . 'h' . ($e - $x) . 'v1h-' . ($e - $x) . 'z';
+                $x = $e;
+            } else {
+                $x++;
+            }
+        }
+    }
+    return '<svg class="fm-geng-qr" viewBox="-2 -2 33 33" shape-rendering="crispEdges" role="img" aria-label="Kod QR FIXMOBILE GENG"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="' . $d . '" fill="#000"/></svg>';
+}
+
+/** Blok FIXMOBILE GENG + voucher RM10 (susun atur B). Sah 7 hari dari tarikh resit. */
+function fm_receipt_voucher_html(int $receiptTs): string
+{
+    $until = date('d/m/Y', $receiptTs + 7 * 86400);
+    $steps = '<ol><li>Sila daftar dan login</li><li>REPAIR HISTORY, Pilih Invoice yang berkaitan</li><li>Klik VIEW dan tekan butang ACTIVE</li><li>Sila aktifkan dalam masa seminggu</li></ol>';
+    return '<section class="fm-geng"><h3>FIXMOBILE GENG</h3><div class="fm-geng-row">' . fm_geng_qr_svg()
+        . '<div><b>Jom Lanjutkan Waranti di Pointshop</b>' . $steps . '</div></div>'
+        . '<p class="fm-geng-url">' . FM_GENG_URL . '</p><div class="fm-geng-cut">sila potong di sini</div>'
+        . '<div class="fm-vch"><div class="fm-vch-top"><b>VOUCHER</b><span>RM10</span></div>'
+        . '<p><b>Sah sehingga ' . e($until) . '</b> · min. repair RM 50.00</p></div>'
+        . '<div class="fm-vch-terms"><b>Terma &amp; Syarat :</b><ol><li>Pihak kami berhak untuk menukarkan baucer ini dalam bentuk diskaun atau item yang bersesuaian.</li>'
+        . '<li>Baucer ini sah SATU minggu selepas ' . e($until) . '</li><li>RM 50.00 Minimum repair untuk ditebus.</li></ol></div></section>';
+}
+
 /** Kepala resit rasmi ikut kepala surat: nama syarikat, Reg No, Cawangan, alamat, telefon (tebal). */
 function fm_receipt_header_html(int $branchId, string $branchName, ?array $info = null): string {
     $i = $info ?? fm_receipt_info($branchId);
