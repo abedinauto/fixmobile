@@ -522,20 +522,18 @@ final class FmRepairPages
         if ((int) $sum['labour_sen'] > 0 || !$d['parts']) {
             $html .= '<tr><td>Upah servis' . ($r['package_name'] !== null ? '<small>' . fe($r['package_name']) . '</small>' : '') . '</td><td>' . $money((int) $sum['labour_sen']) . '</td></tr>';
         }
-        foreach ($d['parts'] as $p) {
-            $html .= '<tr><td>' . fe($p['name']) . ' x' . (int) $p['qty'] . '</td><td>' . $money((int) $p['qty'] * (int) $p['unit_price_sen']) . '</td></tr>';
-        }
         if ((int) ($sum['warranty_sen'] ?? 0) > 0) {
             $html .= '<tr><td>Waranti tambahan ' . fe(FmRepair::WARRANTY_EXTRA[(int) $r['warranty_extra_days']] ?? '') . '</td><td>' . $money((int) $sum['warranty_sen']) . '</td></tr>';
         }
         $html .= '</tbody></table>';
         if ($d['parts']) {
-            // Ikut resit lama: jadual CODE | WARRANTY (kod barcode item; waranti: N M = bulan, 1 W = seminggu).
-            $html .= '<table class="fm-b-code"><thead><tr><th>CODE</th><th>WARRANTY</th></tr></thead><tbody>';
+            // Ikut resit lama: CODE | WARRANTY | COST | QTY | SUBTOTAL, tanpa nama part (kod menggantikan nama).
+            $html .= '<table class="fm-b-code"><thead><tr><th>CODE</th><th>WARRANTY</th><th>COST</th><th>QTY</th><th>SUBTOTAL</th></tr></thead><tbody>';
             foreach ($d['parts'] as $p) {
                 $lw = (int) ($p['line_warranty'] ?? 0);
                 $code = trim((string) ($p['barcode'] ?? '')) !== '' ? (string) $p['barcode'] : (string) ($p['sku'] ?? '');
-                $html .= '<tr><td>' . fe($code) . '</td><td>' . ($lw === 99 ? '1 W' : ($lw > 0 ? $lw . ' M' : '-')) . '</td></tr>';
+                $html .= '<tr><td>' . fe($code) . '</td><td>' . ($lw === 99 ? '1 W' : ($lw > 0 ? $lw . ' M' : '-')) . '</td><td>' . $money((int) $p['unit_price_sen'])
+                    . '</td><td>' . (int) $p['qty'] . '</td><td>RM ' . $money((int) $p['qty'] * (int) $p['unit_price_sen']) . '</td></tr>';
             }
             $html .= '</tbody></table>';
         }
