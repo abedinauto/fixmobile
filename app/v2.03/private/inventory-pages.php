@@ -82,7 +82,7 @@ final class FmInventoryPages
             }
             return '<select name="' . $name . '" required>' . $o . '</select>';
         };
-        $html = '<div class="row"><h2>Stok Rosak</h2><a class="fm-back" href="inventory.php">Kembali ke Stok</a></div>'
+        $html = '<div class="fm-rosak-page"><div class="row"><h2>Stok Rosak</h2><a class="fm-back" href="inventory.php">Kembali ke Stok</a></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . ($done ? '<p class="fm-ok-note" role="status">Berjaya disimpan.</p>' : '')
             . '<div class="fm-mini-stats fm-inv-stats"><div class="fm-mini"><span><span class="muted small">Unit rosak</span><strong class="fm-defect">' . (int) $pg['units'] . '</strong></span></div>'
@@ -154,7 +154,7 @@ final class FmInventoryPages
                 . '<label class="fm-span2">Butiran (jika Lain-lain)<input name="other" maxlength="150" value="' . $v('other') . '"></label></div>'
                 . '<p class="muted small">Unit rosak ditolak daripada stok tersedia dan tidak boleh dijual.</p><button type="submit">Simpan rosak</button></form></details>';
         }
-        return $html;
+        return $html . '</div>';
     }
 
     private static function supplierFields(array $v): string
