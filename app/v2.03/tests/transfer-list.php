@@ -39,6 +39,7 @@ try {
     tc('paging 10 satu halaman', count($p1['rows']) === 10 && count($p2['rows']) === 2 && $p1['total'] === 12 && $p1['pages'] === 2);
     tc('carian ikut nota/tiket', $t->page($owner, null, 'R26-000777')['total'] === 1);
     tc('carian ikut nama item', $t->page($owner, null, 'ZZ Tlist LCD')['total'] === 12);
+    tc('carian ikut kod/SKU dan kod dipaparkan dalam senarai', $t->page($owner, null, 'ZZ-TL-1')['total'] === 12 && str_contains((string) $p1['rows'][0]['item_names'], 'ZZ-TL-1 · ZZ Tlist LCD'));
     tc('carian ikut nama cawangan', $t->page($owner, null, 'ZZ Tlist Cwg')['total'] === 12 && $t->page($owner, null, 'tiada-padanan-zz')['total'] === 0);
     tc('tapis status', $t->page($owner, 'shipped', 'ZZ Tlist')['total'] === 1 && $t->page($owner, 'requested', 'ZZ Tlist')['total'] === 10 && $t->page($owner, 'rejected', 'ZZ Tlist')['total'] === 1);
     tc('tapis cawangan', $t->page($owner, null, '', $L)['total'] === 0 && $t->page($owner, null, 'ZZ Tlist', $S)['total'] === 12);

@@ -720,21 +720,21 @@ final class FmInventoryPages
         }
         $filtered = $status !== null || $q !== '' || $branch > 0;
         $html .= '<form method="get" action="inventory.php" class="filters" data-fm-auto><input type="hidden" name="view" value="transfers">'
-            . '<input type="search" name="q" placeholder="Cari no., tiket, item, cawangan atau staf" maxlength="60" value="' . fe($q) . '">'
+            . '<input type="search" name="q" placeholder="Cari no., tiket, item, kod/barcode, cawangan atau staf" maxlength="60" value="' . fe($q) . '">'
             . '<select name="status" aria-label="Status">' . $opts . '</select><select name="branch" aria-label="Cawangan">' . $bo . '</select><button type="submit">Tapis</button>'
             . ($filtered ? '<a class="btn ghost" href="inventory.php?view=transfers">Reset</a>' : '') . '</form>';
         $rows = $pg['rows'];
         if (!$rows) {
             return $html . '<p class="muted">' . ($filtered ? 'Tiada pindahan sepadan.' : 'Tiada pindahan.') . '</p>';
         }
-        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-tr-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Item</th><th>Nota / tiket</th><th>Diminta oleh</th><th>Status</th><th></th></tr></thead><tbody>';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-tr-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Kod · Item</th><th>Nota / tiket</th><th>Diminta oleh</th><th>Status</th><th></th></tr></thead><tbody>';
         foreach ($rows as $t) {
             $acts = FmTransfers::actions($user, $t);
             $todo = in_array('ship', $acts, true) ? 'Hantar / Tolak' : (in_array('receive', $acts, true) ? 'Sahkan terima' : '');
             $names = (string) ($t['item_names'] ?? '');
             $html .= '<tr><td data-label="No."><a class="fm-tno" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($t['transfer_no']) . '</a><span class="muted small">' . fe(substr((string) $t['requested_at'], 0, 16)) . '</span></td>'
                 . '<td data-label="Dari">' . fe($t['from_name']) . '</td><td data-label="Ke">' . fe($t['to_name']) . '</td>'
-                . '<td data-label="Item">' . (int) $t['line_count'] . ' item · ' . (int) $t['units'] . ' unit' . ($names !== '' ? '<span class="muted small">' . fe(mb_strimwidth($names, 0, 70, '…')) . '</span>' : '') . '</td>'
+                . '<td data-label="Item">' . (int) $t['line_count'] . ' item · ' . (int) $t['units'] . ' unit' . ($names !== '' ? '<span class="muted small">' . fe(mb_strimwidth($names, 0, 90, '…')) . '</span>' : '') . '</td>'
                 . '<td data-label="Nota">' . (($t['note'] ?? '') !== '' ? fe(mb_strimwidth((string) $t['note'], 0, 90, '…')) : '<span class="muted">–</span>') . '</td>'
                 . '<td data-label="Diminta oleh">' . fe($t['requested_name']) . '</td><td data-label="Status">' . self::tstatus((string) $t['status']) . ((int) $t['diff_lines'] > 0 ? ' <span class="fm-pill fm-bad">Beza</span>' : '') . '</td>'
                 . '<td>' . ($todo !== '' ? '<a class="btn" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($todo) . '</a>' : '') . '</td></tr>';
