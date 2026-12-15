@@ -710,3 +710,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-supplier-page>p.muted.small{margin:4px 0;font-size:11px}.fm-supplier-page .fm-pager{margin:4px 0;gap:10px}.fm-supplier-page .fm-pager .btn{padding:4px 12px;font-size:12px;height:28px}
 .fm-supplier-page>details.fm-card{padding:6px 14px;margin-top:4px;border-radius:12px}
 }
+/* V2.53 Nota invois pada Tambah Stok: satu baris sebelah Jumlah unit. */
+.fm-purchase-bar .fm-purchase-note{flex:1 1 280px;min-width:0}.fm-inv-note{margin:4px 0}

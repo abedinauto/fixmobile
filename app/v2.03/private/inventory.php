@@ -545,11 +545,12 @@ final class FmPurchases
         }
         return $rows?['ok'=>true,'rows'=>$rows]:self::err('Masukkan sekurang-kurangnya satu item.');
     }
-    public function create(array $u, int $branch, string $supplier, string $number, string $date, array $lines, string $defMode='last'): array
+    public function create(array $u, int $branch, string $supplier, string $number, string $date, array $lines, string $defMode='last', string $note=''): array
     {
         fm_require($u,'parts.receive');
         $costing=fm_can($u,'parts.manage');
-        $supplier = trim($supplier); $number = trim($number);
+        $supplier = trim($supplier); $number = trim($number); $note = trim($note);
+        if (mb_strlen($note)>255 || preg_match('/[\x00-\x08\x0B-\x1F\x7F]/',$note)) return self::err('Nota maksimum 255 aksara tanpa aksara kawalan.');
         $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date) ? DateTimeImmutable::createFromFormat('!Y-m-d',$date) : false;
         if ($supplier === '' || mb_strlen($supplier)>80 || $number === '' || mb_strlen($number)>40 || !$d || $d->format('Y-m-d') !== $date || $date < '1900-01-01' || $date > '9999-12-31') return self::err('Pembekal, no. invoice dan tarikh diperlukan (format sah).');
         if (!$this->branchAllowed($u,$branch)) return self::err('Cawangan penerima tidak sah.');
@@ -585,7 +586,7 @@ final class FmPurchases
         $this->db->beginTransaction();
         try {
             if (!$this->branchAllowed($u,$branch,true)) { $this->db->rollBack(); return self::err('Cawangan tidak aktif.'); }
-            $this->db->prepare('INSERT INTO fm_v2_purchase_invoices (branch_id,supplier,invoice_no,invoice_date,dedupe_key,units,created_by,received_by) VALUES (?,?,?,?,?,?,?,?)')->execute([$branch,$supplier,$number,$date,$key,$units,$u['id'],$u['id']]);
+            $this->db->prepare('INSERT INTO fm_v2_purchase_invoices (branch_id,supplier,invoice_no,invoice_date,dedupe_key,units,created_by,received_by,note) VALUES (?,?,?,?,?,?,?,?,?)')->execute([$branch,$supplier,$number,$date,$key,$units,$u['id'],$u['id'],$note===''?null:$note]);
             $id=(int)$this->db->lastInsertId();
             $up=$this->db->prepare('UPDATE fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id SET p.qty=p.qty+? WHERE p.id=? AND p.branch_id=? AND p.item_id=? AND p.active=1 AND it.active=1 AND p.qty<=2147483647-?');
             $log=$this->db->prepare("INSERT INTO fm_v2_part_movements (part_id,qty_change,reason,note,created_by) VALUES (?,?,'stock_in',?,?)");
