@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.6-popup-minta-stok"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.56.0-jawatan-satu-skrin"></head><body>
 <?php fm_shell_start($actor, 'staff', 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.38.2-invois-padat"></script></body></html><?php
     exit;
 }
@@ -29,7 +29,7 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
     $active = count(array_filter($rows, fn ($r) => (int) $r['active'] === 1));
     $tech = count(array_filter($rows, fn ($r) => $r['position'] === 'technician'));
     $allPos = $GLOBALS['st_pos_all'];
-    $h = '<div class="row"><h2>Staf</h2><span class="fm-btn-row"><a class="btn ghost" href="staff.php?view=positions">Urus jawatan</a><a class="btn" href="staff.php?new=1">+ Staf baru</a></span></div>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
+    $h = '<div class="row"><h2>Staf</h2><span class="fm-btn-row"><a class="btn ghost" href="staff.php?view=positions">Urus jawatan</a><a class="btn ghost" href="staff.php?new=1&amp;kaunter=1">+ Akaun kaunter</a><a class="btn" href="staff.php?new=1">+ Staf baru</a></span></div>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
         . '<div class="fm-mini-stats fm-inv-stats"><div class="fm-mini"><span><span class="muted small">Staf (paparan ini)</span><strong>' . count($rows) . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Aktif</span><strong>' . $active . '</strong></span></div>'
         . '<div class="fm-mini"><span><span class="muted small">Juruteknik</span><strong>' . $tech . '</strong></span></div>'
@@ -68,8 +68,24 @@ function st_new(array $branches, array $old = [], array $errors = []): string {
         . '<button type="submit" class="fm-big-btn">Simpan staf</button></form>';
 }
 
+function st_counter(array $branches, array $old = [], array $errors = []): string {
+    return '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><h2>Akaun kaunter cawangan</h2>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
+        . '<form class="panel fm-card" method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="counter">'
+        . '<p class="muted small">Satu akaun login kongsi untuk frontdesk cawangan (terima tiket, Opay, bayaran). Terikat satu cawangan sahaja; tidak perlu IC atau jawatan.</p><div class="fm-form-grid">'
+        . '<label>Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($old['branch_id'] ?? ''), 'Pilih cawangan', 'required') . st_err($errors, 'branch_id') . '</label>'
+        . '<label>Peranan' . st_sel('role', ['staff' => 'Staf (frontdesk)', 'admin' => 'Admin cawangan'], (string) ($old['role'] ?? 'staff')) . st_err($errors, 'role') . '</label>'
+        . st_in('ID login', 'username', $old, $errors, 'text', 'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cth. kaunter.cheras"')
+        . '<label>Kata laluan<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">' . st_err($errors, 'password') . '</label>'
+        . '<label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
+        . '<p class="muted small">Kata laluan staf minimum 8 aksara; admin cawangan minimum 12. Akaun kongsi: kata laluan boleh ditukar semula oleh owner di profil.</p>'
+        . '<button type="submit" class="fm-big-btn">Cipta akaun kaunter</button></form>';
+}
+
 function st_profile(array $p, string $tab, array $branches, array $old = [], array $errors = [], string $notice = '', string $message = ''): string {
     $tabs = fm_staff_sections();
+    // Akaun kaunter cawangan (nama "Kaunter <cawangan>"): hanya Maklumat peribadi, Kontak (daripada Tetapan) dan Akses.
+    $counter = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
+    if ($counter) $tabs = array_intersect_key($tabs, array_flip(['personal', 'contact', 'access']));
     $u = (string) $p['username'];
     $base = 'staff.php?u=' . rawurlencode($u);
     $h = '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><div class="fm-thead"><h2>' . fe($p['full_name'] ?? $u) . '</h2>'
@@ -91,6 +107,12 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     }
     if ($tab === 'documents') {
         return $h . '<section class="panel fm-card"><p class="muted">Muat naik dokumen (IC, sijil, kontrak) belum tersedia. Ia perlukan storan fail selamat di luar webroot dan akan dibina kemudian.</p></section>';
+    }
+    if ($counter && $tab === 'contact') {
+        $row = fn (string $l, string $t) => '<p><span class="muted">' . fe($l) . '</span><br><strong>' . fe($t !== '' ? $t : '-') . '</strong></p>';
+        return $h . '<section class="panel fm-card"><h3>Kontak &amp; alamat cawangan</h3>'
+            . $row('Cawangan', (string) $p['branch_name']) . $row('No. telefon', (string) ($p['branch_phone'] ?? '')) . $row('Alamat', (string) ($p['branch_address'] ?? ''))
+            . '<p class="muted small">Diambil daripada Tetapan cawangan. Ubah alamat dan telefon di Tetapan, bukan di sini.</p></section>';
     }
     $v = $old ?: [
         'full_name' => $p['full_name'] ?? '', 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
@@ -152,14 +174,14 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.6-popup-minta-stok"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.56.0-jawatan-satu-skrin"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
 }
 function st_positions(array $rows, string $notice, string $error): string {
     $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="position">';
-    $h = '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><h2>Jawatan</h2>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+    $h = '<div class="fm-pos-page"><p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><h2>Jawatan</h2>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<form class="panel fm-card inline" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="id" value="0"><label class="grow">Jawatan baru<input name="name" required maxlength="60" placeholder="cth. Penyelia stok"></label>'
         . '<label>Susunan<input name="sort" class="fm-qty" inputmode="numeric" value="100"></label><button type="submit">+ Tambah jawatan</button></form>'
         . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama jawatan</th><th>Susunan</th><th>Aktif</th><th>Staf</th><th></th></tr></thead><tbody>';
@@ -170,7 +192,7 @@ function st_positions(array $rows, string $notice, string $error): string {
             . '<td><label class="fm-chip"><input form="' . $fid . '" type="checkbox" name="active" value="1"' . ((int) $r['active'] === 1 ? ' checked' : '') . '> Aktif</label></td>'
             . '<td>' . (int) $r['staff_count'] . '</td><td><form id="' . $fid . '" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="id" value="' . (int) $r['id'] . '"><button type="submit" class="ghost">Simpan</button></form></td></tr>';
     }
-    return $h . '</tbody></table></div><p class="muted small">Jawatan tidak aktif tidak dipaparkan dalam borang staf baru, tetapi staf sedia ada kekal dengan jawatan itu.</p>';
+    return $h . '</tbody></table></div><p class="muted small">Jawatan tidak aktif tidak dipaparkan dalam borang staf baru, tetapi staf sedia ada kekal dengan jawatan itu.</p></div>';
 }
 
 try {
@@ -193,6 +215,12 @@ try {
             $res = $svc->create($actor, $in);
             if (!$res['ok']) { http_response_code(422); unset($in['password'], $in['confirm']); st_page($actor, 'Staf baru', st_new($branches, $in, $res['errors'])); }
             $_SESSION['staff_notice'] = 'Staf baru dicipta.';
+            redirect('staff.php?u=' . rawurlencode($res['username']));
+        }
+        if ($do === 'counter') {
+            $res = $svc->createCounter($actor, $in);
+            if (!$res['ok']) { http_response_code(422); unset($in['password'], $in['confirm']); st_page($actor, 'Akaun kaunter', st_counter($branches, $in, $res['errors'])); }
+            $_SESSION['staff_notice'] = 'Akaun kaunter dicipta.';
             redirect('staff.php?u=' . rawurlencode($res['username']));
         }
         if ($do === 'position') {
@@ -222,6 +250,7 @@ try {
     }
 
     if (st_str($_GET, 'view', 20) === 'positions') st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), $notice, ''));
+    if (isset($_GET['new']) && isset($_GET['kaunter'])) st_page($actor, 'Akaun kaunter', st_counter($branches, ['branch_id' => st_str($_GET, 'branch', 9)]));
     if (isset($_GET['new'])) st_page($actor, 'Staf baru', st_new($branches));
     if (isset($_GET['u'])) {
         $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;

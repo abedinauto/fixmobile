@@ -696,6 +696,59 @@ final class FmRepairPages
             . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>';
     }
 
+    /** V2.55 Senarai tukar part (seperti "List of Part Change" sistem lama): navigasi hari, carian, 10 setiap halaman. */
+    public static function partLog(array $data, array $f, array $branches): string
+    {
+        $date = (string) $data['date'];
+        $day = static fn (int $off): string => date('Y-m-d', strtotime($date . ' ' . ($off >= 0 ? '+' : '') . $off . ' day'));
+        $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
+        $keep = array_filter(['view' => 'partlog', 'q' => (string) ($f['q'] ?? ''), 'branch' => (int) ($f['branch'] ?? 0) > 0 ? (string) (int) $f['branch'] : ''], static fn ($v) => $v !== '');
+        $link = static fn (string $d): string => 'repair.php?' . fe(http_build_query($keep + ['d' => $d]));
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $b) {
+            $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === (int) ($f['branch'] ?? 0) ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        }
+        $filtered = ($f['q'] ?? '') !== '' || (int) ($f['branch'] ?? 0) > 0;
+        $h = '<div class="fm-partlog"><div class="fm-pl-nav"><a class="btn ghost" href="' . $link($day(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Senarai tukar part ' . fe(date('d/m/Y', strtotime($date))) . '</h2>'
+            . ($date < $today ? '<a class="btn ghost" href="' . $link($day(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>'
+            . '<form method="get" action="repair.php" class="fm-pl-filter" data-fm-auto><input type="hidden" name="view" value="partlog"><input type="hidden" name="d" value="' . fe($date) . '">'
+            . '<input type="search" name="q" placeholder="Cari tiket, barcode, item, juruteknik atau cawangan" maxlength="60" value="' . fe((string) ($f['q'] ?? '')) . '">'
+            . (count($branches) > 1 ? '<select name="branch" aria-label="Cawangan">' . $bo . '</select>' : '') . '<button type="submit" class="ghost">Cari</button>'
+            . ($filtered ? ' <a class="btn ghost" href="repair.php?view=partlog&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>';
+        if (!$data['rows']) {
+            return $h . '<p class="muted">' . ($filtered ? 'Tiada alat ganti sepadan pada hari ini.' : 'Tiada alat ganti dipilih pada tarikh ini.') . '</p></div>';
+        }
+        $cost = (bool) $data['cost'];
+        $wl = ['active' => ['AKTIF', 'fm-ok'], 'wait' => ['BELUM', 'fm-tech'], 'ended' => ['TAMAT', 'fm-zero'], 'none' => ['TIADA', 'fm-zero']];
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-pl-table"><thead><tr><th>No</th><th>Masa</th><th>No. invois</th><th>Cawangan</th><th>Juruteknik</th><th>Status</th><th>Barcode</th><th>Item</th><th class="num">Stok</th>'
+            . ($cost ? '<th class="num">Kos</th>' : '') . '<th class="num">Harga</th><th class="num">Qty</th><th>Waranti</th></tr></thead><tbody>';
+        $no = ((int) $data['page'] - 1) * FmRepair::PART_LOG_PER_PAGE;
+        foreach ($data['rows'] as $r) {
+            $no++;
+            [$wt0, $wc] = $wl[$r['warranty_state']];
+            // Waranti = yang ditetapkan pada baris alat ganti tiket (atau lalai item jika tidak ditetapkan).
+            $lw = (int) ($r['line_warranty'] ?? 0);
+            $wt = fe(FmRepair::LINE_WARRANTY[$lw] ?? ($lw . ' bulan'));
+            $wc = $lw > 0 ? 'fm-ok' : 'fm-zero';
+            $h .= '<tr><td data-label="No">' . $no . '</td><td data-label="Masa">' . fe(date('H:i:s', strtotime((string) $r['added_at']) ?: 0)) . '</td>'
+                . '<td data-label="No. invois"><a href="repair.php?id=' . (int) $r['repair_id'] . '"><strong>' . fe($r['ticket_no']) . '</strong></a></td>'
+                . '<td data-label="Cawangan" title="' . fe($r['branch_name']) . '">' . fe($r['branch_name']) . '</td><td data-label="Juruteknik" title="' . fe((string) ($r['tech_name'] ?? '')) . '">' . fe((string) ($r['tech_name'] ?? '-')) . '</td>'
+                . '<td data-label="Status">' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
+                . '<td data-label="Barcode" class="fm-code">' . fe($r['code']) . '</td><td data-label="Item" title="' . fe($r['item_name']) . '">' . fe($r['item_name']) . '</td>'
+                . '<td data-label="Stok" class="num">' . (int) $r['stock'] . '</td>'
+                . ($cost ? '<td data-label="Kos" class="num">' . self::m((int) $r['cost_sen']) . '</td>' : '')
+                . '<td data-label="Harga" class="num">' . self::m((int) $r['unit_price_sen']) . '</td><td data-label="Qty" class="num">' . (int) $r['qty'] . '</td>'
+                . '<td data-label="Waranti"><span class="fm-pill ' . $wc . '" title="Status: ' . fe($wt0) . '">' . $wt . '</span></td></tr>';
+        }
+        $h .= '</tbody></table></div>';
+        $page = (int) $data['page'];
+        $pages = (int) $data['pages'];
+        $url = static fn (int $n): string => 'repair.php?' . fe(http_build_query($keep + ['d' => $date, 'pg' => $n]));
+        return $h . '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . $url($page - 1) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
+            . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . number_format((int) $data['total']) . ' baris)</span>'
+            . ($page < $pages ? '<a class="btn ghost" href="' . $url($page + 1) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav></div>';
+    }
+
     /** Panel Caj (ringkas, dalam butiran tiket) atau halaman Bayaran sahaja ($page). */
     private static function payPanel(array $user, array $r, array $d, string $csrf, bool $page, string $afterBox = ''): string
     {

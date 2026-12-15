@@ -725,4 +725,15 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-steps li.st-req{border-color:#7a3a3a}.fm-steps li.st-req strong{color:#efb1b1}
 .fm-steps li.st-bad{border-color:#8a5a2a}.fm-steps li.st-bad strong{color:#f0a56b}
 .fm-inv-modal .panel.fm-card{padding:8px;overflow-x:auto}.fm-inv-modal .panel.fm-card table.fm-list{width:100%;min-width:0}.fm-inv-modal .panel.fm-card th,.fm-inv-modal .panel.fm-card td{padding:8px 10px}
+/* V2.55 Senarai tukar part: satu skrin (komputer >=900px), baris satu garisan; telefon guna kad sedia ada. */
+.fm-pl-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 8px}.fm-pl-nav h2{margin:0;font-size:20px}.fm-pl-nav .btn{padding:4px 12px}
+.fm-pl-filter{display:flex;gap:8px;align-items:center;margin:0 0 8px;flex-wrap:wrap}.fm-pl-filter input[type=search]{flex:1 1 320px;height:32px;padding:4px 10px;margin:0}.fm-pl-filter select{height:32px;padding:4px 10px;margin:0;width:auto}.fm-pl-filter button{height:32px;margin:0;padding:0 14px;width:auto}
+.fm-pl-table .num{text-align:right;white-space:nowrap}.fm-pl-table .fm-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;white-space:nowrap}
+@media(min-width:900px){.fm-partlog .fm-pl-table{font-size:12px;width:100%;min-width:0}.fm-partlog .fm-pl-table th,.fm-partlog .fm-pl-table td{padding:4px 5px;white-space:nowrap}.fm-partlog .fm-pl-table td:nth-child(4),.fm-partlog .fm-pl-table td:nth-child(5){max-width:95px;overflow:hidden;text-overflow:ellipsis}.fm-partlog .fm-pl-table td:nth-child(8){max-width:190px;overflow:hidden;text-overflow:ellipsis}.fm-partlog .fm-pl-table td:nth-child(6) .badge{font-size:10px;padding:2px 6px}.fm-partlog .fm-pill{font-size:10px;padding:2px 7px}.fm-partlog .fm-pager{margin-top:6px}.fm-partlog .fm-table-wrap{margin:0}}
+/* V2.56 Halaman Jawatan muat satu skrin (komputer >=900px): tajuk sebaris dengan Kembali, borang tambah dan baris jadual padat. */
+@media(min-width:900px){.fm-pos-page{display:block}.fm-pos-page>p:first-child{display:inline-block;margin:0 12px 0 0;vertical-align:middle}.fm-pos-page>h2{display:inline-block;margin:0 0 6px;font-size:20px;vertical-align:middle}
+.fm-pos-page .fm-card.inline{padding:8px 12px;margin:0 0 8px;gap:10px;align-items:end;border-radius:12px}.fm-pos-page .fm-card.inline label{margin:0;font-size:11px}
+.fm-pos-page input:not([type=hidden]):not([type=checkbox]){height:28px;padding:3px 9px;font-size:13px;margin-top:2px;border-radius:8px}.fm-pos-page .fm-card.inline button{height:30px;padding:0 14px;margin:0;font-size:13px;width:auto}
+.fm-pos-page .fm-table-wrap{margin:0}.fm-pos-page table.fm-list th{padding:5px 10px;font-size:11px}.fm-pos-page table.fm-list td{padding:3px 10px;font-size:13px}
+.fm-pos-page table.fm-list td button{height:26px;padding:0 14px;margin:0;font-size:12px;width:auto}.fm-pos-page .fm-chip{padding:2px 10px;margin:0;font-size:12px}.fm-pos-page .muted.small{margin:4px 0 0;font-size:11px}}
 .fm-k-ot{--k:#2dd4bf;--k-bg:rgba(45,212,191,.15)}.fm-k-claim{--k:#ff7eb6;--k-bg:rgba(255,126,182,.15)}
