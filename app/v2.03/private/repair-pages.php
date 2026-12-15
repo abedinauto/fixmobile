@@ -725,7 +725,11 @@ final class FmRepairPages
         $no = ((int) $data['page'] - 1) * FmRepair::PART_LOG_PER_PAGE;
         foreach ($data['rows'] as $r) {
             $no++;
-            [$wt, $wc] = $wl[$r['warranty_state']];
+            [$wt0, $wc] = $wl[$r['warranty_state']];
+            // Waranti = yang ditetapkan pada baris alat ganti tiket (atau lalai item jika tidak ditetapkan).
+            $lw = (int) ($r['line_warranty'] ?? 0);
+            $wt = fe(FmRepair::LINE_WARRANTY[$lw] ?? ($lw . ' bulan'));
+            $wc = $lw > 0 ? 'fm-ok' : 'fm-zero';
             $h .= '<tr><td data-label="No">' . $no . '</td><td data-label="Masa">' . fe(date('H:i:s', strtotime((string) $r['added_at']) ?: 0)) . '</td>'
                 . '<td data-label="No. invois"><a href="repair.php?id=' . (int) $r['repair_id'] . '"><strong>' . fe($r['ticket_no']) . '</strong></a></td>'
                 . '<td data-label="Cawangan" title="' . fe($r['branch_name']) . '">' . fe($r['branch_name']) . '</td><td data-label="Juruteknik" title="' . fe((string) ($r['tech_name'] ?? '')) . '">' . fe((string) ($r['tech_name'] ?? '-')) . '</td>'
@@ -734,7 +738,7 @@ final class FmRepairPages
                 . '<td data-label="Stok" class="num">' . (int) $r['stock'] . '</td>'
                 . ($cost ? '<td data-label="Kos" class="num">' . self::m((int) $r['cost_sen']) . '</td>' : '')
                 . '<td data-label="Harga" class="num">' . self::m((int) $r['unit_price_sen']) . '</td><td data-label="Qty" class="num">' . (int) $r['qty'] . '</td>'
-                . '<td data-label="Waranti"><span class="fm-pill ' . $wc . '">' . $wt . '</span></td></tr>';
+                . '<td data-label="Waranti"><span class="fm-pill ' . $wc . '" title="Status: ' . fe($wt0) . '">' . $wt . '</span></td></tr>';
         }
         $h .= '</tbody></table></div>';
         $page = (int) $data['page'];
