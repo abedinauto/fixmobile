@@ -98,6 +98,7 @@ final class FmTransfers
         $page = min(max(1, $page), $pages);
         $st = $this->db->prepare("SELECT t.*, fb.name AS from_name, tb.name AS to_name, u.username AS requested_name,
                 (SELECT COUNT(*) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS line_count,
+                (SELECT MIN(i.part_id) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS first_part,
                 (SELECT COALESCE(SUM(i.qty_requested), 0) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS units,
                 (SELECT COUNT(*) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id AND i.qty_received IS NOT NULL AND i.qty_received <> i.qty_shipped) AS diff_lines,
                 (SELECT GROUP_CONCAT(CONCAT(COALESCE(NULLIF(it.barcode, ''), it.sku), ' · ', it.name) ORDER BY i.id SEPARATOR ', ') FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE i.transfer_id = t.id) AS item_names

@@ -718,3 +718,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-steps li.st-recv{border-color:#3f6b55}.fm-steps li.st-recv strong{color:#9fdcbc}
 .fm-steps li.st-bad{border-color:#7a3a3a}.fm-steps li.st-bad strong{color:#efb1b1}
 .fm-steps li.st-off{border-color:#4a4a52}.fm-steps li.st-off strong{color:#a1a1aa}
+/* V2.53.4 ikon tindakan Minta Stok guna .fm-act + .fm-stock-acts (sama senarai Stok); tiada CSS baharu. */
+.fm-tr-list .fm-act{width:26px;height:26px;margin-right:3px}
