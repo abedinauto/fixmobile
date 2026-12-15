@@ -24,7 +24,7 @@ function cl_page(array $u, string $title, string $body, string $tab): never {
 }
 function cl_detail_text(array $r): string {
     $h = $r['category'] === 'ot' ? fe(date('H:i', strtotime((string) $r['start_time'])) . '-' . date('H:i', strtotime((string) $r['end_time'])) . ' · ' . $r['minutes'] . ' minit (' . FmClaims::hm((int) $r['minutes']) . ')') : '';
-    return $h . '<span class="muted small">' . (!empty($r['receipt']) ? '&#128247; resit · ' : '') . fe($r['reason']) . ($r['location'] ? ' · ' . fe($r['location']) : '') . '</span>';
+    return $h . '<span class="muted small">' . (!empty($r['receipt']) ? '<button type="button" class="fm-rc-btn" data-fm-open="rc-' . (int) $r['id'] . '">&#128247; resit</button> ' : '') . fe($r['reason']) . ($r['location'] ? ' · ' . fe($r['location']) : '') . '</span>';
 }
 function cl_actions(array $r, string $back): string {
     $id = (int) $r['id'];
@@ -59,7 +59,24 @@ function cl_table(array $rows, bool $owner, string $back = 'claim.php'): string 
             . '<td><strong>' . ($r['amount_sen'] === null ? '<span class="muted">Ditetapkan owner</span>' : cl_rm($r['amount_sen'])) . '</strong></td><td>' . cl_pill((string) $r['status']) . '</td>'
             . '<td>' . ($owner ? cl_actions($r, $back) : '<a class="btn ghost" href="claim.php?id=' . (int) $r['id'] . '">Buka</a>') . '</td></tr>';
     }
-    return $h . '</tbody></table></div>';
+    $h .= '</tbody></table></div>';
+    foreach ($rows as $r) if (!empty($r['receipt'])) $h .= cl_receipt_modal($r, $owner, $back);
+    return $h;
+}
+/** Pop-up resit atas senarai: gambar dimuat bila dibuka; owner boleh taip RM dan lulus/tolak terus. */
+function cl_receipt_modal(array $r, bool $owner, string $back): string {
+    $id = (int) $r['id'];
+    $h = '<dialog class="fm-modal fm-rc-modal" id="rc-' . $id . '" aria-label="Resit ' . fe(FmClaims::no($r)) . '"><div class="fm-thead"><h3>' . fe(FmClaims::no($r)) . ' · ' . fe($r['full_name']) . '</h3>' . cl_pill((string) $r['status']) . cl_kind((string) $r['category']) . '</div>'
+        . '<img class="fm-rc-img" data-src="claim.php?receipt=' . $id . '" alt="Resit ' . fe(FmClaims::no($r)) . '">'
+        . '<p class="muted small">' . fe(date('d/m/Y', strtotime((string) $r['claim_date']))) . ' · ' . ($r['amount_sen'] === null ? 'RM belum ditetapkan' : cl_rm($r['amount_sen'])) . ($r['reason'] !== '' ? ' · ' . fe($r['reason']) : '') . '</p>';
+    if ($owner && $r['status'] === 'pending') {
+        $h .= '<form method="post" action="claim.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back" value="' . fe($back) . '">'
+            . ($r['amount_sen'] === null ? '<label>RM claim (dari resit)<input name="amount" inputmode="decimal" placeholder="cth. 45.00"></label>' : '')
+            . '<label>Catatan (wajib jika tolak)<input name="note" maxlength="255"></label><div class="fm-btn-row"><button type="submit" name="do" value="approve">Lulus</button><button class="ghost" type="submit" name="do" value="reject">Tolak</button><button type="button" class="ghost" data-fm-close>Tutup</button></div></form>';
+    } else {
+        $h .= '<div class="fm-btn-row"><a class="btn" href="claim.php?id=' . $id . '">Butiran</a><button type="button" class="ghost" data-fm-close>Tutup</button></div>';
+    }
+    return $h . '</dialog>';
 }
 function cl_form(string $kind, string $name, array $old = [], array $errors = []): string {
     $v = $old + ['category' => '', 'claim_date' => date('Y-m-d'), 'start_time' => '', 'end_time' => '', 'amount' => '', 'reason' => '', 'location' => ''];
