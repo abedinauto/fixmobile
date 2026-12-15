@@ -645,3 +645,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-geng-row{justify-content:flex-start;gap:6px;align-items:center}.fm-geng-row .fm-geng-qr{width:18mm;height:18mm}.fm-geng-row ol{margin:0;padding-left:13px;font-size:8.8px;line-height:1.35;white-space:nowrap}
 .fm-vch-top span{font-size:60px;letter-spacing:-2px}.fm-vch-top{gap:4px}
 .fm-b-top{margin-top:1px;padding-top:2px}.fm-b-no{line-height:1.05}.fm-b-lbl{line-height:1.2}.fm-pr-brand.fm-pr-logo{margin-bottom:0}.fm-b-box{margin:3px 0;padding:3px 7px}.fm-b-items{margin:0}
+.fm-pr-need{margin:0 0 5px;text-align:center;font-size:13px;line-height:1.25;font-weight:800}
+.fm-pr-warnbox{margin:0 0 6px;border:1px solid #000;padding:4px 6px;text-align:center;font-style:italic;font-size:11.5px;line-height:1.3}
