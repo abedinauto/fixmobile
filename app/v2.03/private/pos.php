@@ -486,7 +486,6 @@ final class FmPosPages
             }
         }
         return $h . '</div>' . ($s['note'] !== null ? '<p class="fm-b-war"><b>Nota:</b> ' . fe($s['note']) . '</p>' : '')
-            . '<p class="fm-b-note">GOOD SOLD ARE NOT REFUNDABLE<br>THANK YOU<br>BARANG YANG TELAH DIJUAL TIDAK BOLEH DIPULANGKAN<br>TERIMA KASIH</p>'
             . '<p class="fm-b-foot">Terima kasih. Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
     }
 }
