@@ -551,6 +551,10 @@ final class FmRepairPages
             . (($r['parent_no'] ?? null) !== null ? '<br><b>Tuntutan untuk:</b> ' . fe($r['parent_no']) : '') . '</p>'
             . '<p class="fm-b-note">GOOD SOLD ARE NOT REFUNDABLE<br>THANK YOU<br>BARANG YANG TELAH DIJUAL TIDAK BOLEH DIPULANGKAN<br>TERIMA KASIH</p>'
             . '<p class="fm-b-foot">Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
+        // Voucher + FIXMOBILE GENG hanya bila resit LUNAS.
+        if ($bal <= 0) {
+            $html .= fm_receipt_voucher_html(strtotime($created) ?: time());
+        }
         return $html;
     }
 
