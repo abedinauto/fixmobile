@@ -491,7 +491,8 @@ final class FmRepairPages
             . self::prow('Masa', fe(substr($created, 11, 5)))
             . self::prow('Cawangan', fe($r['branch_name'])) . '</dl>';
         if ($kind === 'invoice') {
-            $html = self::pbrand($r, 'INVOIS SERVIS SMARTPHONE / PC') . $head . '<dl class="fm-pr-dl fm-pr-box">'
+            $html = '<h2 class="fm-pr-need">RESIT INI DIPERLUKAN<br>UNTUK TUNTUTAN SEMULA</h2><p class="fm-pr-warnbox">SILA TANGGALKAN SIM CARD, MEMORY CARD DAN CASING. SEGALA KEHILANGAN DITANGGUNG SENDIRI</p>'
+                . self::pbrand($r, 'INVOIS SERVIS SMARTPHONE / PC') . $head . '<dl class="fm-pr-dl fm-pr-box">'
                 . self::prow('Nama', fe($r['customer_name']))
                 . self::prow('No. telefon', fe($r['customer_phone']))
                 . self::prow('Model telefon', fe($device) . ($r['serial_imei'] !== null ? '<br><small>IMEI ' . fe($r['serial_imei']) . '</small>' : ''))
