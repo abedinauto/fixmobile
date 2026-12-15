@@ -210,6 +210,23 @@ final class FmStaffProfiles
         return ['ok' => true, 'username' => $username];
     }
 
+    /** Akaun kaunter cawangan (frontdesk kongsi): akaun login terikat satu cawangan + profil ringkas "Kaunter <cawangan>". @return array{ok:true,username:string}|array{ok:false,errors:array<string,string>} */
+    public function createCounter(array $actor, array $in): array
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        $role = (string) ($in['role'] ?? 'staff');
+        if (!in_array($role, ['staff', 'admin'], true)) return ['ok' => false, 'errors' => ['role' => 'Peranan tidak sah.']];
+        $name = '';
+        try {
+            $bid = staff_branch($this->db, $in['branch_id'] ?? null);
+            $q = $this->db->prepare('SELECT name FROM fm_v2_branches WHERE id = ?');
+            $q->execute([$bid]);
+            $name = (string) $q->fetchColumn();
+        } catch (InvalidArgumentException $e) { return ['ok' => false, 'errors' => ['branch_id' => $e->getMessage()]]; }
+        return $this->create($actor, ['role' => $role, 'username' => $in['username'] ?? '', 'password' => $in['password'] ?? '', 'confirm' => $in['confirm'] ?? '',
+            'branch_id' => (string) $bid, 'full_name' => mb_substr('Kaunter ' . $name, 0, 120), 'position' => '', 'ic' => '', 'phone' => '', 'start_date' => '']);
+    }
+
     /** Akaun + profil (IC/akaun bank dinyahsulit untuk owner). @return array<string,mixed>|null */
     public function find(array $actor, string $username): ?array
     {

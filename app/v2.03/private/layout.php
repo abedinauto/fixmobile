@@ -150,6 +150,27 @@ function fm_receipt_header_html(int $branchId, string $branchName, ?array $info 
     if ($i['phone'] !== '') $h .= '<span class="fm-pr-tel">' . e($i['phone']) . '</span>';
     return $h . '</div></header>';
 }
+/** Tambah cawangan baharu (owner sahaja): baris cawangan + baris stok qty 0 bagi semua item aktif, dalam satu transaksi. @return array{ok:true,id:int}|array{ok:false,error:string} */
+function fm_branch_create(PDO $db, array $u, ?string $name, ?string $addr, ?string $phone): array {
+    if (($u['role'] ?? null) !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+    if ($name === null || mb_strlen($name) < 2 || mb_strlen($name) > 100 || preg_match('/[\x00-\x1F\x7F]/', $name)) return ['ok' => false, 'error' => 'Nama cawangan 2 hingga 100 aksara diperlukan.'];
+    if ($addr === null || mb_strlen($addr) > 255 || $phone === null || mb_strlen($phone) > 30 || ($phone !== '' && !preg_match('/^[0-9+ -]{7,30}$/', $phone))) return ['ok' => false, 'error' => 'Semak alamat (maksimum 255 aksara) dan telefon (nombor sahaja, 7-30 aksara).'];
+    $db->beginTransaction();
+    try {
+        $q = $db->prepare('SELECT 1 FROM fm_v2_branches WHERE LOWER(name) = LOWER(?) FOR UPDATE');
+        $q->execute([$name]);
+        if ($q->fetchColumn()) { $db->rollBack(); return ['ok' => false, 'error' => 'Cawangan "' . $name . '" sudah ada.']; }
+        $db->prepare('INSERT INTO fm_v2_branches (name, active, address, phone) VALUES (?, 1, ?, ?)')->execute([$name, $addr === '' ? null : $addr, $phone === '' ? null : $phone]);
+        $id = (int) $db->lastInsertId();
+        $db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty) SELECT ?, i.id, 0 FROM fm_v2_items i WHERE i.active = 1')->execute([$id]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        error_log('Fix Mobile branch create failed');
+        return ['ok' => false, 'error' => 'Gagal menambah cawangan. Cuba lagi.'];
+    }
+    return ['ok' => true, 'id' => $id];
+}
 function fm_settings_page(array $u): string {
     $err = ''; $ok = isset($_GET['saved']); $db = db();
     fm_receipt_migrate_legacy($db);
@@ -165,6 +186,10 @@ function fm_settings_page(array $u): string {
             $reg = $clean($_POST['reg_no'] ?? null);
             if ($reg === null || $reg === '' || mb_strlen($reg) > 40) $err = 'Reg No diperlukan (maksimum 40 aksara).';
             else { try { $db->prepare("INSERT INTO fm_v2_settings (name,value) VALUES ('reg_no',?) ON DUPLICATE KEY UPDATE value=VALUES(value)")->execute([$reg]); } catch (Throwable $ex) { error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } elseif ($act === 'newbranch') {
+            $res = fm_branch_create($db, $u, $clean($_POST['name'] ?? null), $clean($_POST['address'] ?? null), $clean($_POST['phone'] ?? null));
+            if ($res['ok']) { header('Location: dashboard.php?module=settings&cawangan=' . (int) $res['id'] . '&saved=newbranch', true, 303); exit; }
+            $err = $res['error'];
         } elseif ($act === 'branch') {
             $id = (int) ($_POST['branch_id'] ?? 0); $a = $clean($_POST['address'] ?? null); $t = $clean($_POST['phone'] ?? null);
             if (!isset($byId[$id])) $err = 'Cawangan tidak sah.';
@@ -177,7 +202,7 @@ function fm_settings_page(array $u): string {
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
     $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
-    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : 'Alamat dan telefon disimpan.') . '</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.')) . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
     $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="cawangan">';
@@ -188,6 +213,12 @@ function fm_settings_page(array $u): string {
         . '<label>No. telefon<input name="phone" maxlength="30" inputmode="tel" value="' . e($tel) . '" data-fm-prev-src="phone"></label>'
         . '<p class="muted small">Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p><button type="submit">Simpan</button></form>'
         . '<div class="fm-set-prev"><span>Pratonton resit</span><div class="fm-pr"><header class="fm-pr-brand fm-pr-logo"><img class="fm-pr-img" src="dashboard.php?logo=1" alt="" width="53" height="51"><div class="fm-pr-txt"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : <i data-fm-prev="reg">' . e($reg) . '</i></span><span>Cawangan : ' . e((string) $cur['name']) . '</span><span class="fm-pr-addr" data-fm-prev="address"' . (trim($addr) === '' ? ' hidden' : '') . '>' . e(trim($addr)) . '</span><span class="fm-pr-tel" data-fm-prev="phone"' . (trim($tel) === '' ? ' hidden' : '') . '>' . e(trim($tel)) . '</span></div></header></div></div></div></section>';
+    $h .= '<section class="panel fm-repair fm-settings fm-newbranch"><h3>Tambah cawangan</h3><p class="muted small">Cawangan baharu terus muncul dalam pilihan cawangan, stok dan pindah stok. Baris stok (qty 0) dicipta untuk semua item aktif. Selepas itu cipta akaun kaunter di Staf &amp; HR.</p>'
+        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="newbranch">'
+        . '<label>Nama cawangan<input name="name" required minlength="2" maxlength="100" autocomplete="off"' . (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['act'] ?? '') === 'newbranch' ? ' value="' . e((string) ($_POST['name'] ?? '')) . '"' : '') . '></label>'
+        . '<label>Alamat (pilihan)<textarea name="address" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri"></textarea></label>'
+        . '<label>No. telefon (pilihan)<input name="phone" maxlength="30" inputmode="tel"></label>'
+        . '<button type="submit">Tambah cawangan</button></form></section>';
     return $h;
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
