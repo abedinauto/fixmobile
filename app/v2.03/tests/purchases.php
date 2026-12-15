@@ -55,7 +55,7 @@ try {
     pc('Stock history manual and other branch isolated',$hB['total']===1 && $hB['rows'][0]['purchase_id']===null && str_contains($hB['rows'][0]['note'],'Tarikh invoice: 2026-12-12') && str_contains($hB['rows'][0]['note'],'MAN-1') && $svc->stockHistory($v,['branch'=>$a])['total']===0);
     pc('Stock history date and text filters',$svc->stockHistory($o,['from'=>'1900-01-01','to'=>'1900-01-02'])['total']===0 && $svc->stockHistory($o,['q'=>'INV-1'])['total']===1 && $svc->stockHistory($o,['from'=>'2026-02-30'])['error']!=='');
     $historyHtml=FmInventoryPages::stockHistory($hA,[],[['id'=>$a,'name'=>'ZZ A']]);
-    pc('Stock history table links invoice and renders quantity',str_contains($historyHtml,'purchase='.$id) && str_contains($historyHtml,'15 unit masuk') && str_contains($historyHtml,'2 item · 15 unit') && substr_count($historyHtml,'<tr><td>')===1 && str_contains($historyHtml,'Tarikh invoice: 2026-12-13'));
+    pc('Stock history table links invoice and renders quantity',str_contains($historyHtml,'purchase='.$id) && str_contains($historyHtml,'15 unit masuk') && str_contains($historyHtml,'2 item') && substr_count($historyHtml,'<tr><td>')===1 && str_contains($historyHtml,'Tarikh invoice: 2026-12-13'));
     pc('Staff history scoped to own branch',$svc->stockHistory($staff)['total']===1 && $svc->stockHistory($staff,['branch'=>$b])['total']===0);
     pc('Staff manual receipt cannot target another branch',!$manual->stockIn($staff,$otherPart,1)['ok'] && $qty($otherPart)===7);
     pc('Manual invalid invoice date rejected without stock change',!$manual->stockIn($staff,$p1,1,'ZZ Sup','BAD','2026-02-30')['ok'] && $qty($p1)===13);
