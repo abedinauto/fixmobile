@@ -660,3 +660,19 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 
 /* V2.47 Pop-up butiran invois (Sejarah Stok Masuk) */
 .fm-inv-modal{width:min(1020px,96vw)}.fm-inv-modal .fm-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.fm-inv-modal .fm-section-head button{width:auto;margin:0;padding:6px 12px}.fm-inv-modal p{margin:6px 0}
+
+/* V2.48 Tambah Stok muat satu skrin (komputer, >=900px); telefon kekal susunan biasa. Hanya .fm-purchase-fit. */
+.fm-purchase-bar{display:flex;align-items:center;gap:14px}.fm-purchase-bar p{margin:0}.fm-purchase-foot{display:block}
+@media(min-width:900px){
+.fm-purchase-fit{padding:10px 14px;border-radius:14px}
+.fm-purchase-fit .fm-item-grid{gap:0 10px}.fm-purchase-fit label{margin:0 0 4px;font-size:11px;color:var(--muted);font-weight:600}
+.fm-purchase-fit input:not([type=hidden]):not([type=checkbox]),.fm-purchase-fit select{padding:5px 9px;height:32px;font-size:13px;border-radius:9px;margin-top:2px}
+.fm-purchase-fit .fm-item-grid a{font-size:11px}
+.fm-purchase-fit .fm-purchase-search{margin:2px 0 0}.fm-purchase-fit .fm-purchase-search button{height:32px;padding:0 14px;margin:0 0 4px;font-size:13px}
+.fm-purchase-fit>p.muted.small{margin:2px 0 4px;font-size:11px}
+.fm-purchase-fit .fm-table-wrap{margin:0}.fm-purchase-fit .fm-purchase-lines th{padding:5px 8px;font-size:10px}.fm-purchase-fit .fm-purchase-lines td{padding:3px 8px}
+.fm-purchase-fit .fm-purchase-lines button.fm-purchase-remove{height:30px;padding:0 10px;margin:0}
+.fm-purchase-fit .fm-purchase-bar button{height:30px;padding:0 14px;width:auto;margin:6px 0;font-size:13px}.fm-purchase-fit .fm-purchase-bar p{font-size:13px}
+.fm-purchase-fit .fm-cost-box{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 12px;margin:6px 0;padding:8px 10px;border-radius:12px}.fm-purchase-fit .fm-cost-box>label{margin:0;max-width:240px;flex:0 1 240px}.fm-purchase-fit .fm-cost-box>p{order:3;flex:1 0 100%;margin:0;font-size:11px}.fm-purchase-fit .fm-cost-box button.ghost{margin:0 0 2px;height:32px;padding:0 14px;font-size:13px;width:auto}.fm-purchase-fit .fm-cost-box .fm-table-wrap{order:4;flex:1 0 100%}
+.fm-purchase-fit .fm-purchase-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.fm-purchase-fit .fm-purchase-foot label{margin:0;font-size:13px;color:var(--fg);display:flex;align-items:center;gap:8px}.fm-purchase-fit .fm-purchase-foot label input{width:auto;height:auto;margin:0}.fm-purchase-fit .fm-purchase-foot p{margin:0;font-size:11px;flex:1 1 260px}.fm-purchase-fit .fm-purchase-foot button{width:auto;margin:0 0 0 auto;height:34px;padding:0 18px;font-size:13px}
+}
