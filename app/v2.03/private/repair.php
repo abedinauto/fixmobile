@@ -1157,11 +1157,20 @@ final class FmRepair
      * @param array{q?:string,from?:string,to?:string,branch?:int,method?:string,page?:int} $f
      * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int,sum_sen:int}
      */
+    /** V2.57 Invois special case: kategori kerosakan (nama pakej Special Case). */
+    public const SPECIAL_CATS = ['Sub IC', 'Back Glass', 'Apple Part Genuine'];
+
     public function paidInvoices(array $user, array $f): array
     {
         fm_require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
         $where .= ' AND r.paid_sen > 0 AND r.paid_sen >= r.total_sen';
+        if (!empty($f['special'])) {
+            $cat = (string) ($f['cat'] ?? '');
+            $cats = in_array($cat, self::SPECIAL_CATS, true) ? [$cat] : self::SPECIAL_CATS;
+            $where .= ' AND r.pkg_name IN (' . implode(',', array_fill(0, count($cats), '?')) . ')';
+            array_push($params, ...$cats);
+        }
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
             $like = '%' . addcslashes($q, '%_\\') . '%';
@@ -1187,8 +1196,9 @@ final class FmRepair
             $where .= " AND EXISTS (SELECT 1 FROM fm_v2_repair_payments px WHERE px.repair_id = r.id AND px.type <> 'refund' AND px.method = ?)";
             $params[] = $method;
         }
-        $from = "FROM (SELECT x.*, COALESCE(pp.parts, 0) + x.labour_sen + x.warranty_extra_sen AS total_sen, pay.paid_sen, pay.last_paid
+        $from = "FROM (SELECT x.*, sp.name AS pkg_name, COALESCE(pp.parts, 0) + x.labour_sen + x.warranty_extra_sen AS total_sen, pay.paid_sen, pay.last_paid
                 FROM fm_v2_repairs x
+                LEFT JOIN fm_v2_service_packages sp ON sp.id = x.package_id AND sp.kind = 'special'
                 JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = x.id
                 LEFT JOIN (SELECT repair_id, SUM(qty * unit_price_sen) AS parts FROM fm_v2_repair_parts GROUP BY repair_id) pp ON pp.repair_id = x.id) r
             JOIN fm_v2_branches b ON b.id = r.branch_id WHERE {$where}";
@@ -1197,7 +1207,7 @@ final class FmRepair
         [$total, $sum] = array_map('intval', $st->fetch(\PDO::FETCH_NUM));
         $pages = max(1, (int) ceil($total / self::PAID_PER_PAGE));
         $page = max(1, min($pages, (int) ($f['page'] ?? 1)));
-        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, b.name AS branch_name,
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, r.pkg_name, b.name AS branch_name,
                 (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ',') FROM fm_v2_repair_payments p WHERE p.repair_id = r.id AND p.type <> 'refund') AS methods,
                 (SELECT GROUP_CONCAT(DISTINCT u.username ORDER BY u.username SEPARATOR ', ') FROM fm_v2_repair_payments p JOIN fm_v2_users u ON u.id = p.created_by WHERE p.repair_id = r.id AND p.type <> 'refund') AS staff
             {$from} ORDER BY r.last_paid DESC, r.id DESC LIMIT " . self::PAID_PER_PAGE . ' OFFSET ' . (($page - 1) * self::PAID_PER_PAGE));
