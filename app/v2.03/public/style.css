@@ -657,3 +657,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.46.1 Penapis Sejarah Stok Masuk dikecilkan (hanya borang .fm-hist-filter) */
 .fm-hist-filter{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end;padding:10px 12px;border-radius:14px;margin-top:8px}.fm-hist-filter .fm-item-grid{display:contents}.fm-hist-filter label{margin:0;font-size:11px;color:var(--muted);flex:1 1 130px;min-width:0}.fm-hist-filter label.fm-span4{flex:2 1 220px}.fm-hist-filter input:not([type=hidden]),.fm-hist-filter select{padding:6px 9px;font-size:13px;min-height:0;height:34px;border-radius:9px;margin-top:3px}.fm-hist-filter .btn,.fm-hist-filter button{padding:0 14px;height:34px;font-size:13px;margin:0;width:auto;border-radius:9px;display:inline-flex;align-items:center}
 @media(max-width:550px){.fm-hist-filter label,.fm-hist-filter label.fm-span4{flex:1 1 45%}}
+
+/* V2.47 Pop-up butiran invois (Sejarah Stok Masuk) */
+.fm-inv-modal{width:min(1020px,96vw)}.fm-inv-modal .fm-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.fm-inv-modal .fm-section-head button{width:auto;margin:0;padding:6px 12px}.fm-inv-modal p{margin:6px 0}

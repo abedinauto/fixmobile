@@ -578,3 +578,22 @@
     });
   });
 })();
+
+// V2.47 Sejarah Stok Masuk: klik no. invois buka butiran dalam pop-up (tanpa JS = pautan ke halaman penuh).
+(function () {
+  var links = document.querySelectorAll('a[data-fm-inv]');
+  for (var i = 0; i < links.length; i++) links[i].addEventListener('click', function (e) {
+    var id = e.currentTarget.getAttribute('data-fm-inv') || '';
+    if (!/^fm-inv-\d+$/.test(id)) return;
+    var d = document.getElementById(id);
+    if (!d || typeof d.showModal !== 'function') return;
+    e.preventDefault();
+    d.showModal();
+  });
+  var ds = document.querySelectorAll('dialog.fm-inv-modal');
+  for (var j = 0; j < ds.length; j++) (function (d) {
+    var cs = d.querySelectorAll('[data-fm-inv-close]');
+    for (var k = 0; k < cs.length; k++) cs[k].addEventListener('click', function () { d.close(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  })(ds[j]);
+})();
