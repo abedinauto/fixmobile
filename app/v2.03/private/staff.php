@@ -639,14 +639,57 @@ final class FmStaffRequests
 
 /**
  * V2.60 Overtime & claim staf. Staf/admin hantar untuk diri sendiri (nama auto); owner lulus/tolak/bayar.
- * OT: tarikh + masa mula/tamat (minit dikira); RM ditetapkan owner semasa lulus. Claim: kategori + RM.
- * Resit belum disokong. Potongan/tambahan gaji belum automatik.
+ * OT: tarikh + masa mula/tamat (minit dikira); RM ditetapkan owner semasa lulus. Claim: kategori + gambar resit (staf tidak taip RM).
+ * Potongan/tambahan gaji belum automatik.
  */
 final class FmClaims
 {
     public const CATS = ['ot' => 'Overtime', 'clinic' => 'Klinik', 'fuel' => 'Minyak', 'pickup' => 'Pickup', 'purchase' => 'Pembelian', 'other' => 'Lain-lain'];
     public const MAX_SEN = 200000;
     public const MAX_MINUTES = 960;
+    public const RECEIPT_MAX = 6291456;
+    private const RECEIPT_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
+    /** Folder resit: di luar public, bawah folder runtime (sama tempat gambar item). */
+    public static function receiptDir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/claims';
+    }
+
+    /**
+     * Simpan gambar resit. Semak saiz, jenis sebenar (bukan nama fail) dan dimensi.
+     * @param array<string,mixed>|null $file entri $_FILES
+     * @return array{name:?string,error:?string}
+     */
+    public static function storeReceipt(?array $file): array
+    {
+        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($file === null || $err === UPLOAD_ERR_NO_FILE) return ['name' => null, 'error' => 'Ambil gambar resit.'];
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::RECEIPT_MAX) return ['name' => null, 'error' => 'Gambar terlalu besar (maks 6 MB).'];
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) return ['name' => null, 'error' => 'Muat naik gambar gagal. Cuba lagi.'];
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        $info = @getimagesize($tmp);
+        if (!isset(self::RECEIPT_TYPES[$mime]) || !is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) return ['name' => null, 'error' => 'Gambar mesti JPG, PNG atau WEBP.'];
+        $dir = self::receiptDir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Cannot create receipt dir');
+        if (is_link($dir)) throw new RuntimeException('Unsafe receipt dir');
+        $name = bin2hex(random_bytes(16)) . '.' . self::RECEIPT_TYPES[$mime];
+        if (!move_uploaded_file($tmp, $dir . '/' . $name)) throw new RuntimeException('Cannot store receipt');
+        chmod($dir . '/' . $name, 0600);
+        return ['name' => $name, 'error' => null];
+    }
+
+    /** Laluan fail resit untuk tuntutan yang boleh dilihat pengguna. @return array{path:string,mime:string}|null */
+    public function receiptFile(array $u, int $id): ?array
+    {
+        $r = $this->find($u, $id);
+        $name = (string) ($r['receipt'] ?? '');
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name, $m)) return null;
+        $path = self::receiptDir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) return null;
+        return ['path' => $path, 'mime' => array_search($m[1], self::RECEIPT_TYPES, true) ?: 'application/octet-stream'];
+    }
 
     public function __construct(private PDO $db) {}
 
@@ -691,12 +734,10 @@ final class FmClaims
             if ($m === null) $errors['end_time'] = 'Masa mula & tamat perlu sah, tamat selepas mula (maksimum 16 jam, hari yang sama).';
             else { $v['minutes'] = $m; $v['start_time'] = $s('start_time', 5) . ':00'; $v['end_time'] = $s('end_time', 5) . ':00'; }
         } else {
-            $amt = $s('amount', 12) === '' ? null : FmRepair::parseMoney($s('amount', 12));
-            if ($amt === null || $amt < 100 || $amt > self::MAX_SEN) $errors['amount'] = 'Jumlah RM 1 hingga RM ' . number_format(self::MAX_SEN / 100) . '.';
-            else $v['amount_sen'] = $amt;
+            // Claim: staf hanya hantar gambar resit; RM ditetapkan owner semasa lulus.
         }
         $reason = $s('reason', 255);
-        if ($reason === '') $errors['reason'] = 'Nyatakan alasan.';
+        if ($reason === '' && $kind === 'ot') $errors['reason'] = 'Nyatakan alasan.';
         elseif (mb_strlen($reason) > 255) $errors['reason'] = 'Alasan terlalu panjang.';
         $v['reason'] = $reason;
         $loc = $s('location', 80);
@@ -706,17 +747,26 @@ final class FmClaims
     }
 
     /** @return array{ok:true,id:int}|array{ok:false,errors:array<string,string>} */
-    public function submit(array $u, string $kind, array $in): array
+    public function submit(array $u, string $kind, array $in, ?array $file = null): array
     {
         if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
         $c = $this->check($kind, $in);
-        if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors']];
+        $receipt = null;
+        if ($kind === 'claim') {
+            if ($c['ok'] || $file !== null) {
+                $st = self::storeReceipt($file);
+                if ($st['error'] !== null) $c['errors']['receipt'] = $st['error'];
+                $receipt = $st['name'];
+                $c['ok'] = !$c['errors'];
+            }
+        }
+        if (!$c['ok']) { if ($receipt !== null) @unlink(self::receiptDir() . '/' . $receipt); return ['ok' => false, 'errors' => $c['errors']]; }
         $v = $c['vals'];
         $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_claims WHERE user_id = ? AND status = 'pending'");
         $q->execute([(int) $u['id']]);
-        if ((int) $q->fetchColumn() >= 20) return ['ok' => false, 'errors' => ['reason' => 'Terlalu banyak permohonan menunggu. Tunggu keputusan owner dahulu.']];
-        $this->db->prepare('INSERT INTO fm_v2_claims (user_id, category, claim_date, start_time, end_time, minutes, amount_sen, reason, location) VALUES (?,?,?,?,?,?,?,?,?)')
-            ->execute([(int) $u['id'], $v['category'], $v['claim_date'], $v['start_time'], $v['end_time'], $v['minutes'], $v['amount_sen'], $v['reason'], $v['location']]);
+        if ((int) $q->fetchColumn() >= 20) { if ($receipt !== null) @unlink(self::receiptDir() . '/' . $receipt); return ['ok' => false, 'errors' => ['reason' => 'Terlalu banyak permohonan menunggu. Tunggu keputusan owner dahulu.']]; }
+        $this->db->prepare('INSERT INTO fm_v2_claims (user_id, category, claim_date, start_time, end_time, minutes, amount_sen, reason, location, receipt) VALUES (?,?,?,?,?,?,?,?,?,?)')
+            ->execute([(int) $u['id'], $v['category'], $v['claim_date'], $v['start_time'], $v['end_time'], $v['minutes'], $v['amount_sen'], $v['reason'], $v['location'], $receipt]);
         return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
     }
 
@@ -737,7 +787,7 @@ final class FmClaims
         elseif (isset(self::CATS[$cat])) { $w[] = 'c.category = ?'; $p[] = $cat; }
         if ($id > 0) { $w[] = 'c.id = ?'; $p[] = $id; }
         if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $month, $mm)) { $w[] = 'c.claim_date >= ? AND c.claim_date < ?'; $p[] = $month . '-01'; $p[] = date('Y-m-d', strtotime($month . '-01 +1 month')); }
-        $q = $this->db->prepare('SELECT c.id, c.user_id, c.category, c.claim_date, c.start_time, c.end_time, c.minutes, c.amount_sen, c.reason, c.location, c.pay_method, c.status, c.decision_note, c.created_at, c.decided_at, c.paid_at,
+        $q = $this->db->prepare('SELECT c.id, c.user_id, c.category, c.claim_date, c.start_time, c.end_time, c.minutes, c.amount_sen, c.reason, c.location, c.receipt, c.pay_method, c.status, c.decision_note, c.created_at, c.decided_at, c.paid_at,
                 u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name
             FROM fm_v2_claims c JOIN fm_v2_users u ON u.id = c.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id'
             . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY c.id DESC LIMIT 300');
@@ -767,7 +817,7 @@ final class FmClaims
     }
 
     /**
-     * Owner: approve (OT mesti ada RM) | reject (sebab) | paid (cara bayar) | delete. Staf: cancel (sendiri, menunggu).
+     * Owner: approve (mesti ada RM jika belum ditetapkan) | reject (sebab) | paid (cara bayar) | delete. Staf: cancel (sendiri, menunggu).
      * @return array{ok:bool,error?:string}
      */
     public function act(array $u, int $id, string $action, string $note = '', string $payMethod = '', string $amount = ''): array
@@ -777,9 +827,9 @@ final class FmClaims
         $note = mb_substr(trim($note), 0, 255);
         $owner = FmStaffRequests::canDecide($u);
         $sen = $r['amount_sen'] === null ? null : (int) $r['amount_sen'];
-        if ($action === 'approve' && $owner && $r['category'] === 'ot') {
+        if ($action === 'approve' && $owner && ($sen === null || trim($amount) !== '')) {
             $sen = trim($amount) === '' ? null : FmRepair::parseMoney(trim($amount));
-            if ($sen === null || $sen < 1 || $sen > self::MAX_SEN) return ['ok' => false, 'error' => 'Masukkan RM bayaran OT (RM 0.01 hingga RM ' . number_format(self::MAX_SEN / 100) . ').'];
+            if ($sen === null || $sen < 1 || $sen > self::MAX_SEN) return ['ok' => false, 'error' => 'Masukkan RM (RM 0.01 hingga RM ' . number_format(self::MAX_SEN / 100) . ').'];
         }
         [$from, $sql, $params] = match (true) {
             $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],

@@ -639,3 +639,26 @@
   }
   s.addEventListener('input', upd); e.addEventListener('input', upd); upd();
 })();
+
+// V2.61 Resit claim: kecilkan gambar kamera (maks 1600px, JPEG) sebelum muat naik supaya cepat dan muat had pelayan.
+// Jika pelayar tidak menyokong, fail asal dihantar (pelayan tetap semak saiz 6 MB dan jenis sebenar).
+(function () {
+  var inp = document.querySelector('[data-fm-receipt]');
+  if (!inp || !window.createImageBitmap || !window.DataTransfer || !HTMLCanvasElement.prototype.toBlob) return;
+  inp.addEventListener('change', function () {
+    var f = inp.files && inp.files[0];
+    if (!f || f.type.indexOf('image/') !== 0) return;
+    createImageBitmap(f).then(function (bmp) {
+      var k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      c.toBlob(function (b) {
+        if (!b || b.size >= f.size) return;
+        var dt = new DataTransfer();
+        dt.items.add(new File([b], 'resit.jpg', { type: 'image/jpeg' }));
+        inp.files = dt.files;
+      }, 'image/jpeg', 0.82);
+    }).catch(function () {});
+  });
+})();
