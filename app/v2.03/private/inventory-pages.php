@@ -117,7 +117,7 @@ final class FmInventoryPages
             $actions = '';
             if ($manage) {
                 $hid = self::hidden($csrf) . '<input type="hidden" name="id" value="' . $id . '">';
-                $actions = '<td data-label="Tindakan"><details class="fm-rosak-act"><summary class="btn ghost">Tindakan</summary>'
+                $actions = '<td data-label="Tindakan"><details class="fm-rosak-act" data-fm-rosak-title="' . fe((string) $r['name'] . ' · ' . FmParts::branchCode((string) $r['branch_name'])) . '"><summary class="btn ghost">Tindakan</summary>'
                     . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_off">' . $hid . '<h4>Hapus kira</h4>'
                     . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label>'
                     . '<label>Sebab' . $reasonSelect('reason', FmParts::WRITEOFF_REASONS, '') . '</label>'
