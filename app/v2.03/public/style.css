@@ -627,3 +627,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 
 .fm-b-code th,.fm-b-code td{text-align:left}.fm-b-code th:nth-child(n+3),.fm-b-code td:nth-child(n+3){text-align:right;padding-left:6px}.fm-b-code th{font-size:10px}.fm-b-code td{font-size:11px}
 .fm-b-fault{margin-top:2px;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.fm-b-box,.fm-b-box div,.fm-b-box small,.fm-b-box b,.fm-b-fault,.fm-b-fault b{font-size:11px;font-weight:400;line-height:1.4}.fm-b-box small{margin-top:0}
