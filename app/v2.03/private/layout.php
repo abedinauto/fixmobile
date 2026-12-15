@@ -111,7 +111,7 @@ function fm_settings_page(array $u): string {
         . '<label>Alamat<textarea name="address" rows="3" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri" data-fm-prev-src="address">' . e($addr) . '</textarea></label>'
         . '<label>No. telefon<input name="phone" maxlength="30" inputmode="tel" value="' . e($tel) . '" data-fm-prev-src="phone"></label>'
         . '<p class="muted small">Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p><button type="submit">Simpan</button></form>'
-        . '<div class="fm-set-prev"><p class="muted small">Pratonton resit</p><div class="fm-pr"><header class="fm-pr-brand"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : <i data-fm-prev="reg">' . e($reg) . '</i></span><span>Cawangan : ' . e((string) $cur['name']) . '</span><span class="fm-pr-addr" data-fm-prev="address"' . (trim($addr) === '' ? ' hidden' : '') . '>' . e(trim($addr)) . '</span><span class="fm-pr-tel" data-fm-prev="phone"' . (trim($tel) === '' ? ' hidden' : '') . '>' . e(trim($tel)) . '</span></header></div></div></div></section>';
+        . '<div class="fm-set-prev"><span>Pratonton resit</span><div class="fm-pr"><header class="fm-pr-brand"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : <i data-fm-prev="reg">' . e($reg) . '</i></span><span>Cawangan : ' . e((string) $cur['name']) . '</span><span class="fm-pr-addr" data-fm-prev="address"' . (trim($addr) === '' ? ' hidden' : '') . '>' . e(trim($addr)) . '</span><span class="fm-pr-tel" data-fm-prev="phone"' . (trim($tel) === '' ? ' hidden' : '') . '>' . e(trim($tel)) . '</span></header></div></div></div></section>';
     return $h;
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
