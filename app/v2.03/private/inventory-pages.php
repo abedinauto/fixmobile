@@ -468,7 +468,7 @@ final class FmInventoryPages
                 . '<td>' . ((int) ($r['active'] ?? 1) ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Tidak aktif</span>') . '</td>'
                 . ($manage ? '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?id=' . $pid . '#fm-ubah" title="Ubah item" aria-label="Ubah item">&#9998;</a>'
                     . '<a class="fm-act" href="inventory.php?id=' . $pid . '#fm-stok-masuk" title="Stok masuk" aria-label="Stok masuk">&#43;</a>'
-                    . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Pindah stok" aria-label="Pindah stok">&#8644;</a>' . self::stickerLink($pid, true) . '</td>' : '')
+                    . '<a class="fm-act" href="inventory.php?view=transfer_new" title="Minta stok" aria-label="Minta stok">&#8644;</a>' . self::stickerLink($pid, true) . '</td>' : '')
                 . '</tr>';
             $dialogs .= '<dialog class="fm-modal fm-branch-modal" id="fm-br-' . $n . '" aria-labelledby="fm-br-h' . $n . '"><div class="fm-section-head"><h3 id="fm-br-h' . $n . '">' . fe((string) $r['name']) . '</h3>'
                 . '<button type="button" class="ghost" data-fm-br-close aria-label="Tutup">&#10005;</button></div>'
@@ -708,7 +708,7 @@ final class FmInventoryPages
     {
         $c = $pg['counts'];
         $card = static fn (string $label, int $n, string $cls = ''): string => '<div class="fm-mini ' . $cls . '"><span><span class="muted small">' . fe($label) . '</span><strong>' . $n . '</strong></span></div>';
-        $html = '<div class="row"><h2>Pindah stok</h2>' . (fm_can($user, 'transfer.request') ? '<a class="btn" href="inventory.php?view=transfer_new">+ Minta stok</a>' : '') . '</div>'
+        $html = '<div class="row"><h2>Minta Stok</h2>' . (fm_can($user, 'transfer.request') ? '<a class="btn" href="inventory.php?view=transfer_new">+ Minta stok</a>' : '') . '</div>'
             . '<div class="fm-mini-stats fm-inv-stats">' . $card('Perlu tindakan saya', (int) $c['todo']) . $card('Permintaan (Diminta)', (int) $c['requested']) . $card('Dalam perjalanan', (int) $c['shipped']) . '</div>';
         $opts = '<option value="">Semua status</option><option value="todo"' . ($status === 'todo' ? ' selected' : '') . '>Perlu tindakan saya</option>';
         foreach (FmTransfers::STATUSES as $k => $label) {
@@ -768,7 +768,7 @@ final class FmInventoryPages
                 $b[(string) $br['id']] = (string) $br['name'];
             }
         }
-        $html = '<div class="row"><h2>Minta stok</h2><a class="fm-back" href="inventory.php?view=transfers">&larr; Pindah stok</a></div>'
+        $html = '<div class="row"><h2>Minta stok baharu</h2><a class="fm-back" href="inventory.php?view=transfers">&larr; Minta Stok</a></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
             . '<form method="get" action="inventory.php" class="panel fm-card inline"><input type="hidden" name="view" value="transfer_new">'
             . '<label class="grow">Minta dari cawangan' . self::select('from', $b, $from > 0 ? (string) $from : '') . '</label>';
@@ -829,7 +829,7 @@ final class FmInventoryPages
     {
         $id = (int) $t['id'];
         $acts = FmTransfers::actions($user, $t);
-        $html = '<p><a class="fm-back" href="inventory.php?view=transfers">&larr; Pindah stok</a></p><div class="fm-thead"><h2>' . fe($t['transfer_no']) . '</h2>' . self::tstatus((string) $t['status'])
+        $html = '<p><a class="fm-back" href="inventory.php?view=transfers">&larr; Minta Stok</a></p><div class="fm-thead"><h2>' . fe($t['transfer_no']) . '</h2>' . self::tstatus((string) $t['status'])
             . '<span class="fm-tech">' . fe($t['from_name']) . ' → ' . fe($t['to_name']) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '');
         $steps = [['Diminta', $t['requested_name'], $t['requested_at']], ['Dihantar', $t['shipped_name'], $t['shipped_at']], ['Diterima', $t['received_name'], $t['received_at']]];
