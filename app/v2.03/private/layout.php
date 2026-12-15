@@ -36,6 +36,52 @@ function fm_inventory_navigation(array $user): array {
     if (fm_can($user,'supplier.manage')) $links['suppliers']=['inventory.php?view=supplier_new','Supplier'];
     return $links;
 }
+/** Alamat cetakan resit per cawangan: fail JSON di luar public (tiada SQL). Diedit owner di Tetapan. */
+function fm_receipt_file(): string { return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/receipt-address.json'; }
+function fm_receipt_addresses(): array {
+    $raw = @file_get_contents(fm_receipt_file());
+    $d = $raw === false ? null : json_decode($raw, true);
+    $out = [];
+    foreach (is_array($d) ? $d : [] as $k => $v) if (is_string($v) && ctype_digit((string) $k)) $out[(int) $k] = $v;
+    return $out;
+}
+function fm_receipt_save(array $map): bool {
+    $clean = [];
+    foreach ($map as $id => $v) { $v = trim(str_replace("\r", '', (string) $v)); if ($v !== '') $clean[(int) $id] = $v; }
+    $f = fm_receipt_file(); $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($tmp, json_encode($clean, JSON_UNESCAPED_UNICODE), LOCK_EX) === false) return false;
+    @chmod($tmp, 0600);
+    return rename($tmp, $f);
+}
+/** HTML selamat untuk bawah nama cawangan di kepala resit; kosong jika tiada alamat. */
+function fm_receipt_address_html(int $branchId): string {
+    $a = fm_receipt_addresses()[$branchId] ?? '';
+    return $a === '' ? '' : '<span class="fm-pr-addr">' . nl2br(e($a), false) . '</span>';
+}
+function fm_settings_page(array $u): string {
+    $err = ''; $ok = isset($_GET['saved']);
+    $rows = db()->query('SELECT id,name FROM fm_v2_branches WHERE active=1 ORDER BY name')->fetchAll();
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        $valid = array_map(static fn($r) => (int) $r['id'], $rows); $map = []; $in = $_POST['addr'] ?? [];
+        if (!csrf_ok($_POST['csrf'] ?? null) || !is_array($in)) { $err = 'Sesi tidak sah. Muat semula halaman.'; }
+        else {
+            foreach ($valid as $id) {
+                $v = isset($in[$id]) && is_string($in[$id]) ? trim(str_replace("\r", '', $in[$id])) : '';
+                if (mb_strlen($v) > 200 || substr_count($v, "\n") > 3) { $err = 'Alamat terlalu panjang (maksimum 200 aksara, 4 baris).'; break; }
+                $map[$id] = $v;
+            }
+            if ($err === '' && !fm_receipt_save($map)) $err = 'Gagal menyimpan. Semak kebenaran folder runtime.';
+            if ($err === '') { header('Location: dashboard.php?module=settings&saved=1', true, 303); exit; }
+        }
+    }
+    $cur = fm_receipt_addresses();
+    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Alamat pada resit</h3><p class="muted small">Dipaparkan di bahagian atas resit Repair, invois Repair dan resit Opay, di bawah nama cawangan. Kosongkan jika tidak mahu alamat.</p>';
+    if ($ok) $h .= '<p class="fm-notice">Alamat disimpan.</p>';
+    if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
+    $h .= '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '">';
+    foreach ($rows as $r) $h .= '<label>' . e($r['name']) . '<textarea name="addr[' . (int) $r['id'] . ']" rows="3" maxlength="200" placeholder="No., jalan, poskod, bandar / No. telefon">' . e($cur[(int) $r['id']] ?? '') . '</textarea></label>';
+    return $h . '<button type="submit">Simpan alamat</button></form></section>';
+}
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
     $menu = fm_navigation($user['role']);
     ?>

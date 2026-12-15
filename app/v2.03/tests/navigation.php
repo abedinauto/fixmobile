@@ -45,3 +45,10 @@ verify(str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),
 ob_start();fm_shell_start($owner,'home','Dashboard');fm_shell_end();$closed=ob_get_clean();
 verify(str_contains($closed,'<details class="fm-inventory-menu"><summary class="fm-link">Inventori') && !str_contains($closed,'<details class="fm-inventory-menu" open>'),'inventory submenu collapsed outside inventory');
 verify(str_contains($closed,'class="fm-inventory-arrow" aria-hidden="true"'),'inventory toggle uses native details with arrow');
+
+// Alamat resit per cawangan (fail JSON, tiada SQL)
+$tmp=sys_get_temp_dir().'/fm-addr-'.bin2hex(random_bytes(3));mkdir($tmp);
+if(!defined('FM_RUNTIME_DIR'))define('FM_RUNTIME_DIR',$tmp);
+verify(fm_receipt_address_html(3)==='' && fm_receipt_save([3=>"No 1, Jalan <A>\nCheras",4=>'  '])===true,'receipt address empty then saved');
+verify(fm_receipt_addresses()===[3=>"No 1, Jalan <A>\nCheras"] && fm_receipt_address_html(3)==="<span class=\"fm-pr-addr\">No 1, Jalan &lt;A&gt;<br>\nCheras</span>" && fm_receipt_address_html(4)==='','receipt address escaped, per branch');
+unlink(fm_receipt_file());rmdir($tmp);
