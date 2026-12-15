@@ -725,3 +725,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-steps li.st-req{border-color:#7a3a3a}.fm-steps li.st-req strong{color:#efb1b1}
 .fm-steps li.st-bad{border-color:#8a5a2a}.fm-steps li.st-bad strong{color:#f0a56b}
 .fm-inv-modal .panel.fm-card{padding:8px;overflow-x:auto}.fm-inv-modal .panel.fm-card table.fm-list{width:100%;min-width:0}.fm-inv-modal .panel.fm-card th,.fm-inv-modal .panel.fm-card td{padding:8px 10px}
+/* V2.56 Halaman Jawatan muat satu skrin (komputer >=900px): tajuk sebaris dengan Kembali, borang tambah dan baris jadual padat. */
+@media(min-width:900px){.fm-pos-page{display:block}.fm-pos-page>p:first-child{display:inline-block;margin:0 12px 0 0;vertical-align:middle}.fm-pos-page>h2{display:inline-block;margin:0 0 6px;font-size:20px;vertical-align:middle}
+.fm-pos-page .fm-card.inline{padding:8px 12px;margin:0 0 8px;gap:10px;align-items:end;border-radius:12px}.fm-pos-page .fm-card.inline label{margin:0;font-size:11px}
+.fm-pos-page input:not([type=hidden]):not([type=checkbox]){height:28px;padding:3px 9px;font-size:13px;margin-top:2px;border-radius:8px}.fm-pos-page .fm-card.inline button{height:30px;padding:0 14px;margin:0;font-size:13px;width:auto}
+.fm-pos-page .fm-table-wrap{margin:0}.fm-pos-page table.fm-list th{padding:5px 10px;font-size:11px}.fm-pos-page table.fm-list td{padding:3px 10px;font-size:13px}
+.fm-pos-page table.fm-list td button{height:26px;padding:0 14px;margin:0;font-size:12px;width:auto}.fm-pos-page .fm-chip{padding:2px 10px;margin:0;font-size:12px}.fm-pos-page .muted.small{margin:4px 0 0;font-size:11px}}

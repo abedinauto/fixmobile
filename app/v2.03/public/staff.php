@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.6-popup-minta-stok"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.56.0-jawatan-satu-skrin"></head><body>
 <?php fm_shell_start($actor, 'staff', 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.38.2-invois-padat"></script></body></html><?php
     exit;
 }
@@ -165,14 +165,14 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.6-popup-minta-stok"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.56.0-jawatan-satu-skrin"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
 }
 function st_positions(array $rows, string $notice, string $error): string {
     $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="position">';
-    $h = '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><h2>Jawatan</h2>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+    $h = '<div class="fm-pos-page"><p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><h2>Jawatan</h2>' . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<form class="panel fm-card inline" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="id" value="0"><label class="grow">Jawatan baru<input name="name" required maxlength="60" placeholder="cth. Penyelia stok"></label>'
         . '<label>Susunan<input name="sort" class="fm-qty" inputmode="numeric" value="100"></label><button type="submit">+ Tambah jawatan</button></form>'
         . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama jawatan</th><th>Susunan</th><th>Aktif</th><th>Staf</th><th></th></tr></thead><tbody>';
@@ -183,7 +183,7 @@ function st_positions(array $rows, string $notice, string $error): string {
             . '<td><label class="fm-chip"><input form="' . $fid . '" type="checkbox" name="active" value="1"' . ((int) $r['active'] === 1 ? ' checked' : '') . '> Aktif</label></td>'
             . '<td>' . (int) $r['staff_count'] . '</td><td><form id="' . $fid . '" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="id" value="' . (int) $r['id'] . '"><button type="submit" class="ghost">Simpan</button></form></td></tr>';
     }
-    return $h . '</tbody></table></div><p class="muted small">Jawatan tidak aktif tidak dipaparkan dalam borang staf baru, tetapi staf sedia ada kekal dengan jawatan itu.</p>';
+    return $h . '</tbody></table></div><p class="muted small">Jawatan tidak aktif tidak dipaparkan dalam borang staf baru, tetapi staf sedia ada kekal dengan jawatan itu.</p></div>';
 }
 
 try {
