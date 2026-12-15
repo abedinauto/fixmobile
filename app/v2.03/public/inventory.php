@@ -6,7 +6,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.45.0-sejarah-invois"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.46.0-kos-invois"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.38.2-invois-padat"></script></body></html><?php
     exit;
 }
@@ -33,7 +33,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.45.0-sejarah-invois"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.46.0-kos-invois"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
@@ -51,7 +51,12 @@ function inv_purchase_lines(array $src): array {
     if(count($skus)>100 || count($skus)!==count($qtys)) return [null];
     foreach($skus as $k=>$sku) {
         if(!is_string($sku)||!is_string($qtys[$k]??null)) return [null];
-        $out[]=['sku'=>$sku,'qty'=>$qtys[$k]];
+        $row=['sku'=>$sku,'qty'=>$qtys[$k]];
+        // Kos invois (hanya borang parts.manage): kos[] dan mod[] sejajar dengan sku[]; harga & tanda ikut SKU.
+        foreach(['cost','mode'] as $f) if(is_array($src[$f]??null)){ if(count($src[$f])!==count($skus)||!is_string($src[$f][$k]??null)) return [null]; $row[$f]=$src[$f][$k]; }
+        if(is_array($src['price']??null)&&is_string($src['price'][trim($sku)]??null)) $row['price']=$src['price'][trim($sku)];
+        if(is_array($src['use_price']??null)&&isset($src['use_price'][trim($sku)])) $row['use']=true;
+        $out[]=$row;
     }
     return $out;
 }
@@ -101,19 +106,25 @@ try {
                 if(!$row) fail_page(404);
                 inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),array_merge($row,array_intersect_key($input,$row),['id'=>$id]),$res['error']),'suppliers');
             case 'purchase_search':
+            case 'purchase_preview':
             case 'purchase_create':
                 fm_require($u,'parts.receive');
                 $branch=q_int($_POST,'branch_id');
                 $lines=inv_purchase_lines($_POST);
                 $error='';
                 if($do==='purchase_create') {
-                    $res=q_str($_POST,'confirm_receipt',1)==='1'?$buy->create($u,$branch,$input['supplier']??'',$input['invoice_no']??'',$input['invoice_date']??'',$lines):['ok'=>false,'error'=>'Sahkan penerimaan semua item dahulu.'];
+                    $res=q_str($_POST,'confirm_receipt',1)==='1'?$buy->create($u,$branch,$input['supplier']??'',$input['invoice_no']??'',$input['invoice_date']??'',$lines,q_str($_POST,'defmode',4)):['ok'=>false,'error'=>'Sahkan penerimaan semua item dahulu.'];
                     if($res['ok']) redirect('inventory.php?purchase='.$res['id']);
                     $error=$res['error'];
                     http_response_code(422);
                 }
                 $results=$buy->search($u,$branch,q_str($_POST,'item_q',120));
-                inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::isAdmin($u),$sup->names($u)),'purchases');
+                $plan=[];
+                if($do==='purchase_preview'&&fm_can($u,'parts.manage')){
+                    $plan=$buy->previewCosts($u,$branch,array_values(array_filter($lines,'is_array')),q_str($_POST,'defmode',4));
+                    if(!$plan['ok']){ $error=$plan['error']; $plan=[]; http_response_code(422); } else $plan=$plan['rows'];
+                }
+                inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::isAdmin($u),$sup->names($u),fm_can($u,'parts.manage'),$plan,q_str($_POST,'defmode',4)),'purchases');
             case 'create':
                 $res = $p->create($u, $input, $img);
                 if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors'], $p->suggestions(), $p->nextItemNo()), 'stock'); }
@@ -212,7 +223,7 @@ try {
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
     if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }
     if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
-    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u),$sup->names($u)),'purchases'); }
+    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u),$sup->names($u),fm_can($u,'parts.manage')),'purchases'); }
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
         inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');

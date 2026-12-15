@@ -188,7 +188,7 @@ final class FmInventoryPages
             .'<p class="muted small">Menukar nama tidak mengubah invois yang sudah direkodkan.</p>';
     }
 
-    public static function purchaseNew(string $csrf,array $branches,array $old=[],array $lines=[],array $results=[],string $error='',bool $owner=false,array $supplierNames=[]): string
+    public static function purchaseNew(string $csrf,array $branches,array $old=[],array $lines=[],array $results=[],string $error='',bool $owner=false,array $supplierNames=[],bool $costing=false,array $plan=[],string $defmode='last'): string
     {
         $v=static fn(string $k):string=>fe(is_string($old[$k]??null)?$old[$k]:'');
         $branch=(int)($old['branch_id']??(count($branches)===1?$branches[0]['id']:0));
@@ -196,9 +196,16 @@ final class FmInventoryPages
         foreach($branches as $b) $options[(int)$b['id']]=$b['name'];
         $branchField=$owner?self::select('branch_id',$options,(string)$branch,'required')
             :'<input type="hidden" name="branch_id" value="'.(int)($branches[0]['id']??0).'"><input readonly value="'.fe((string)($branches[0]['name']??'Tiada cawangan aktif')).'">';
-        $row=static function(array $r):string {
+        if(!isset(FmPurchases::COST_MODES[$defmode])) $defmode='last';
+        $modeOpts=static function(string $sel):string{
+            $o='<option value=""'.($sel===''?' selected':'').'>Ikut mod atas</option>';
+            foreach(FmPurchases::COST_MODES as $k=>$t) $o.='<option value="'.$k.'"'.($sel===$k?' selected':'').'>'.fe($t).'</option>';
+            return $o;
+        };
+        $row=static function(array $r)use($costing,$modeOpts):string {
             $x=static fn(string $k):string=>fe(is_string($r[$k]??null)?$r[$k]:'');
-            return '<tr data-fm-purchase-row><td><input name="sku[]" maxlength="40" value="'.$x('sku').'" placeholder="Kod item" data-fm-purchase-sku></td><td><input name="qty[]" type="number" min="1" max="100000" value="'.$x('qty').'" data-fm-purchase-qty></td><td><button type="button" class="ghost fm-purchase-remove" data-fm-purchase-remove aria-label="Buang item">×</button></td></tr>';
+            $extra=$costing?'<td><input name="cost[]" inputmode="decimal" maxlength="10" value="'.$x('cost').'" placeholder="Kos/unit RM" data-fm-purchase-cost></td><td><select name="mode[]">'.$modeOpts(is_string($r['mode']??null)?$r['mode']:'').'</select></td>':'';
+            return '<tr data-fm-purchase-row><td><input name="sku[]" maxlength="40" value="'.$x('sku').'" placeholder="Kod item" data-fm-purchase-sku></td><td><input name="qty[]" type="number" min="1" max="100000" value="'.$x('qty').'" data-fm-purchase-qty></td>'.$extra.'<td><button type="button" class="ghost fm-purchase-remove" data-fm-purchase-remove aria-label="Buang item">×</button></td></tr>';
         };
         $chosen=is_string($old['supplier']??null)?trim($old['supplier']):'';
         $names=array_map('strval',$supplierNames);
@@ -214,15 +221,45 @@ final class FmInventoryPages
             foreach($results as $r) $html.='<button type="button" class="ghost" data-fm-purchase-pick="'.fe($r['sku']).'">'.fe($r['sku'].' · '.$r['name']).'</button>';
             $html.='</div>';
         } elseif (($old['item_q']??'')!=='') $html.='<p class="muted">Tiada item aktif ditemui di cawangan dipilih.</p>';
-        $html.='<p class="muted small">Pilih hasil carian untuk isi kod item, atau taip kod SKU terus. Cipta item di Inventori dahulu jika belum wujud di cawangan.</p><div class="fm-table-wrap"><table class="fm-list fm-purchase-lines"><thead><tr><th>Kod item</th><th>Qty</th><th></th></tr></thead><tbody data-fm-purchase-lines>';
+        $html.='<p class="muted small">Pilih hasil carian untuk isi kod item, atau taip kod SKU terus. Cipta item di Inventori dahulu jika belum wujud di cawangan.</p><div class="fm-table-wrap"><table class="fm-list fm-purchase-lines"><thead><tr><th>Kod item</th><th>Qty</th>'.($costing?'<th>Kos invois (RM)</th><th>Mod kos</th>':'').'<th></th></tr></thead><tbody data-fm-purchase-lines>';
         foreach($lines?:[[]] as $r) $html.=$row($r);
-        return $html.'</tbody></table></div><template data-fm-purchase-template>'.$row([]).'</template><button type="button" class="ghost" data-fm-purchase-add>+ Tambah item</button><p>Jumlah unit: <strong data-fm-purchase-total>0</strong></p><label><input type="checkbox" name="confirm_receipt" value="1" required> Saya sahkan semua item dan kuantiti telah diterima.</label><p class="muted small">Stok masuk sekali sahaja. Harga dan kos induk tidak berubah.</p><button name="do" value="purchase_create" type="submit">Sahkan Tambah Stok</button></form>';
+        return $html.'</tbody></table></div><template data-fm-purchase-template>'.$row([]).'</template><button type="button" class="ghost" data-fm-purchase-add>+ Tambah item</button><p>Jumlah unit: <strong data-fm-purchase-total>0</strong></p>'.self::costPanel($costing,$plan,$defmode).'<label><input type="checkbox" name="confirm_receipt" value="1" required> Saya sahkan semua item dan kuantiti telah diterima.</label><p class="muted small">'.($costing?'Kos induk hanya berubah bagi item yang diisi Kos invois (ikut mod). Harga jual hanya berubah jika ditanda "Guna". Kos induk dikongsi semua cawangan.':'Stok masuk sekali sahaja. Harga dan kos induk tidak berubah.').'</p><button name="do" value="purchase_create" type="submit">Sahkan Tambah Stok</button></form>';
     }
 
+
+    /** Mod kos lalai + pratonton margin (hanya parts.manage). */
+    private static function costPanel(bool $costing,array $plan,string $defmode): string
+    {
+        if(!$costing) return '';
+        $o='';
+        foreach(FmPurchases::COST_MODES as $k=>$t) $o.='<option value="'.$k.'"'.($k===$defmode?' selected':'').'>'.fe($t).'</option>';
+        $h='<div class="fm-cost-box"><label>Mod kos lalai<select name="defmode">'.$o.'</select></label><p class="muted small">Isi Kos invois bagi item yang ada harga baru. Kosongkan jika kos kekal. Mod boleh ditukar bagi setiap item.</p><button name="do" value="purchase_preview" formnovalidate type="submit" class="ghost">Semak kos &amp; margin</button>';
+        if($plan){
+            $h.='<div class="fm-table-wrap"><table class="fm-list fm-cost-preview"><thead><tr><th>Item</th><th>Kos semasa</th><th>Kos invois</th><th>Kos baru</th><th>Harga jual</th><th>Margin</th><th>Harga jual baru</th></tr></thead><tbody>';
+            foreach($plan as $r){
+                $inv=$r['invoice'];
+                $ind=$inv===null?'<span class="fm-cost-eq">Kekal</span>':($r['after']>$r['before']?'<span class="fm-cost-up">▲ naik</span>':($r['after']<$r['before']?'<span class="fm-cost-dn">▼ turun</span>':'<span class="fm-cost-eq">= sama</span>'));
+                $m1=$r['m1'];$cls=$m1===null?'':($m1<50?' fm-margin-neg':' fm-margin');
+                $sug=$r['suggest'];
+                $pcell=$sug!==null?'<input name="price['.fe($r['sku']).']" inputmode="decimal" maxlength="10" value="'.fe(number_format($sug/100,2,'.','')).'"> <label class="fm-inline"><input type="checkbox" name="use_price['.fe($r['sku']).']" value="1"> Guna</label>':'<span class="muted">kekal</span>';
+                $h.='<tr><td><b>'.fe($r['sku']).'</b><br><span class="muted small">'.fe($r['name']).' · stok '.(int)$r['stock'].' + '.(int)$r['qty'].'</span></td><td>'.fe(FmRepair::formatMoney($r['before'])).'</td><td>'.($inv===null?'–':fe(FmRepair::formatMoney($inv)).' '.$ind).($inv!==null?'<br><span class="muted small">'.fe(FmPurchases::COST_MODES[$r['mode']]).'</span>':'').'</td><td>'.fe(FmRepair::formatMoney($r['after'])).'</td><td>'.fe(FmRepair::formatMoney($r['price'])).'</td><td>'.($r['m0']===null?'–':fe(number_format($r['m0'],1)).'%').' → <span class="'.trim($cls).'">'.($m1===null?'–':fe(number_format($m1,1)).'%').'</span></td><td>'.$pcell.'</td></tr>';
+            }
+            $h.='</tbody></table></div><p class="muted small">Margin merah bila bawah 50%. Ini pratonton sahaja: tiada apa disimpan sebelum anda sahkan.</p>';
+        }
+        return $h.'</div>';
+    }
     public static function purchase(array $r,string $csrf,string $error='',bool $canCancel=false): string
     {
-        $html='<div class="row"><h2>Rekod Stok Masuk '.fe($r['invoice_no']).'</h2><a class="fm-back" href="inventory.php?view=stock_history">Kembali ke sejarah</a></div><section class="panel fm-card"><p><strong>'.fe($r['supplier']).'</strong> · '.fe($r['branch_name']).'</p><p>Tarikh invoice: '.fe($r['invoice_date']).'</p><p>Diterima: '.fe((string)$r['received_at']).' · '.fe((string)$r['received_name']).'</p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Qty masuk</th></tr></thead><tbody>';
-        foreach($r['lines'] as $l)$html.='<tr><td>'.fe($l['sku'].' · '.$l['name']).'</td><td>+'.(int)$l['qty'].'</td></tr>';
+        $showCost=$canCancel;
+        $html='<div class="row"><h2>Rekod Stok Masuk '.fe($r['invoice_no']).'</h2><a class="fm-back" href="inventory.php?view=stock_history">Kembali ke sejarah</a></div><section class="panel fm-card"><p><strong>'.fe($r['supplier']).'</strong> · '.fe($r['branch_name']).'</p><p>Tarikh invoice: '.fe($r['invoice_date']).'</p><p>Diterima: '.fe((string)$r['received_at']).' · '.fe((string)$r['received_name']).'</p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Qty masuk</th>'.($showCost?'<th>Kos invois</th><th>Kos induk (sebelum → selepas)</th><th>Harga jual</th>':'').'</tr></thead><tbody>';
+        foreach($r['lines'] as $l){
+            $c='';
+            if($showCost){
+                $ic=$l['invoice_cost_sen']??null;
+                $c='<td>'.($ic===null?'–':fe(FmRepair::formatMoney((int)$ic)).' <span class="muted small">'.fe(FmPurchases::COST_MODES[$l['cost_mode']??'']??'').'</span>').'</td><td>'.($ic===null?'–':fe(FmRepair::formatMoney((int)$l['cost_before_sen'])).' → '.fe(FmRepair::formatMoney((int)$l['cost_after_sen']))).'</td><td>'.(($l['price_after_sen']??null)===null?'–':((int)$l['price_after_sen']===(int)$l['price_before_sen']?'Tidak berubah':fe(FmRepair::formatMoney((int)$l['price_before_sen'])).' → '.fe(FmRepair::formatMoney((int)$l['price_after_sen'])))).'</td>';
+            }
+            $html.='<tr><td>'.fe($l['sku'].' · '.$l['name']).'</td><td>+'.(int)$l['qty'].'</td>'.$c.'</tr>';
+        }
         return $html.'</tbody></table></div><p><strong>'.(int)$r['units'].' unit diterima</strong></p></section>';
     }
 

@@ -84,6 +84,37 @@ try {
     pc('Supplier pager keeps search term',str_contains(FmInventoryPages::supplierForm('t',$sp1,[],'','ZZ Page'),'sq=ZZ+Page&amp;page=2'));
     $pf=FmInventoryPages::purchaseNew('test-token',[['id'=>$a,'name'=>'ZZ A']],[],[],[],'',true,$sup->names($o));
     pc('Receipt supplier suggestions and owner add link',str_contains($pf,'<select name="supplier" required>')&&str_contains($pf,'<option value="ZZ Sup Baru">')&&!str_contains($pf,'<datalist')&&str_contains($pf,'view=supplier_new'));
+    // V2.46 kos invois
+    $cost=fn(int $i)=>(int)$db->query('SELECT cost_sen FROM fm_v2_items WHERE id='.$i)->fetchColumn();
+    $price=fn(int $i)=>(int)$db->query('SELECT price_sen FROM fm_v2_items WHERE id='.$i)->fetchColumn();
+    $stockOf=fn(int $i)=>(int)$db->query('SELECT SUM(qty) FROM fm_v2_parts WHERE item_id='.$i)->fetchColumn();
+    pc('Admin may cost, staff may not',fm_can($u,'parts.manage')&&!fm_can($staff,'parts.manage'));
+    $c0=$svc->create($staff,$a,'ZZ Cost','INV-C1','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'1','cost'=>'30.00','mode'=>'last']]);
+    $cl=$c0['ok']?$svc->find($u,$c0['id'])['lines'][0]:[];
+    pc('Staff cost input ignored (master + line untouched)',$c0['ok']&&$cost($item1)===1000&&$cl['invoice_cost_sen']===null);
+    pc('Mod kos terakhir + guna harga cadangan',($c1=$svc->create($u,$a,'ZZ Cost','INV-C2','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'4','cost'=>'12.00','mode'=>'last','use'=>true,'price'=>'25.00']]))['ok']&&$cost($item1)===1200&&$price($item1)===2500);
+    $l1=$svc->find($u,$c1['id'])['lines'][0];
+    pc('Baris simpan sejarah kos',(int)$l1['invoice_cost_sen']===1200&&$l1['cost_mode']==='last'&&(int)$l1['cost_before_sen']===1000&&(int)$l1['cost_after_sen']===1200&&(int)$l1['price_before_sen']===2000&&(int)$l1['price_after_sen']===2500);
+    $S=$stockOf($item2);
+    pc('Mod purata wajaran ikut stok semua cawangan',$svc->create($u,$a,'ZZ Cost','INV-C3','2026-12-15',[['sku'=>'ZZ-PUR-B','qty'=>'5','cost'=>'30.00','mode'=>'avg']])['ok']&&$cost($item2)===intdiv($S*2000+5*3000+intdiv($S+5,2),$S+5)&&$price($item2)===4000);
+    pc('Mod kekal simpan kos invois sahaja',$svc->create($u,$a,'ZZ Cost','INV-C4','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'1','cost'=>'99.00','mode'=>'keep']])['ok']&&$cost($item1)===1200);
+    pc('Kos kosong = kos kekal',$svc->create($u,$a,'ZZ Cost','INV-C5','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'1','cost'=>'','mode'=>'last']])['ok']&&$cost($item1)===1200);
+    $before=$stockOf($item1);
+    pc('Kos tidak sah ditolak tanpa stok masuk',!$svc->create($u,$a,'ZZ Cost','INV-C6','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'2','cost'=>'abc']])['ok']&&$stockOf($item1)===$before);
+    pc('Harga cadangan tanpa tanda tidak berubah',$svc->create($u,$a,'ZZ Cost','INV-C7','2026-12-15',[['sku'=>'ZZ-PUR-A','qty'=>'1','cost'=>'15.00','mode'=>'last','price'=>'99.00']])['ok']&&$cost($item1)===1500&&$price($item1)===2500);
+    pc('newCost avg stok kosong = kos invois',FmPurchases::newCost('avg',1000,0,5,1700)===1700&&FmPurchases::newCost('keep',1000,3,3,2000)===1000);
+    pc('suggestPrice kekal margin, bundar RM1',FmPurchases::suggestPrice(1200,1500,2500)===3200&&FmPurchases::suggestPrice(1500,1200,2500)===null&&FmPurchases::suggestPrice(1000,1000,2000)===null);
+    $pv=$svc->previewCosts($u,$a,[['sku'=>'ZZ-PUR-A','qty'=>'2','cost'=>'20.00','mode'=>''],['sku'=>'ZZ-PUR-B','qty'=>'1','cost'=>'']],'last');
+    pc('Pratonton kira kos baru, margin dan cadangan',$pv['ok']&&count($pv['rows'])===2&&$pv['rows'][0]['after']===2000&&$pv['rows'][0]['suggest']!==null&&$pv['rows'][1]['after']===$cost($item2)&&$pv['rows'][1]['invoice']===null);
+    $stk=$stockOf($item1);
+    pc('Pratonton tidak menulis stok/kos',$stockOf($item1)===$stk&&$cost($item1)===1500);
+    try{$svc->previewCosts($staff,$a,[],'last');pc('Staff tiada pratonton',false);}catch(FmForbidden){pc('Staff tiada pratonton',true);}
+    $ff=FmInventoryPages::purchaseNew('t',[['id'=>$a,'name'=>'ZZ A']],[],[['sku'=>'ZZ-PUR-A','qty'=>'2','cost'=>'20.00']],[],'',false,[],true,$pv['rows'],'avg');
+    pc('Borang kos: lajur kos, mod, pratonton, margin',str_contains($ff,'name="cost[]"')&&str_contains($ff,'name="mode[]"')&&str_contains($ff,'purchase_preview')&&str_contains($ff,'fm-cost-preview')&&str_contains($ff,'name="use_price[ZZ-PUR-A]"')&&str_contains($ff,'<option value="avg" selected>'));
+    $fs=FmInventoryPages::purchaseNew('t',[['id'=>$a,'name'=>'ZZ A']],[],[],[],'',false,[]);
+    pc('Borang staf tiada kos',!str_contains($fs,'name="cost[]"')&&str_contains($fs,'Harga dan kos induk tidak berubah'));
+    $dm=FmInventoryPages::purchase($svc->find($u,$c1['id']),'t','',true);$ds=FmInventoryPages::purchase($svc->find($u,$c1['id']),'t');
+    pc('Detail invois tunjuk kos untuk pengurus sahaja',str_contains($dm,'RM 10.00 → RM 12.00')&&str_contains($dm,'RM 20.00 → RM 25.00')&&!str_contains($ds,'Kos induk')&&!str_contains($ds,'RM 12.00'));
 } finally {
     if($ownerId) $db->exec('DELETE FROM fm_v2_suppliers WHERE created_by='.$ownerId);
     if($a && $b){
