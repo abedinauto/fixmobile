@@ -40,7 +40,7 @@ try {
     rc('Sebab tidak sah ditolak', !$p->defectBySku($o, $a, 'ZZ-ROS-1', 1, 'sebarang', '')['ok'] && !$p->defectBySku($o, $a, 'ZZ-ROS-1', 1, 'Lain-lain', ' ')['ok']);
     rc('Lain-lain simpan butiran', $p->defectBySku($o, $a, 'ZZ-ROS-1', 1, 'Lain-lain', 'jatuh')['ok'] && (string) $db->query("SELECT note FROM fm_v2_part_movements WHERE part_id = $pa AND reason = 'defect' ORDER BY id DESC LIMIT 1")->fetchColumn() === 'Lain-lain: jatuh');
     rc('Kod tiada / kuantiti lebih ditolak', !$p->defectBySku($o, $a, 'ZZ-NADA', 1, 'Skrin pecah', '')['ok'] && !$p->defectBySku($o, $a, 'ZZ-ROS-1', 999, 'Skrin pecah', '')['ok']);
-    try { $p->defectBySku($staff, $a, 'ZZ-ROS-1', 1, 'Skrin pecah', ''); rc('Staf tidak boleh catat rosak', false); } catch (FmForbidden) { rc('Staf tidak boleh catat rosak', true); }
+    rc('Staf tidak boleh catat rosak di cawangan lain', !$p->defectBySku($staff, $b, 'ZZ-ROS-1', 1, 'Skrin pecah', '')['ok'] && $val($pb, 'defect_qty') === 3);
 
     $pg = $p->defectPage($o, ['q' => 'ZZ Rosak']);
     rc('Senarai rosak: satu baris setiap item (1 item, 2 cawangan, 6 unit)', $pg['total'] === 1 && $pg['units'] === 6 && $pg['items'] === 1 && $pg['records'] === 2 && count($pg['rows']) === 1 && (int) $pg['rows'][0]['defect_qty'] === 6 && (int) $pg['rows'][0]['branch_count'] === 2 && count($pg['branches'][(int) $pg['rows'][0]['item_id']]) === 2);
@@ -59,7 +59,7 @@ try {
     rc('Hantar rosak ke Stor Utama', $p->defectToStore($o, $pb, 2)['ok'] && $val($pb, 'defect_qty') === 1 && $val($ps, 'defect_qty') === 2);
     rc('Hantar lebih daripada rosak ditolak', !$p->defectToStore($o, $pb, 5)['ok'] && $val($pb, 'defect_qty') === 1);
     rc('Stor Utama tidak boleh hantar ke diri sendiri', !$p->defectToStore($o, $ps, 1)['ok']);
-    try { $p->defectToStore($staff, $pa, 1); rc('Staf tidak boleh hantar rosak', false); } catch (FmForbidden) { rc('Staf tidak boleh hantar rosak', true); }
+    rc('Staf tidak boleh hantar rosak cawangan lain', !$p->defectToStore($staff, $pb, 1)['ok']);
     $adminOther = $mk('admin', $b);
     rc('Hapus kira dengan sebab dropdown', $p->writeoffRosak($o, $ps, 1, 'Dilupuskan', '')['ok'] && $val($ps, 'defect_qty') === 1 && !$p->writeoffRosak($o, $ps, 1, 'Skrin pecah', '')['ok']);
     rc('Pergerakan rosak direkod', (int) $db->query("SELECT COUNT(*) FROM fm_v2_part_movements WHERE reason IN ('defect_to_main','defect_from_br') AND part_id IN ($pb,$ps)")->fetchColumn() === 2);
@@ -67,8 +67,13 @@ try {
     $br = [['id' => $a, 'name' => 'ZZ Rosak A'], ['id' => $b, 'name' => 'ZZ Rosak B']];
     $html = FmInventoryPages::rosak($o, $p1, ['q' => 'ZZ Rosak', 'branch' => 0], $br, 'tok', '', true);
     rc('Halaman: borang, pager, CSRF, tiada gaya inline', str_contains($html, 'name="csrf"') && str_contains($html, 'rosak_new') && str_contains($html, 'rosak_off') && str_contains($html, 'Halaman 1 dari 2') && str_contains($html, 'q=ZZ+Rosak&amp;page=2') && !str_contains($html, ' style='));
-    $sHtml = FmInventoryPages::rosak($staff, $p->defectPage($staff, []), [], [], 'tok');
-    rc('Staf: lihat sahaja, tiada borang tindakan', !str_contains($sHtml, 'rosak_new') && !str_contains($sHtml, 'rosak_off') && !str_contains($sHtml, '<th>Tindakan</th>'));
+    $sHtml = FmInventoryPages::rosak($staff, $p->defectPage($staff, []), [], [['id' => $a, 'name' => 'ZZ Rosak A']], 'tok');
+    rc('Staf: Tindakan terhad (catat + hantar), tiada Hapus kira', str_contains($sHtml, 'rosak_new') && str_contains($sHtml, 'rosak_main') && !str_contains($sHtml, 'rosak_off') && str_contains($sHtml, 'type="hidden" name="branch_id" value="' . $a . '"') && !str_contains($sHtml, '<select name="branch_id"'));
+    $pbBefore = $val($pb, 'defect_qty'); $psBefore = $val($ps, 'defect_qty');
+    rc('Staf catat rosak cawangan sendiri', $p->defectBySku($staff, $a, 'ZZ-ROS-1', 1, 'Skrin pecah', '')['ok'] && $val($pa, 'defect_qty') >= 1);
+    rc('Staf hantar rosak cawangan sendiri ke Stor Utama', $pbBefore >= 1 && $p->defectToStore($staffB, $pb, 1)['ok'] && $val($pb, 'defect_qty') === $pbBefore - 1 && $val($ps, 'defect_qty') === $psBefore + 1);
+    try { $p->writeoffRosak($staff, $pa, 1, 'Dilupuskan', ''); rc('Staf tidak boleh hapus kira', false); } catch (FmForbidden) { rc('Staf tidak boleh hapus kira', true); }
+    $viewer = $mk('staff', $a); unset($viewer);
 } catch (Throwable $e) {
     echo 'FAIL pengecualian: ' . $e->getMessage() . "\n"; $fail++;
 } finally {

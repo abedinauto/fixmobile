@@ -146,7 +146,7 @@ try {
             case 'rosak_new':
             case 'rosak_off':
             case 'rosak_main':
-                fm_require($u, 'parts.manage');
+                fm_require($u, $do === 'rosak_off' ? 'parts.manage' : 'parts.defect');
                 $res = $do === 'rosak_new' ? $p->defectBySku($u, q_int($_POST, 'branch_id'), q_str($_POST, 'sku', 40), q_int($_POST, 'qty'), q_str($_POST, 'reason', 40), q_str($_POST, 'other', 150))
                     : ($do === 'rosak_off' ? $p->writeoffRosak($u, $id, q_int($_POST, 'qty'), q_str($_POST, 'reason', 40), q_str($_POST, 'other', 150)) : $p->defectToStore($u, $id, q_int($_POST, 'qty')));
                 if ($res['ok']) redirect('inventory.php?view=rosak&done=1');

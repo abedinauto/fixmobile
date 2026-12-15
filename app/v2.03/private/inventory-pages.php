@@ -73,6 +73,7 @@ final class FmInventoryPages
     public static function rosak(array $user, array $pg, array $f, array $branches, string $csrf, string $error = '', bool $done = false, array $old = []): string
     {
         $manage = fm_can($user, 'parts.manage');
+        $canDefect = fm_can($user, 'parts.defect');
         $owner = FmRepair::isAdmin($user);
         $v = static fn (string $k): string => fe(is_string($old[$k] ?? null) ? $old[$k] : '');
         $reasonSelect = static function (string $name, array $list, string $cur): string {
@@ -119,16 +120,15 @@ final class FmInventoryPages
                 }
                 $reason = $br['last_note'] !== null && $br['last_note'] !== '' ? fe((string) $br['last_note']) . ($when !== '' ? ' <span class="muted small">' . fe($when) . '</span>' : '') : '<span class="muted">–</span>';
                 $act = '';
-                if ($manage) {
+                if ($canDefect) {
                     $hid = self::hidden($csrf) . '<input type="hidden" name="id" value="' . $id . '">';
-                    $act = '<details class="fm-rosak-actin"><summary class="btn ghost">Tindakan</summary>'
-                        . '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_off">' . $hid . '<h4>Hapus kira</h4>'
+                    $forms = ($manage ? '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_off">' . $hid . '<h4>Hapus kira</h4>'
                         . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label>'
                         . '<label>Sebab' . $reasonSelect('reason', FmParts::WRITEOFF_REASONS, '') . '</label>'
-                        . '<label>Butiran (jika Lain-lain)<input name="other" maxlength="150"></label><button type="submit" class="ghost">Hapus kira</button></form>'
+                        . '<label>Butiran (jika Lain-lain)<input name="other" maxlength="150"></label><button type="submit" class="ghost">Hapus kira</button></form>' : '')
                         . ($isStore ? '' : '<form method="post" action="inventory.php"><input type="hidden" name="do" value="rosak_main">' . $hid . '<h4>Hantar ke ' . fe(FmParts::STORE_NAME) . '</h4>'
-                            . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label><button type="submit" class="ghost">Hantar ke ' . fe(FmParts::STORE_NAME) . '</button></form>')
-                        . '</details>';
+                            . '<label>Kuantiti<input name="qty" type="number" min="1" max="' . $qty . '" value="' . $qty . '" required></label><button type="submit" class="ghost">Hantar ke ' . fe(FmParts::STORE_NAME) . '</button></form>');
+                    $act = $forms !== '' ? '<details class="fm-rosak-actin"><summary class="btn ghost">Tindakan</summary>' . $forms . '</details>' : '';
                 }
                 $codes[] = FmParts::branchCode((string) $br['branch_name']);
                 $list .= '<div class="fm-rosak-brrow"><div class="fm-rosak-brhead"><span><b>' . fe(FmParts::branchCode((string) $br['branch_name'])) . '</b> <span class="muted">' . fe((string) $br['branch_name']) . '</span></span>'
@@ -149,14 +149,15 @@ final class FmInventoryPages
         $html .= '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
             . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . (int) $pg['total'] . ' item)</span>'
             . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>';
-        if ($manage) {
+        if ($canDefect) {
             $opts = '<option value="">Pilih cawangan</option>';
             foreach ($branches as $br) {
                 $opts .= '<option value="' . (int) $br['id'] . '"' . ((string) $br['id'] === ($old['branch_id'] ?? '') ? ' selected' : '') . '>' . fe((string) $br['name']) . '</option>';
             }
             $html .= '<details class="panel fm-card fm-rosak-new"' . ($error !== '' && $old ? ' open' : '') . '><summary><strong>+ Catat rosak baharu</strong></summary>'
                 . '<form method="post" action="inventory.php">' . self::hidden($csrf) . '<input type="hidden" name="do" value="rosak_new"><div class="fm-item-grid">'
-                . '<label>Cawangan<select name="branch_id" required>' . $opts . '</select></label>'
+                . '<label>Cawangan' . ($owner ? '<select name="branch_id" required>' . $opts . '</select>'
+                    : '<input type="hidden" name="branch_id" value="' . (int) ($branches[0]['id'] ?? $user['branch_id'] ?? 0) . '"><input readonly value="' . fe((string) ($branches[0]['name'] ?? '')) . '">') . '</label>'
                 . '<label>Kod / barcode item<input name="sku" maxlength="40" required value="' . $v('sku') . '"></label>'
                 . '<label>Kuantiti rosak<input name="qty" type="number" min="1" max="100000" required value="' . $v('qty') . '"></label>'
                 . '<label>Sebab' . $reasonSelect('reason', FmParts::DEFECT_REASONS, is_string($old['reason'] ?? null) ? $old['reason'] : '') . '</label>'
