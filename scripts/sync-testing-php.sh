@@ -73,6 +73,7 @@ expected_branchprofile_sql=$(printf '%s\n' "$expected_partwarranty_sql" "2276ad2
 expected_purchasecost_sql=$(printf '%s\n' "$expected_branchprofile_sql" "4221bdb58760d12e99f21e63952a1f2c9a1a5f042f859c2561013f19c0bdaf3d  testing-purchase-cost.sql" | sort -k2)
 expected_purchasenote_sql=$(printf '%s\n' "$expected_purchasecost_sql" "7c704ccdc62527c10e6dda893a474b97ae61f1ce19816b82823ab41215c43473  testing-purchase-note.sql" | sort -k2)
 expected_claims_sql=$(printf '%s\n' "$expected_purchasenote_sql" "61aa63501d51c49de6f5cf2584bf828950e085d649eef6566c7292e439439e82  testing-staff-claims.sql" | sort -k2)
+expected_receipt_sql=$(printf '%s\n' "$expected_claims_sql" "0d95c93b1795bfc2c574dbd203e8fe47141f38370cceb085dbefdb607ab395c7  testing-staff-claimreceipt.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -80,7 +81,17 @@ branchprofile_schema=0
 purchasecost_schema=0
 purchasenote_schema=0
 claims_schema=0
-if [[ "$actual_sql" == "$expected_claims_sql" ]]; then
+receipt_schema=0
+if [[ "$actual_sql" == "$expected_receipt_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+  purchasenote_schema=1
+  claims_schema=1
+  receipt_schema=1
+elif [[ "$actual_sql" == "$expected_claims_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -177,6 +188,10 @@ fi
 # Overtime & claim table must already be applied manually; validate without modifying data.
 if (( claims_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,category,claim_date,start_time,end_time,minutes,amount_sen,reason,location,pay_method,status,decided_by,decided_at,decision_note,paid_by,paid_at,created_at FROM fm_v2_claims LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_claims\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); echo "CLAIMS DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CLAIMS DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Claim receipt column must already be applied manually; validate without modifying data.
+if (( receipt_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT receipt FROM fm_v2_claims LIMIT 0"); echo "CLAIM RECEIPT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CLAIM RECEIPT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

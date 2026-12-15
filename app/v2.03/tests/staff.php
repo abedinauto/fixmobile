@@ -40,8 +40,9 @@ $bad = $cl->check('ot', ['claim_date' => '2026-12-16', 'start_time' => '22:00', 
 check(isset($bad['errors']['claim_date'], $bad['errors']['end_time'], $bad['errors']['reason']), 'OT future date / reversed time / no reason rejected');
 check(isset($cl->check('ot', ['claim_date' => '2026-08-01', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => 'x'], $td)['errors']['claim_date']) && isset($cl->check('ot', ['claim_date' => '2026-02-31', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => 'x'], $td)['errors']['claim_date']), 'OT old / impossible date rejected');
 $c1 = $cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', 'amount' => '45', 'reason' => 'Hantar part'], $td);
-check($c1['ok'] && $c1['vals']['amount_sen'] === 4500 && $c1['vals']['minutes'] === null, 'claim accepted with RM');
-check(isset($cl->check('claim', ['category' => 'ot', 'claim_date' => '2026-12-15', 'amount' => '45', 'reason' => 'x'], $td)['errors']['category']) && isset($cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', 'amount' => '0', 'reason' => 'x'], $td)['errors']['amount']) && isset($cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', 'amount' => '2000.01', 'reason' => 'x'], $td)['errors']['amount']), 'claim category / amount limits');
+check($c1['ok'] && $c1['vals']['amount_sen'] === null && $c1['vals']['minutes'] === null && ($cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15'], $td)['ok']), 'claim accepted without RM or reason (photo only)');
+check(isset($cl->check('claim', ['category' => 'ot', 'claim_date' => '2026-12-15'], $td)['errors']['category']) && isset($cl->check('claim', ['category' => '', 'claim_date' => '2026-12-15'], $td)['errors']['category']) && isset($cl->check('ot', ['claim_date' => '2026-12-15', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => ''], $td)['errors']['reason']), 'claim category rules; OT still needs reason');
+check(FmClaims::storeReceipt(null)['error'] === 'Ambil gambar resit.' && FmClaims::storeReceipt(['error' => UPLOAD_ERR_OK, 'tmp_name' => '/etc/passwd', 'size' => 10])['error'] !== null && FmClaims::storeReceipt(['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/x', 'size' => FmClaims::RECEIPT_MAX + 1])['error'] === 'Gambar terlalu besar (maks 6 MB).', 'receipt required, non-uploaded file and oversize rejected');
 // Integrasi profil staf (DB TESTING sahaja, data rekaan "zz_sp_", dibuang semula)
 try { $db = db(); } catch (RuntimeException $ex) { echo "SKIP integrasi profil staf: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
@@ -167,10 +168,14 @@ try {
     $cs = new FmClaims($db);
     check(rejects(fn()=>$cs->submit($own, 'claim', []), DomainException::class), 'owner cannot submit claim');
     $ot = $cs->submit($su, 'ot', ['claim_date' => date('Y-m-d'), 'start_time' => '18:00', 'end_time' => '20:00', 'reason' => 'Ujian OT', 'location' => 'Kedai']);
-    $cm = $cs->submit($su, 'claim', ['category' => 'fuel', 'claim_date' => date('Y-m-d'), 'amount' => '45', 'reason' => 'Ujian minyak']);
+    check(($cs->submit($su, 'claim', ['category' => 'fuel', 'claim_date' => date('Y-m-d')])['errors']['receipt'] ?? '') === 'Ambil gambar resit.', 'claim without photo rejected');
+    $db->prepare("INSERT INTO fm_v2_claims (user_id, category, claim_date, reason) VALUES (?, 'fuel', CURDATE(), 'Ujian minyak')")->execute([$su['id']]);
+    $cm = ['ok' => true, 'id' => (int) $db->lastInsertId()];
     check($ot['ok'] && $cm['ok'] && count($cs->list($su)) === 2 && count($cs->list($own, 'pending')) >= 2, 'staff submits OT + claim; owner sees all');
     check($cs->act($su, $ot['id'], 'approve', '', '', '10')['ok'] === false && $cs->act($own, $ot['id'], 'approve')['ok'] === false && $cs->act($own, $ot['id'], 'approve', '', '', 'abc')['ok'] === false, 'OT approve needs RM, staff cannot approve');
     check($cs->act($own, $ot['id'], 'approve', '', '', '16.50')['ok'] && (int) $cs->find($su, $ot['id'])['amount_sen'] === 1650, 'owner sets OT RM on approve');
+    check($cs->find($su, $cm['id'])['amount_sen'] === null && $cs->act($own, $cm['id'], 'approve')['ok'] === false && $cs->act($own, $cm['id'], 'approve', '', '', '45')['ok'] && (int) $cs->find($su, $cm['id'])['amount_sen'] === 4500 && $cs->receiptFile($su, $cm['id']) === null, 'photo-only claim: owner types RM on approve');
+    $db->prepare("UPDATE fm_v2_claims SET status = 'pending', amount_sen = NULL WHERE id = ?")->execute([$cm['id']]);
     check($cs->act($own, $cm['id'], 'reject')['ok'] === false && $cs->act($own, $cm['id'], 'reject', 'Tiada resit')['ok'] && $cs->find($su, $cm['id'])['status'] === 'rejected', 'claim reject needs reason');
     check($cs->act($own, $ot['id'], 'paid', '', 'bank')['ok'] === false && $cs->act($own, $ot['id'], 'paid', '', 'cash')['ok'] && $cs->find($su, $ot['id'])['status'] === 'paid', 'pay approved OT');
     check($cs->act($own, $ot['id'], 'delete')['ok'] === false && $cs->act($own, $cm['id'], 'delete', 'salah')['ok'] && $cs->find($su, $cm['id']) === null, 'paid not deletable, rejected soft-deleted');

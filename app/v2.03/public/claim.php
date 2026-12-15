@@ -24,16 +24,16 @@ function cl_page(array $u, string $title, string $body, string $tab): never {
 }
 function cl_detail_text(array $r): string {
     $h = $r['category'] === 'ot' ? fe(date('H:i', strtotime((string) $r['start_time'])) . '-' . date('H:i', strtotime((string) $r['end_time'])) . ' · ' . $r['minutes'] . ' minit (' . FmClaims::hm((int) $r['minutes']) . ')') : '';
-    return $h . '<span class="muted small">' . fe($r['reason']) . ($r['location'] ? ' · ' . fe($r['location']) : '') . '</span>';
+    return $h . '<span class="muted small">' . (!empty($r['receipt']) ? '&#128247; resit · ' : '') . fe($r['reason']) . ($r['location'] ? ' · ' . fe($r['location']) : '') . '</span>';
 }
 function cl_actions(array $r, string $back): string {
     $id = (int) $r['id'];
     $f = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back" value="' . fe($back) . '">';
     $h = '<div class="fm-acts">';
     if ($r['status'] === 'pending') {
-        if ($r['category'] === 'ot') {
+        if ($r['amount_sen'] === null) {
             $h .= '<details class="fm-pop"><summary class="fm-act fm-act-ok" style="background:#3ddc84;color:#0b2a17" title="Lulus" aria-label="Lulus ' . fe(FmClaims::no($r)) . '">&#10003;</summary><form method="post" action="claim.php">' . $f
-                . '<label>RM bayaran OT<input name="amount" required inputmode="decimal" placeholder="cth. 28.00"></label><button type="submit" name="do" value="approve">Lulus</button></form></details>';
+                . '<label>RM ' . ($r['category'] === 'ot' ? 'bayaran OT' : 'claim (dari resit)') . '<input name="amount" required inputmode="decimal" placeholder="cth. 28.00"></label><button type="submit" name="do" value="approve">Lulus</button></form></details>';
         } else {
             $h .= '<form method="post" action="claim.php">' . $f . '<button class="fm-act fm-act-ok" type="submit" name="do" value="approve" title="Lulus" aria-label="Lulus ' . fe(FmClaims::no($r)) . '">&#10003;</button></form>';
         }
@@ -65,7 +65,7 @@ function cl_form(string $kind, string $name, array $old = [], array $errors = []
     $v = $old + ['category' => '', 'claim_date' => date('Y-m-d'), 'start_time' => '', 'end_time' => '', 'amount' => '', 'reason' => '', 'location' => ''];
     $now = new DateTimeImmutable('now');
     $in = fn (string $label, string $n, string $attrs = '') => '<label>' . fe($label) . '<input name="' . $n . '" value="' . fe((string) $v[$n]) . '" ' . $attrs . '>' . cl_err($errors, $n) . '</label>';
-    $h = '<form class="panel fm-card fm-narrow" method="post" action="claim.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="kind" value="' . $kind . '">'
+    $h = '<form class="panel fm-card fm-narrow" method="post" action="claim.php"' . ($kind === 'claim' ? ' enctype="multipart/form-data"' : '') . '><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="kind" value="' . $kind . '">'
         . '<h3>' . ($kind === 'ot' ? 'Overtime' : 'Claim perbelanjaan') . '</h3>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
         . '<div class="fm-adv-auto"><div><span class="muted small">Nama</span><strong>' . fe($name) . '</strong></div><div><span class="muted small">Dihantar</span><strong>' . $now->format('d/m/Y') . '</strong></div><div><span class="muted small">Masa</span><strong>' . $now->format('H:i') . '</strong></div></div><div class="fm-form-grid">';
     if ($kind === 'ot') {
@@ -75,11 +75,11 @@ function cl_form(string $kind, string $name, array $old = [], array $errors = []
     } else {
         $sel = '<select name="category" required><option value="">Pilih</option>';
         foreach (FmClaims::CATS as $k => $label) if ($k !== 'ot') $sel .= '<option value="' . $k . '"' . ($v['category'] === $k ? ' selected' : '') . '>' . fe($label) . '</option>';
-        $h .= '<label>Kategori' . $sel . '</select>' . cl_err($errors, 'category') . '</label>' . $in('Tarikh', 'claim_date', 'type="date" required max="' . $now->format('Y-m-d') . '"')
-            . $in('Jumlah claim (RM)', 'amount', 'required inputmode="decimal" placeholder="cth. 45.00"') . '<span></span>';
+        $h .= '</div><label class="fm-receipt">Gambar resit<input type="file" name="receipt" accept="image/*" capture="environment" required data-fm-receipt>' . cl_err($errors, 'receipt') . '<span class="muted small">Ambil gambar resit dengan kamera. RM ditaip owner semasa meluluskan.</span></label><div class="fm-form-grid">'
+            . '<label>Kategori' . $sel . '</select>' . cl_err($errors, 'category') . '</label>' . $in('Tarikh resit', 'claim_date', 'type="date" required max="' . $now->format('Y-m-d') . '"');
     }
-    $h .= $in('Alasan', 'reason', 'required maxlength="255" placeholder="cth. ' . ($kind === 'ot' ? 'Siapkan repair backlog' : 'Hantar part ke cawangan lain') . '"') . $in('Lokasi', 'location', 'maxlength="80"') . '</div>'
-        . '<p class="muted small">' . ($kind === 'ot' ? 'RM bayaran OT ditetapkan owner semasa meluluskan.' : 'Muat naik resit belum tersedia; simpan resit asal untuk owner.') . '</p>'
+    $h .= $in('Alasan' . ($kind === 'ot' ? '' : ' (pilihan)'), 'reason', ($kind === 'ot' ? 'required ' : '') . 'maxlength="255" placeholder="cth. ' . ($kind === 'ot' ? 'Siapkan repair backlog' : 'Hantar part ke cawangan lain') . '"') . $in('Lokasi', 'location', 'maxlength="80"') . '</div>'
+        . '<p class="muted small">RM ' . ($kind === 'ot' ? 'bayaran OT' : 'claim') . ' ditetapkan owner semasa meluluskan.</p>'
         . '<button type="submit" name="do" value="submit" class="fm-big-btn">Hantar claim</button></form>';
     return $h;
 }
@@ -90,13 +90,14 @@ function cl_detail(array $u, array $r, string $error = ''): string {
     $h = '<div class="fm-thead"><h2>' . fe(FmClaims::no($r)) . '</h2>' . cl_pill((string) $r['status']) . cl_kind((string) $r['category']) . '</div>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<section class="panel fm-card fm-narrow"><dl>' . $row('Nama', fe($r['full_name'])) . $row('Cawangan', fe($r['branch_name'] ?? '-')) . $row('Tarikh', fe(date('d/m/Y', strtotime((string) $r['claim_date']))));
     if ($r['category'] === 'ot') $h .= $row('Masa', fe(date('H:i', strtotime((string) $r['start_time'])) . ' - ' . date('H:i', strtotime((string) $r['end_time']))) . ' (' . (int) $r['minutes'] . ' minit)');
-    $h .= $row('Jumlah', '<strong>' . ($r['amount_sen'] === null ? 'Ditetapkan owner semasa lulus' : cl_rm($r['amount_sen'])) . '</strong>') . $row('Alasan', fe($r['reason'])) . $row('Lokasi', fe($r['location'] ?? '-'))
+    if ($r['receipt'] ?? null) $h .= $row('Resit', '<a href="claim.php?receipt=' . (int) $r['id'] . '" target="_blank" rel="noopener"><img class="fm-receipt-img" src="claim.php?receipt=' . (int) $r['id'] . '" alt="Resit ' . fe(FmClaims::no($r)) . '"></a>');
+    $h .= $row('Jumlah', '<strong>' . ($r['amount_sen'] === null ? 'Ditetapkan owner semasa lulus' : cl_rm($r['amount_sen'])) . '</strong>') . $row('Alasan', fe((string) $r['reason']) ?: '-') . $row('Lokasi', fe($r['location'] ?? '-'))
         . $row('Dihantar', fe(date('d/m/Y H:i', strtotime((string) $r['created_at'])))) . $row('Cara bayaran', fe($r['pay_method'] ? FmStaffRequests::PAY[$r['pay_method']] : '-'))
         . ($r['decided_at'] ? $row('Keputusan', fe(date('d/m/Y H:i', strtotime((string) $r['decided_at']))) . ($r['decision_note'] ? ' · ' . fe($r['decision_note']) : '')) : '')
         . ($r['paid_at'] ? $row('Dibayar', fe(date('d/m/Y H:i', strtotime((string) $r['paid_at'])))) : '') . '</dl></section>';
     if ($owner && $r['status'] === 'pending') {
         $h .= '<form class="panel fm-card fm-narrow" method="post" action="claim.php">' . $csrf . '<h3>Keputusan</h3>'
-            . ($r['category'] === 'ot' ? '<label>RM bayaran OT (wajib jika lulus)<input name="amount" inputmode="decimal" placeholder="cth. 28.00"></label>' : '')
+            . ($r['amount_sen'] === null ? '<label>RM ' . ($r['category'] === 'ot' ? 'bayaran OT' : 'claim, dari resit') . ' (wajib jika lulus)<input name="amount" inputmode="decimal" placeholder="cth. 28.00"></label>' : '')
             . '<label>Catatan (wajib jika tolak)<input name="note" maxlength="255"></label><div class="fm-btn-row"><button type="submit" name="do" value="approve">Lulus</button><button class="ghost" type="submit" name="do" value="reject">Tolak</button></div></form>';
     } elseif ($owner && $r['status'] === 'approved') {
         $sel = '<select name="pay_method">';
@@ -132,7 +133,9 @@ try {
         if ($do === 'submit') {
             if (!FmStaffRequests::canRequest($u)) fail_page(403);
             $kind = cl_str($_POST, 'kind', 5) === 'ot' ? 'ot' : 'claim';
-            $res = $svc->submit($u, $kind, $in);
+            $file = $_FILES['receipt'] ?? null;
+            $file = is_array($file) && is_int($file['error'] ?? null) && is_string($file['tmp_name'] ?? null) ? $file : null;
+            $res = $svc->submit($u, $kind, $in, $kind === 'claim' ? $file : null);
             if (!$res['ok']) { http_response_code(422); cl_page($u, $kind === 'ot' ? 'Overtime' : 'Claim perbelanjaan', cl_form($kind, $myName(), $in, $res['errors']), $kind); }
             $_SESSION['claim_notice'] = 'Permohonan dihantar. Owner akan semak.';
             redirect('claim.php?id=' . $res['id']);
@@ -150,6 +153,17 @@ try {
         redirect($back !== '' ? cl_back($back) : ($do === 'delete' ? 'claim.php' : 'claim.php?id=' . $id));
     }
 
+    if (isset($_GET['receipt'])) {
+        // Resit: dari folder runtime (luar public), hanya untuk owner atau pemilik tuntutan.
+        $f = is_string($_GET['receipt']) && ctype_digit($_GET['receipt']) ? $svc->receiptFile($u, (int) $_GET['receipt']) : null;
+        if ($f === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $f['mime']);
+        header('Content-Length: ' . filesize($f['path']));
+        header('Cache-Control: private, max-age=86400');
+        header('Content-Disposition: inline');
+        readfile($f['path']);
+        exit;
+    }
     $msg = $notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '';
     if (isset($_GET['id'])) {
         $r = ctype_digit(cl_str($_GET, 'id', 12)) ? $svc->find($u, (int) $_GET['id']) : null;
