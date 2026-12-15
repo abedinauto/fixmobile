@@ -549,6 +549,7 @@ final class FmRepairPages
         $html .= '<div class="fm-b-big"><span>' . ($bal > 0 ? 'BAKI' : ($bal < 0 ? 'LEBIHAN' : 'BAKI')) . '</span><span>RM ' . $money(abs($bal)) . '</span></div></div>'
             . '<p class="fm-b-war"><b>Waranti:</b> ' . fe(self::warrantyText($r)) . (($r['warranty_until'] ?? null) !== null ? ' sehingga ' . fe(self::dmy($r['warranty_until'])) : (((int) $r['warranty_days'] + (int) $r['warranty_extra_days']) > 0 ? ' (bermula tarikh peranti diambil)' : ''))
             . (($r['parent_no'] ?? null) !== null ? '<br><b>Tuntutan untuk:</b> ' . fe($r['parent_no']) : '') . '</p>'
+            . '<p class="fm-b-note">GOOD SOLD ARE NOT REFUNDABLE<br>THANK YOU<br>BARANG YANG TELAH DIJUAL TIDAK BOLEH DIPULANGKAN<br>TERIMA KASIH</p>'
             . '<p class="fm-b-foot">Simpan resit ini untuk tuntutan waranti.<br>YOUR SATISFACTION OUR PRIORITY</p>';
         return $html;
     }
