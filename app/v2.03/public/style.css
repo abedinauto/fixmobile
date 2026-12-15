@@ -639,3 +639,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-vch{border:2px solid #000;border-radius:4px;padding:5px 8px}.fm-vch-top{display:flex;justify-content:space-between;align-items:center}
 .fm-vch-top b{font-size:15px}.fm-vch-top span{font-size:40px;font-weight:900;line-height:1}.fm-vch p{margin:3px 0 0;font-size:10px}
 .fm-vch-terms{margin-top:4px;font-size:10px}.fm-vch-terms ol{margin:2px 0 0;padding-left:15px;line-height:1.3}
+.fm-geng-t{display:block;text-align:center;font-size:11px;white-space:nowrap;margin:0 0 3px}
+.fm-geng>ol li{white-space:nowrap}.fm-geng-row{justify-content:center;margin-top:3px}
+.fm-vch-top span{font-size:68px;letter-spacing:-3px;line-height:.95}.fm-vch-top b{align-self:center}
+.fm-geng-row{justify-content:flex-start;gap:6px;align-items:center}.fm-geng-row .fm-geng-qr{width:18mm;height:18mm}.fm-geng-row ol{margin:0;padding-left:13px;font-size:8.8px;line-height:1.35;white-space:nowrap}
