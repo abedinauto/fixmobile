@@ -147,7 +147,7 @@ $dq = static fn (int $id): array => array_map('intval', $db->query('SELECT qty, 
 [$q0, $d0] = $dq((int) $byB[$A]['id']);
 check('V2.19.4 tanda rosak: stok -> defect', $p->defect($adA, (int) $byB[$A]['id'], 'mark', 2, 'LCD pecah')['ok'] && $dq((int) $byB[$A]['id']) === [$q0 - 2, $d0 + 2]);
 check('V2.19.4 defect perlu sebab & tidak lebih stok', !$p->defect($adA, (int) $byB[$A]['id'], 'mark', 1, '')['ok'] && !$p->defect($adA, (int) $byB[$A]['id'], 'mark', 9999, 'x')['ok']);
-check('V2.19.4 admin cawangan lain tidak boleh', !$p->defect($adB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && $forbidden(fn () => $p->defect($stB, (int) $byB[$B]['id'], 'mark', 1, 'x')));
+check('V2.19.4 admin cawangan lain tidak boleh', !$p->defect($adB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && !$p->defect($stB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && $forbidden(fn () => $p->defect($stB, (int) $byB[$B]['id'], 'writeoff', 1, 'x')));
 check('V2.19.4 buang defect', $p->defect($adA, (int) $byB[$A]['id'], 'writeoff', 1, 'Buang')['ok'] && $dq((int) $byB[$A]['id']) === [$q0 - 2, $d0 + 1]
     && !$p->defect($adA, (int) $byB[$A]['id'], 'writeoff', 5, 'x')['ok'] && $p->movements((int) $byB[$A]['id'])[0]['reason'] === 'defect_out');
 check('V2.19.4 statistik defect', $p->stats($owner)['defect'] >= 1);

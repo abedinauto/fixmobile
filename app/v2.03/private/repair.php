@@ -7,9 +7,9 @@ require_once __DIR__ . '/auth.php';
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage', 'parts.receive',
+                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund'],
-    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view', 'parts.receive',
+    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell'],
 ];
 final class FmForbidden extends RuntimeException {}
@@ -1720,7 +1720,8 @@ final class FmParts
      */
     public function defect(array $user, int $id, string $action, int $qty, string $note): array
     {
-        fm_require($user, 'parts.manage');
+        // V2.51: catat rosak (mark) dibenarkan staf cawangan sendiri (parts.defect + skop cawangan); hapus kira kekal parts.manage.
+        fm_require($user, $action === 'writeoff' ? 'parts.manage' : 'parts.defect');
         $note = trim($note);
         if (!in_array($action, ['mark', 'writeoff'], true) || $qty < 1 || $qty > 100000) {
             return ['ok' => false, 'error' => 'Kuantiti rosak tidak sah.'];
@@ -1814,7 +1815,7 @@ final class FmParts
     /** Catat rosak baharu ikut kod/barcode item dalam satu cawangan (sebab daripada senarai). @return array{ok:bool,error?:string} */
     public function defectBySku(array $user, int $branch, string $sku, int $qty, string $reason, string $other): array
     {
-        fm_require($user, 'parts.manage');
+        fm_require($user, 'parts.defect');
         $sku = trim($sku);
         if ($sku === '' || mb_strlen($sku) > 40) {
             return ['ok' => false, 'error' => 'Kod item diperlukan.'];
@@ -1843,7 +1844,7 @@ final class FmParts
     /** Hantar unit rosak sebuah cawangan ke Stor Utama (rosak cawangan tolak, rosak Stor Utama tambah). @return array{ok:bool,error?:string} */
     public function defectToStore(array $user, int $id, int $qty): array
     {
-        fm_require($user, 'parts.manage');
+        fm_require($user, 'parts.defect');
         if ($qty < 1 || $qty > 100000) {
             return ['ok' => false, 'error' => 'Kuantiti rosak tidak sah.'];
         }
