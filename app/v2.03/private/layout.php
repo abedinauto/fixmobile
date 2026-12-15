@@ -42,10 +42,16 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
 <p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='advance'?'advance.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?'pos.php':'dashboard.php?module='.$id))))); ?>
-<?php if ($id==='inventory'): $inventoryLinks=fm_inventory_navigation($user); ?>
-<details class="fm-inventory-menu"<?=$active==='inventory'?' open':''?>><summary class="fm-link<?=$active==='inventory'?' is-parent':''?>"><?=e($item[0])?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
-<div class="fm-inventory-subnav" role="group" aria-label="Submenu Inventori"><?php foreach($inventoryLinks as $key=>[$href,$label]): $selected=$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock')); ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($label)?></a><?php endforeach; ?></div></details>
-<?php else: ?><a href="<?=e($url)?>" class="fm-link<?=isset($item[2])?' fm-sub':''?><?=$active===$id?' is-active':''?>"<?=$active===$id?' aria-current="page"':''?>><?=e($item[0])?></a><?php if ($id==='repair'): ?><a href="repair.php?view=paid" class="fm-link fm-sub<?=$active==='repair_paid'?' is-active':''?>"<?=$active==='repair_paid'?' aria-current="page"':''?>>Invois dibayar</a><?php endif; endif; endforeach; endforeach; ?>
+<?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
+<?php
+$children=null; $label=$item[0];
+if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
+elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid']];
+elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; }
+if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
+<details class="fm-inventory-menu"<?=$open?' open':''?>><summary class="fm-link<?=$open?' is-parent':''?>"><?=e($label)?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
+<div class="fm-inventory-subnav" role="group" aria-label="Submenu <?=e($label)?>"><?php foreach($children as [$href,$lbl,$selected]): ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($lbl)?></a><?php endforeach; ?></div></details>
+<?php else: ?><a href="<?=e($url)?>" class="fm-link<?=$active===$id?' is-active':''?>"<?=$active===$id?' aria-current="page"':''?>><?=e($item[0])?></a><?php endif; endforeach; endforeach; ?>
 </nav></details><div class="fm-account"><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(ucfirst($user['role']))?> · Testing</span><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><button class="ghost" type="submit">Log keluar</button></form></div></aside><main class="fm-main dashboard"><div class="fm-breadcrumb">Fix Mobile / <?=e($title)?></div>
 <?php
 }
