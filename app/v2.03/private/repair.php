@@ -1208,11 +1208,22 @@ final class FmRepair
         $pages = max(1, (int) ceil($total / self::PAID_PER_PAGE));
         $page = max(1, min($pages, (int) ($f['page'] ?? 1)));
         $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, r.pkg_name, b.name AS branch_name,
+                COALESCE((SELECT SUM(rp.qty * it.cost_sen) FROM fm_v2_repair_parts rp JOIN fm_v2_parts pt ON pt.id = rp.part_id JOIN fm_v2_items it ON it.id = pt.item_id WHERE rp.repair_id = r.id), 0) AS cost_sen,
                 (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ',') FROM fm_v2_repair_payments p WHERE p.repair_id = r.id AND p.type <> 'refund') AS methods,
                 (SELECT GROUP_CONCAT(DISTINCT u.username ORDER BY u.username SEPARATOR ', ') FROM fm_v2_repair_payments p JOIN fm_v2_users u ON u.id = p.created_by WHERE p.repair_id = r.id AND p.type <> 'refund') AS staff
             {$from} ORDER BY r.last_paid DESC, r.id DESC LIMIT " . self::PAID_PER_PAGE . ' OFFSET ' . (($page - 1) * self::PAID_PER_PAGE));
         $st->execute($params);
-        return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum];
+        $rows = $st->fetchAll();
+        // V2.58.1 Kos / Jualan / Margin / Untung: hanya parts.manage. Kos = jumlah kos item semasa bagi alat ganti tiket (tiada snapshot kos pada baris tiket).
+        $showCost = fm_can($user, 'parts.manage');
+        foreach ($rows as &$r) {
+            if (!$showCost) { unset($r['cost_sen']); continue; }
+            $sale = (int) $r['total_sen'];
+            $r['profit_sen'] = $sale - (int) $r['cost_sen'];
+            $r['margin_pct'] = $sale > 0 ? round($r['profit_sen'] * 100 / $sale, 1) : null;
+        }
+        unset($r);
+        return ['rows' => $rows, 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum, 'cost' => $showCost];
     }
 
     public const PART_LOG_PER_PAGE = 10;

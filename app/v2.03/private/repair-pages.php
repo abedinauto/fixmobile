@@ -679,7 +679,9 @@ final class FmRepairPages
         if (!$data['rows']) {
             return $h . '<p class="muted">' . ($filtered ? 'Tiada invois dibayar yang sepadan dengan penapis.' : ($sp ? 'Belum ada invois special case yang dibayar.' : 'Belum ada invois yang telah dibayar.')) . '</p>';
         }
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th class="num">Jumlah</th><th>Kaedah</th><th>Cawangan</th><th>Staf</th><th>Status</th><th></th></tr></thead><tbody>';
+        $showCost = !empty($data['cost']);
+        $costTh = $showCost ? '<th class="num fm-c-kos">Kos</th><th class="num fm-c-jual">Jualan (RM)</th><th class="num fm-c-margin">Margin %</th><th class="num fm-c-untung">Untung (RM)</th>' : '';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th class="num">Jumlah</th>' . $costTh . '<th>Kaedah</th><th>Cawangan</th><th>Staf</th><th>Status</th><th></th></tr></thead><tbody>';
         foreach ($data['rows'] as $r) {
             $id = (int) $r['id'];
             $methods = implode(', ', array_map(static fn (string $k): string => FmRepair::methodLabel($k), array_filter(explode(',', (string) ($r['methods'] ?? '')))));
@@ -689,6 +691,7 @@ final class FmRepairPages
                 . '<td data-label="Peranti">' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</td>'
                 . ($sp ? '<td data-label="Kategori"><span class="fm-pill fm-warn">' . fe((string) ($r['pkg_name'] ?? '-')) . '</span></td>' : '')
                 . '<td data-label="Jumlah" class="num"><b>' . self::m((int) $r['paid_sen']) . '</b></td>'
+                . ($showCost ? self::costCells($r) : '')
                 . '<td data-label="Kaedah">' . fe($methods !== '' ? $methods : '-') . '</td>'
                 . '<td data-label="Cawangan">' . fe($r['branch_name']) . '</td>'
                 . '<td data-label="Staf">' . fe((string) ($r['staff'] ?? '-')) . '</td>'
@@ -708,6 +711,17 @@ final class FmRepairPages
         return $h . '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
             . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . number_format((int) $data['total']) . ' invois)</span>'
             . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>';
+    }
+
+    /** V2.58.1 Kos, Jualan, Margin %, Untung (merah bila margin < 50%, sama seperti Stok). */
+    private static function costCells(array $r): string
+    {
+        $mp = $r['margin_pct'] ?? null;
+        $cls = $mp !== null && $mp < 50 ? ' fm-margin-neg' : '';
+        return '<td data-label="Kos" class="num fm-c-kos">' . self::m((int) ($r['cost_sen'] ?? 0)) . '</td>'
+            . '<td data-label="Jualan" class="num fm-c-jual">' . self::m((int) $r['total_sen']) . '</td>'
+            . '<td data-label="Margin" class="num fm-c-margin' . $cls . '">' . ($mp === null ? '–' : fe(rtrim(rtrim(number_format((float) $mp, 1), '0'), '.')) . '%') . '</td>'
+            . '<td data-label="Untung" class="num fm-c-untung' . $cls . '">' . self::m((int) ($r['profit_sen'] ?? 0)) . '</td>';
     }
 
     /** V2.55 Senarai tukar part (seperti "List of Part Change" sistem lama): navigasi hari, carian, 10 setiap halaman. */
