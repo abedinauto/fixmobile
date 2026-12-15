@@ -597,3 +597,28 @@
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   })(ds[j]);
 })();
+
+// V2.49 Stok Rosak: butang Tindakan buka pop-up (borang dipindah ke <dialog>). Tanpa JS kekal panel <details> biasa.
+(function () {
+  if (typeof HTMLDialogElement === 'undefined') return;
+  var dets = document.querySelectorAll('details.fm-rosak-act');
+  for (var i = 0; i < dets.length; i++) (function (det) {
+    var sum = det.querySelector('summary');
+    var forms = det.querySelectorAll('form');
+    if (!sum || !forms.length) return;
+    var d = document.createElement('dialog');
+    d.className = 'fm-modal fm-rosak-modal';
+    var head = document.createElement('div');
+    head.className = 'fm-section-head';
+    var h = document.createElement('h3');
+    h.textContent = det.getAttribute('data-fm-rosak-title') || 'Tindakan stok rosak';
+    var x = document.createElement('button');
+    x.type = 'button'; x.className = 'ghost'; x.textContent = 'Tutup';
+    x.addEventListener('click', function () { d.close(); });
+    head.appendChild(h); head.appendChild(x); d.appendChild(head);
+    for (var k = 0; k < forms.length; k++) d.appendChild(forms[k]);
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+    det.parentNode.appendChild(d);
+    sum.addEventListener('click', function (e) { e.preventDefault(); d.showModal(); });
+  })(dets[i]);
+})();
