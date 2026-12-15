@@ -506,7 +506,7 @@ final class FmRepairPages
             foreach (self::TERMS as $t) {
                 $html .= '<li>' . fe($t) . '</li>';
             }
-            return $html . '</ol></section><div class="fm-pr-sign"><span>Tandatangan pelanggan</span><span>Tandatangan syarikat</span></div>'
+            return $html . '</ol></section>'
                 . '<p class="fm-pr-foot">YOUR SATISFACTION OUR PRIORITY</p>';
         }
         // Resit (susun atur B: logo kiri, no. invois besar + status, kad pelanggan, item, blok jumlah)
