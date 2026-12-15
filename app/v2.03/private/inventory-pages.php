@@ -849,13 +849,13 @@ final class FmInventoryPages
             $got = $it['qty_received'];
             $diff = $got !== null && (int) $got !== (int) $sent;
             $html .= '<tr><td><strong>' . fe($it['name']) . '</strong><span class="muted small">' . fe($it['sku']) . '</span></td><td>' . (int) $it['qty_requested'] . '</td>'
-                . '<td>' . ($ship ? '<input class="fm-qty" type="number" min="0" max="' . (int) $it['qty_requested'] . '" name="q[' . $iid . ']" value="' . min((int) $it['qty_requested'], max(0, (int) $it['available'])) . '">' : ($sent === null ? '-' : (int) $sent)) . '</td>'
+                . '<td>' . ($ship ? '<input class="fm-qty" type="number" min="0" max="' . (int) $it['qty_requested'] . '" name="q[' . $iid . ']" value="' . (int) $it['qty_requested'] . '">' : ($sent === null ? '-' : (int) $sent)) . '</td>'
                 . '<td>' . ($recv ? '<input class="fm-qty" type="number" min="0" max="' . (int) $sent . '" name="q[' . $iid . ']" value="' . (int) $sent . '">' : ($got === null ? '-' : (int) $got . ($diff ? ' <span class="fm-pill fm-bad">Beza ' . ((int) $got - (int) $sent) . '</span>' : ''))) . '</td>'
                 . ($ship ? '<td>' . (int) $it['available'] . '</td>' : '') . '</tr>';
         }
         $html .= '</tbody></table>';
         if ($ship) {
-            $html .= '<p class="muted small">Stok ditolak dari ' . fe($t['from_name']) . ' bila anda tekan Hantar. Kuantiti 0 = tidak dihantar.</p><button type="submit" class="fm-big-btn">Hantar stok</button></form>';
+            $html .= '<p class="muted small">Stok ditolak dari ' . fe($t['from_name']) . ' bila anda tekan Hantar. Dihantar diisi sama dengan Diminta; ubah jika kurang. Kuantiti 0 = tidak dihantar. Hantar gagal jika melebihi Tersedia.</p><button type="submit" class="fm-big-btn">Hantar stok</button></form>';
         } elseif ($recv) {
             $html .= '<label>Nota (wajib jika kuantiti berbeza)<input name="note" maxlength="255"></label><button type="submit" class="fm-big-btn">Sahkan terima</button></form>';
         } else {
