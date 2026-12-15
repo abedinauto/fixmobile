@@ -492,7 +492,7 @@ final class FmRepairPages
             . self::prow('Cawangan', fe($r['branch_name'])) . '</dl>';
         if ($kind === 'invoice') {
             $html = '<h2 class="fm-pr-need">RESIT INI DIPERLUKAN<br>UNTUK TUNTUTAN SEMULA</h2><p class="fm-pr-warnbox">SILA TANGGALKAN SIM CARD, MEMORY CARD DAN CASING. SEGALA KEHILANGAN DITANGGUNG SENDIRI</p>'
-                . self::pbrand($r, 'INVOIS SERVIS SMARTPHONE / PC') . '<div class="fm-b-top"><div><span class="fm-b-lbl">NO. INVOIS</span><b class="fm-b-no">' . fe($r['ticket_no']) . '</b>'
+                . self::pbrand($r, 'INVOIS SERVIS') . '<div class="fm-b-top"><div><span class="fm-b-lbl">NO. INVOIS</span><b class="fm-b-no">' . fe($r['ticket_no']) . '</b>'
                 . '<span class="fm-b-lbl">' . fe(date('d/m/Y', strtotime($created) ?: 0)) . ' · ' . fe(substr($created, 11, 5)) . ' · ' . fe($r['branch_name']) . '</span></div>'
                 . '<span class="fm-b-pill">' . fe(strtoupper(FmRepair::displayStatus($r))) . '</span></div>'
                 . '<div class="fm-b-box"><div><b>' . fe($r['customer_name']) . '</b> · ' . fe($r['customer_phone']) . '</div><div>' . fe($device) . ($r['serial_imei'] !== null ? ' · IMEI ' . fe($r['serial_imei']) : '') . '</div>'
