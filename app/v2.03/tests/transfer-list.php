@@ -56,5 +56,10 @@ try {
     $h0 = FmInventoryPages::transfers($owner, $t->page($owner, null, '', 0, 1), null, '', 0, []);
     tc('tanpa tapisan tiada Reset', !str_contains($h0, '>Reset</a>'));
     tc('halaman 1 ada Seterusnya', str_contains(FmInventoryPages::transfers($owner, $p1, null, 'ZZ Tlist', 0, []), 'Seterusnya'));
+    $pgS = $t->page($owner, 'requested', 'ZZ Tlist'); $dl = [];
+    foreach ($pgS['rows'] as $rw) $dl[(int) $rw['id']] = ['t' => $t->find($owner, (int) $rw['id']), 'items' => $t->items((int) $rw['id'])];
+    $hp = FmInventoryPages::transfers($owner, $pgS, 'requested', 'ZZ Tlist', 0, [], $dl, 'tok');
+    tc('butiran dalam pop-up: dialog, data-fm-inv, borang kembali ke senarai', substr_count($hp, '<dialog') === count($pgS['rows']) && str_contains($hp, 'data-fm-inv="fm-tr-') && str_contains($hp, 'name="back" value="view=transfers') && str_contains($hp, 'Buka halaman penuh'));
+    tc('Diminta merah, tiada kuning (fm-warn)', str_contains($hp, 'fm-pill fm-bad">Diminta') && !str_contains($hp, 'fm-warn'));
 } finally { $clean(); }
 exit($fail === 0 ? 0 : 1);

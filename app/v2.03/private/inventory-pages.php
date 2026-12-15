@@ -326,7 +326,7 @@ final class FmInventoryPages
 
     private static function tstatus(string $s): string
     {
-        $cls = ['requested' => 'fm-warn', 'shipped' => 'fm-tech', 'received' => 'fm-ok', 'rejected' => 'fm-bad', 'cancelled' => 'fm-bad'][$s] ?? '';
+        $cls = ['requested' => 'fm-bad', 'shipped' => 'fm-tech', 'received' => 'fm-ok', 'rejected' => 'fm-rej', 'cancelled' => 'fm-zero'][$s] ?? '';
         return '<span class="fm-pill ' . $cls . '">' . fe(FmTransfers::STATUSES[$s] ?? $s) . '</span>';
     }
 
@@ -704,7 +704,7 @@ final class FmInventoryPages
      * @param array{rows:list<array<string,mixed>>,page:int,pages:int,total:int,counts:array<string,int>} $pg
      * @param list<array<string,mixed>> $branches
      */
-    public static function transfers(array $user, array $pg, ?string $status, string $q = '', int $branch = 0, array $branches = []): string
+    public static function transfers(array $user, array $pg, ?string $status, string $q = '', int $branch = 0, array $branches = [], array $dlg = [], string $csrf = ''): string
     {
         $c = $pg['counts'];
         $card = static fn (string $label, int $n, string $cls = ''): string => '<div class="fm-mini ' . $cls . '"><span><span class="muted small">' . fe($label) . '</span><strong>' . $n . '</strong></span></div>';
@@ -729,8 +729,17 @@ final class FmInventoryPages
             return $html . '<p class="muted">' . ($filtered ? 'Tiada pindahan sepadan.' : 'Tiada pindahan.') . '</p>';
         }
         $html .= '<div class="fm-table-wrap"><table class="fm-list fm-tr-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Kod · Item</th><th>Nota / tiket</th><th>Diminta oleh</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
+        $keep = array_filter(['view' => 'transfers', 'q' => $q, 'status' => $status ?? '', 'branch' => $branch > 0 ? (string) $branch : ''], static fn ($v) => $v !== '');
+        $dialogs = '';
         foreach ($rows as $t) {
             $acts = FmTransfers::actions($user, $t);
+            $di = isset($dlg[(int) $t['id']]) ? ' data-fm-inv="fm-tr-' . (int) $t['id'] . '"' : '';
+            if ($di !== '') {
+                $dialogs .= '<dialog class="fm-modal fm-inv-modal" id="fm-tr-' . (int) $t['id'] . '" aria-labelledby="fm-tr-h' . (int) $t['id'] . '"><div class="fm-section-head"><h3 id="fm-tr-h' . (int) $t['id'] . '">' . fe($t['transfer_no']) . ' ' . self::tstatus((string) $t['status']) . '</h3>'
+                    . '<span><a href="inventory.php?transfer=' . (int) $t['id'] . '">Buka halaman penuh</a> <button type="button" class="ghost" data-fm-inv-close>Tutup</button></span></div>'
+                    . '<p class="muted small">' . fe($t['from_name']) . ' → ' . fe($t['to_name']) . '</p>'
+                    . self::transferBody($user, $dlg[(int) $t['id']]['t'], $dlg[(int) $t['id']]['items'], $csrf, http_build_query($keep + ['page' => (int) $pg['page']])) . '</dialog>';
+            }
             $todo = in_array('ship', $acts, true) ? 'Hantar / Tolak' : (in_array('receive', $acts, true) ? 'Sahkan terima' : '');
             $names = (string) ($t['item_names'] ?? '');
             $html .= '<tr><td data-label="No."><a class="fm-tno" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($t['transfer_no']) . '</a><span class="muted small">' . fe(substr((string) $t['requested_at'], 0, 16)) . '</span></td>'
@@ -738,12 +747,11 @@ final class FmInventoryPages
                 . '<td data-label="Item">' . (int) $t['line_count'] . ' item · ' . (int) $t['units'] . ' unit' . ($names !== '' ? '<span class="muted small">' . fe(mb_strimwidth($names, 0, 90, '…')) . '</span>' : '') . '</td>'
                 . '<td data-label="Nota">' . (($t['note'] ?? '') !== '' ? fe(mb_strimwidth((string) $t['note'], 0, 90, '…')) : '<span class="muted">–</span>') . '</td>'
                 . '<td data-label="Diminta oleh">' . fe($t['requested_name']) . '</td><td data-label="Status">' . self::tstatus((string) $t['status']) . ((int) $t['diff_lines'] > 0 ? ' <span class="fm-pill fm-bad">Beza</span>' : '') . '</td>'
-                . '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?transfer=' . (int) $t['id'] . '" title="Lihat butiran" aria-label="Lihat butiran"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.5"/></svg></a>'
-                . ($todo !== '' ? '<a class="fm-act" href="inventory.php?transfer=' . (int) $t['id'] . '" title="' . fe($todo) . '" aria-label="' . fe($todo) . '">' . (in_array('ship', $acts, true) ? '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M18 2 9 11M18 2l-6 16-3-7-7-3z"/></svg>' : '&#10003;') . '</a>' : '')
+                . '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?transfer=' . (int) $t['id'] . '"' . $di . ' title="Lihat butiran" aria-label="Lihat butiran"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.5"/></svg></a>'
+                . ($todo !== '' ? '<a class="fm-act" href="inventory.php?transfer=' . (int) $t['id'] . '"' . $di . ' title="' . fe($todo) . '" aria-label="' . fe($todo) . '">' . (in_array('ship', $acts, true) ? '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M18 2 9 11M18 2l-6 16-3-7-7-3z"/></svg>' : '&#10003;') . '</a>' : '')
                 . ($manage && (int) $t['line_count'] === 1 && (int) ($t['first_part'] ?? 0) > 0 ? self::stickerLink((int) $t['first_part'], true) : '') . '</td></tr>';
         }
-        $html .= '</tbody></table></div>';
-        $keep = array_filter(['view' => 'transfers', 'q' => $q, 'status' => $status ?? '', 'branch' => $branch > 0 ? (string) $branch : ''], static fn ($v) => $v !== '');
+        $html .= '</tbody></table></div>' . $dialogs;
         $html .= '<div class="row">';
         foreach ([-1 => 'Sebelum', 1 => 'Seterusnya'] as $step => $label) {
             $p = (int) $pg['page'] + $step;
@@ -835,6 +843,16 @@ final class FmInventoryPages
         $html = '<p><a class="fm-back" href="inventory.php?view=transfers">&larr; Minta Stok</a></p><div class="fm-thead"><h2>' . fe($t['transfer_no']) . '</h2>' . self::tstatus((string) $t['status'])
             . '<span class="fm-tech">' . fe($t['from_name']) . ' → ' . fe($t['to_name']) . '</span></div>'
             . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '');
+        return $html . self::transferBody($user, $t, $items, $csrf, '');
+    }
+
+    /** Badan butiran permintaan (garis masa, jadual, borang). $back = pertanyaan senarai: borang kembali ke senarai (pop-up). */
+    public static function transferBody(array $user, array $t, array $items, string $csrf, string $back = ''): string
+    {
+        $id = (int) $t['id'];
+        $acts = FmTransfers::actions($user, $t);
+        $html = '';
+        $bk = $back !== '' ? '<input type="hidden" name="back" value="' . fe($back) . '">' : '';
         $steps = [['Diminta', $t['requested_name'], $t['requested_at']], ['Dihantar', $t['shipped_name'], $t['shipped_at']], ['Diterima', $t['received_name'], $t['received_at']]];
         $html .= '<ol class="fm-steps">';
         $stc = ['requested' => 'st-req', 'shipped' => 'st-ship', 'received' => 'st-recv'];
@@ -848,7 +866,7 @@ final class FmInventoryPages
             . ($t['closed_note'] !== null ? '<p class="fm-notice">' . fe(($t['status'] === 'received' ? 'Nota penerimaan: ' : 'Sebab: ') . $t['closed_note']) . '</p>' : '');
         $ship = in_array('ship', $acts, true);
         $recv = in_array('receive', $acts, true);
-        $html .= ($ship || $recv) ? '<form method="post" action="inventory.php" class="panel fm-card">' . self::act($ship ? 'ship' : 'receive', $id) . self::hidden($csrf) : '<section class="panel fm-card">';
+        $html .= ($ship || $recv) ? '<form method="post" action="inventory.php" class="panel fm-card">' . self::act($ship ? 'ship' : 'receive', $id) . self::hidden($csrf) . $bk : '<section class="panel fm-card">';
         $html .= '<table class="fm-list"><thead><tr><th>Item</th><th>Diminta</th><th>Dihantar</th><th>Diterima</th>' . ($ship ? '<th>Tersedia</th>' : '') . '</tr></thead><tbody>';
         foreach ($items as $it) {
             $iid = (int) $it['id'];
@@ -870,7 +888,7 @@ final class FmInventoryPages
         }
         foreach (['reject' => ['rejected', 'Tolak permintaan'], 'cancel' => ['cancelled', 'Batal permintaan']] as $a => [$to, $label]) {
             if (in_array($a, $acts, true)) {
-                $html .= '<details><summary>' . fe($label) . '</summary><form method="post" action="inventory.php" class="inline">' . self::act('close', $id) . self::hidden($csrf)
+                $html .= '<details><summary>' . fe($label) . '</summary><form method="post" action="inventory.php" class="inline">' . self::act('close', $id) . self::hidden($csrf) . $bk
                     . '<input type="hidden" name="to" value="' . $to . '"><label class="grow">Sebab<input name="note" maxlength="255" required></label><button type="submit" class="ghost">' . fe($label) . '</button></form></details>';
             }
         }
