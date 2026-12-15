@@ -1386,11 +1386,12 @@ final class FmRepair
                 COALESCE((SELECT SUM(rp.qty) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS part_qty,
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
                 TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min,
-                (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected')) AS late, r.kind
+                (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS late, r.kind,
+                EXISTS (SELECT 1 FROM fm_v2_repair_payments rf WHERE rf.repair_id = r.id AND rf.type = 'refund') AS has_refund
             FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
             LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
-            WHERE r.status NOT IN ('collected','cancelled') AND {$where}
-            ORDER BY r.due_at IS NULL, r.due_at, r.id LIMIT 300");
+            WHERE (r.status NOT IN ('collected','cancelled') OR EXISTS (SELECT 1 FROM fm_v2_repair_payments rf2 WHERE rf2.repair_id = r.id AND rf2.type = 'refund')) AND {$where}
+            ORDER BY r.status IN ('collected','cancelled'), r.due_at IS NULL, r.due_at, r.id LIMIT 300");
         $st->execute($params);
         return $st->fetchAll();
     }
