@@ -134,8 +134,8 @@ function fm_receipt_voucher_html(int $receiptTs): string
 {
     $until = date('d/m/Y', $receiptTs + 7 * 86400);
     $steps = '<ol><li>Sila daftar dan login</li><li>REPAIR HISTORY, Pilih Invoice yang berkaitan</li><li>Klik VIEW dan tekan butang ACTIVE</li><li>Sila aktifkan dalam masa seminggu</li></ol>';
-    return '<section class="fm-geng"><h3>FIXMOBILE GENG</h3><div class="fm-geng-row">' . fm_geng_qr_svg()
-        . '<div><b>Jom Lanjutkan Waranti di Pointshop</b>' . $steps . '</div></div>'
+    return '<section class="fm-geng"><h3>FIXMOBILE GENG</h3><b class="fm-geng-t">Jom Lanjutkan Waranti di Pointshop</b><div class="fm-geng-row">' . fm_geng_qr_svg()
+        . '<div>' . $steps . '</div></div>'
         . '<p class="fm-geng-url">' . FM_GENG_URL . '</p><div class="fm-geng-cut">sila potong di sini</div>'
         . '<div class="fm-vch"><div class="fm-vch-top"><b>VOUCHER</b><span>RM10</span></div>'
         . '<p><b>Sah sehingga ' . e($until) . '</b> · min. repair RM 50.00</p></div>'
