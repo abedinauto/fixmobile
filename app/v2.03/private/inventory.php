@@ -87,8 +87,8 @@ final class FmTransfers
             $like = '%' . addcslashes($search, '%_\\') . '%';
             $where .= ' AND (t.transfer_no LIKE ? OR t.note LIKE ? OR fb.name LIKE ? OR tb.name LIKE ? OR u.username LIKE ?
                 OR EXISTS (SELECT 1 FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id
-                           WHERE i.transfer_id = t.id AND (it.name LIKE ? OR it.sku LIKE ?)))';
-            array_push($params, $like, $like, $like, $like, $like, $like, $like);
+                           WHERE i.transfer_id = t.id AND (it.name LIKE ? OR it.sku LIKE ? OR it.barcode LIKE ?)))';
+            array_push($params, $like, $like, $like, $like, $like, $like, $like, $like);
         }
         $from = 'FROM fm_v2_transfers t JOIN fm_v2_branches fb ON fb.id = t.from_branch JOIN fm_v2_branches tb ON tb.id = t.to_branch JOIN fm_v2_users u ON u.id = t.requested_by';
         $n = $this->db->prepare("SELECT COUNT(*) {$from} WHERE {$where}");
@@ -100,7 +100,7 @@ final class FmTransfers
                 (SELECT COUNT(*) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS line_count,
                 (SELECT COALESCE(SUM(i.qty_requested), 0) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id) AS units,
                 (SELECT COUNT(*) FROM fm_v2_transfer_items i WHERE i.transfer_id = t.id AND i.qty_received IS NOT NULL AND i.qty_received <> i.qty_shipped) AS diff_lines,
-                (SELECT GROUP_CONCAT(it.name ORDER BY i.id SEPARATOR ', ') FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE i.transfer_id = t.id) AS item_names
+                (SELECT GROUP_CONCAT(CONCAT(COALESCE(NULLIF(it.barcode, ''), it.sku), ' · ', it.name) ORDER BY i.id SEPARATOR ', ') FROM fm_v2_transfer_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE i.transfer_id = t.id) AS item_names
             {$from} WHERE {$where} ORDER BY (t.status = 'requested') DESC, t.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
         $st->execute($params);
         return ['rows' => $st->fetchAll(), 'page' => $page, 'pages' => $pages, 'total' => $total, 'counts' => $counts];
