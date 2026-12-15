@@ -563,3 +563,18 @@
     });
   })(boxes[i]);
 })();
+
+// Tetapan > Kepala resit: pratonton hidup semasa menaip (pelayan tetap mengesahkan semasa simpan).
+(function () {
+  var srcs = document.querySelectorAll('[data-fm-prev-src]');
+  Array.prototype.forEach.call(srcs, function (src) {
+    var key = src.getAttribute('data-fm-prev-src');
+    var tgt = document.querySelector('[data-fm-prev="' + key + '"]');
+    if (!tgt) return;
+    src.addEventListener('input', function () {
+      var v = src.value.replace(/\s+/g, ' ').trim();
+      tgt.textContent = v;
+      if (tgt.tagName === 'SPAN' && tgt.hasAttribute('hidden') !== (v === '')) { if (v === '') tgt.setAttribute('hidden', ''); else tgt.removeAttribute('hidden'); }
+    });
+  });
+})();

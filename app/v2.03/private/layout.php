@@ -78,38 +78,41 @@ function fm_settings_page(array $u): string {
     $err = ''; $ok = isset($_GET['saved']); $db = db();
     fm_receipt_migrate_legacy($db);
     $rows = $db->query('SELECT id,name,address,phone FROM fm_v2_branches WHERE active=1 ORDER BY name')->fetchAll();
-    $reg = fm_receipt_info(0)['reg_no'];
+    $byId = []; foreach ($rows as $r) $byId[(int) $r['id']] = $r;
+    $sel = (int) ($_GET['cawangan'] ?? 0);
+    if (!isset($byId[$sel])) { $sel = 0; foreach ($rows as $r) if (trim((string) $r['address']) !== '') { $sel = (int) $r['id']; break; } if (!$sel && $rows) $sel = (int) $rows[0]['id']; }
+    $clean = static fn($v): ?string => is_string($v) ? trim(preg_replace('/\s+/', ' ', $v) ?? '') : null;
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-        $addr = $_POST['addr'] ?? []; $tel = $_POST['tel'] ?? []; $regIn = $_POST['reg_no'] ?? '';
-        $clean = static fn($v, int $max) => is_string($v) ? trim(preg_replace('/\s+/', ' ', $v) ?? '') : null;
-        if (!csrf_ok($_POST['csrf'] ?? null) || !is_array($addr) || !is_array($tel) || !is_string($regIn)) $err = 'Sesi tidak sah. Muat semula halaman.';
-        else {
-            $regIn = $clean($regIn, 40);
-            if ($regIn === '' || mb_strlen($regIn) > 40) $err = 'Reg No diperlukan (maksimum 40 aksara).';
-            $vals = [];
-            foreach ($rows as $r) {
-                $id = (int) $r['id']; $a = $clean($addr[$id] ?? '', 255); $t = $clean($tel[$id] ?? '', 30);
-                if ($a === null || $t === null || mb_strlen($a) > 255 || mb_strlen($t) > 30 || ($t !== '' && !preg_match('/^[0-9+ -]{7,30}$/', $t))) { $err = 'Semak alamat (maks 255 aksara) dan telefon (nombor sahaja) bagi ' . $r['name'] . '.'; break; }
-                $vals[$id] = [$a === '' ? null : $a, $t === '' ? null : $t];
-            }
-            if ($err === '') {
-                try {
-                    $db->beginTransaction();
-                    $db->prepare("INSERT INTO fm_v2_settings (name,value) VALUES ('reg_no',?) ON DUPLICATE KEY UPDATE value=VALUES(value)")->execute([$regIn]);
-                    $up = $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?');
-                    foreach ($vals as $id => [$a, $t]) $up->execute([$a, $t, $id]);
-                    $db->commit();
-                } catch (Throwable $ex) { if ($db->inTransaction()) $db->rollBack(); error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
-            }
-            if ($err === '') { header('Location: dashboard.php?module=settings&saved=1', true, 303); exit; }
-        }
+        $act = $_POST['act'] ?? '';
+        if (!csrf_ok($_POST['csrf'] ?? null)) $err = 'Sesi tidak sah. Muat semula halaman.';
+        elseif ($act === 'reg') {
+            $reg = $clean($_POST['reg_no'] ?? null);
+            if ($reg === null || $reg === '' || mb_strlen($reg) > 40) $err = 'Reg No diperlukan (maksimum 40 aksara).';
+            else { try { $db->prepare("INSERT INTO fm_v2_settings (name,value) VALUES ('reg_no',?) ON DUPLICATE KEY UPDATE value=VALUES(value)")->execute([$reg]); } catch (Throwable $ex) { error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } elseif ($act === 'branch') {
+            $id = (int) ($_POST['branch_id'] ?? 0); $a = $clean($_POST['address'] ?? null); $t = $clean($_POST['phone'] ?? null);
+            if (!isset($byId[$id])) $err = 'Cawangan tidak sah.';
+            elseif ($a === null || $t === null || mb_strlen($a) > 255 || mb_strlen($t) > 30 || ($t !== '' && !preg_match('/^[0-9+ -]{7,30}$/', $t))) { $err = 'Semak alamat (maksimum 255 aksara) dan telefon (nombor sahaja, 7-30 aksara).'; $sel = $id; }
+            else { $sel = $id; try { $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?')->execute([$a === '' ? null : $a, $t === '' ? null : $t, $id]); } catch (Throwable $ex) { error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } else $err = 'Permintaan tidak sah.';
+        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : 'branch'), true, 303); exit; }
     }
-    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay. Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p>';
-    if ($ok) $h .= '<p class="fm-notice">Disimpan.</p>';
+    $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
+    $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
+    $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
+    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : 'Alamat dan telefon disimpan.') . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
-    $h .= '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '"></label>';
-    foreach ($rows as $r) $h .= '<fieldset><legend>' . e($r['name']) . '</legend><label>Alamat<textarea name="addr[' . (int) $r['id'] . ']" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri">' . e((string) $r['address']) . '</textarea></label><label>No. telefon<input name="tel[' . (int) $r['id'] . ']" maxlength="30" inputmode="tel" value="' . e((string) $r['phone']) . '"></label></fieldset>';
-    return $h . '<button type="submit">Simpan</button></form></section>';
+    $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
+    $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="cawangan">';
+    foreach ($rows as $r) $h .= '<option value="' . (int) $r['id'] . '"' . ((int) $r['id'] === $sel ? ' selected' : '') . '>' . e($r['name']) . '</option>';
+    $h .= '</select></label><noscript><button type="submit">Papar</button></noscript></form>';
+    $h .= '<div class="fm-set-split"><form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="branch"><input type="hidden" name="branch_id" value="' . (int) $cur['id'] . '">'
+        . '<label>Alamat<textarea name="address" rows="3" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri" data-fm-prev-src="address">' . e($addr) . '</textarea></label>'
+        . '<label>No. telefon<input name="phone" maxlength="30" inputmode="tel" value="' . e($tel) . '" data-fm-prev-src="phone"></label>'
+        . '<p class="muted small">Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p><button type="submit">Simpan</button></form>'
+        . '<div class="fm-set-prev"><p class="muted small">Pratonton resit</p><div class="fm-pr"><header class="fm-pr-brand"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : <i data-fm-prev="reg">' . e($reg) . '</i></span><span>Cawangan : ' . e((string) $cur['name']) . '</span><span class="fm-pr-addr" data-fm-prev="address"' . (trim($addr) === '' ? ' hidden' : '') . '>' . e(trim($addr)) . '</span><span class="fm-pr-tel" data-fm-prev="phone"' . (trim($tel) === '' ? ' hidden' : '') . '>' . e(trim($tel)) . '</span></header></div></div></div></section>';
+    return $h;
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
     $menu = fm_navigation($user['role']);
