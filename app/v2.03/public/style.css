@@ -680,3 +680,17 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.49 Pop-up Tindakan Stok Rosak (borang dipindah ke <dialog> oleh fm.js) */
 .fm-rosak-modal{width:min(440px,94vw)}.fm-rosak-modal .fm-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.fm-rosak-modal .fm-section-head h3{margin:0;font-size:16px}.fm-rosak-modal .fm-section-head button{width:auto;margin:0;padding:6px 12px}.fm-rosak-modal form{display:grid;gap:8px;margin-top:12px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px}.fm-rosak-modal h4{margin:0}.fm-rosak-modal form button[type=submit]{margin:4px 0 0;width:100%}
 .fm-rosak-modal form label{margin:0;font-size:12px}.fm-rosak-modal form input:not([type=hidden]),.fm-rosak-modal form select{padding:7px 10px;height:36px;margin-top:3px}.fm-rosak-modal form{gap:6px}.fm-rosak-modal{padding:16px}
+
+/* V2.49.1 Stok Rosak muat satu skrin (komputer >=900px, hanya .fm-rosak-page): kad ringkas, baris jadual satu baris */
+@media(min-width:900px){
+.fm-rosak-page .row{margin:0 0 6px}.fm-rosak-page h2{font-size:22px;margin:0}
+.fm-rosak-page .fm-inv-stats{display:flex;gap:10px;margin:0 0 8px}.fm-rosak-page .fm-inv-stats .fm-mini{flex:1;padding:6px 14px;border-radius:12px}.fm-rosak-page .fm-inv-stats .fm-mini>span{display:flex;align-items:baseline;gap:10px}.fm-rosak-page .fm-inv-stats strong{font-size:18px}
+.fm-rosak-page form.filters{margin:0 0 8px;gap:8px}.fm-rosak-page form.filters input,.fm-rosak-page form.filters select,.fm-rosak-page form.filters button{height:34px;padding:0 12px;font-size:13px;margin:0}
+.fm-rosak-page .fm-table-wrap{margin:0}.fm-rosak-page .fm-rosak-table th{padding:6px 10px;font-size:10px}.fm-rosak-page .fm-rosak-table td{padding:3px 10px;vertical-align:middle;font-size:13px;line-height:1.25}
+.fm-rosak-page .fm-rosak-table td br{display:none}.fm-rosak-page .fm-rosak-table td>span .muted,.fm-rosak-page .fm-rosak-table td .small{margin-left:6px}.fm-rosak-page .fm-rosak-table td:nth-child(3) span{display:inline}
+.fm-rosak-page .fm-rosak-act{min-width:0}.fm-rosak-page .fm-rosak-act>summary{padding:3px 12px;font-size:12px;height:28px;line-height:20px;border-radius:9px}
+.fm-rosak-page .fm-pager{margin:6px 0;gap:10px}.fm-rosak-page .fm-pager .btn{padding:4px 12px;font-size:12px;height:28px}
+.fm-rosak-page .fm-rosak-new{padding:8px 14px;margin-top:6px;border-radius:12px}
+}
+@media(min-width:900px){.fm-rosak-page .fm-rosak-table td .small{display:inline}.fm-rosak-page .fm-rosak-table td a{font-weight:600}}
+@media(min-width:900px){.fm-rosak-page .fm-rosak-act{margin:0}.fm-rosak-page .fm-rosak-table td{padding:1px 10px}.fm-rosak-page .fm-rosak-act>summary{height:24px;line-height:16px;padding:3px 12px}.fm-rosak-page .fm-inv-stats .fm-mini{padding:3px 14px}.fm-rosak-page .fm-inv-stats{margin:0 0 6px}.fm-rosak-page form.filters{margin:0 0 6px}.fm-rosak-page .row{margin:0 0 4px}.fm-rosak-page .fm-pager{margin:4px 0}.fm-rosak-page .fm-rosak-new{margin-top:4px;padding:6px 14px}.fm-rosak-page .fm-back{padding:5px 14px;font-size:13px}}
