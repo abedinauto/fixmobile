@@ -662,3 +662,23 @@
     }).catch(function () {});
   });
 })();
+
+// V2.62 Pop-up resit claim atas senarai: butang [data-fm-open] buka <dialog>; gambar dimuat ketika dibuka sahaja.
+(function () {
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var o = t.closest('[data-fm-open]');
+    if (o) {
+      var d = document.getElementById(o.getAttribute('data-fm-open'));
+      if (!d || typeof d.showModal !== 'function') { window.location.href = 'claim.php?receipt=' + o.getAttribute('data-fm-open').replace('rc-', ''); return; }
+      var img = d.querySelector('img[data-src]');
+      if (img && !img.getAttribute('src')) img.setAttribute('src', img.getAttribute('data-src'));
+      d.showModal();
+      return;
+    }
+    var c = t.closest('[data-fm-close]');
+    if (c) { var dlg = c.closest('dialog'); if (dlg) dlg.close(); return; }
+    if (t.tagName === 'DIALOG' && t.classList.contains('fm-rc-modal')) t.close();
+  });
+})();
