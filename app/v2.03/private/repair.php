@@ -1205,6 +1205,58 @@ final class FmRepair
         return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum];
     }
 
+    public const PART_LOG_PER_PAGE = 10;
+
+    /**
+     * V2.55 Senarai tukar part: satu baris setiap alat ganti yang dipilih pada tiket (fm_v2_repair_parts) pada satu hari (tarikh ditambah).
+     * Stok = stok semasa cawangan tiket (qty fizikal). Kos hanya untuk parts.manage. Staf: cawangan sendiri sahaja (scope).
+     * Waranti baris: ACTIVE jika baris ada waranti dan (tiket belum diambil, atau belum tamat dari tarikh diambil).
+     * @param array{date?:string,q?:string,branch?:int,page?:int} $f
+     * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int,date:string,cost:bool}
+     */
+    public function partChanges(array $user, array $f): array
+    {
+        fm_require($user, 'repair.view');
+        [$where, $params] = $this->scope($user);
+        $d = (string) ($f['date'] ?? '');
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) === 1 && strtotime($d) !== false && date('Y-m-d', strtotime($d)) === $d ? $d : (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
+        $where .= ' AND DATE(rp.added_at) = ?';
+        $params[] = $date;
+        if ((int) ($f['branch'] ?? 0) > 0) {
+            $where .= ' AND r.branch_id = ?';
+            $params[] = (int) $f['branch'];
+        }
+        $q = trim((string) ($f['q'] ?? ''));
+        if ($q !== '') {
+            $like = '%' . addcslashes(mb_substr($q, 0, 60), '%_\\') . '%';
+            $where .= ' AND (r.ticket_no LIKE ? OR it.name LIKE ? OR it.sku LIKE ? OR it.barcode LIKE ? OR t.username LIKE ? OR b.name LIKE ?)';
+            array_push($params, $like, $like, $like, $like, $like, $like);
+        }
+        $from = 'FROM fm_v2_repair_parts rp JOIN fm_v2_repairs r ON r.id = rp.repair_id JOIN fm_v2_branches b ON b.id = r.branch_id JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to WHERE ' . $where;
+        $n = $this->db->prepare('SELECT COUNT(*) ' . $from);
+        $n->execute($params);
+        $total = (int) $n->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::PART_LOG_PER_PAGE));
+        $page = max(1, min($pages, (int) ($f['page'] ?? 1)));
+        $st = $this->db->prepare('SELECT rp.id, rp.qty, rp.unit_price_sen, rp.added_at, COALESCE(rp.warranty_months, it.warranty_months) AS line_warranty, r.id AS repair_id, r.ticket_no, r.status, r.kind, r.collected_at,
+                b.name AS branch_name, t.username AS tech_name, COALESCE(NULLIF(it.barcode, \'\'), it.sku) AS code, it.name AS item_name, it.cost_sen, p.qty AS stock, p.id AS part_id '
+            . $from . ' ORDER BY rp.added_at DESC, rp.id DESC LIMIT ' . self::PART_LOG_PER_PAGE . ' OFFSET ' . (($page - 1) * self::PART_LOG_PER_PAGE));
+        $st->execute($params);
+        $rows = $st->fetchAll();
+        $now = time();
+        foreach ($rows as &$r) {
+            $days = self::warrantyDays((int) $r['line_warranty']);
+            if ($days <= 0) $r['warranty_state'] = 'none';
+            elseif ($r['collected_at'] === null) $r['warranty_state'] = 'wait';
+            else $r['warranty_state'] = strtotime((string) $r['collected_at'] . ' +' . $days . ' days') >= $now ? 'active' : 'ended';
+        }
+        unset($r);
+        $cost = fm_can($user, 'parts.manage');
+        if (!$cost) foreach ($rows as &$r) unset($r['cost_sen']);
+        unset($r);
+        return ['rows' => $rows, 'total' => $total, 'pages' => $pages, 'page' => $page, 'date' => $date, 'cost' => $cost];
+    }
+
     /** @return array{ok:bool,error?:string} */
     public function setTechNotes(array $user, int $id, string $notes): array
     {
