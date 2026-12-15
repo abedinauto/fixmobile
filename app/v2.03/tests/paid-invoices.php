@@ -59,6 +59,21 @@ try {
     $pg1 = $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 1]); $pg2 = $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 2]);
     pc('paging 10 setiap halaman', count($pg1['rows']) === 10 && count($pg2['rows']) === 4 && $pg1['pages'] === 2 && $pg1['total'] === 14);
     pc('halaman melebihi had dikunci', $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 99])['page'] === 2);
+    // V2.57 Invois special case: hanya pakej Special Case Sub IC / Back Glass / Apple Part Genuine.
+    $pk = static fn (string $n): int => (int) $db->query("SELECT id FROM fm_v2_service_packages WHERE kind = 'special' AND name = " . $db->quote($n) . ' LIMIT 1')->fetchColumn();
+    $bg = $pk('Back Glass'); $si = $pk('Sub IC'); $ot = $pk('Water Damage');
+    if ($bg > 0 && $si > 0 && $ot > 0) {
+        $db->prepare('UPDATE fm_v2_repairs SET package_id = ? WHERE id = ?')->execute([$bg, $a]);
+        $db->prepare('UPDATE fm_v2_repairs SET package_id = ? WHERE id = ?')->execute([$si, $c]);
+        $db->prepare('UPDATE fm_v2_repairs SET package_id = ? WHERE id = ?')->execute([$ot, $d]);
+        $sp = $svc->paidInvoices($owner, ['special' => true, 'q' => 'ZZ Paid']);
+        pc('special: hanya 3 kategori (bukan Water Damage / tiada pakej)', $names($sp) !== [] && count($sp['rows']) === 2 && $sp['sum_sen'] === 20000);
+        pc('special: tapis kategori Back Glass', $names($svc->paidInvoices($owner, ['special' => true, 'cat' => 'Back Glass', 'q' => 'ZZ Paid'])) === ['ZZ Paid Penuh A']);
+        pc('special: kategori tidak sah = semua 3', count($svc->paidInvoices($owner, ['special' => true, 'cat' => "x' OR 1=1", 'q' => 'ZZ Paid'])['rows']) === 2);
+        pc('special: skop staf cawangan A', $names($svc->paidInvoices($staffA, ['special' => true, 'q' => 'ZZ Paid'])) === ['ZZ Paid Penuh A']);
+        $sh = FmRepairPages::paidList($sp, ['special' => true, 'q' => 'ZZ Paid'], $svc->branches($owner));
+        pc('special HTML: tajuk, kategori, view=special', str_contains($sh, 'Invois special case') && str_contains($sh, 'Back Glass') && str_contains($sh, 'name="view" value="special"') && str_contains($sh, 'name="cat"'));
+    } else echo "SKIP special: pakej tiada dalam DB\n";
     $html = FmRepairPages::paidList($pg1, ['q' => 'ZZ Paid'], $svc->branches($owner));
     pc('HTML: jadual, cetak, reset, paging', str_contains($html, 'fm-paid-table') && str_contains($html, 'print=receipt') && str_contains($html, 'Reset') && str_contains($html, 'Halaman 1 dari 2'));
     pc('HTML: nama pelanggan di-escape', !str_contains(FmRepairPages::paidList(['rows' => [['id' => 1, 'ticket_no' => 'R-1', 'customer_name' => '<b>x</b>', 'customer_phone' => '1', 'device_brand' => 'a', 'device_model' => 'b', 'paid_sen' => 100, 'total_sen' => 100, 'last_paid' => null, 'branch_name' => 'c', 'methods' => 'cash', 'staff' => null, 'status' => 'collected', 'kind' => null]], 'total' => 1, 'pages' => 1, 'page' => 1, 'sum_sen' => 100], [], []), '<b>x</b>'));
