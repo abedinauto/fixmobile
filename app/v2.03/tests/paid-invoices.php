@@ -9,7 +9,8 @@ function pc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 
 try { $db = db(); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
     $ids = "SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ Paid%'";
-    foreach (["DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)",
+    foreach (["DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-PD-1')", "DELETE FROM fm_v2_items WHERE sku = 'ZZ-PD-1'",
+              "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)",
               "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ Paid%'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_pd_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Paid%'"] as $sql) $db->exec($sql);
 };
@@ -59,6 +60,22 @@ try {
     $pg1 = $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 1]); $pg2 = $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 2]);
     pc('paging 10 setiap halaman', count($pg1['rows']) === 10 && count($pg2['rows']) === 4 && $pg1['pages'] === 2 && $pg1['total'] === 14);
     pc('halaman melebihi had dikunci', $svc->paidInvoices($owner, ['q' => 'ZZ Paid', 'page' => 99])['page'] === 2);
+    // V2.58.1 Kos / Jualan / Margin / Untung (parts.manage sahaja): jualan RM100 (labour), kos item 4000 sen -> untung RM60, margin 60%; RM30 kos -> 70%.
+    $db->exec("INSERT INTO fm_v2_items(sku,barcode,name,cost_sen,price_sen,warranty_months) VALUES('ZZ-PD-1','ZZPD0001','ZZ Paid Item',4000,9000,0)");
+    $item = (int) $db->lastInsertId();
+    $db->prepare('INSERT INTO fm_v2_parts(branch_id,item_id,qty) VALUES(?,?,5)')->execute([$A, $item]);
+    $pt = (int) $db->lastInsertId();
+    $db->prepare('INSERT INTO fm_v2_repair_parts(repair_id,part_id,qty,unit_price_sen,added_by) VALUES(?,?,1,0,?)')->execute([$a, $pt, $owner['id']]);
+    $db->prepare('INSERT INTO fm_v2_repair_parts(repair_id,part_id,qty,unit_price_sen,added_by) VALUES(?,?,2,0,?)')->execute([$c, $pt, $owner['id']]);
+    $cs = $svc->paidInvoices($owner, ['q' => 'ZZ Paid Penuh A']);
+    pc('kos: kos item, untung, margin dikira', ($cs['rows'][0]['cost_sen'] ?? null) == 4000 && ($cs['rows'][0]['profit_sen'] ?? null) == 6000 && ($cs['rows'][0]['margin_pct'] ?? null) == 60.0 && !empty($cs['cost']));
+    $ch = FmRepairPages::paidList($cs, ['q' => 'ZZ Paid Penuh A'], $svc->branches($owner));
+    pc('kos HTML: lajur Kos/Jualan/Margin/Untung', str_contains($ch, 'Margin %') && str_contains($ch, 'Untung (RM)') && !str_contains($ch, 'fm-margin-neg'));
+    $cd = $svc->paidInvoices($owner, ['q' => 'ZZ Paid Penuh C']);
+    pc('kos: margin <50% merah', ($cd['rows'][0]['margin_pct'] ?? 100) < 50 && str_contains(FmRepairPages::paidList($cd, ['q' => 'x'], $svc->branches($owner)), 'fm-margin-neg'));
+    $stf = ['id' => $staffA['id'], 'role' => 'staff', 'branch_id' => $A, 'active' => 1];
+    $cst = $svc->paidInvoices($stf, ['q' => 'ZZ Paid Penuh A']);
+    pc('kos: staf tidak nampak kos/margin', !array_key_exists('cost_sen', $cst['rows'][0]) && empty($cst['cost']) && !str_contains(FmRepairPages::paidList($cst, [], $svc->branches($stf)), 'Margin %'));
     // V2.57 Invois special case: hanya pakej Special Case Sub IC / Back Glass / Apple Part Genuine.
     $pk = static fn (string $n): int => (int) $db->query("SELECT id FROM fm_v2_service_packages WHERE kind = 'special' AND name = " . $db->quote($n) . ' LIMIT 1')->fetchColumn();
     $bg = $pk('Back Glass'); $si = $pk('Sub IC'); $ot = $pk('Water Damage');
