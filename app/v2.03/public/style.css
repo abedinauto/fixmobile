@@ -650,3 +650,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-b-tech{display:flex;justify-content:space-between;gap:6px;margin-top:4px;font-size:11px}
 .fm-pr-title+.fm-b-top{border-top:0;margin-top:2px;padding-top:0}
 .fm-inv-items summary{cursor:pointer;font-weight:700}.fm-inv-items ul{margin:4px 0 0;padding-left:16px}.fm-inv-items li{margin:2px 0}
+
+/* V2.46 Kos invois pada Tambah Stok */
+.fm-cost-box{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:14px;background:#0e0e10}.fm-cost-box>label{max-width:320px}.fm-cost-box button.ghost{margin-top:8px}.fm-cost-up{background:rgba(255,92,92,.15);color:#ff7a7a;border-radius:6px;padding:2px 8px;font-weight:700;font-size:12px}.fm-cost-dn{background:rgba(61,220,132,.15);color:#3ddc84;border-radius:6px;padding:2px 8px;font-weight:700;font-size:12px}.fm-cost-eq{background:#26262b;color:#9a9aa3;border-radius:6px;padding:2px 8px;font-weight:700;font-size:12px}.fm-cost-preview input:not([type=checkbox]){max-width:110px}.fm-inline{display:inline-flex;align-items:center;gap:4px;margin:0}.fm-inline input{width:auto;display:inline-block}

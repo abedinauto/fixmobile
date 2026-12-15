@@ -70,11 +70,19 @@ expected_intake_sql=$(printf '%s\n' "$expected_sql" "6fc2039c5a6f49a739f5ff2380f
 expected_supplier_sql=$(printf '%s\n' "$expected_intake_sql" "c263b69e48fba9af25046e55e6600fa2dd770785875ca525924fd7290b615782  testing-suppliers.sql" | sort -k2)
 expected_partwarranty_sql=$(printf '%s\n' "$expected_supplier_sql" "2eaca187847ac88c317f5674e08e8c7986437317bfe35f7968271ac9c9a6a0f5  testing-part-warranty.sql" | sort -k2)
 expected_branchprofile_sql=$(printf '%s\n' "$expected_partwarranty_sql" "2276ad2b7ce2f9143eb4096bffa6a0fe2921b1a809278d7981f667642ea47975  testing-branch-profile.sql" | sort -k2)
+expected_purchasecost_sql=$(printf '%s\n' "$expected_branchprofile_sql" "4221bdb58760d12e99f21e63952a1f2c9a1a5f042f859c2561013f19c0bdaf3d  testing-purchase-cost.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
 branchprofile_schema=0
-if [[ "$actual_sql" == "$expected_branchprofile_sql" ]]; then
+purchasecost_schema=0
+if [[ "$actual_sql" == "$expected_purchasecost_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+elif [[ "$actual_sql" == "$expected_branchprofile_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -138,6 +146,10 @@ fi
 # Branch address/phone and Reg No columns must already be applied manually; validate without modifying data.
 if (( branchprofile_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT address, phone FROM fm_v2_branches LIMIT 0"); $p->query("SELECT name, value FROM fm_v2_settings LIMIT 0"); echo "BRANCH PROFILE DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"BRANCH PROFILE DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Purchase-line cost columns must already be applied manually; validate without modifying data.
+if (( purchasecost_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT invoice_cost_sen, cost_mode, cost_before_sen, cost_after_sen, price_before_sen, price_after_sen FROM fm_v2_purchase_lines LIMIT 0"); echo "PURCHASE COST DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"PURCHASE COST DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

@@ -490,9 +490,65 @@ final class FmPurchases
     }
 
     private static function err(string $s): array { return ['ok'=>false,'error'=>$s]; }
-    public function create(array $u, int $branch, string $supplier, string $number, string $date, array $lines): array
+    public const COST_MODES=['keep'=>'Kekal','last'=>'Kos terakhir','avg'=>'Purata wajaran'];
+    /** Kos induk baru ikut mod. avg = (stok lama x kos lama + qty x kos invois) / (stok lama + qty), dibundar ke sen. */
+    public static function newCost(string $mode,int $before,int $stock,int $qty,int $inv): int
+    {
+        if($mode==='last') return $inv;
+        if($mode==='avg'){ $den=max(1,$stock+$qty); return intdiv(max(0,$stock)*$before+$qty*$inv+intdiv($den,2),$den); }
+        return $before;
+    }
+    /** Cadangan harga jual: kekalkan margin % lama selepas kos naik, dibundar ke atas RM1. null jika tidak perlu. */
+    public static function suggestPrice(int $costBefore,int $costAfter,int $price): ?int
+    {
+        if($price<=0||$costAfter<=$costBefore||$costBefore>=$price) return null;
+        $m=($price-$costBefore)/$price;
+        $p=(int)(ceil($costAfter/(1-$m)/100)*100);
+        return $p>$price&&$p<=999999999?$p:null;
+    }
+    private static function pct(int $cost,int $price): ?float { return $price>0?round(($price-$cost)*100/$price,1):null; }
+    /** @return array{0:?int,1:?string} sen invois (null = kosong) dan mesej ralat */
+    private static function lineCost(mixed $v): array
+    {
+        if(!is_string($v)||trim($v)==='') return [null,null];
+        $c=FmRepair::parseMoney($v);
+        return $c===null||$c<1||$c>99999999?[null,'Kos invois tidak sah (contoh 45.00).']:[$c,null];
+    }
+    private static function lineMode(mixed $v,string $def): string
+    {
+        $m=is_string($v)&&isset(self::COST_MODES[$v])?$v:'';
+        return $m!==''?$m:(isset(self::COST_MODES[$def])?$def:'last');
+    }
+    /** Pratonton kos & margin (tiada tulis). Hanya parts.manage. @return array{ok:bool,error?:string,rows?:list<array<string,mixed>>} */
+    public function previewCosts(array $u,int $branch,array $lines,string $defMode): array
+    {
+        fm_require($u,'parts.manage');
+        if(!$this->branchAllowed($u,$branch)) return self::err('Pilih cawangan penerima dahulu.');
+        $q=$this->db->prepare('SELECT it.id,it.sku,it.name,it.cost_sen,it.price_sen,(SELECT COALESCE(SUM(x.qty),0) FROM fm_v2_parts x WHERE x.item_id=it.id) AS stock FROM fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id WHERE p.branch_id=? AND it.sku=? AND p.active=1 AND it.active=1');
+        $rows=[];$seen=[];
+        foreach($lines as $l){
+            if(!is_array($l)) return self::err('Baris item tidak sah.');
+            $sku=is_string($l['sku']??null)?trim($l['sku']):'';
+            if($sku==='') continue;
+            if(isset($seen[$sku])) return self::err('Item berulang: '.$sku.'.');
+            $seen[$sku]=1;
+            $qty=is_string($l['qty']??null)&&preg_match('/^\d{1,6}$/D',trim($l['qty']))?(int)trim($l['qty']):0;
+            [$inv,$err]=self::lineCost($l['cost']??'');
+            if($err!==null) return self::err($err.' ('.$sku.')');
+            $q->execute([$branch,$sku]);$it=$q->fetch();
+            if(!$it) return self::err('Item tidak aktif atau tiada dalam cawangan: '.$sku);
+            $mode=$inv===null?'keep':self::lineMode($l['mode']??'',$defMode);
+            $before=(int)$it['cost_sen'];$price=(int)$it['price_sen'];
+            $after=$inv===null?$before:self::newCost($mode,$before,(int)$it['stock'],$qty,$inv);
+            $rows[]=['sku'=>$it['sku'],'name'=>$it['name'],'qty'=>$qty,'stock'=>(int)$it['stock'],'invoice'=>$inv,'mode'=>$mode,'before'=>$before,'after'=>$after,'price'=>$price,
+                'm0'=>self::pct($before,$price),'m1'=>self::pct($after,$price),'suggest'=>$inv===null?null:self::suggestPrice($before,$after,$price)];
+        }
+        return $rows?['ok'=>true,'rows'=>$rows]:self::err('Masukkan sekurang-kurangnya satu item.');
+    }
+    public function create(array $u, int $branch, string $supplier, string $number, string $date, array $lines, string $defMode='last'): array
     {
         fm_require($u,'parts.receive');
+        $costing=fm_can($u,'parts.manage');
         $supplier = trim($supplier); $number = trim($number);
         $d = preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date) ? DateTimeImmutable::createFromFormat('!Y-m-d',$date) : false;
         if ($supplier === '' || mb_strlen($supplier)>80 || $number === '' || mb_strlen($number)>40 || !$d || $d->format('Y-m-d') !== $date || $date < '1900-01-01' || $date > '9999-12-31') return self::err('Pembekal, no. invoice dan tarikh diperlukan (format sah).');
@@ -512,7 +568,17 @@ final class FmPurchases
             if (!$r) return self::err('Item tidak aktif atau tiada dalam cawangan: '.$sku);
             $part=(int)$r['part_id'];
             if (isset($items[$part])) return self::err('Item berulang: '.$sku.'. Gabungkan kuantiti pada satu baris.');
-            $items[$part]=$r+['qty'=>(int)$q];
+            $inv=null;$priceNew=null;
+            if($costing){
+                [$inv,$cerr]=self::lineCost($line['cost']??'');
+                if($cerr!==null) return self::err($cerr.' ('.$sku.')');
+                if($inv!==null&&!empty($line['use'])&&is_string($line['price']??null)&&trim($line['price'])!==''){
+                    $pn=FmRepair::parseMoney($line['price']);
+                    if($pn===null||$pn<1||$pn>99999999) return self::err('Harga jual tidak sah ('.$sku.').');
+                    $priceNew=$pn;
+                }
+            }
+            $items[$part]=$r+['qty'=>(int)$q,'inv'=>$inv,'mode'=>$inv===null?null:self::lineMode($line['mode']??'',$defMode),'price_new'=>$priceNew];
             $units+=(int)$q;
         }
         if (!$items) return self::err('Masukkan sekurang-kurangnya satu item.');
@@ -523,14 +589,26 @@ final class FmPurchases
             $id=(int)$this->db->lastInsertId();
             $up=$this->db->prepare('UPDATE fm_v2_parts p JOIN fm_v2_items it ON it.id=p.item_id SET p.qty=p.qty+? WHERE p.id=? AND p.branch_id=? AND p.item_id=? AND p.active=1 AND it.active=1 AND p.qty<=2147483647-?');
             $log=$this->db->prepare("INSERT INTO fm_v2_part_movements (part_id,qty_change,reason,note,created_by) VALUES (?,?,'stock_in',?,?)");
-            $ins=$this->db->prepare('INSERT INTO fm_v2_purchase_lines (invoice_id,part_id,item_id,sku,name,qty,movement_id) VALUES (?,?,?,?,?,?,?)');
+            $ins=$this->db->prepare('INSERT INTO fm_v2_purchase_lines (invoice_id,part_id,item_id,sku,name,qty,movement_id,invoice_cost_sen,cost_mode,cost_before_sen,cost_after_sen,price_before_sen,price_after_sen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $lockItem=$this->db->prepare('SELECT cost_sen,price_sen FROM fm_v2_items WHERE id=? FOR UPDATE');
+            $stockOf=$this->db->prepare('SELECT COALESCE(SUM(qty),0) FROM fm_v2_parts WHERE item_id=?');
+            $setItem=$this->db->prepare('UPDATE fm_v2_items SET cost_sen=?,price_sen=? WHERE id=?');
             ksort($items,SORT_NUMERIC);
             foreach($items as $r) {
+                $cb=$ca=$pb=$pa=null;
+                if($r['inv']!==null){
+                    $lockItem->execute([$r['item_id']]);$cur=$lockItem->fetch();
+                    $stockOf->execute([$r['item_id']]);$stock=(int)$stockOf->fetchColumn();
+                    $cb=(int)$cur['cost_sen'];$pb=(int)$cur['price_sen'];
+                    $ca=self::newCost((string)$r['mode'],$cb,$stock,$r['qty'],(int)$r['inv']);
+                    $pa=$r['price_new']??$pb;
+                    if($ca!==$cb||$pa!==$pb) $setItem->execute([$ca,$pa,$r['item_id']]);
+                }
                 $up->execute([$r['qty'],$r['part_id'],$branch,$r['item_id'],$r['qty']]);
                 if($up->rowCount()!==1){$this->db->rollBack();return self::err('Item atau stok tidak sah: '.$r['sku'].'. Tiada stok ditambah.');}
                 $log->execute([$r['part_id'],$r['qty'],'Stok masuk #'.$id.' · '.$supplier.' · Inv: '.$number.' · Tarikh invoice: '.$date,$u['id']]);
                 $movementId=(int)$this->db->lastInsertId();
-                $ins->execute([$id,$r['part_id'],$r['item_id'],$r['sku'],$r['name'],$r['qty'],$movementId]);
+                $ins->execute([$id,$r['part_id'],$r['item_id'],$r['sku'],$r['name'],$r['qty'],$movementId,$r['inv'],$r['mode'],$cb,$ca,$pb,$pa]);
             }
             $this->db->commit();
             return ['ok'=>true,'id'=>$id];
