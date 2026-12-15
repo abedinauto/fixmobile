@@ -83,3 +83,7 @@ No new runtime files. Adds `sql/testing-part-warranty.sql` (never run by the run
 ## V2.46 Kos invois pada Tambah Stok runner update
 
 No new runtime files. Adds `sql/testing-purchase-cost.sql` (never run by the runner): six nullable columns on `fm_v2_purchase_lines` (invoice_cost_sen, cost_mode, cost_before_sen, cost_after_sen, price_before_sen, price_after_sen) so every receipt line keeps its own cost history. The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the columns read-only. Order: stop cron, import the SQL via phpMyAdmin, reinstall the runner by hand and confirm `grep -c testing-purchase-cost.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `bash ~/fixmobile-deploy/sync-php.sh --check`, `--apply`, restore cron.
+
+## V2.53 Nota invois runner update
+
+No new runtime files. Adds `sql/testing-purchase-note.sql` (never run by the runner): one nullable column `note VARCHAR(255)` on `fm_v2_purchase_invoices`. The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the column read-only. Order: stop cron, import the SQL via phpMyAdmin, reinstall the runner by hand and confirm `grep -c testing-purchase-note.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `bash ~/fixmobile-deploy/sync-php.sh --check`, `--apply`, restore cron.

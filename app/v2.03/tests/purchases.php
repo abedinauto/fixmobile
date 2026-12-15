@@ -123,6 +123,12 @@ try {
     pc('Borang staf tiada kos',!str_contains($fs,'name="cost[]"')&&str_contains($fs,'Harga dan kos induk tidak berubah'));
     $dm=FmInventoryPages::purchase($svc->find($u,$c1['id']),'t','',true);$ds=FmInventoryPages::purchase($svc->find($u,$c1['id']),'t');
     pc('Detail invois tunjuk kos untuk pengurus sahaja',str_contains($dm,'RM 10.00 → RM 12.00')&&str_contains($dm,'RM 20.00 → RM 25.00')&&!str_contains($ds,'Kos induk')&&!str_contains($ds,'RM 12.00'));
+    $nr=$svc->create($o,$a,'ZZ Sup','INV-NOTE','2026-12-14',[$line[0]],'last','  Bayar COD <b>  ');
+    $nh=$nr['ok']?FmInventoryPages::purchase($svc->find($o,$nr['id']),'t'):'';
+    pc('Nota invois disimpan, dipaparkan dan di-escape',$nr['ok']&&str_contains($nh,'Nota:')&&str_contains($nh,'Bayar COD &lt;b&gt;')&&!str_contains($nh,'<b>  '));
+    pc('Invois tanpa nota tiada baris nota; nota >255 ditolak',!str_contains(FmInventoryPages::purchase($svc->find($u,$c1['id']),'t'),'Nota:')&&!$svc->create($o,$a,'ZZ Sup','INV-NOTE2','2026-12-14',[$line[0]],'last',str_repeat('x',256))['ok']);
+    $fn=FmInventoryPages::purchaseNew('t',[['id'=>$a,'name'=>'ZZ A']],['note'=>'ulang'],[],[],'',false,[]);
+    pc('Borang ada medan nota',str_contains($fn,'name="note"')&&str_contains($fn,'value="ulang"'));
 } finally {
     if($ownerId) $db->exec('DELETE FROM fm_v2_suppliers WHERE created_by='.$ownerId);
     if($a && $b){
