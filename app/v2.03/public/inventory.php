@@ -6,7 +6,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.5-ikon-sama-stok"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.6-popup-minta-stok"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.38.2-invois-padat"></script></body></html><?php
     exit;
 }
@@ -33,7 +33,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.5-ikon-sama-stok"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.53.6-popup-minta-stok"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
@@ -179,6 +179,14 @@ try {
                     default => $t->close($u, $id, q_str($_POST, 'to', 12), q_str($_POST, 'note', 255)),
                 };
                 if (!$res['ok']) inv_transfer($u, $t, $id, $res['error'] ?? 'Ralat.');
+                $back = q_str($_POST, 'back', 200);
+                if ($back !== '') {
+                    // Pop-up senarai: kembali ke senarai dengan tapisan yang sama (hanya kunci dibenarkan).
+                    parse_str($back, $bq);
+                    $keepQ = ['view' => 'transfers'];
+                    foreach (['q', 'status', 'branch', 'page'] as $k) { if (isset($bq[$k]) && is_string($bq[$k]) && $bq[$k] !== '' && mb_strlen($bq[$k]) <= 60) $keepQ[$k] = $bq[$k]; }
+                    redirect('inventory.php?' . http_build_query($keepQ));
+                }
                 redirect('inventory.php?transfer=' . $id);
         }
         http_response_code(400);
@@ -240,7 +248,10 @@ try {
         $st = ($st === 'todo' || isset(FmTransfers::STATUSES[$st])) ? $st : null;
         $tq = q_str($_GET, 'q', 60);
         $tb = q_int($_GET, 'branch');
-        inv_page($u, 'Minta Stok', FmInventoryPages::transfers($u, $t->page($u, $st, $tq, $tb, max(1, q_int($_GET, 'page'))), $st, $tq, $tb, $t->allBranches()), 'transfers');
+        $tp = $t->page($u, $st, $tq, $tb, max(1, q_int($_GET, 'page')));
+        $dlg = [];
+        foreach ($tp['rows'] as $row) { $full = $t->find($u, (int) $row['id']); if ($full !== null) $dlg[(int) $row['id']] = ['t' => $full, 'items' => $t->items((int) $row['id'])]; }
+        inv_page($u, 'Minta Stok', FmInventoryPages::transfers($u, $tp, $st, $tq, $tb, $t->allBranches(), $dlg, csrf()), 'transfers');
     }
     if ($view === 'transfer_new') {
         fm_require($u, 'transfer.request');

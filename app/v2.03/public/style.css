@@ -720,3 +720,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-steps li.st-off{border-color:#4a4a52}.fm-steps li.st-off strong{color:#a1a1aa}
 /* V2.53.4 ikon tindakan Minta Stok guna .fm-act + .fm-stock-acts (sama senarai Stok); tiada CSS baharu. */
 .fm-tr-list .fm-act{width:26px;height:26px;margin-right:3px}
+/* V2.53.6 Minta Stok: Diminta = MERAH; Ditolak = oren (dibezakan); Dibatalkan = kelabu. Kad garis masa ikut sama. */
+.fm-pill.fm-rej{background:#3a2410;color:#f0a56b}
+.fm-steps li.st-req{border-color:#7a3a3a}.fm-steps li.st-req strong{color:#efb1b1}
+.fm-steps li.st-bad{border-color:#8a5a2a}.fm-steps li.st-bad strong{color:#f0a56b}
+.fm-inv-modal .panel.fm-card{padding:8px;overflow-x:auto}.fm-inv-modal .panel.fm-card table.fm-list{width:100%;min-width:0}.fm-inv-modal .panel.fm-card th,.fm-inv-modal .panel.fm-card td{padding:8px 10px}
