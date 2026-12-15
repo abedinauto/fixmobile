@@ -661,12 +661,12 @@ final class FmRepairPages
         $filtered = ($sp && ($f['cat'] ?? '') !== '') || ($f['q'] ?? '') !== '' || ($f['from'] ?? '') !== '' || ($f['to'] ?? '') !== '' || (int) ($f['branch'] ?? 0) > 0 || ($f['method'] ?? '') !== '';
         $h = '<div class="row"><h2>' . ($sp ? 'Invois special case' : 'Invois dibayar') . '</h2></div>'
             . '<div class="fm-paid-sum"><div><span class="muted small">Jumlah dibayar</span><b>' . self::m((int) $data['sum_sen']) . '</b></div><div><span class="muted small">Bilangan invois</span><b>' . number_format((int) $data['total']) . '</b></div></div>'
-            . '<form method="get" action="repair.php" class="panel fm-card fm-paid-filter" data-fm-auto><input type="hidden" name="view" value="' . $view . '"><div class="fm-paid-grid">'
+            . '<form method="get" action="repair.php" class="panel fm-card fm-paid-filter' . ($sp ? ' fm-sp-filter' : '') . '" data-fm-auto><input type="hidden" name="view" value="' . $view . '"><div class="fm-paid-grid">'
             . ($sp ? '<label>Kategori<select name="cat">' . $opt($co, (string) ($f['cat'] ?? '')) . '</select></label>' : '')
             . '<label class="fm-paid-q">Cari no tiket, nama atau telefon<input type="search" name="q" maxlength="60" value="' . $v('q') . '"></label>'
             . '<label>Dari<input type="date" name="from" value="' . $v('from') . '"></label><label>Hingga<input type="date" name="to" value="' . $v('to') . '"></label>'
             . (count($branches) > 1 ? '<label>Cawangan<select name="branch">' . $opt($bo, (string) (int) ($f['branch'] ?? 0)) . '</select></label>' : '')
-            . '<label>Kaedah<select name="method">' . $opt($mo, (string) ($f['method'] ?? '')) . '</select></label></div>'
+            . ($sp ? '' : '<label>Kaedah<select name="method">' . $opt($mo, (string) ($f['method'] ?? '')) . '</select></label>') . '</div>'
             . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . '">Reset</a>' : '') . '</form>';
         if (!$data['rows']) {
             return $h . '<p class="muted">' . ($filtered ? 'Tiada invois dibayar yang sepadan dengan penapis.' : ($sp ? 'Belum ada invois special case yang dibayar.' : 'Belum ada invois yang telah dibayar.')) . '</p>';
