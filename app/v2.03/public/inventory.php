@@ -6,7 +6,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.46.1-penapis-kecil"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.47.0-popup-invois"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.38.2-invois-padat"></script></body></html><?php
     exit;
 }
@@ -33,7 +33,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.46.1-penapis-kecil"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.47.0-popup-invois"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
@@ -214,7 +214,10 @@ try {
     $f = ['q' => q_str($_GET, 'q'), 'category' => q_str($_GET, 'category', 12), 'branch' => q_int($_GET, 'branch'), 'low' => q_str($_GET, 'low', 1) === '1', 'page' => max(1, q_int($_GET, 'page')), 'per' => q_int($_GET, 'per')];
     if ($view==='stock_history') {
         $hf=['branch'=>q_int($_GET,'branch'),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10),'q'=>q_str($_GET,'q',120),'source'=>q_str($_GET,'source',12),'page'=>max(1,q_int($_GET,'page'))];
-        inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($buy->stockHistory($u,$hf),$hf,$svc->branches($u)),'stock_history');
+        $hist=$buy->stockHistory($u,$hf);
+        $details=[];
+        foreach($hist['rows'] as $hr) if($hr['purchase_id']!==null&&!isset($details[(int)$hr['purchase_id']])){ $d=$buy->find($u,(int)$hr['purchase_id']); if($d) $details[(int)$hr['purchase_id']]=$d; }
+        inv_page($u,'Sejarah Stok Masuk',FmInventoryPages::stockHistory($hist,$hf,$svc->branches($u),$details,fm_can($u,'parts.manage')),'stock_history');
     }
     if ($view==='rosak') {
         $rf=['q'=>q_str($_GET,'q'),'branch'=>q_int($_GET,'branch'),'page'=>max(1,q_int($_GET,'page'))];

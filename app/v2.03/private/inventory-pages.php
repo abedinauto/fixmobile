@@ -30,7 +30,7 @@ final class FmInventoryPages
 
 
 
-    public static function stockHistory(array $data,array $f,array $branches): string
+    public static function stockHistory(array $data,array $f,array $branches,array $details=[],bool $showCost=false): string
     {
         $v=static fn(string $k):string=>fe((string)($f[$k]??''));
         $opts=[0=>'Semua cawangan'];foreach($branches as $b)$opts[(int)$b['id']]=$b['name'];
@@ -40,7 +40,7 @@ final class FmInventoryPages
             .'<p><strong>'.(int)$data['total'].' rekod (satu invois = satu baris) · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Staf</th></tr></thead><tbody>';
         foreach($data['rows'] as $r){
             if($r['purchase_id']!==null){
-                $source='<a href="inventory.php?purchase='.(int)$r['purchase_id'].'">'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · Tarikh invoice: '.fe((string)$r['invoice_date']);
+                $source='<a href="inventory.php?purchase='.(int)$r['purchase_id'].'"'.(isset($details[(int)$r['purchase_id']])?' data-fm-inv="fm-inv-'.(int)$r['purchase_id'].'"':'').'>'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · Tarikh invoice: '.fe((string)$r['invoice_date']);
                 $ls=$data['lines'][(int)$r['purchase_id']]??[];
                 $cnt=$ls?count($ls):(int)$r['item_count'];
                 $sum=$ls?array_sum(array_map(static fn(array $l):int=>(int)$l['qty_change'],$ls)):(int)$r['qty_change'];
@@ -55,7 +55,9 @@ final class FmInventoryPages
             }
             $html.='<tr><td>'.fe($r['created_at']).'</td><td>'.fe($r['branch_name']).'</td><td>'.$items.'</td><td>'.$qty.'</td><td>'.$source.'</td><td>'.fe($r['username']).'</td></tr>';
         }
-        $html.=(!$data['rows']?'<tr><td colspan="6">Tiada rekod stok masuk.</td></tr>':'').'</tbody></table></div><p class="muted small">Rekod pindah stok dan pelarasan negatif tidak termasuk.</p><div class="row">';
+        $html.=(!$data['rows']?'<tr><td colspan="6">Tiada rekod stok masuk.</td></tr>':'').'</tbody></table></div><p class="muted small">Rekod pindah stok dan pelarasan negatif tidak termasuk.</p>';
+        foreach($details as $pid=>$d) $html.='<dialog class="fm-modal fm-inv-modal" id="fm-inv-'.(int)$pid.'" aria-labelledby="fm-inv-h'.(int)$pid.'"><div class="fm-section-head"><h3 id="fm-inv-h'.(int)$pid.'">Rekod Stok Masuk '.fe($d['invoice_no']).'</h3><button type="button" class="ghost" data-fm-inv-close aria-label="Tutup">Tutup</button></div>'.self::purchaseBody($d,$showCost).'<p class="small"><a href="inventory.php?purchase='.(int)$pid.'">Buka halaman penuh</a></p></dialog>';
+        $html.='<div class="row">';
         foreach([-1=>'Sebelum',1=>'Seterusnya'] as $step=>$label){
             $p=(int)$data['page']+$step;
             if($p>=1&&$p<=(int)$data['pages'])$html.='<a class="btn ghost" href="inventory.php?'.fe(http_build_query(['view'=>'stock_history','page'=>$p]+$f)).'">'.$label.'</a>';
@@ -250,8 +252,12 @@ final class FmInventoryPages
     }
     public static function purchase(array $r,string $csrf,string $error='',bool $canCancel=false): string
     {
-        $showCost=$canCancel;
-        $html='<div class="row"><h2>Rekod Stok Masuk '.fe($r['invoice_no']).'</h2><a class="fm-back" href="inventory.php?view=stock_history">Kembali ke sejarah</a></div><section class="panel fm-card"><p><strong>'.fe($r['supplier']).'</strong> · '.fe($r['branch_name']).'</p><p>Tarikh invoice: '.fe($r['invoice_date']).'</p><p>Diterima: '.fe((string)$r['received_at']).' · '.fe((string)$r['received_name']).'</p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Qty masuk</th>'.($showCost?'<th>Kos invois</th><th>Kos induk (sebelum → selepas)</th><th>Harga jual</th>':'').'</tr></thead><tbody>';
+        return '<div class="row"><h2>Rekod Stok Masuk '.fe($r['invoice_no']).'</h2><a class="fm-back" href="inventory.php?view=stock_history">Kembali ke sejarah</a></div><section class="panel fm-card">'.self::purchaseBody($r,$canCancel).'</section>';
+    }
+    /** Butiran satu invois (dikongsi halaman penuh dan pop-up Sejarah Stok Masuk). */
+    private static function purchaseBody(array $r,bool $showCost): string
+    {
+        $html='<p><strong>'.fe($r['supplier']).'</strong> · '.fe($r['branch_name']).'</p><p>Tarikh invoice: '.fe($r['invoice_date']).'</p><p>Diterima: '.fe((string)$r['received_at']).' · '.fe((string)$r['received_name']).'</p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Qty masuk</th>'.($showCost?'<th>Kos invois</th><th>Kos induk (sebelum → selepas)</th><th>Harga jual</th>':'').'</tr></thead><tbody>';
         foreach($r['lines'] as $l){
             $c='';
             if($showCost){
@@ -260,7 +266,7 @@ final class FmInventoryPages
             }
             $html.='<tr><td>'.fe($l['sku'].' · '.$l['name']).'</td><td>+'.(int)$l['qty'].'</td>'.$c.'</tr>';
         }
-        return $html.'</tbody></table></div><p><strong>'.(int)$r['units'].' unit diterima</strong></p></section>';
+        return $html.'</tbody></table></div><p><strong>'.(int)$r['units'].' unit diterima</strong></p>';
     }
 
     /** Margin = harga jual - kos; % = margin / harga jual (sama seperti borang Item baru). Dikira, tidak disimpan. */
