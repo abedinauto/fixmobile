@@ -15,7 +15,7 @@ try {
     } elseif (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') { http_response_code(405); exit; }
 } catch (Throwable $ex) { error_log('Fix Mobile testing login unavailable'); fail_page(503); }
 ?>
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Log masuk | Fix Mobile V2.05</title><link rel="stylesheet" href="style.css?v=2.40.0-logo-resit"></head><body>
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Log masuk | Fix Mobile V2.05</title><link rel="stylesheet" href="style.css?v=2.41.0-resit-b"></head><body>
 <header><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="tag">V2.05 · TESTING</span></header>
 <main class="login"><section><p class="kicker">SISTEM PENGURUSAN PERNIAGAAN</p><h1>Satu sistem.<br><b>Semua operasi.</b></h1><p class="muted">Urus pembaikan, jualan, stok dan prestasi cawangan Fix Mobile dalam satu tempat.</p></section><section class="panel"><h2>Selamat kembali</h2><p class="muted">Log masuk menggunakan akaun testing.</p>
 <?php if ($message !== ''): ?><p class="error" role="alert"><?=e($message)?></p><?php endif; ?>
