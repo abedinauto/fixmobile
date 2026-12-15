@@ -23,8 +23,8 @@ flock -n 9 || { echo 'SKIP: another PHP sync is running'; exit 0; }
 # The deleted HTML job must not return.
 if crontab -l 2>/dev/null | grep -Fq 'fixmobile-deploy/sync.sh'; then stop 'old HTML Cron still active'; fi
 [[ -f "$dest/.htaccess" && ! -L "$dest/.htaccess" ]] || stop 'missing access rules'
-grep -Eiq '^[[:space:]]*AuthType[[:space:]]+Basic[[:space:]]*$' "$dest/.htaccess" || stop 'missing Basic Auth'
-grep -Eiq '^[[:space:]]*Require[[:space:]]+valid-user[[:space:]]*$' "$dest/.htaccess" || stop 'missing Require valid-user'
+# V2.61: Directory Privacy (Basic Auth) is no longer required (owner removed it; iPhone kept prompting). The application login is the only
+# access control; the hostname restriction below and the unauthenticated access check stay mandatory.
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
 public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php style.css fm.js)
@@ -35,11 +35,13 @@ for f in "${public[@]}"; do
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
-  local host f status
+  local host f status ok
   for host in https://dev.fixmobile.my https://fixmobile.my/dev-fixmobile; do
     for f in "${entries[@]}"; do
       status=$(curl -sS --connect-timeout 8 --max-time 15 -o /dev/null -w '%{http_code}' "$host/$f") || return 1
-      [[ "$status" == 401 || "$status" == 403 ]] || { echo "Access check $host/$f: $status" >&2; return 1; }
+      # Without a session only the login page (index.php) may answer 200; every other entry must redirect to login or deny.
+      if [[ "$f" == index.php ]]; then ok='^(200|301|302|303|401|403)$'; else ok='^(301|302|303|401|403|405)$'; fi
+      [[ "$status" =~ $ok ]] || { echo "Access check $host/$f: $status" >&2; return 1; }
     done
   done
 }
