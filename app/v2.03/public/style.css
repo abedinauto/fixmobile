@@ -626,3 +626,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-b-code{width:100%;border-collapse:collapse;margin:6px 0 2px;font-size:11px}.fm-b-code th{text-align:left;font-size:11px;border-bottom:1px solid #000;padding:2px 0}.fm-b-code th:last-child,.fm-b-code td:last-child{text-align:right;padding-left:8px;white-space:nowrap}.fm-b-code td{padding:2px 0;font-weight:700;border-bottom:1px dotted #777}
 
 .fm-b-code th,.fm-b-code td{text-align:left}.fm-b-code th:nth-child(n+3),.fm-b-code td:nth-child(n+3){text-align:right;padding-left:6px}.fm-b-code th{font-size:10px}.fm-b-code td{font-size:11px}
+.fm-b-fault{margin-top:2px;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
