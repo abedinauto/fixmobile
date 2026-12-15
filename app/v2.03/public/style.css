@@ -607,3 +607,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-settings .fm-set-prev{grid-template-columns:minmax(0,1fr);min-width:0}
 @media(max-width:800px){.fm-settings .fm-set-split{grid-template-columns:minmax(0,1fr)}.fm-settings .fm-set-prev .fm-pr{max-width:80mm}.fm-settings{padding:14px}}
 @media(max-width:800px){.fm-settings .fm-set-split textarea{height:88px}.fm-settings .fm-set-prev .fm-pr{margin-top:0}}
+
+/* V2.40 Kepala resit: logo di kiri, teks di kanan (ikut kepala surat cawangan) */
+.fm-pr-brand.fm-pr-logo{flex-direction:row;align-items:center;gap:6px;text-align:center}.fm-pr-img{flex:0 0 14mm;width:14mm;height:auto}.fm-pr-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.fm-pr-brand.fm-pr-logo b{font-size:12.5px;white-space:nowrap}
+.fm-settings .fm-set-split{grid-template-columns:minmax(0,1fr) 310px}@media(max-width:800px){.fm-settings .fm-set-split{grid-template-columns:minmax(0,1fr)}}
