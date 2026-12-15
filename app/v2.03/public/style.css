@@ -742,3 +742,13 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.57.1 Invois special case: penapis satu baris ringkas (hanya borang .fm-sp-filter) */
 .fm-sp-filter{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end;padding:10px 12px;border-radius:14px;margin-top:8px}.fm-sp-filter .fm-paid-grid{display:contents}.fm-sp-filter label{margin:0;font-size:11px;color:var(--muted);flex:1 1 130px;min-width:0}.fm-sp-filter label.fm-paid-q{flex:2 1 200px}.fm-sp-filter input:not([type=hidden]),.fm-sp-filter select{padding:6px 9px;font-size:13px;min-height:0;height:34px;border-radius:9px;margin-top:3px}.fm-sp-filter .btn,.fm-sp-filter button{padding:0 14px;height:34px;font-size:13px;margin:0;width:auto;border-radius:9px;display:inline-flex;align-items:center}
 @media(max-width:550px){.fm-sp-filter label,.fm-sp-filter label.fm-paid-q{flex:1 1 45%}}
+/* V2.63 Senarai claim: data dan ikon tindakan satu baris; gambar resit muat dalam kad/pop-up. */
+.fm-claim .fm-list{font-size:13px}.fm-claim .fm-list td,.fm-claim .fm-list th{padding:9px 6px;white-space:nowrap;vertical-align:middle}
+.fm-claim .fm-list td:nth-child(5){white-space:normal;max-width:190px;min-width:110px}.fm-claim .fm-list .fm-kind,.fm-claim .fm-list .fm-pill{font-size:11px;padding:3px 8px}.fm-claim .fm-list td strong{font-size:13px}
+.fm-claim .fm-acts{display:flex;flex-wrap:nowrap;gap:5px;justify-content:flex-start}
+.fm-claim .fm-act{width:32px;height:32px;flex:0 0 32px}
+.fm-claim .fm-pop[open]>form{right:auto;left:auto;transform:translateX(-60%)}
+.fm-claim .fm-receipt-img{display:block;max-width:100%;width:auto;height:auto;max-height:70vh;object-fit:contain;border-radius:12px;border:1px solid #2a2a2f}
+.fm-claim dl dd{min-width:0}
+.fm-rc-img{max-width:100%;width:auto;height:auto;max-height:70vh;object-fit:contain}
+.fm-claim .fm-table-wrap{overflow-x:auto;max-width:100%}
