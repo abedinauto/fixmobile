@@ -595,3 +595,15 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-settings .fm-set-prev .fm-pr{margin:6px 0 0;width:100%;max-width:80mm;border-radius:6px}.fm-settings .fm-set-prev .fm-pr-brand i{font-style:normal}.fm-settings .fm-set-prev [hidden]{display:none}
 @media(max-width:800px){.fm-settings .fm-set-split{grid-template-columns:1fr}}
 .fm-settings button[type=submit]{width:auto;min-width:120px}.fm-settings .fm-set-reg button{margin-bottom:12px}.fm-settings .fm-set-reg label{margin:0}
+
+/* V2.39.3 Tetapan lebih padat, butang Reg No selari medan, pratonton selari medan Alamat */
+.fm-settings{padding:16px 20px;max-width:860px}.fm-settings>h3{margin:0 0 4px}.fm-settings>p.muted{margin:0 0 10px}
+.fm-settings .fm-set-reg{display:flex;align-items:flex-end;gap:10px;margin:0 0 10px}.fm-settings .fm-set-reg label{flex:0 1 260px;margin:0}.fm-settings .fm-set-reg button{margin:0;height:44px;padding:0 18px;min-width:0}
+.fm-settings .fm-set-pick{max-width:260px;margin:0 0 4px}.fm-settings .fm-set-pick label{margin:0 0 10px}
+.fm-settings .fm-set-split{grid-template-columns:minmax(0,1fr) 270px;gap:16px}.fm-settings .fm-set-split label{margin:0 0 10px}.fm-settings .fm-set-split textarea{min-height:0;height:64px;resize:vertical}
+.fm-settings .fm-set-split>form>p.muted{margin:0 0 10px}.fm-settings .fm-set-split button[type=submit]{height:40px;padding:0 20px}
+.fm-settings .fm-set-prev{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--muted);align-content:start}.fm-settings .fm-set-prev .fm-pr{margin:0;padding:3mm 3mm}
+.fm-settings .fm-set-prev .fm-pr{width:100%;max-width:100%;margin-top:-6px;box-sizing:border-box}
+.fm-settings .fm-set-prev{grid-template-columns:minmax(0,1fr);min-width:0}
+@media(max-width:800px){.fm-settings .fm-set-split{grid-template-columns:minmax(0,1fr)}.fm-settings .fm-set-prev .fm-pr{max-width:80mm}.fm-settings{padding:14px}}
+@media(max-width:800px){.fm-settings .fm-set-split textarea{height:88px}.fm-settings .fm-set-prev .fm-pr{margin-top:0}}
