@@ -471,11 +471,22 @@ final class FmPurchases
         if(($f['source']??'')==='invoice')$w.=' AND h.id IS NOT NULL';
         if(($f['source']??'')==='manual')$w.=' AND h.id IS NULL';
         $join=' FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id=m.part_id JOIN fm_v2_items it ON it.id=p.item_id JOIN fm_v2_branches b ON b.id=p.branch_id JOIN fm_v2_users u ON u.id=m.created_by LEFT JOIN fm_v2_purchase_lines l ON l.movement_id=m.id AND l.part_id=p.id LEFT JOIN fm_v2_purchase_invoices h ON h.id=l.invoice_id AND h.branch_id=p.branch_id WHERE '.$w;
-        $s=$this->db->prepare('SELECT COUNT(*) AS total,COALESCE(SUM(m.qty_change),0) AS units'.$join);$s->execute($a);$tot=$s->fetch();
-        $pages=max(1,(int)ceil((int)$tot['total']/50));$page=min($pages,max(1,(int)($f['page']??1)));
-        $s=$this->db->prepare('SELECT m.id,m.part_id,m.created_at,m.qty_change,m.note,it.sku,it.name,b.name AS branch_name,u.username,h.id AS purchase_id,h.invoice_no,h.invoice_date,h.supplier'.$join.' ORDER BY m.id DESC LIMIT 50 OFFSET '.(($page-1)*50));
-        $s->execute($a);
-        return ['rows'=>$s->fetchAll(),'units'=>(int)$tot['units'],'total'=>(int)$tot['total'],'pages'=>$pages,'page'=>$page,'error'=>''];
+        // Satu invois = satu baris (kumpul ikut invois); rekod manual/lama kekal satu baris setiap pergerakan.
+        $grp='COALESCE(h.id,0),IF(h.id IS NULL,m.id,0)';
+        $s=$this->db->prepare('SELECT COALESCE(SUM(m.qty_change),0) AS units'.$join);$s->execute($a);$units=(int)$s->fetchColumn();
+        $s=$this->db->prepare('SELECT COUNT(*) FROM (SELECT 1'.$join.' GROUP BY '.$grp.') g');$s->execute($a);$total=(int)$s->fetchColumn();
+        $pages=max(1,(int)ceil($total/50));$page=min($pages,max(1,(int)($f['page']??1)));
+        $s=$this->db->prepare('SELECT MIN(m.created_at) AS created_at,MAX(m.id) AS last_id,MAX(m.part_id) AS part_id,SUM(m.qty_change) AS qty_change,COUNT(*) AS item_count,MAX(m.note) AS note,MAX(it.sku) AS sku,MAX(it.name) AS name,MAX(b.name) AS branch_name,MAX(u.username) AS username,h.id AS purchase_id,MAX(h.invoice_no) AS invoice_no,MAX(h.invoice_date) AS invoice_date,MAX(h.supplier) AS supplier'.$join.' GROUP BY '.$grp.' ORDER BY last_id DESC LIMIT 50 OFFSET '.(($page-1)*50));
+        $s->execute($a);$rows=$s->fetchAll();
+        $lines=[];
+        $ids=array_values(array_unique(array_map(static fn(array $r):int=>(int)$r['purchase_id'],array_filter($rows,static fn(array $r):bool=>$r['purchase_id']!==null))));
+        if($ids){
+            $in=implode(',',array_fill(0,count($ids),'?'));
+            $q=$this->db->prepare("SELECT l.invoice_id,p.id AS part_id,it.sku,it.name,m.qty_change FROM fm_v2_purchase_lines l JOIN fm_v2_part_movements m ON m.id=l.movement_id JOIN fm_v2_parts p ON p.id=l.part_id JOIN fm_v2_items it ON it.id=p.item_id WHERE l.invoice_id IN ($in) AND m.qty_change>0 ORDER BY l.id");
+            $q->execute($ids);
+            foreach($q->fetchAll() as $l)$lines[(int)$l['invoice_id']][]=$l;
+        }
+        return ['rows'=>$rows,'lines'=>$lines,'units'=>$units,'total'=>$total,'pages'=>$pages,'page'=>$page,'error'=>''];
     }
 
     private static function err(string $s): array { return ['ok'=>false,'error'=>$s]; }

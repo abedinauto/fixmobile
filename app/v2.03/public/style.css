@@ -649,3 +649,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pr-warnbox{margin:0 0 6px;border:1px solid #000;padding:4px 6px;text-align:center;font-style:italic;font-size:11.5px;line-height:1.3}
 .fm-b-tech{display:flex;justify-content:space-between;gap:6px;margin-top:4px;font-size:11px}
 .fm-pr-title+.fm-b-top{border-top:0;margin-top:2px;padding-top:0}
+.fm-inv-items summary{cursor:pointer;font-weight:700}.fm-inv-items ul{margin:4px 0 0;padding-left:16px}.fm-inv-items li{margin:2px 0}

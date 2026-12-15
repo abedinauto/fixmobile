@@ -37,10 +37,23 @@ final class FmInventoryPages
         $html='<div class="row"><h2>Sejarah Stok Masuk</h2><a class="fm-back" href="inventory.php">Kembali ke stok</a></div>'
             .'<form method="get" action="inventory.php" class="panel fm-card" data-fm-auto><input type="hidden" name="view" value="stock_history"><div class="fm-item-grid"><label>Cawangan'.self::select('branch',$opts,(string)($f['branch']??0)).'</label><label>Dari<input type="date" name="from" value="'.$v('from').'"></label><label>Hingga<input type="date" name="to" value="'.$v('to').'"></label><label>Sumber'.self::select('source',[''=>'Semua','invoice'=>'Invoice supplier','manual'=>'Manual / lama'],(string)($f['source']??'')).'</label><label class="fm-span4">Cari item, supplier, invoice atau staf<input type="search" name="q" maxlength="120" value="'.$v('q').'"></label></div><button type="submit">Tapis</button>'.(((int)($f['branch']??0)>0||($f['from']??'')!==''||($f['to']??'')!==''||($f['source']??'')!==''||($f['q']??'')!=='')?' <a class="btn ghost" href="inventory.php?view=stock_history">Reset</a>':'').'</form>'
             .($data['error']!==''?'<p class="error">'.fe($data['error']).'</p>':'')
-            .'<p><strong>'.(int)$data['total'].' rekod · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Staf</th></tr></thead><tbody>';
+            .'<p><strong>'.(int)$data['total'].' rekod (satu invois = satu baris) · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th><th>Staf</th></tr></thead><tbody>';
         foreach($data['rows'] as $r){
-            $source=$r['purchase_id']!==null?'<a href="inventory.php?purchase='.(int)$r['purchase_id'].'">'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · Tarikh invoice: '.fe((string)$r['invoice_date']):'Manual / lama'.(!empty($r['note'])?' · '.fe($r['note']):'');
-            $html.='<tr><td>'.fe($r['created_at']).'</td><td>'.fe($r['branch_name']).'</td><td><a href="inventory.php?id='.(int)$r['part_id'].'">'.fe($r['sku'].' · '.$r['name']).'</a></td><td>+'.(int)$r['qty_change'].'</td><td>'.$source.'</td><td>'.fe($r['username']).'</td></tr>';
+            if($r['purchase_id']!==null){
+                $source='<a href="inventory.php?purchase='.(int)$r['purchase_id'].'">'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · Tarikh invoice: '.fe((string)$r['invoice_date']);
+                $ls=$data['lines'][(int)$r['purchase_id']]??[];
+                $cnt=$ls?count($ls):(int)$r['item_count'];
+                $sum=$ls?array_sum(array_map(static fn(array $l):int=>(int)$l['qty_change'],$ls)):(int)$r['qty_change'];
+                $qty='+'.$sum;
+                $items='<details class="fm-inv-items"><summary>'.$cnt.' item</summary><ul>';
+                foreach($ls as $l)$items.='<li><a href="inventory.php?id='.(int)$l['part_id'].'">'.fe($l['sku'].' · '.$l['name']).'</a> <b>+'.(int)$l['qty_change'].'</b></li>';
+                $items.='</ul></details>';
+            }else{
+                $source='Manual / lama'.(!empty($r['note'])?' · '.fe($r['note']):'');
+                $qty='+'.(int)$r['qty_change'];
+                $items='<a href="inventory.php?id='.(int)$r['part_id'].'">'.fe($r['sku'].' · '.$r['name']).'</a>';
+            }
+            $html.='<tr><td>'.fe($r['created_at']).'</td><td>'.fe($r['branch_name']).'</td><td>'.$items.'</td><td>'.$qty.'</td><td>'.$source.'</td><td>'.fe($r['username']).'</td></tr>';
         }
         $html.=(!$data['rows']?'<tr><td colspan="6">Tiada rekod stok masuk.</td></tr>':'').'</tbody></table></div><p class="muted small">Rekod pindah stok dan pelarasan negatif tidak termasuk.</p><div class="row">';
         foreach([-1=>'Sebelum',1=>'Seterusnya'] as $step=>$label){
