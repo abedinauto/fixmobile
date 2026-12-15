@@ -32,7 +32,11 @@ foreach([$owner,$staff,$admin] as $actor){
     verify(!str_contains($out,'href="inventory.php?view=matrix"'),'matrix sidebar hidden for '.$actor['role']);
 }
 ob_start();fm_shell_start($owner,'staff','Staf & HR');fm_shell_end();$out=ob_get_clean();
-verify(str_contains($out,'href="advance.php" class="fm-link fm-sub"') && str_contains($out,'href="staff.php" class="fm-link is-active"'),'Advance submenu unchanged');
+verify(str_contains($out,'<details class="fm-inventory-menu" open><summary class="fm-link is-parent">Staf &amp; HR') && str_contains($out,'href="advance.php" class="fm-link fm-sub"') && str_contains($out,'href="staff.php" class="fm-link fm-sub is-active"'),'Staf & HR collapsible submenu with Advance');
+ob_start();fm_shell_start($owner,'repair_paid','Repair');fm_shell_end();$out=ob_get_clean();
+verify(str_contains($out,'<summary class="fm-link is-parent">Repair') && str_contains($out,'href="repair.php?view=paid" class="fm-link fm-sub is-active"') && substr_count($out,'<details class="fm-inventory-menu"')===3,'Repair collapsible submenu');
+ob_start();fm_shell_start($staff,'home','Dashboard');fm_shell_end();$out=ob_get_clean();
+verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" class="fm-link"'),'closed on other pages; staff Advance standalone');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),'class="fm-rtabs" aria-label="Inventori"'),'old inventory horizontal tabs removed');
 
 verify(fm_can($owner,'inventory.matrix') && !fm_can($staff,'inventory.matrix') && !fm_can($admin,'inventory.matrix'),'matrix backend permission retained');
