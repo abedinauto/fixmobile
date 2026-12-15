@@ -40,7 +40,7 @@ final class FmInventoryPages
             .'<p><strong>'.(int)$data['total'].' rekod (satu invois = satu baris) · '.(int)$data['units'].' unit masuk</strong></p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh / masa</th><th>Cawangan</th><th>Item</th><th>Qty masuk</th><th>Sumber / invoice</th>'.($showCost?'<th>Jumlah invois</th>':'').'<th>Staf</th></tr></thead><tbody>';
         foreach($data['rows'] as $r){
             if($r['purchase_id']!==null){
-                $source='<a href="inventory.php?purchase='.(int)$r['purchase_id'].'"'.(isset($details[(int)$r['purchase_id']])?' data-fm-inv="fm-inv-'.(int)$r['purchase_id'].'"':'').'>'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · Tarikh invoice: '.fe((string)$r['invoice_date']);
+                $source='<a href="inventory.php?purchase='.(int)$r['purchase_id'].'"'.(isset($details[(int)$r['purchase_id']])?' data-fm-inv="fm-inv-'.(int)$r['purchase_id'].'"':'').'>'.fe($r['invoice_no']).'</a> · '.fe($r['supplier']).' · '.fe((string)$r['invoice_date']);
                 $ls=$data['lines'][(int)$r['purchase_id']]??[];
                 $cnt=$ls?count($ls):(int)$r['item_count'];
                 $sum=$ls?array_sum(array_map(static fn(array $l):int=>(int)$l['qty_change'],$ls)):(int)$r['qty_change'];
