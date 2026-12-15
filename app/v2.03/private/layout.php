@@ -36,82 +36,80 @@ function fm_inventory_navigation(array $user): array {
     if (fm_can($user,'supplier.manage')) $links['suppliers']=['inventory.php?view=supplier_new','Supplier'];
     return $links;
 }
-/** Alamat cetakan resit per cawangan: fail JSON di luar public (tiada SQL). Diedit owner di Tetapan. */
-function fm_receipt_file(): string { return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/receipt-address.json'; }
-function fm_receipt_addresses(): array {
-    $raw = @file_get_contents(fm_receipt_file());
-    $d = $raw === false ? null : json_decode($raw, true);
-    $out = [];
-    foreach (is_array($d) ? $d : [] as $k => $v) if (is_string($v) && ctype_digit((string) $k)) $out[(int) $k] = $v;
-    return $out;
-}
-function fm_receipt_save(array $map): bool {
-    $clean = [];
-    foreach ($map as $id => $v) $clean[(int) $id] = trim(str_replace("\r", '', (string) $v)); // '' = sengaja kosong (mengatasi nilai lalai)
-    $f = fm_receipt_file(); $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
-    if (file_put_contents($tmp, json_encode($clean, JSON_UNESCAPED_UNICODE), LOCK_EX) === false) return false;
-    @chmod($tmp, 0600);
-    return rename($tmp, $f);
-}
-/** Nilai lalai alamat + telefon cawangan (ikut senarai owner 2026-12-15); Stor Utama sengaja tiada. Dipadan ikut nama cawangan. */
-function fm_receipt_defaults(): array {
-    return [
-        'KUBANGKERIAN' => "Lot 1490 Wisma Ar-Rahmah, Bandar Baru, Kubang Kerian, 16150 Kota Bharu, Kelantan\n0111 9300 600",
-        'TANAHMERAH' => "PT296 Jalan Klinik, 17500 Tanah Merah, Kelantan.\n014 3239 900",
-        'PASIRMAS' => "PT8623 Bandar Baru Lubok Jong, 17000 Pasir Mas, Kelantan\n018 9008 100",
-        'CHERAS' => "No. 28A, Ground Floor, Jalan Suarasa 8/4, Bandar Tun Hussein Onn, 43200 Cheras, Selangor.\n016 6210 200",
-        'KUALAKRAI' => "No 10 Jalan Sultan Yahya Petra, 18000 Kuala Krai Kelantan\n011 5403 2600",
-        'KOTABHARU' => "Pt 537, Tingkat Bawah, Sek17, Jambatan Sultan Yahya Petra, 15050 Kota Bharu, Kelantan\n018 3887 418",
-        'PENGAKALANCHEPA' => "Pt 1213 Jalan Pengkalan Chepa, Taman Bendahara 16100 Kota Bharu, Kelantan\n016 9089 016",
-        'PENGKALANCHEPA' => "Pt 1213 Jalan Pengkalan Chepa, Taman Bendahara 16100 Kota Bharu, Kelantan\n016 9089 016",
-        'KOKLANAS' => "Lot 449 Taman Sri Mahang, 16450 Kok Lanas Kelantan\n010 2612 345",
-        'IPOH' => "12, Jalan Meru Bestari A4, Medan Meru Bestari, 30020 Ipoh, Perak\n012 2377 355",
-        'PASIRPUTEH' => "No. 641, Tingkat Bawah Bangunan Sentosa Jaya, Jalan Pasir Puteh-Kota Bharu 16800 Pasir Puteh, Kelantan\n013 582 2400",
-    ];
-}
-function fm_receipt_default(string $branchName): string {
-    $k = preg_replace('/[^A-Z]/', '', strtoupper($branchName)) ?? '';
-    foreach (fm_receipt_defaults() as $name => $addr) if ($k === $name || str_contains($k, $name)) return $addr;
-    return '';
-}
-/** Alamat sebenar: nilai disimpan owner (walau kosong) mengatasi nilai lalai. */
-function fm_receipt_address_for(int $branchId, string $branchName): string {
-    $saved = fm_receipt_addresses();
-    return array_key_exists($branchId, $saved) ? $saved[$branchId] : fm_receipt_default($branchName);
-}
-/** Kepala resit rasmi: nama syarikat, Reg No, Cawangan, alamat dan telefon (ikut kepala surat cawangan). */
+/** Kepala resit: Reg No (fm_v2_settings) serta alamat dan telefon cawangan (fm_v2_branches), diedit owner di Tetapan. */
 const FM_REG_NO = 'KT0390761-K';
-function fm_receipt_header_html(int $branchId, string $branchName): string {
-    $h = '<header class="fm-pr-brand"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : ' . e(FM_REG_NO) . '</span><span>Cawangan : ' . e($branchName) . '</span>';
-    $a = fm_receipt_address_for($branchId, $branchName);
-    foreach ($a === '' ? [] : explode("\n", $a) as $line) {
-        $line = trim($line); if ($line === '') continue;
-        $h .= preg_match('/^[0-9+ -]{7,}$/', $line) ? '<span class="fm-pr-tel">' . e($line) . '</span>' : '<span class="fm-pr-addr">' . e($line) . '</span>';
+/** Pindah sekali alamat lama (fail JSON versi sebelumnya) ke database, jika fail masih ada. */
+function fm_receipt_migrate_legacy(PDO $db): void {
+    $f = (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : __DIR__) . '/receipt-address.json';
+    if (!is_file($f)) return;
+    $d = json_decode((string) @file_get_contents($f), true);
+    if (is_array($d)) {
+        $up = $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?');
+        foreach ($d as $id => $text) {
+            if (!is_string($text) || !ctype_digit((string) $id)) continue;
+            $lines = array_values(array_filter(array_map('trim', explode("\n", str_replace("\r", '', $text))), static fn($l) => $l !== ''));
+            $phone = ''; if ($lines && preg_match('/^[0-9+ -]{7,}$/', end($lines))) $phone = (string) array_pop($lines);
+            $up->execute([mb_substr(implode(', ', $lines), 0, 255) ?: null, mb_substr($phone, 0, 30) ?: null, (int) $id]);
+        }
     }
+    @rename($f, $f . '.migrated');
+}
+/** @return array{reg_no:string,address:string,phone:string} */
+function fm_receipt_info(int $branchId): array {
+    $reg = FM_REG_NO; $addr = ''; $phone = '';
+    try {
+        $db = db(); fm_receipt_migrate_legacy($db);
+        $v = $db->query("SELECT value FROM fm_v2_settings WHERE name='reg_no'")->fetchColumn();
+        if (is_string($v) && trim($v) !== '') $reg = trim($v);
+        $st = $db->prepare('SELECT address, phone FROM fm_v2_branches WHERE id=?'); $st->execute([$branchId]);
+        if ($r = $st->fetch()) { $addr = trim((string) $r['address']); $phone = trim((string) $r['phone']); }
+    } catch (Throwable $ex) { error_log('Fix Mobile receipt header: ' . $ex->getMessage()); }
+    return ['reg_no' => $reg, 'address' => $addr, 'phone' => $phone];
+}
+/** Kepala resit rasmi ikut kepala surat: nama syarikat, Reg No, Cawangan, alamat, telefon (tebal). */
+function fm_receipt_header_html(int $branchId, string $branchName, ?array $info = null): string {
+    $i = $info ?? fm_receipt_info($branchId);
+    $h = '<header class="fm-pr-brand"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : ' . e($i['reg_no']) . '</span><span>Cawangan : ' . e($branchName) . '</span>';
+    if ($i['address'] !== '') $h .= '<span class="fm-pr-addr">' . e($i['address']) . '</span>';
+    if ($i['phone'] !== '') $h .= '<span class="fm-pr-tel">' . e($i['phone']) . '</span>';
     return $h . '</header>';
 }
 function fm_settings_page(array $u): string {
-    $err = ''; $ok = isset($_GET['saved']);
-    $rows = db()->query('SELECT id,name FROM fm_v2_branches WHERE active=1 ORDER BY name')->fetchAll();
+    $err = ''; $ok = isset($_GET['saved']); $db = db();
+    fm_receipt_migrate_legacy($db);
+    $rows = $db->query('SELECT id,name,address,phone FROM fm_v2_branches WHERE active=1 ORDER BY name')->fetchAll();
+    $reg = fm_receipt_info(0)['reg_no'];
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-        $valid = array_map(static fn($r) => (int) $r['id'], $rows); $map = []; $in = $_POST['addr'] ?? [];
-        if (!csrf_ok($_POST['csrf'] ?? null) || !is_array($in)) { $err = 'Sesi tidak sah. Muat semula halaman.'; }
+        $addr = $_POST['addr'] ?? []; $tel = $_POST['tel'] ?? []; $regIn = $_POST['reg_no'] ?? '';
+        $clean = static fn($v, int $max) => is_string($v) ? trim(preg_replace('/\s+/', ' ', $v) ?? '') : null;
+        if (!csrf_ok($_POST['csrf'] ?? null) || !is_array($addr) || !is_array($tel) || !is_string($regIn)) $err = 'Sesi tidak sah. Muat semula halaman.';
         else {
-            foreach ($valid as $id) {
-                $v = isset($in[$id]) && is_string($in[$id]) ? trim(str_replace("\r", '', $in[$id])) : '';
-                if (mb_strlen($v) > 200 || substr_count($v, "\n") > 3) { $err = 'Alamat terlalu panjang (maksimum 200 aksara, 4 baris).'; break; }
-                $map[$id] = $v;
+            $regIn = $clean($regIn, 40);
+            if ($regIn === '' || mb_strlen($regIn) > 40) $err = 'Reg No diperlukan (maksimum 40 aksara).';
+            $vals = [];
+            foreach ($rows as $r) {
+                $id = (int) $r['id']; $a = $clean($addr[$id] ?? '', 255); $t = $clean($tel[$id] ?? '', 30);
+                if ($a === null || $t === null || mb_strlen($a) > 255 || mb_strlen($t) > 30 || ($t !== '' && !preg_match('/^[0-9+ -]{7,30}$/', $t))) { $err = 'Semak alamat (maks 255 aksara) dan telefon (nombor sahaja) bagi ' . $r['name'] . '.'; break; }
+                $vals[$id] = [$a === '' ? null : $a, $t === '' ? null : $t];
             }
-            if ($err === '' && !fm_receipt_save($map)) $err = 'Gagal menyimpan. Semak kebenaran folder runtime.';
+            if ($err === '') {
+                try {
+                    $db->beginTransaction();
+                    $db->prepare("INSERT INTO fm_v2_settings (name,value) VALUES ('reg_no',?) ON DUPLICATE KEY UPDATE value=VALUES(value)")->execute([$regIn]);
+                    $up = $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?');
+                    foreach ($vals as $id => [$a, $t]) $up->execute([$a, $t, $id]);
+                    $db->commit();
+                } catch (Throwable $ex) { if ($db->inTransaction()) $db->rollBack(); error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
+            }
             if ($err === '') { header('Location: dashboard.php?module=settings&saved=1', true, 303); exit; }
         }
     }
-    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Alamat pada resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay, selepas Reg No dan nama cawangan. Baris terakhir yang berupa nombor telefon dipaparkan tebal. Kosongkan jika tidak mahu alamat.</p>';
-    if ($ok) $h .= '<p class="fm-notice">Alamat disimpan.</p>';
+    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay. Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p>';
+    if ($ok) $h .= '<p class="fm-notice">Disimpan.</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
-    $h .= '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '">';
-    foreach ($rows as $r) $h .= '<label>' . e($r['name']) . '<textarea name="addr[' . (int) $r['id'] . ']" rows="3" maxlength="200" placeholder="No., jalan, poskod, bandar / No. telefon">' . e(fm_receipt_address_for((int) $r['id'], (string) $r['name'])) . '</textarea></label>';
-    return $h . '<button type="submit">Simpan alamat</button></form></section>';
+    $h .= '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '"></label>';
+    foreach ($rows as $r) $h .= '<fieldset><legend>' . e($r['name']) . '</legend><label>Alamat<textarea name="addr[' . (int) $r['id'] . ']" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri">' . e((string) $r['address']) . '</textarea></label><label>No. telefon<input name="tel[' . (int) $r['id'] . ']" maxlength="30" inputmode="tel" value="' . e((string) $r['phone']) . '"></label></fieldset>';
+    return $h . '<button type="submit">Simpan</button></form></section>';
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
     $menu = fm_navigation($user['role']);

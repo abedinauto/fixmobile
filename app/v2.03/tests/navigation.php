@@ -46,11 +46,8 @@ ob_start();fm_shell_start($owner,'home','Dashboard');fm_shell_end();$closed=ob_g
 verify(str_contains($closed,'<details class="fm-inventory-menu"><summary class="fm-link">Inventori') && !str_contains($closed,'<details class="fm-inventory-menu" open>'),'inventory submenu collapsed outside inventory');
 verify(str_contains($closed,'class="fm-inventory-arrow" aria-hidden="true"'),'inventory toggle uses native details with arrow');
 
-// Alamat resit per cawangan (fail JSON, tiada SQL)
-$tmp=sys_get_temp_dir().'/fm-addr-'.bin2hex(random_bytes(3));mkdir($tmp);
-if(!defined('FM_RUNTIME_DIR'))define('FM_RUNTIME_DIR',$tmp);
-verify(!str_contains(fm_receipt_header_html(3,'X'),'fm-pr-addr') && fm_receipt_save([3=>"No 1, Jalan <A>\nCheras",4=>'  '])===true,'receipt address empty then saved');
-verify(fm_receipt_addresses()===[3=>"No 1, Jalan <A>\nCheras",4=>''] && str_contains(fm_receipt_header_html(3,'X'),'<span class="fm-pr-addr">No 1, Jalan &lt;A&gt;</span><span class="fm-pr-addr">Cheras</span>') && !str_contains(fm_receipt_header_html(4,'X'),'fm-pr-addr'),'receipt address escaped, per branch');
-$hk=fm_receipt_header_html(9,'Kubang Kerian');$hs=fm_receipt_header_html(9,'Stor Utama');verify(str_contains($hk,'FIX MOBILE SALE &amp; SERVICE') && str_contains($hk,'Reg No : KT0390761-K') && str_contains($hk,'Cawangan : Kubang Kerian') && str_contains($hk,'Lot 1490 Wisma Ar-Rahmah') && str_contains(fm_receipt_header_html(9,'Pasir Puteh'),'<span class="fm-pr-tel">013 582 2400</span>') && str_contains($hs,'Reg No : KT0390761-K') && !str_contains($hs,'fm-pr-addr') && !str_contains(fm_receipt_header_html(4,'Cheras'),'fm-pr-addr') && count(fm_receipt_defaults())===11,'branch default addresses; Stor Utama none; saved blank overrides');
-foreach(fm_receipt_defaults() as $d)verify(mb_strlen($d)<=200 && substr_count($d,"\n")<=3,'default fits limits');
-unlink(fm_receipt_file());rmdir($tmp);
+// Kepala resit: data dari DB (disuntik; ujian ini tanpa DB)
+$hk=fm_receipt_header_html(9,'Kubang Kerian',['reg_no'=>'KT0390761-K','address'=>'Lot <1490>, Kubang Kerian','phone'=>'0111 9300 600']);
+verify(str_contains($hk,'FIX MOBILE SALE &amp; SERVICE') && str_contains($hk,'Reg No : KT0390761-K') && str_contains($hk,'Cawangan : Kubang Kerian') && str_contains($hk,'<span class="fm-pr-addr">Lot &lt;1490&gt;, Kubang Kerian</span>') && str_contains($hk,'<span class="fm-pr-tel">0111 9300 600</span>'),'receipt header with branch address (escaped)');
+$hs=fm_receipt_header_html(1,'Stor Utama',['reg_no'=>'KT0390761-K','address'=>'','phone'=>'']);
+verify(str_contains($hs,'Reg No : KT0390761-K') && !str_contains($hs,'fm-pr-addr') && !str_contains($hs,'fm-pr-tel'),'Stor Utama header has no address');
