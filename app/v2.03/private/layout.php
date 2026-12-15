@@ -56,16 +56,17 @@ function fm_receipt_save(array $map): bool {
 /** Nilai lalai alamat + telefon cawangan (ikut senarai owner 2026-12-15); Stor Utama sengaja tiada. Dipadan ikut nama cawangan. */
 function fm_receipt_defaults(): array {
     return [
-        'KUBANGKERIAN' => "Lot 1490 Wisma Ar-Rahmah, Bandar Baru Kubang Kerian 16150 Kota Bharu Kelantan\nTel: 0111 9300 600",
-        'TANAHMERAH' => "PT296 Jalan Klinik, 17500 Tanah Merah, Kelantan\nTel: 014 3239 900",
-        'PASIRMAS' => "PT8623 Bandar Baru Lubok Jong, 17000 Pasir Mas, Kelantan\nTel: 018 9008 100",
-        'CHERAS' => "No. 28A Ground Floor, Jalan Suarasa 8/4, Bandar Tun Hussein Onn, 43200 Cheras, Selangor\nTel: 016 6210 200",
-        'KUALAKRAI' => "No 10 Jalan Sultan Yahya Petra, 18000 Kuala Krai Kelantan\nTel: 011 5403 2600",
-        'KOTABHARU' => "PT 537, Tingkat Bawah, Sek17, Jambatan Sultan Yahya Petra, 15050 Kota Bharu, Kelantan\nTel: 018 3887 418",
-        'PENGAKALANCHEPA' => "PT 1213 Jalan Pengkalan Chepa, Taman Bendahara 16100 Kota Bharu Kelantan\nTel: 016 9089 016",
-        'KOKLANAS' => "Lot 4449 Taman Sri Mahang, 16450 Kok Lanas Kelantan\nTel: 010 2612 345",
-        'IPOH' => "12, Jalan Meru Bestari A4, Medan Meru Bestari, 30020 Ipoh, Perak.\nTel: 012 2377 355",
-        'PASIRPUTEH' => "No. 641, Tingkat Bawah Bangunan Sentosa Jaya, Jalan Pasir Puteh-Kota Bharu 16800 Pasir Puteh, Kelantan\nTel: 013 5822 400",
+        'KUBANGKERIAN' => "Lot 1490 Wisma Ar-Rahmah, Bandar Baru, Kubang Kerian, 16150 Kota Bharu, Kelantan\n0111 9300 600",
+        'TANAHMERAH' => "PT296 Jalan Klinik, 17500 Tanah Merah, Kelantan.\n014 3239 900",
+        'PASIRMAS' => "PT8623 Bandar Baru Lubok Jong, 17000 Pasir Mas, Kelantan\n018 9008 100",
+        'CHERAS' => "No. 28A, Ground Floor, Jalan Suarasa 8/4, Bandar Tun Hussein Onn, 43200 Cheras, Selangor.\n016 6210 200",
+        'KUALAKRAI' => "No 10 Jalan Sultan Yahya Petra, 18000 Kuala Krai Kelantan\n011 5403 2600",
+        'KOTABHARU' => "Pt 537, Tingkat Bawah, Sek17, Jambatan Sultan Yahya Petra, 15050 Kota Bharu, Kelantan\n018 3887 418",
+        'PENGAKALANCHEPA' => "Pt 1213 Jalan Pengkalan Chepa, Taman Bendahara 16100 Kota Bharu, Kelantan\n016 9089 016",
+        'PENGKALANCHEPA' => "Pt 1213 Jalan Pengkalan Chepa, Taman Bendahara 16100 Kota Bharu, Kelantan\n016 9089 016",
+        'KOKLANAS' => "Lot 449 Taman Sri Mahang, 16450 Kok Lanas Kelantan\n010 2612 345",
+        'IPOH' => "12, Jalan Meru Bestari A4, Medan Meru Bestari, 30020 Ipoh, Perak\n012 2377 355",
+        'PASIRPUTEH' => "No. 641, Tingkat Bawah Bangunan Sentosa Jaya, Jalan Pasir Puteh-Kota Bharu 16800 Pasir Puteh, Kelantan\n013 582 2400",
     ];
 }
 function fm_receipt_default(string $branchName): string {
@@ -78,10 +79,16 @@ function fm_receipt_address_for(int $branchId, string $branchName): string {
     $saved = fm_receipt_addresses();
     return array_key_exists($branchId, $saved) ? $saved[$branchId] : fm_receipt_default($branchName);
 }
-/** HTML selamat untuk bawah nama cawangan di kepala resit; kosong jika tiada alamat. */
-function fm_receipt_address_html(int $branchId, string $branchName = ''): string {
+/** Kepala resit rasmi: nama syarikat, Reg No, Cawangan, alamat dan telefon (ikut kepala surat cawangan). */
+const FM_REG_NO = 'KT0390761-K';
+function fm_receipt_header_html(int $branchId, string $branchName): string {
+    $h = '<header class="fm-pr-brand"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : ' . e(FM_REG_NO) . '</span><span>Cawangan : ' . e($branchName) . '</span>';
     $a = fm_receipt_address_for($branchId, $branchName);
-    return $a === '' ? '' : '<span class="fm-pr-addr">' . nl2br(e($a), false) . '</span>';
+    foreach ($a === '' ? [] : explode("\n", $a) as $line) {
+        $line = trim($line); if ($line === '') continue;
+        $h .= preg_match('/^[0-9+ -]{7,}$/', $line) ? '<span class="fm-pr-tel">' . e($line) . '</span>' : '<span class="fm-pr-addr">' . e($line) . '</span>';
+    }
+    return $h . '</header>';
 }
 function fm_settings_page(array $u): string {
     $err = ''; $ok = isset($_GET['saved']);
@@ -99,7 +106,7 @@ function fm_settings_page(array $u): string {
             if ($err === '') { header('Location: dashboard.php?module=settings&saved=1', true, 303); exit; }
         }
     }
-    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Alamat pada resit</h3><p class="muted small">Dipaparkan di bahagian atas resit Repair, invois Repair dan resit Opay, di bawah nama cawangan. Kosongkan jika tidak mahu alamat.</p>';
+    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Alamat pada resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay, selepas Reg No dan nama cawangan. Baris terakhir yang berupa nombor telefon dipaparkan tebal. Kosongkan jika tidak mahu alamat.</p>';
     if ($ok) $h .= '<p class="fm-notice">Alamat disimpan.</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '">';
