@@ -47,15 +47,40 @@ function fm_receipt_addresses(): array {
 }
 function fm_receipt_save(array $map): bool {
     $clean = [];
-    foreach ($map as $id => $v) { $v = trim(str_replace("\r", '', (string) $v)); if ($v !== '') $clean[(int) $id] = $v; }
+    foreach ($map as $id => $v) $clean[(int) $id] = trim(str_replace("\r", '', (string) $v)); // '' = sengaja kosong (mengatasi nilai lalai)
     $f = fm_receipt_file(); $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
     if (file_put_contents($tmp, json_encode($clean, JSON_UNESCAPED_UNICODE), LOCK_EX) === false) return false;
     @chmod($tmp, 0600);
     return rename($tmp, $f);
 }
+/** Nilai lalai alamat + telefon cawangan (ikut senarai owner 2026-12-15); Stor Utama sengaja tiada. Dipadan ikut nama cawangan. */
+function fm_receipt_defaults(): array {
+    return [
+        'KUBANGKERIAN' => "Lot 1490 Wisma Ar-Rahmah, Bandar Baru Kubang Kerian 16150 Kota Bharu Kelantan\nTel: 0111 9300 600",
+        'TANAHMERAH' => "PT296 Jalan Klinik, 17500 Tanah Merah, Kelantan\nTel: 014 3239 900",
+        'PASIRMAS' => "PT8623 Bandar Baru Lubok Jong, 17000 Pasir Mas, Kelantan\nTel: 018 9008 100",
+        'CHERAS' => "No. 28A Ground Floor, Jalan Suarasa 8/4, Bandar Tun Hussein Onn, 43200 Cheras, Selangor\nTel: 016 6210 200",
+        'KUALAKRAI' => "No 10 Jalan Sultan Yahya Petra, 18000 Kuala Krai Kelantan\nTel: 011 5403 2600",
+        'KOTABHARU' => "PT 537, Tingkat Bawah, Sek17, Jambatan Sultan Yahya Petra, 15050 Kota Bharu, Kelantan\nTel: 018 3887 418",
+        'PENGAKALANCHEPA' => "PT 1213 Jalan Pengkalan Chepa, Taman Bendahara 16100 Kota Bharu Kelantan\nTel: 016 9089 016",
+        'KOKLANAS' => "Lot 4449 Taman Sri Mahang, 16450 Kok Lanas Kelantan\nTel: 010 2612 345",
+        'IPOH' => "12, Jalan Meru Bestari A4, Medan Meru Bestari, 30020 Ipoh, Perak.\nTel: 012 2377 355",
+        'PASIRPUTEH' => "No. 641, Tingkat Bawah Bangunan Sentosa Jaya, Jalan Pasir Puteh-Kota Bharu 16800 Pasir Puteh, Kelantan\nTel: 013 5822 400",
+    ];
+}
+function fm_receipt_default(string $branchName): string {
+    $k = preg_replace('/[^A-Z]/', '', strtoupper($branchName)) ?? '';
+    foreach (fm_receipt_defaults() as $name => $addr) if ($k === $name || str_contains($k, $name)) return $addr;
+    return '';
+}
+/** Alamat sebenar: nilai disimpan owner (walau kosong) mengatasi nilai lalai. */
+function fm_receipt_address_for(int $branchId, string $branchName): string {
+    $saved = fm_receipt_addresses();
+    return array_key_exists($branchId, $saved) ? $saved[$branchId] : fm_receipt_default($branchName);
+}
 /** HTML selamat untuk bawah nama cawangan di kepala resit; kosong jika tiada alamat. */
-function fm_receipt_address_html(int $branchId): string {
-    $a = fm_receipt_addresses()[$branchId] ?? '';
+function fm_receipt_address_html(int $branchId, string $branchName = ''): string {
+    $a = fm_receipt_address_for($branchId, $branchName);
     return $a === '' ? '' : '<span class="fm-pr-addr">' . nl2br(e($a), false) . '</span>';
 }
 function fm_settings_page(array $u): string {
@@ -74,12 +99,11 @@ function fm_settings_page(array $u): string {
             if ($err === '') { header('Location: dashboard.php?module=settings&saved=1', true, 303); exit; }
         }
     }
-    $cur = fm_receipt_addresses();
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair"><h3>Alamat pada resit</h3><p class="muted small">Dipaparkan di bahagian atas resit Repair, invois Repair dan resit Opay, di bawah nama cawangan. Kosongkan jika tidak mahu alamat.</p>';
     if ($ok) $h .= '<p class="fm-notice">Alamat disimpan.</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '">';
-    foreach ($rows as $r) $h .= '<label>' . e($r['name']) . '<textarea name="addr[' . (int) $r['id'] . ']" rows="3" maxlength="200" placeholder="No., jalan, poskod, bandar / No. telefon">' . e($cur[(int) $r['id']] ?? '') . '</textarea></label>';
+    foreach ($rows as $r) $h .= '<label>' . e($r['name']) . '<textarea name="addr[' . (int) $r['id'] . ']" rows="3" maxlength="200" placeholder="No., jalan, poskod, bandar / No. telefon">' . e(fm_receipt_address_for((int) $r['id'], (string) $r['name'])) . '</textarea></label>';
     return $h . '<button type="submit">Simpan alamat</button></form></section>';
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
