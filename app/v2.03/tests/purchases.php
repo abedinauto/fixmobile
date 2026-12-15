@@ -58,7 +58,7 @@ try {
     $hd=FmInventoryPages::stockHistory($hA,[],[['id'=>$a,'name'=>'ZZ A']],[$id=>$svc->find($o,$id)],true);
     pc('Sejarah: no. invois buka pop-up dengan butiran, pautan halaman penuh kekal',str_contains($hd,'data-fm-inv="fm-inv-'.$id.'"')&&str_contains($hd,'<dialog class="fm-modal fm-inv-modal" id="fm-inv-'.$id.'"')&&str_contains($hd,'15 unit diterima')&&str_contains($hd,'href="inventory.php?purchase='.$id.'"')&&str_contains($hd,'data-fm-inv-close'));
     pc('Sejarah tanpa butiran = pautan biasa tanpa dialog',!str_contains($historyHtml,'data-fm-inv')&&!str_contains($historyHtml,'<dialog'));
-    pc('Stock history table links invoice and renders quantity',str_contains($historyHtml,'purchase='.$id) && str_contains($historyHtml,'15 unit masuk') && str_contains($historyHtml,'2 item') && substr_count($historyHtml,'<tr><td>')===1 && str_contains($historyHtml,'Tarikh invoice: 2026-12-13'));
+    pc('Stock history table links invoice and renders quantity',str_contains($historyHtml,'purchase='.$id) && str_contains($historyHtml,'15 unit masuk') && str_contains($historyHtml,'2 item') && substr_count($historyHtml,'<tr><td>')===1 && str_contains($historyHtml,' · 2026-12-13')&&!str_contains($historyHtml,'Tarikh invoice'));
     pc('Staff history scoped to own branch',$svc->stockHistory($staff)['total']===1 && $svc->stockHistory($staff,['branch'=>$b])['total']===0);
     pc('Staff manual receipt cannot target another branch',!$manual->stockIn($staff,$otherPart,1)['ok'] && $qty($otherPart)===7);
     pc('Manual invalid invoice date rejected without stock change',!$manual->stockIn($staff,$p1,1,'ZZ Sup','BAD','2026-02-30')['ok'] && $qty($p1)===13);
