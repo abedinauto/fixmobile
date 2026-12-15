@@ -712,3 +712,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 }
 /* V2.53 Nota invois pada Tambah Stok: satu baris sebelah Jumlah unit. */
 .fm-purchase-bar .fm-purchase-note{flex:1 1 280px;min-width:0}.fm-inv-note{margin:4px 0}
+/* V2.53.3 Kad garis masa Minta Stok ikut warna status: Diminta kuning, Dihantar biru, Diterima hijau; Ditolak merah / Dibatalkan kelabu pada kad Diminta. */
+.fm-steps li.st-req{border-color:#6b5a1f}.fm-steps li.st-req strong{color:#ecd08a}
+.fm-steps li.st-ship{border-color:#3a5a99}.fm-steps li.st-ship strong{color:#a9c6ff}
+.fm-steps li.st-recv{border-color:#3f6b55}.fm-steps li.st-recv strong{color:#9fdcbc}
+.fm-steps li.st-bad{border-color:#7a3a3a}.fm-steps li.st-bad strong{color:#efb1b1}
+.fm-steps li.st-off{border-color:#4a4a52}.fm-steps li.st-off strong{color:#a1a1aa}
