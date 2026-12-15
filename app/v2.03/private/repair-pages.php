@@ -517,6 +517,7 @@ final class FmRepairPages
             . '<span class="fm-b-lbl">' . fe(date('d/m/Y', strtotime($created) ?: 0)) . ' · ' . fe(substr($created, 11, 5)) . '</span></div>'
             . '<span class="fm-b-pill">' . ($bal > 0 ? 'BELUM LUNAS' : 'LUNAS') . '</span></div>'
             . '<div class="fm-b-box"><div><b>' . fe($r['customer_name']) . '</b> · ' . fe($r['customer_phone']) . '</div><div>' . fe($device) . '</div>'
+            . '<div class="fm-b-fault"><b>Kerosakan:</b> ' . fe(trim((string) preg_replace('/\s+/', ' ', (string) $r['issue']))) . '</div>'
             . '<small>Juruteknik: ' . fe($r['tech_name'] ?? '-') . ' · Status: ' . fe(FmRepair::displayStatus($r) . (FmRepair::displayStatus($r) === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $r['status']]) : '')) . '</small></div>'
             . '<table class="fm-b-items"><tbody>';
         if ((int) $sum['labour_sen'] > 0 || !$d['parts']) {
