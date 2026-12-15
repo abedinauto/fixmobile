@@ -551,3 +551,37 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-repair .fm-payduo .fm-voucher{display:inline-flex;flex-direction:row;align-items:center;gap:6px;padding:3px 10px;font-size:12px;line-height:1.2;width:auto}
 .fm-repair .fm-payduo .fm-voucher input[type=checkbox]{width:15px;height:15px;min-height:0;padding:0;margin:0;flex:0 0 auto}
 .fm-repair .fm-payduo .fm-voucher-row{margin:0;min-height:26px}
+
+/* V2.38 Invois (tiket baru) desktop: muat satu skrin tanpa skrol (telefon kekal satu lajur) */
+@media (min-width:900px){
+.fm-main:has(.fm-intake){padding-top:14px;padding-bottom:4px}.fm-main:has(.fm-intake) .fm-breadcrumb{margin-bottom:8px;padding-bottom:8px;font-size:12px}
+.fm-shell:has(.fm-intake) .fm-sidebar{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}.fm-shell:has(.fm-intake){min-height:0}
+.fm-repair:has(.fm-intake) .fm-rtabs{display:none}
+.fm-repair:has(.fm-intake)>.row{margin:0 0 8px;align-items:center}.fm-repair:has(.fm-intake)>.row h2{font-size:20px;margin:0}.fm-repair:has(.fm-intake)>.row .fm-back{padding:5px 12px;font-size:13px}
+.fm-lookup{padding:8px 14px;margin:0 0 8px}.fm-lookup form.inline{display:flex;align-items:end;gap:10px;margin:0}.fm-lookup label{margin:0;font-size:11px}.fm-lookup input{height:34px;min-height:0;padding:4px 10px}.fm-lookup button{height:34px;min-height:0;padding:4px 14px;margin:0}
+.fm-intake{grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:10px}
+.fm-intake>section.fm-card{padding:10px 14px;display:grid;gap:6px 12px;align-content:start}
+.fm-intake>section.fm-card>*{margin:0;min-width:0}.fm-intake .fm-section-head{margin:0}.fm-intake .fm-section-head h3{font-size:14px;margin:0}
+.fm-intake label{margin:0;font-size:11px;gap:2px}.fm-repair .fm-intake input:not([type=hidden]):not([type=checkbox]),.fm-repair .fm-intake select{height:34px;min-height:0;padding:4px 10px;font-size:13px}
+.fm-intake textarea{min-height:0;padding:6px 10px;font-size:13px;margin:0}
+.fm-intake>section:first-of-type{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fm-intake>section:first-of-type>.fm-section-head,.fm-intake>section:first-of-type>.fm-2:first-of-type,.fm-intake>section:first-of-type>.fm-dmg,.fm-intake>section:first-of-type>.fm-issue,.fm-intake>section:first-of-type>[data-fm-intake-hint],.fm-intake>section:first-of-type>label:last-child{grid-column:1/-1}
+.fm-intake>section:first-of-type>label:not(.fm-issue):not(:last-child){grid-column:span 2}
+.fm-intake>section:first-of-type>.fm-2{display:contents}.fm-intake>section:first-of-type>.fm-2:first-of-type{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px}
+.fm-intake .fm-dmg{display:flex;flex-wrap:wrap;align-items:center;gap:5px;border:0;padding:0}.fm-intake .fm-dmg legend{float:left;font-size:11px;color:var(--muted);margin:0 6px 0 0;padding:0}
+.fm-repair .fm-intake .fm-chip{padding:4px 10px;font-size:12px}.fm-intake .fm-dmg label.fm-chip{margin:0}
+.fm-intake [data-fm-intake-hint]{font-size:11px;margin:0}
+.fm-intake>section:last-of-type{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fm-intake>section:last-of-type>.fm-section-head,.fm-intake>section:last-of-type>label:nth-last-of-type(1),.fm-intake>section:last-of-type>.fm-big-btn{grid-column:1/-1}
+.fm-intake>section:last-of-type>.fm-2{display:contents}
+.fm-intake>section:last-of-type textarea{height:70px}
+.fm-intake .fm-big-btn{padding:10px;font-size:15px;min-height:0;margin:0}
+}
+@media (min-width:900px){
+.fm-intake>section:first-of-type>.fm-section-head+.fm-2{display:grid;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px}
+.fm-repair .fm-intake .fm-dmg label.fm-chip{padding:4px 11px;font-size:12px;border-radius:8px}
+.fm-intake [data-fm-intake-hint]{order:8}.fm-intake>section:first-of-type>label:last-child{order:9}
+.fm-intake .fm-issue textarea{height:46px;resize:none}
+.fm-intake .fm-dmg legend{margin:0 4px 0 0}
+}
+@media (min-width:900px){.fm-intake>section:first-of-type>.fm-2:last-of-type>label{grid-column:span 2}}
