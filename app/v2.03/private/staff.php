@@ -619,3 +619,164 @@ final class FmStaffRequests
         return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
     }
 }
+
+/**
+ * V2.60 Overtime & claim staf. Staf/admin hantar untuk diri sendiri (nama auto); owner lulus/tolak/bayar.
+ * OT: tarikh + masa mula/tamat (minit dikira); RM ditetapkan owner semasa lulus. Claim: kategori + RM.
+ * Resit belum disokong. Potongan/tambahan gaji belum automatik.
+ */
+final class FmClaims
+{
+    public const CATS = ['ot' => 'Overtime', 'clinic' => 'Klinik', 'fuel' => 'Minyak', 'pickup' => 'Pickup', 'purchase' => 'Pembelian', 'other' => 'Lain-lain'];
+    public const MAX_SEN = 200000;
+    public const MAX_MINUTES = 960;
+
+    public function __construct(private PDO $db) {}
+
+    public static function no(array $r): string
+    {
+        return ($r['category'] === 'ot' ? 'OT-' : 'CLM-') . str_pad((string) $r['id'], 4, '0', STR_PAD_LEFT);
+    }
+
+    /** Minit antara dua masa HH:MM pada hari yang sama, atau null jika tidak sah. */
+    public static function minutes(string $start, string $end): ?int
+    {
+        if (!preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $start, $a) || !preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $end, $b)) return null;
+        $d = ((int) $b[1] * 60 + (int) $b[2]) - ((int) $a[1] * 60 + (int) $a[2]);
+        return $d > 0 && $d <= self::MAX_MINUTES ? $d : null;
+    }
+
+    public static function hm(?int $min): string
+    {
+        return $min === null ? '-' : intdiv($min, 60) . 'j ' . ($min % 60) . 'm';
+    }
+
+    /** @return array{ok:bool,errors:array<string,string>,vals:array<string,mixed>} */
+    public function check(string $kind, array $in, ?DateTimeImmutable $today = null): array
+    {
+        $today ??= new DateTimeImmutable('today');
+        $s = static fn (string $k, int $max) => is_string($in[$k] ?? null) ? mb_substr(trim($in[$k]), 0, $max + 1) : '';
+        $errors = [];
+        $v = ['category' => 'ot', 'claim_date' => null, 'start_time' => null, 'end_time' => null, 'minutes' => null, 'amount_sen' => null, 'reason' => '', 'location' => null];
+        if ($kind === 'ot') $v['category'] = 'ot';
+        else {
+            $c = $s('category', 10);
+            if (!isset(self::CATS[$c]) || $c === 'ot') $errors['category'] = 'Pilih kategori.';
+            else $v['category'] = $c;
+        }
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $s('claim_date', 10));
+        if (!$d || $d->format('Y-m-d') !== $s('claim_date', 10)) $errors['claim_date'] = 'Pilih tarikh.';
+        elseif ($d > $today) $errors['claim_date'] = 'Tarikh tidak boleh pada masa depan.';
+        elseif ($d < $today->modify('-90 days')) $errors['claim_date'] = 'Tarikh terlalu lama (maksimum 90 hari).';
+        else $v['claim_date'] = $d->format('Y-m-d');
+        if ($kind === 'ot') {
+            $m = self::minutes($s('start_time', 5), $s('end_time', 5));
+            if ($m === null) $errors['end_time'] = 'Masa mula & tamat perlu sah, tamat selepas mula (maksimum 16 jam, hari yang sama).';
+            else { $v['minutes'] = $m; $v['start_time'] = $s('start_time', 5) . ':00'; $v['end_time'] = $s('end_time', 5) . ':00'; }
+        } else {
+            $amt = $s('amount', 12) === '' ? null : FmRepair::parseMoney($s('amount', 12));
+            if ($amt === null || $amt < 100 || $amt > self::MAX_SEN) $errors['amount'] = 'Jumlah RM 1 hingga RM ' . number_format(self::MAX_SEN / 100) . '.';
+            else $v['amount_sen'] = $amt;
+        }
+        $reason = $s('reason', 255);
+        if ($reason === '') $errors['reason'] = 'Nyatakan alasan.';
+        elseif (mb_strlen($reason) > 255) $errors['reason'] = 'Alasan terlalu panjang.';
+        $v['reason'] = $reason;
+        $loc = $s('location', 80);
+        if (mb_strlen($loc) > 80) $errors['location'] = 'Lokasi terlalu panjang.';
+        $v['location'] = $loc === '' ? null : $loc;
+        return ['ok' => !$errors, 'errors' => $errors, 'vals' => $v];
+    }
+
+    /** @return array{ok:true,id:int}|array{ok:false,errors:array<string,string>} */
+    public function submit(array $u, string $kind, array $in): array
+    {
+        if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+        $c = $this->check($kind, $in);
+        if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors']];
+        $v = $c['vals'];
+        $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_claims WHERE user_id = ? AND status = 'pending'");
+        $q->execute([(int) $u['id']]);
+        if ((int) $q->fetchColumn() >= 20) return ['ok' => false, 'errors' => ['reason' => 'Terlalu banyak permohonan menunggu. Tunggu keputusan owner dahulu.']];
+        $this->db->prepare('INSERT INTO fm_v2_claims (user_id, category, claim_date, start_time, end_time, minutes, amount_sen, reason, location) VALUES (?,?,?,?,?,?,?,?,?)')
+            ->execute([(int) $u['id'], $v['category'], $v['claim_date'], $v['start_time'], $v['end_time'], $v['minutes'], $v['amount_sen'], $v['reason'], $v['location']]);
+        return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
+    }
+
+    /** Owner: semua; staf/admin: sendiri sahaja. @return list<array<string,mixed>> */
+    public function list(array $u, string $status = '', string $cat = '', int $id = 0, string $month = '', string $search = '', int $branch = 0): array
+    {
+        $w = []; $p = [];
+        if (!FmStaffRequests::canDecide($u)) {
+            if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+            $w[] = 'c.user_id = ?'; $p[] = (int) $u['id'];
+            $w[] = "c.status <> 'deleted'";
+        } elseif ($id <= 0 && $status !== 'deleted') $w[] = "c.status <> 'deleted'";
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like); }
+        if ($branch > 0) { $w[] = 'u.branch_id = ?'; $p[] = $branch; }
+        if (isset(FmStaffRequests::STATUSES[$status])) { $w[] = 'c.status = ?'; $p[] = $status; }
+        if ($cat === 'claim') $w[] = "c.category <> 'ot'";
+        elseif (isset(self::CATS[$cat])) { $w[] = 'c.category = ?'; $p[] = $cat; }
+        if ($id > 0) { $w[] = 'c.id = ?'; $p[] = $id; }
+        if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $month, $mm)) { $w[] = 'c.claim_date >= ? AND c.claim_date < ?'; $p[] = $month . '-01'; $p[] = date('Y-m-d', strtotime($month . '-01 +1 month')); }
+        $q = $this->db->prepare('SELECT c.id, c.user_id, c.category, c.claim_date, c.start_time, c.end_time, c.minutes, c.amount_sen, c.reason, c.location, c.pay_method, c.status, c.decision_note, c.created_at, c.decided_at, c.paid_at,
+                u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name
+            FROM fm_v2_claims c JOIN fm_v2_users u ON u.id = c.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id'
+            . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY c.id DESC LIMIT 300');
+        $q->execute($p);
+        return $q->fetchAll();
+    }
+
+    public function find(array $u, int $id): ?array
+    {
+        return $this->list($u, '', '', max(1, $id))[0] ?? null;
+    }
+
+    /** @return list<array{id:int,name:string}> */
+    public function branches(): array
+    {
+        return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+    }
+
+    /** @return array<string,int> */
+    public function stats(array $u): array
+    {
+        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->db->query("SELECT SUM(status='pending') AS pending, SUM(status='approved') AS approved, COALESCE(SUM(CASE WHEN status='approved' THEN amount_sen END),0) AS approved_sen,
+            COALESCE(SUM(CASE WHEN status='paid' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount_sen END),0) AS paid_month_sen,
+            COALESCE(SUM(CASE WHEN category='ot' AND status IN ('approved','paid') AND claim_date >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN minutes END),0) AS ot_minutes FROM fm_v2_claims")->fetch();
+        return array_map('intval', $r ?: []);
+    }
+
+    /**
+     * Owner: approve (OT mesti ada RM) | reject (sebab) | paid (cara bayar) | delete. Staf: cancel (sendiri, menunggu).
+     * @return array{ok:bool,error?:string}
+     */
+    public function act(array $u, int $id, string $action, string $note = '', string $payMethod = '', string $amount = ''): array
+    {
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
+        $note = mb_substr(trim($note), 0, 255);
+        $owner = FmStaffRequests::canDecide($u);
+        $sen = $r['amount_sen'] === null ? null : (int) $r['amount_sen'];
+        if ($action === 'approve' && $owner && $r['category'] === 'ot') {
+            $sen = trim($amount) === '' ? null : FmRepair::parseMoney(trim($amount));
+            if ($sen === null || $sen < 1 || $sen > self::MAX_SEN) return ['ok' => false, 'error' => 'Masukkan RM bayaran OT (RM 0.01 hingga RM ' . number_format(self::MAX_SEN / 100) . ').'];
+        }
+        [$from, $sql, $params] = match (true) {
+            $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
+            $action === 'approve' && $owner => ['pending', "status = 'approved', amount_sen = ?, decided_by = ?, decided_at = NOW(), decision_note = ?", [$sen, (int) $u['id'], $note ?: null]],
+            $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'paid' && $owner => ['approved', "status = 'paid', paid_by = ?, paid_at = NOW(), pay_method = ?", [(int) $u['id'], $payMethod]],
+            $action === 'delete' && $owner && in_array($r['status'], FmStaffRequests::DELETABLE, true) => [(string) $r['status'], "status = 'deleted', decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255)", ['Dipadam oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i') . ($note !== '' ? ': ' . $note : '')]],
+            default => [null, '', []],
+        };
+        if ($from === null) return ['ok' => false, 'error' => 'Tindakan tidak dibenarkan.'];
+        if ($action === 'reject' && $note === '') return ['ok' => false, 'error' => 'Nyatakan sebab tolak.'];
+        if ($action === 'paid' && !isset(FmStaffRequests::PAY[$payMethod])) return ['ok' => false, 'error' => 'Pilih cara bayaran.'];
+        $q = $this->db->prepare("UPDATE fm_v2_claims SET {$sql} WHERE id = ? AND status = ?");
+        $q->execute([...$params, $id, $from]);
+        return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
+    }
+}

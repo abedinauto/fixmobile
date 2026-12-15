@@ -29,9 +29,23 @@ check(FmStaffRequests::monthly(150000, 6) === 25000 && FmStaffRequests::monthly(
 check(FmStaffRequests::canRequest(['role' => 'staff', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'owner', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'staff', 'active' => 0]) && !FmStaffRequests::canDecide(['role' => 'admin', 'active' => 1]), 'request roles');
 check(rejects(fn()=>(new FmStaffProfiles($pdo))->create($staff, []),DomainException::class) && rejects(fn()=>(new FmStaffProfiles($pdo))->find($staff, 'x'),DomainException::class), 'staff cannot use profiles');
 
+// Overtime & claim (V2.60), tanpa DB
+check(FmClaims::minutes('18:00', '21:30') === 210 && FmClaims::minutes('21:30', '18:00') === null && FmClaims::minutes('09:00', '09:00') === null && FmClaims::minutes('00:00', '23:59') === null && FmClaims::minutes('9:00', '10:00') === null && FmClaims::minutes('08:00', '24:00') === null, 'OT minutes validated');
+check(FmClaims::hm(210) === '3j 30m' && FmClaims::no(['category' => 'ot', 'id' => 7]) === 'OT-0007' && FmClaims::no(['category' => 'fuel', 'id' => 12]) === 'CLM-0012', 'claim format + numbering');
+$cl = new FmClaims(new TestPDO());
+$td = new DateTimeImmutable('2026-12-15');
+$ok = $cl->check('ot', ['claim_date' => '2026-12-14', 'start_time' => '18:00', 'end_time' => '21:30', 'reason' => 'Siapkan backlog'], $td);
+check($ok['ok'] && $ok['vals']['minutes'] === 210 && $ok['vals']['amount_sen'] === null && $ok['vals']['category'] === 'ot', 'OT accepted without RM');
+$bad = $cl->check('ot', ['claim_date' => '2026-12-16', 'start_time' => '22:00', 'end_time' => '21:00', 'reason' => ''], $td);
+check(isset($bad['errors']['claim_date'], $bad['errors']['end_time'], $bad['errors']['reason']), 'OT future date / reversed time / no reason rejected');
+check(isset($cl->check('ot', ['claim_date' => '2026-08-01', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => 'x'], $td)['errors']['claim_date']) && isset($cl->check('ot', ['claim_date' => '2026-02-31', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => 'x'], $td)['errors']['claim_date']), 'OT old / impossible date rejected');
+$c1 = $cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', 'amount' => '45', 'reason' => 'Hantar part'], $td);
+check($c1['ok'] && $c1['vals']['amount_sen'] === 4500 && $c1['vals']['minutes'] === null, 'claim accepted with RM');
+check(isset($cl->check('claim', ['category' => 'ot', 'claim_date' => '2026-12-15', 'amount' => '45', 'reason' => 'x'], $td)['errors']['category']) && isset($cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', 'amount' => '0', 'reason' => 'x'], $td)['errors']['amount']) && isset($cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', 'amount' => '2000.01', 'reason' => 'x'], $td)['errors']['amount']), 'claim category / amount limits');
 // Integrasi profil staf (DB TESTING sahaja, data rekaan "zz_sp_", dibuang semula)
 try { $db = db(); } catch (RuntimeException $ex) { echo "SKIP integrasi profil staf: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
+    $db->exec("DELETE FROM fm_v2_claims WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
     $db->exec("DELETE FROM fm_v2_staff_requests WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
     $db->exec("DELETE FROM fm_v2_staff_profiles WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
     $db->exec("DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%'");
@@ -149,6 +163,20 @@ try {
     $ids = fn (array $rows) => array_map(fn ($x) => (int) $x['id'], $rows);
     check(!in_array($l2['id'], $ids($rq->list($own)), true) && !in_array($l2['id'], $ids($rq->list($su)), true) && in_array($l2['id'], $ids($rq->list($own, 'deleted')), true) && $rq->find($su, $l2['id']) === null, 'deleted hidden, owner can filter');
     check(str_contains((string) $rq->find($own, $l2['id'])['decision_note'], 'salah masuk') && (int) $db->query('SELECT COUNT(*) FROM fm_v2_staff_requests WHERE id = ' . (int) $l2['id'])->fetchColumn() === 1, 'delete keeps record + note');
+    // Overtime & claim (V2.60)
+    $cs = new FmClaims($db);
+    check(rejects(fn()=>$cs->submit($own, 'claim', []), DomainException::class), 'owner cannot submit claim');
+    $ot = $cs->submit($su, 'ot', ['claim_date' => date('Y-m-d'), 'start_time' => '18:00', 'end_time' => '20:00', 'reason' => 'Ujian OT', 'location' => 'Kedai']);
+    $cm = $cs->submit($su, 'claim', ['category' => 'fuel', 'claim_date' => date('Y-m-d'), 'amount' => '45', 'reason' => 'Ujian minyak']);
+    check($ot['ok'] && $cm['ok'] && count($cs->list($su)) === 2 && count($cs->list($own, 'pending')) >= 2, 'staff submits OT + claim; owner sees all');
+    check($cs->act($su, $ot['id'], 'approve', '', '', '10')['ok'] === false && $cs->act($own, $ot['id'], 'approve')['ok'] === false && $cs->act($own, $ot['id'], 'approve', '', '', 'abc')['ok'] === false, 'OT approve needs RM, staff cannot approve');
+    check($cs->act($own, $ot['id'], 'approve', '', '', '16.50')['ok'] && (int) $cs->find($su, $ot['id'])['amount_sen'] === 1650, 'owner sets OT RM on approve');
+    check($cs->act($own, $cm['id'], 'reject')['ok'] === false && $cs->act($own, $cm['id'], 'reject', 'Tiada resit')['ok'] && $cs->find($su, $cm['id'])['status'] === 'rejected', 'claim reject needs reason');
+    check($cs->act($own, $ot['id'], 'paid', '', 'bank')['ok'] === false && $cs->act($own, $ot['id'], 'paid', '', 'cash')['ok'] && $cs->find($su, $ot['id'])['status'] === 'paid', 'pay approved OT');
+    check($cs->act($own, $ot['id'], 'delete')['ok'] === false && $cs->act($own, $cm['id'], 'delete', 'salah')['ok'] && $cs->find($su, $cm['id']) === null, 'paid not deletable, rejected soft-deleted');
+    check($cs->find($other, $ot['id']) === null && $cs->list($other) === [] && $cs->act($other, $ot['id'], 'cancel')['ok'] === false, 'other staff cannot see claims');
+    $cst = $cs->stats($own);
+    check($cst['ot_minutes'] >= 120 && $cst['paid_month_sen'] >= 1650, 'claim stats');
     staff_manage($db, $own, ['username' => 'zz_sp_satu', 'action' => 'disable']);
     check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 0, 'disable via access tab');
 } finally {

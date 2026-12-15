@@ -87,3 +87,7 @@ No new runtime files. Adds `sql/testing-purchase-cost.sql` (never run by the run
 ## V2.53 Nota invois runner update
 
 No new runtime files. Adds `sql/testing-purchase-note.sql` (never run by the runner): one nullable column `note VARCHAR(255)` on `fm_v2_purchase_invoices`. The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the column read-only. Order: stop cron, import the SQL via phpMyAdmin, reinstall the runner by hand and confirm `grep -c testing-purchase-note.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `bash ~/fixmobile-deploy/sync-php.sh --check`, `--apply`, restore cron.
+
+## V2.60 Overtime & claim staf runner update
+
+New public page `public/claim.php` (runner `public`, `entries` and `files` lists updated; it may be absent before its first deploy, never a link). Adds `sql/testing-staff-claims.sql` (`61aa63501d51c49de6f5cf2584bf828950e085d649eef6566c7292e439439e82`, never run by the runner): one table `fm_v2_claims` (OT and expense claims; no receipt upload yet, so no new runtime directory). The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the table read-only. Order: stop Cron, `git pull`, import the SQL in phpMyAdmin (after `testing-staff-profiles.sql`), reinstall the runner by hand, `--check`, `--apply`, restore Cron.
