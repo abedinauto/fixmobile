@@ -101,7 +101,10 @@ final class FmRepair
     /** Mod bayaran (sama seperti sistem lama dan POS). Kunci <= 10 aksara (lajur method VARCHAR(10)). */
     public const METHODS = ['cash' => 'Tunai', 'bankin' => 'Bank in', 'cash_tf' => 'Tunai & transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit', 'transfer' => 'Transfer', 'tng' => 'Touch N Go eWallet'];
     /** Kod lama dalam data sedia ada; hanya untuk paparan, tidak boleh dipilih lagi. */
-    public const METHODS_LEGACY = ['ewallet' => 'E-wallet', 'boost' => 'Boost', 'drawing' => 'Drawing'];
+    public const METHODS_LEGACY = ['ewallet' => 'E-wallet', 'boost' => 'Boost', 'drawing' => 'Drawing', 'voucher' => 'Voucher RM 10'];
+    /** V2.37 Voucher RM10: direkod sebagai satu baris bayaran (kaedah 'voucher') supaya baki, resit dan laporan guna data sedia ada. Sekali setiap tiket. */
+    public const VOUCHER_SEN = 1000;
+    public const VOUCHER_METHOD = 'voucher';
 
     public static function methodLabel(string $method): string
     {
@@ -886,6 +889,46 @@ final class FmRepair
             throw $e;
         }
         return ['ok' => true];
+    }
+
+    /**
+     * Guna voucher RM10 pada tiket: tolak RM10 (atau baki jika kurang) sebagai baris bayaran kaedah 'voucher'. Sekali sahaja setiap tiket;
+     * panggilan berulang tidak buat apa-apa (idempotent) supaya cubaan semula selepas ralat tidak gagal.
+     * @return array{ok:bool,error?:string,applied?:bool}
+     */
+    public function applyVoucher(array $user, int $id): array
+    {
+        fm_require($user, 'payment.create');
+        $this->db->beginTransaction();
+        try {
+            $this->lockRepair($user, $id);
+            $repair = $this->find($user, $id);
+            if ($repair === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+            }
+            if (in_array($repair['status'], ['cancelled', 'collected'], true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Voucher tidak boleh digunakan pada tiket ini.'];
+            }
+            $st = $this->db->prepare("SELECT 1 FROM fm_v2_repair_payments WHERE repair_id = ? AND type = 'payment' AND method = ? LIMIT 1");
+            $st->execute([$id, self::VOUCHER_METHOD]);
+            if ($st->fetchColumn()) {
+                $this->db->rollBack();
+                return ['ok' => true, 'applied' => false];
+            }
+            $balance = $this->summary($id)['balance_sen'];
+            if ($balance <= 0) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Tiada baki untuk voucher.'];
+            }
+            $this->insertPayment($id, 'payment', self::VOUCHER_METHOD, min(self::VOUCHER_SEN, $balance), null, 'Voucher RM 10', (int) $user['id']);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'applied' => true];
     }
 
     /** @param array<string,mixed> $rp */

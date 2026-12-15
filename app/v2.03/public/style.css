@@ -543,3 +543,11 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-paid-table tr{padding:8px 12px}.fm-paid-act{padding-top:6px!important}.fm-paid-act .btn{padding:6px 16px;margin:0 0 0 8px}
 }
 @media(max-width:800px){.fm-paid-table td[data-label="Pelanggan"]>span{text-align:right}}
+
+/* V2.37 Voucher RM10 */
+.fm-voucher-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0}.fm-voucher-row .muted{margin:0}
+.fm-voucher{display:inline-flex;align-items:center;gap:8px;margin:0;padding:5px 12px;border:1px dashed #5a4a0c;border-radius:9px;background:#1b1708;color:var(--yellow,#f5c518);font-size:13px;font-weight:700;cursor:pointer}
+.fm-voucher input{width:auto;min-height:0;margin:0;accent-color:#f5c518}.fm-voucher:has(input:checked){background:var(--yellow,#f5c518);color:#111;border-style:solid}
+.fm-repair .fm-payduo .fm-voucher{display:inline-flex;flex-direction:row;align-items:center;gap:6px;padding:3px 10px;font-size:12px;line-height:1.2;width:auto}
+.fm-repair .fm-payduo .fm-voucher input[type=checkbox]{width:15px;height:15px;min-height:0;padding:0;margin:0;flex:0 0 auto}
+.fm-repair .fm-payduo .fm-voucher-row{margin:0;min-height:26px}

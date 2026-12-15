@@ -693,6 +693,13 @@ final class FmRepairPages
         $open = !in_array($r['status'], FmRepair::FINAL, true);
         $sum = $d['summary'];
         $m = [self::class, 'm'];
+        $voucherUsed = false;
+        foreach ($d['payments'] as $px) {
+            if ($px['type'] === 'payment' && $px['method'] === FmRepair::VOUCHER_METHOD) $voucherUsed = true;
+        }
+        $voucherSen = min(FmRepair::VOUCHER_SEN, max(0, (int) $sum['balance_sen']));
+        $voucherBox = static fn (): string => '<label class="fm-voucher"><input type="checkbox" name="voucher" value="1" data-fm-voucher="' . $voucherSen . '"> Guna voucher RM ' . number_format($voucherSen / 100, 0) . '</label>';
+        $canVoucher = !$voucherUsed && $voucherSen > 0 && fm_can($user, 'payment.create');
         $head = '<section id="fm-repair-payment" class="panel fm-card fm-bill"><div class="fm-section-head"><h3>' . ($page ? 'Pembayaran' : 'Caj') . '</h3></div>';
         $html = '';
         $cashBlock = static fn (int $due): string => '<div class="fm-cash" data-fm-cash data-due="' . fe(number_format($due / 100, 2, '.', '')) . '" hidden><label>Wang diterima (RM)<input type="text" class="fm-cashin" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>'
@@ -750,7 +757,7 @@ final class FmRepairPages
                 $methods .= '<label class="fm-chip fm-meth"><input type="radio" name="method" value="' . fe($k) . '"' . ($k === 'cash' ? ' checked' : '') . '> ' . fe($label) . '</label>';
             }
             $html .= '<form method="post" action="repair.php" class="fm-settle">' . self::act('settle', $id) . self::hidden($csrf) . $bk
-                . ($bal > 0 ? '<p class="muted small">Kaedah bayaran</p><div class="fm-chips fm-methods">' . $methods . '</div>' . $cashBlock($bal) . '<label>Rujukan (pilihan)<input name="reference" maxlength="60"></label>' : '<input type="hidden" name="method" value="cash">')
+                . ($bal > 0 ? '<div class="fm-voucher-row"><span class="muted small">Kaedah bayaran</span>' . ($canVoucher ? $voucherBox() : '') . '</div><div class="fm-chips fm-methods">' . $methods . '</div>' . $cashBlock($bal) . '<label>Rujukan (pilihan)<input name="reference" maxlength="60"></label>' : '<input type="hidden" name="method" value="cash">')
                 . '<button type="submit" class="fm-big-btn">' . ($bal > 0 ? 'Bayar &amp; serah · ' . $m($bal) : ($r['status'] === 'rejected' ? 'Pulangkan kepada pelanggan' : 'Serah kepada pelanggan')) . '</button></form>'
                 . ($r['status'] === 'rejected' ? '<p class="muted small">Tak dapat dibaiki: set upah kepada caj semakan (atau RM0) dan refund deposit jika perlu sebelum pulangkan.</p>' : '');
         } elseif ($r['status'] !== 'cancelled' && $r['status'] !== 'collected' && $bal > 0 && fm_can($user, 'payment.create')) {
@@ -761,7 +768,7 @@ final class FmRepairPages
             $html .= '<form method="post" action="repair.php" class="fm-payform" id="fm-payform">' . self::act('payment', $id) . self::hidden($csrf) . $bk
                 . '<input type="hidden" name="type" value="payment">'
                 . '<label>Terima bayaran (RM)<input name="amount" inputmode="decimal" required value="' . fe(number_format($bal / 100, 2, '.', '')) . '"' . (!empty($d['focus_payment']) ? ' autofocus' : '') . '></label>'
-                . '<div class="fm-chips fm-methods">' . $chips . '</div>' . $cashBlock($bal)
+                . '<div class="fm-voucher-row"><span class="muted small">Kaedah bayaran</span>' . ($canVoucher ? $voucherBox() : '') . '</div><div class="fm-chips fm-methods">' . $chips . '</div>' . $cashBlock($bal)
                 . '<button type="submit" class="fm-big-btn">Terima &amp; simpan bayaran</button></form>';
         }
         if ($d['payments']) {

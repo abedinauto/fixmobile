@@ -533,3 +533,33 @@
     if (href && /^repair\.php\?id=\d+$/.test(href)) window.location.href = href;
   });
 })();
+
+// V2.37 Voucher RM10 (kotak tanda): tolak nilai voucher daripada amaun/baki yang ditunjuk; pelayan mengira sendiri semula.
+(function () {
+  var num = function (v) { var n = parseFloat(String(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
+  var boxes = document.querySelectorAll('input[data-fm-voucher]');
+  for (var i = 0; i < boxes.length; i++) (function (cb) {
+    var form = cb.closest('form');
+    if (!form) return;
+    var v = num(cb.getAttribute('data-fm-voucher')) / 100;
+    var cash = form.querySelector('[data-fm-cash]');
+    var cashIn = form.querySelector('.fm-cashin');
+    var amountIn = form.querySelector('input[name="amount"]');
+    var btn = form.querySelector('.fm-big-btn');
+    var base = cash ? num(cash.getAttribute('data-due')) : 0;
+    var box = document.querySelector('.fm-paybox b');
+    var boxBase = box ? box.textContent : '';
+    var fire = function (el) { if (el) el.dispatchEvent(new Event('input', { bubbles: true })); };
+    cb.addEventListener('change', function () {
+      var due = Math.max(0, base - (cb.checked ? v : 0));
+      if (cash) cash.setAttribute('data-due', due.toFixed(2));
+      if (amountIn) {
+        var cur = num(amountIn.value);
+        amountIn.value = (cb.checked ? Math.max(0, cur - v) : Math.min(base, cur + v)).toFixed(2);
+        fire(amountIn);
+      } else { fire(cashIn); }
+      if (btn && /RM [0-9.,]+$/.test(btn.textContent)) btn.textContent = btn.textContent.replace(/RM [0-9.,]+$/, 'RM ' + due.toFixed(2));
+      if (box) box.textContent = cb.checked ? 'RM ' + due.toFixed(2) : boxBase;
+    });
+  })(boxes[i]);
+})();
