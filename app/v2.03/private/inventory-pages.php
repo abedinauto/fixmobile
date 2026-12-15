@@ -178,12 +178,12 @@ final class FmInventoryPages
         $v=static function(array $src,string $k):string{ return fe(is_string($src[$k]??null)?$src[$k]:''); };
         $f=[]; foreach(['name','contact_name','phone','email','address'] as $k) $f[$k]=$v($old,$k);
         $add='<details class="panel fm-card"'.($error!==''?' open':'').'><summary><strong>+ Tambah supplier baru</strong></summary><form method="post" action="inventory.php">'.self::hidden($csrf).'<input type="hidden" name="do" value="supplier_create">'.self::supplierFields($f).'<button type="submit">Simpan Supplier</button></form></details>';
-        $html='<div class="row"><h2>Supplier ('.(int)$pg['total'].')</h2><a class="fm-back" href="inventory.php?view=purchase_new">Kembali ke Tambah Stok</a></div>'
+        $html='<div class="fm-supplier-page"><div class="row"><h2>Supplier ('.(int)$pg['total'].')</h2><a class="fm-back" href="inventory.php?view=purchase_new">Kembali ke Tambah Stok</a></div>'
             .($error!==''?'<p class="error" role="alert">'.fe($error).'</p>':'')
             .'<form method="get" action="inventory.php" class="panel fm-card" data-fm-auto><input type="hidden" name="view" value="supplier_new"><div class="fm-item-grid"><label class="fm-span2">Cari supplier<input type="search" name="sq" maxlength="80" placeholder="Nama, contact, telefon, emel atau alamat" value="'.fe($q).'"></label></div><button type="submit">Cari</button>'.($q!==''?' <a href="inventory.php?view=supplier_new">Reset</a>':'').'</form>'
             .'<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama supplier</th><th>Contact person</th><th>Telefon</th><th>Emel</th><th>Alamat</th><th>Tindakan</th></tr></thead><tbody>';
-        foreach($rows as $r) $html.='<tr><td>'.fe($r['name']).'</td><td>'.fe($r['contact_name']).'</td><td>'.fe($r['phone']).'</td><td>'.fe($r['email']).'</td><td>'.fe($r['address']).'</td><td><a href="inventory.php?view=supplier_edit&amp;sid='.(int)$r['id'].'">Ubah</a></td></tr>';
-        return $html.(!$rows?'<tr><td colspan="6">Tiada supplier'.($q!==''?' dijumpai':' berdaftar').'.</td></tr>':'').'</tbody></table></div><p class="muted small">Menukar nama tidak mengubah invois yang sudah direkodkan.</p>'.self::supplierPager($pg,$q).$add;
+        foreach($rows as $r) $html.='<tr><td>'.fe($r['name']).'</td><td>'.fe($r['contact_name']).'</td><td>'.fe($r['phone']).'</td><td>'.fe($r['email']).'</td><td class="fm-sup-addr" title="'.fe($r['address']).'">'.fe($r['address']).'</td><td><a href="inventory.php?view=supplier_edit&amp;sid='.(int)$r['id'].'">Ubah</a></td></tr>';
+        return $html.(!$rows?'<tr><td colspan="6">Tiada supplier'.($q!==''?' dijumpai':' berdaftar').'.</td></tr>':'').'</tbody></table></div><p class="muted small">Menukar nama tidak mengubah invois yang sudah direkodkan.</p>'.self::supplierPager($pg,$q).$add.'</div>';
     }
 
     private static function supplierPager(array $pg,string $q): string
