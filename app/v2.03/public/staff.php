@@ -83,6 +83,9 @@ function st_counter(array $branches, array $old = [], array $errors = []): strin
 
 function st_profile(array $p, string $tab, array $branches, array $old = [], array $errors = [], string $notice = '', string $message = ''): string {
     $tabs = fm_staff_sections();
+    // Akaun kaunter cawangan (nama "Kaunter <cawangan>"): hanya Maklumat peribadi, Kontak (daripada Tetapan) dan Akses.
+    $counter = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
+    if ($counter) $tabs = array_intersect_key($tabs, array_flip(['personal', 'contact', 'access']));
     $u = (string) $p['username'];
     $base = 'staff.php?u=' . rawurlencode($u);
     $h = '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><div class="fm-thead"><h2>' . fe($p['full_name'] ?? $u) . '</h2>'
@@ -104,6 +107,12 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     }
     if ($tab === 'documents') {
         return $h . '<section class="panel fm-card"><p class="muted">Muat naik dokumen (IC, sijil, kontrak) belum tersedia. Ia perlukan storan fail selamat di luar webroot dan akan dibina kemudian.</p></section>';
+    }
+    if ($counter && $tab === 'contact') {
+        $row = fn (string $l, string $t) => '<p><span class="muted">' . fe($l) . '</span><br><strong>' . fe($t !== '' ? $t : '-') . '</strong></p>';
+        return $h . '<section class="panel fm-card"><h3>Kontak &amp; alamat cawangan</h3>'
+            . $row('Cawangan', (string) $p['branch_name']) . $row('No. telefon', (string) ($p['branch_phone'] ?? '')) . $row('Alamat', (string) ($p['branch_address'] ?? ''))
+            . '<p class="muted small">Diambil daripada Tetapan cawangan. Ubah alamat dan telefon di Tetapan, bukan di sini.</p></section>';
     }
     $v = $old ?: [
         'full_name' => $p['full_name'] ?? '', 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
