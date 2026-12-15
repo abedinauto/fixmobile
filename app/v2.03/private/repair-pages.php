@@ -492,19 +492,17 @@ final class FmRepairPages
             . self::prow('Cawangan', fe($r['branch_name'])) . '</dl>';
         if ($kind === 'invoice') {
             $html = '<h2 class="fm-pr-need">RESIT INI DIPERLUKAN<br>UNTUK TUNTUTAN SEMULA</h2><p class="fm-pr-warnbox">SILA TANGGALKAN SIM CARD, MEMORY CARD DAN CASING. SEGALA KEHILANGAN DITANGGUNG SENDIRI</p>'
-                . self::pbrand($r, 'INVOIS SERVIS SMARTPHONE / PC') . $head . '<dl class="fm-pr-dl fm-pr-box">'
-                . self::prow('Nama', fe($r['customer_name']))
-                . self::prow('No. telefon', fe($r['customer_phone']))
-                . self::prow('Model telefon', fe($device) . ($r['serial_imei'] !== null ? '<br><small>IMEI ' . fe($r['serial_imei']) . '</small>' : ''))
-                . self::prow('Kerosakan', '<span class="pre">' . fe($r['issue']) . '</span>')
-                . ($r['package_name'] !== null ? self::prow('Pakej', fe($r['package_name'])) : '')
-                . self::prow('Catatan', fe($r['customer_note'] ?? '-'))
-                . self::prow('Status', fe(FmRepair::displayStatus($r) . (FmRepair::displayStatus($r) === 'Return' ? ' · ' . FmRepair::displayStatus(['status' => $r['status']]) : '')))
-                . self::prow('Kos repair', $m((int) $r['estimate_sen']))
-                . self::prow('Deposit', $m((int) $sum['paid_sen']))
-                . self::prow('Juruteknik', fe($r['tech_name'] ?? '-'))
-                . (!empty($r['due_at']) ? self::prow('Jangka siap', fe(date('d/m/Y H:i', strtotime((string) $r['due_at']) ?: 0))) : '')
-                . '</dl><section class="fm-pr-terms"><h2>PERINGATAN KERAS</h2><ol>';
+                . self::pbrand($r, 'INVOIS SERVIS SMARTPHONE / PC') . '<div class="fm-b-top"><div><span class="fm-b-lbl">NO. INVOIS</span><b class="fm-b-no">' . fe($r['ticket_no']) . '</b>'
+                . '<span class="fm-b-lbl">' . fe(date('d/m/Y', strtotime($created) ?: 0)) . ' · ' . fe(substr($created, 11, 5)) . ' · ' . fe($r['branch_name']) . '</span></div>'
+                . '<span class="fm-b-pill">' . fe(strtoupper(FmRepair::displayStatus($r))) . '</span></div>'
+                . '<div class="fm-b-box"><div><b>' . fe($r['customer_name']) . '</b> · ' . fe($r['customer_phone']) . '</div><div>' . fe($device) . ($r['serial_imei'] !== null ? ' · IMEI ' . fe($r['serial_imei']) : '') . '</div>'
+                . '<div>KEROSAKAN: ' . fe(trim((string) preg_replace('/\s+/', ' ', (string) $r['issue']))) . '</div>'
+                . ($r['package_name'] !== null ? '<small>PAKEJ: ' . fe($r['package_name']) . '</small>' : '')
+                . '<small>CATATAN: ' . fe($r['customer_note'] ?? '-') . '</small></div>'
+                . '<div class="fm-b-sum"><div><span>Kos repair</span><span>' . $m((int) $r['estimate_sen']) . '</span></div><div><span>Deposit</span><span>' . $m((int) $sum['paid_sen']) . '</span></div></div>'
+                . '<div class="fm-b-tech"><span>Juruteknik: <b>' . fe($r['tech_name'] ?? '-') . '</b></span>'
+                . (!empty($r['due_at']) ? '<span>Siap: <b>' . fe(date('d/m/Y H:i', strtotime((string) $r['due_at']) ?: 0)) . '</b></span>' : '') . '</div>'
+                . '<section class="fm-pr-terms"><h2>PERINGATAN KERAS</h2><ol>';
             foreach (self::TERMS as $t) {
                 $html .= '<li>' . fe($t) . '</li>';
             }
