@@ -727,7 +727,7 @@ final class FmInventoryPages
         if (!$rows) {
             return $html . '<p class="muted">' . ($filtered ? 'Tiada pindahan sepadan.' : 'Tiada pindahan.') . '</p>';
         }
-        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-tr-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Kod · Item</th><th>Nota / tiket</th><th>Diminta oleh</th><th>Status</th><th></th></tr></thead><tbody>';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-tr-list"><thead><tr><th>No.</th><th>Dari</th><th>Ke</th><th>Kod · Item</th><th>Nota / tiket</th><th>Diminta oleh</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
         foreach ($rows as $t) {
             $acts = FmTransfers::actions($user, $t);
             $todo = in_array('ship', $acts, true) ? 'Hantar / Tolak' : (in_array('receive', $acts, true) ? 'Sahkan terima' : '');
@@ -737,7 +737,8 @@ final class FmInventoryPages
                 . '<td data-label="Item">' . (int) $t['line_count'] . ' item · ' . (int) $t['units'] . ' unit' . ($names !== '' ? '<span class="muted small">' . fe(mb_strimwidth($names, 0, 90, '…')) . '</span>' : '') . '</td>'
                 . '<td data-label="Nota">' . (($t['note'] ?? '') !== '' ? fe(mb_strimwidth((string) $t['note'], 0, 90, '…')) : '<span class="muted">–</span>') . '</td>'
                 . '<td data-label="Diminta oleh">' . fe($t['requested_name']) . '</td><td data-label="Status">' . self::tstatus((string) $t['status']) . ((int) $t['diff_lines'] > 0 ? ' <span class="fm-pill fm-bad">Beza</span>' : '') . '</td>'
-                . '<td>' . ($todo !== '' ? '<a class="btn" href="inventory.php?transfer=' . (int) $t['id'] . '">' . fe($todo) . '</a>' : '') . '</td></tr>';
+                . '<td class="fm-stock-acts"><a class="fm-act" href="inventory.php?transfer=' . (int) $t['id'] . '" title="Lihat butiran" aria-label="Lihat butiran"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.5"/></svg></a>'
+                . ($todo !== '' ? '<a class="fm-act" href="inventory.php?transfer=' . (int) $t['id'] . '" title="' . fe($todo) . '" aria-label="' . fe($todo) . '">' . (in_array('ship', $acts, true) ? '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M18 2 9 11M18 2l-6 16-3-7-7-3z"/></svg>' : '&#10003;') . '</a>' : '') . '</td></tr>';
         }
         $html .= '</tbody></table></div>';
         $keep = array_filter(['view' => 'transfers', 'q' => $q, 'status' => $status ?? '', 'branch' => $branch > 0 ? (string) $branch : ''], static fn ($v) => $v !== '');
