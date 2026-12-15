@@ -18,8 +18,8 @@ function cl_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['claim.php', 'Menunggu'], 'approved' => ['claim.php?status=approved', 'Untuk dibayar'], 'all' => ['claim.php?status=all', 'Semua']]
         : ['mine' => ['claim.php', 'Permohonan saya'], 'ot' => ['claim.php?new=ot', 'Overtime'], 'claim' => ['claim.php?new=claim', 'Claim perbelanjaan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.60-claim"><script src="fm.js?v=2.60-claim" defer></script></head><body>
-<?php fm_shell_start($u, 'claim', 'Overtime & claim / ' . $title); ?><div class="fm-repair fm-inv fm-adv"><nav class="fm-rtabs" aria-label="Overtime & claim"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.63-claim-fit"><script src="fm.js?v=2.63-claim-fit" defer></script></head><body>
+<?php fm_shell_start($u, 'claim', 'Overtime & claim / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-claim"><nav class="fm-rtabs" aria-label="Overtime & claim"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
 function cl_detail_text(array $r): string {
@@ -56,7 +56,7 @@ function cl_table(array $rows, bool $owner, string $back = 'claim.php'): string 
         $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '"><td><a class="fm-tno" href="claim.php?id=' . (int) $r['id'] . '">' . fe(FmClaims::no($r)) . '</a></td>'
             . ($owner ? '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>' : '')
             . '<td>' . cl_kind((string) $r['category']) . '</td><td>' . fe(date('d/m/Y', strtotime((string) $r['claim_date']))) . '</td><td>' . cl_detail_text($r) . '</td>'
-            . '<td><strong>' . ($r['amount_sen'] === null ? '<span class="muted">Ditetapkan owner</span>' : cl_rm($r['amount_sen'])) . '</strong></td><td>' . cl_pill((string) $r['status']) . '</td>'
+            . '<td><strong>' . ($r['amount_sen'] === null ? '<span class="muted">Belum diisi</span>' : cl_rm($r['amount_sen'])) . '</strong></td><td>' . cl_pill((string) $r['status']) . '</td>'
             . '<td>' . ($owner ? cl_actions($r, $back) : '<a class="btn ghost" href="claim.php?id=' . (int) $r['id'] . '">Buka</a>') . '</td></tr>';
     }
     $h .= '</tbody></table></div>';
