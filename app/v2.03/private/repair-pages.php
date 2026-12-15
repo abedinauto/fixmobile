@@ -465,7 +465,7 @@ final class FmRepairPages
 
     private static function pbrand(array $r, string $title): string
     {
-        return '<header class="fm-pr-brand"><b>FIX MOBILE</b><span>SALE &amp; SERVICES</span><span>' . fe(strtoupper((string) $r['branch_name'])) . '</span></header>'
+        return '<header class="fm-pr-brand"><b>FIX MOBILE</b><span>SALE &amp; SERVICES</span><span>' . fe(strtoupper((string) $r['branch_name'])) . '</span>' . fm_receipt_address_html((int) $r['branch_id']) . '</header>'
             . '<h1 class="fm-pr-title">' . fe($title) . '</h1>';
     }
 
