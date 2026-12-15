@@ -27,11 +27,11 @@ grep -Eiq '^[[:space:]]*AuthType[[:space:]]+Basic[[:space:]]*$' "$dest/.htaccess
 grep -Eiq '^[[:space:]]*Require[[:space:]]+valid-user[[:space:]]*$' "$dest/.htaccess" || stop 'missing Require valid-user'
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php style.css fm.js)
-entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php)
-# repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2) and pos.php (V2.17) may be absent before their first deploy, but never a link.
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php style.css fm.js)
+entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php)
+# repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2), pos.php (V2.17) and claim.php (V2.60) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -72,13 +72,23 @@ expected_partwarranty_sql=$(printf '%s\n' "$expected_supplier_sql" "2eaca187847a
 expected_branchprofile_sql=$(printf '%s\n' "$expected_partwarranty_sql" "2276ad2b7ce2f9143eb4096bffa6a0fe2921b1a809278d7981f667642ea47975  testing-branch-profile.sql" | sort -k2)
 expected_purchasecost_sql=$(printf '%s\n' "$expected_branchprofile_sql" "4221bdb58760d12e99f21e63952a1f2c9a1a5f042f859c2561013f19c0bdaf3d  testing-purchase-cost.sql" | sort -k2)
 expected_purchasenote_sql=$(printf '%s\n' "$expected_purchasecost_sql" "7c704ccdc62527c10e6dda893a474b97ae61f1ce19816b82823ab41215c43473  testing-purchase-note.sql" | sort -k2)
+expected_claims_sql=$(printf '%s\n' "$expected_purchasenote_sql" "61aa63501d51c49de6f5cf2584bf828950e085d649eef6566c7292e439439e82  testing-staff-claims.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
 branchprofile_schema=0
 purchasecost_schema=0
 purchasenote_schema=0
-if [[ "$actual_sql" == "$expected_purchasenote_sql" ]]; then
+claims_schema=0
+if [[ "$actual_sql" == "$expected_claims_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+  purchasenote_schema=1
+  claims_schema=1
+elif [[ "$actual_sql" == "$expected_purchasenote_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -128,7 +138,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -163,6 +173,10 @@ fi
 # Invoice note column must already be applied manually; validate without modifying data.
 if (( purchasenote_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT note FROM fm_v2_purchase_invoices LIMIT 0"); echo "PURCHASE NOTE DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"PURCHASE NOTE DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Overtime & claim table must already be applied manually; validate without modifying data.
+if (( claims_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,category,claim_date,start_time,end_time,minutes,amount_sen,reason,location,pay_method,status,decided_by,decided_at,decision_note,paid_by,paid_at,created_at FROM fm_v2_claims LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_claims\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); echo "CLAIMS DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CLAIMS DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

@@ -623,3 +623,19 @@
     sum.addEventListener('click', function (e) { e.preventDefault(); d.showModal(); });
   })(dets[i]);
 })();
+
+// V2.60 Overtime: total minit dikira dari masa mula/tamat. Pelayan tetap kira semula semasa hantar.
+(function () {
+  var s = document.querySelector('[data-cl="start"]');
+  var e = document.querySelector('[data-cl="end"]');
+  var o = document.querySelector('[data-cl="out"]');
+  if (!s || !e || !o) return;
+  function mins(v) { var m = /^(\d\d):(\d\d)$/.exec(v); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null; }
+  function upd() {
+    var a = mins(s.value), b = mins(e.value);
+    if (a === null || b === null) { o.textContent = '-'; return; }
+    var d = b - a;
+    o.textContent = d > 0 && d <= 960 ? d + ' minit (' + Math.floor(d / 60) + 'j ' + (d % 60) + 'm)' : 'Masa tamat mesti selepas masa mula (maksimum 16 jam)';
+  }
+  s.addEventListener('input', upd); e.addEventListener('input', upd); upd();
+})();
