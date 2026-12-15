@@ -231,7 +231,7 @@ final class FmStaffProfiles
     public function find(array $actor, string $username): ?array
     {
         if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
-        $q = $this->db->prepare("SELECT u.id, u.username, u.role, u.active, u.branch_id, b.name AS branch_name, p.*,
+        $q = $this->db->prepare("SELECT u.id, u.username, u.role, u.active, u.branch_id, b.name AS branch_name, b.address AS branch_address, b.phone AS branch_phone, p.*,
                 (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS tickets_month,
                 (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.status NOT IN ('collected','cancelled')) AS tickets_active
             FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id LEFT JOIN fm_v2_staff_profiles p ON p.user_id = u.id
