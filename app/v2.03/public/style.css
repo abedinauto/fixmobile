@@ -752,3 +752,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-claim dl dd{min-width:0}
 .fm-rc-img{max-width:100%;width:auto;height:auto;max-height:70vh;object-fit:contain}
 .fm-claim .fm-table-wrap{overflow-x:auto;max-width:100%}
+/* V2.58 Butang penapis status Tiket aktif berwarna ikut lencana status (+ Refund) */
+.fm-repair .fm-filter a.fm-st-f{border-color:var(--sf-bd);color:var(--sf-fg);background:transparent}.fm-repair .fm-filter a.fm-st-f span{background:var(--sf-bg);color:var(--sf-fg)}.fm-repair .fm-filter a.fm-st-f.is-on{background:var(--sf-bg);color:var(--sf-fg);border-color:var(--sf-fg);box-shadow:0 0 10px var(--sf-bg)}
+.fm-st-pending{--sf-bg:#3d3420;--sf-fg:#ecd08a;--sf-bd:#5c4c26}.fm-st-repair{--sf-bg:#2c2f45;--sf-fg:#c3c7f2;--sf-bd:#454a6e}.fm-st-complete{--sf-bg:#21392e;--sf-fg:#9fdcbc;--sf-bd:#35604b}.fm-st-reject{--sf-bg:#4a2f14;--sf-fg:#ffc58a;--sf-bd:#6e4721}.fm-st-return{--sf-bg:#523c5f;--sf-fg:#e8c9f5;--sf-bd:#745486}.fm-st-refund{--sf-bg:#1f3f4a;--sf-fg:#9fdcec;--sf-bd:#31606f}.fm-st-lewat{--sf-bg:#4a2727;--sf-fg:#f2a7a7;--sf-bd:#703b3b}
