@@ -700,3 +700,13 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-rosak-br{min-width:0}.fm-rosak-br>summary{display:inline-block;cursor:pointer;list-style:none;padding:3px 12px;font-size:12px}.fm-rosak-br>summary::-webkit-details-marker{display:none}
 @media(max-width:700px){.fm-rosak-brhead{grid-template-columns:1fr auto}.fm-rosak-brhead .small{grid-column:1/-1}}
 @media(min-width:900px){.fm-rosak-page .fm-rosak-br{margin:0}.fm-rosak-page .fm-rosak-br>summary{height:24px;line-height:16px;padding:3px 12px;border-radius:9px}}
+
+/* V2.52 Supplier muat satu skrin (komputer >=900px, hanya .fm-supplier-page): carian ringkas, baris satu garisan, alamat dipotong (penuh pada title) */
+.fm-sup-addr{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(min-width:900px){
+.fm-supplier-page .row{margin:0 0 6px}.fm-supplier-page h2{font-size:22px;margin:0}
+.fm-supplier-page form.fm-card[data-fm-auto]{display:flex;align-items:flex-end;gap:10px;padding:8px 12px;margin:0 0 8px;border-radius:12px}.fm-supplier-page form.fm-card[data-fm-auto] .fm-item-grid{display:block;flex:1;max-width:520px}.fm-supplier-page form.fm-card[data-fm-auto] label{margin:0;font-size:11px;color:var(--muted)}.fm-supplier-page form.fm-card[data-fm-auto] input:not([type=hidden]){height:32px;padding:4px 10px;font-size:13px;margin-top:2px}.fm-supplier-page form.fm-card[data-fm-auto]>button,.fm-supplier-page form.fm-card[data-fm-auto]>a{height:32px;padding:0 14px;margin:0;font-size:13px;display:inline-flex;align-items:center;width:auto}
+.fm-supplier-page .fm-table-wrap{margin:0}.fm-supplier-page .fm-list th{padding:6px 10px;font-size:10px}.fm-supplier-page .fm-list td{padding:2px 10px;font-size:13px;line-height:1.25;white-space:nowrap}.fm-supplier-page .fm-list td.fm-sup-addr{white-space:nowrap}
+.fm-supplier-page>p.muted.small{margin:4px 0;font-size:11px}.fm-supplier-page .fm-pager{margin:4px 0;gap:10px}.fm-supplier-page .fm-pager .btn{padding:4px 12px;font-size:12px;height:28px}
+.fm-supplier-page>details.fm-card{padding:6px 14px;margin-top:4px;border-radius:12px}
+}
