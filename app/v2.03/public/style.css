@@ -643,3 +643,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-geng>ol li{white-space:nowrap}.fm-geng-row{justify-content:center;margin-top:3px}
 .fm-vch-top span{font-size:68px;letter-spacing:-3px;line-height:.95}.fm-vch-top b{align-self:center}
 .fm-geng-row{justify-content:flex-start;gap:6px;align-items:center}.fm-geng-row .fm-geng-qr{width:18mm;height:18mm}.fm-geng-row ol{margin:0;padding-left:13px;font-size:8.8px;line-height:1.35;white-space:nowrap}
+.fm-vch-top span{font-size:60px;letter-spacing:-2px}.fm-vch-top{gap:4px}
