@@ -103,3 +103,7 @@ The owner removed cPanel Directory Privacy on `dev.fixmobile.my` (iPhone kept pr
 The unauthenticated access check now accepts: `index.php` (login) 200/301/302/303/401/403; every other entry point 301/302/303/401/403/405 (a 200 without a session still stops the deploy). It runs before and after deploy, on `https://dev.fixmobile.my` and `https://fixmobile.my/dev-fixmobile`.
 
 Runner change only (no SQL, no new public files). Order: stop Cron, `git pull`, reinstall the runner by hand, `bash ~/fixmobile-deploy/sync-php.sh --check`, `bash ~/fixmobile-deploy/sync-php.sh --apply`, restore Cron.
+
+## V2.80 Opay cashier (Juruwang)
+
+No new runtime files. Adds `sql/testing-sale-cashier.sql` (never run by the runner): one nullable column `fm_v2_sales.cashier_id` (NULL = the cashier is `created_by`). The runner accepts exactly the previous reviewed SQL set plus this file (new hash line `expected_cashier_sql`) and runs a read-only `SELECT cashier_id FROM fm_v2_sales LIMIT 0` preflight (`SALE CASHIER DB PREFLIGHT OK`). Until the SQL is imported and the runner reinstalled, the cron run stops. Order: stop Cron, `git pull`, import the SQL in phpMyAdmin, reinstall the runner by hand, check `grep -c testing-sale-cashier.sql ~/fixmobile-deploy/sync-php.sh` prints 1, `bash ~/fixmobile-deploy/sync-php.sh --check`, `bash ~/fixmobile-deploy/sync-php.sh --apply`, restore Cron.

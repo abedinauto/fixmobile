@@ -91,6 +91,15 @@ $rec1 = FmPosPages::receipt($s, $pos->items($r['id']), $pos->payments($r['id']))
 check('resit: IMEI & waranti', str_contains($rec1, '861234567890123') && str_contains($rec1, 'Waranti 6 bulan +12 bulan'));
     $partItem = $part($B1, 'ZZ-ALAT', 'ZZ Alat Ganti LCD', 'part', 8000, 4);
 check('katalog Opay tidak papar kategori alat ganti', !in_array($partItem, array_map('intval', array_column($pos->catalog($a, $B1, 'ZZ', 1)['rows'], 'id')), true) && $pos->catalog($a, $B1, 'ZZ Alat', 1)['total'] === 0);
+$pcs = $part($B1, 'ZZ-CASHIER', 'ZZ Juruwang Item', 'accessory', 1000, 5);
+$cl = $pos->cashiers($a, $B1);
+check('juruwang: senarai ada staf cawangan sendiri, bukan cawangan lain', isset($cl[$a['id']], $cl[$adm['id']]) && !isset($cl[$b['id']]));
+$rc = $pos->checkout($a, $B1, [$pcs => 1], ['cashier_id' => (string) $adm['id'], 'method' => 'cash'] + $base);
+check('juruwang pilihan disimpan, tetap direkod oleh staf semasa', $rc['ok'] && (int) $pos->find($a, $rc['id'])['cashier_id'] === (int) $adm['id'] && (int) $pos->find($a, $rc['id'])['created_by'] === (int) $a['id'] && $pos->find($a, $rc['id'])['cashier'] === 'zz_pos_admina');
+$rd = $pos->checkout($a, $B1, [$pcs => 1], ['method' => 'cash'] + $base);
+check('juruwang lalai = pengguna semasa', $rd['ok'] && (int) $pos->find($a, $rd['id'])['cashier_id'] === (int) $a['id']);
+check('juruwang cawangan lain ditolak', !$pos->checkout($a, $B1, [$pcs => 1], ['cashier_id' => (string) $b['id'], 'method' => 'cash'] + $base)['ok']);
+check('borang Bayaran: dropdown Juruwang, tiada medan terminal/rujukan', (function () use ($a, $B1, $crow, $cl): bool { $h = FmPosPages::sell($a, [['id' => $B1, 'name' => 'ZZ Pos A']], $B1, '', $crow, [['id' => 1, 'sku' => 'S', 'name' => 'X', 'category' => 'accessory', 'price_sen' => 100, 'cost_sen' => 50, 'qty' => 1, 'available' => 3]], 'tok', [], '', '', 1, 1, 2, 'grid', $cl); return str_contains($h, 'name="cashier_id"') && str_contains($h, 'selected') && !str_contains($h, 'name="reference"') && !str_contains($h, 'Terminal'); })());
 $pp = $part($B1, 'ZZ-PRICE', 'ZZ Harga Ubah', 'accessory', 3000, 5);
 $rp = $pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => '12.50'], 'method' => 'cash'] + $base);
 check('harga ubahan oleh admin disimpan (RM12.50)', $rp['ok'] && (int) $pos->find($adm, $rp['id'])['total_sen'] === 1250 && (int) $pos->items($rp['id'])[0]['unit_price_sen'] === 1250);
