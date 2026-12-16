@@ -874,3 +874,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media(min-width:551px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(min-width:551px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:550px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* V2.84 Opay Senarai jualan: lajur Tindakan (Lihat resit, Return) */
+.fm-sale-acts{white-space:nowrap;text-align:right}.fm-sale-acts a.btn{padding:4px 10px;font-size:12px;min-height:0;margin-left:4px}
+.fm-list td.nowrap{white-space:nowrap}.fm-sp-filter .fm-paid-q{flex:2 1 220px;max-width:none}
