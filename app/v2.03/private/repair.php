@@ -1556,13 +1556,24 @@ final class FmRepair
      * Tiket aktif untuk papan (bukan collected/cancelled). $mine = hanya tiket juruteknik ini.
      * @return list<array<string,mixed>>
      */
-    public function board(array $user, bool $mine): array
+    public function board(array $user, bool $mine, string $q = '', int $branch = 0): array
     {
         fm_require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
         if ($mine) {
             $where .= ' AND r.assigned_to = ?';
             $params[] = (int) $user['id'];
+        }
+        // V2.68 carian no tiket / nama / telefon dan cawangan (skop cawangan pengguna tetap dikenakan di atas).
+        $q = trim(mb_substr($q, 0, 60));
+        if ($q !== '') {
+            $like = '%' . addcslashes($q, '\\%_') . '%';
+            $where .= ' AND (r.ticket_no LIKE ? OR r.customer_name LIKE ? OR r.customer_phone LIKE ?)';
+            array_push($params, $like, $like, $like);
+        }
+        if ($branch > 0) {
+            $where .= ' AND r.branch_id = ?';
+            $params[] = $branch;
         }
         $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
                 COALESCE((SELECT SUM(rp.qty) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS part_qty,

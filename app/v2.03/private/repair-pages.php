@@ -258,7 +258,7 @@ final class FmRepairPages
 
     public const BOARD_PER_PAGE = 10;
 
-    public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = '', string $date = '', int $page = 1): string
+    public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = '', string $date = '', int $page = 1, string $q = '', int $branch = 0, array $branches = []): string
     {
         $back = $mine ? 'mine' : 'board';
         $view = $mine ? 'mine' : 'board';
@@ -267,16 +267,25 @@ final class FmRepairPages
         if ($date !== '') {
             $rows = array_values(array_filter($rows, static fn (array $r): bool => (string) ($r['created_date'] ?? '') === $date));
         }
-        $base = 'repair.php?view=' . $view . ($date !== '' ? '&d=' . $date : '');
+        $q = trim(mb_substr($q, 0, 60));
+        $extra = ($date !== '' ? ['d' => $date] : []) + ($q !== '' ? ['q' => $q] : []) + ($branch > 0 ? ['branch' => (string) $branch] : []);
+        $base = 'repair.php?view=' . $view . ($extra ? '&' . http_build_query($extra) : '');
         $html = '<div class="row"><h2>' . ($mine ? 'Tiket saya' : 'Tiket aktif') . '</h2>'
             . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Invois</a>' : '') . '</div>';
         // V2.58 Penapis kumpulan status dengan bilangan, berwarna ikut lencana status. Semua/status/Lewat = tiket aktif sahaja;
         // Refund = mana-mana tiket (termasuk sudah diambil/dibatalkan) yang ada rekod refund.
         $activeRows = array_values(array_filter($rows, static fn (array $r): bool => !in_array($r['status'], FmRepair::FINAL, true)));
         $refundRows = array_values(array_filter($rows, static fn (array $r): bool => !empty($r['has_refund'])));
-        $html .= '<form method="get" action="repair.php" class="fm-board-date" data-fm-auto><input type="hidden" name="view" value="' . $view . '">' . ($group !== '' ? '<input type="hidden" name="g" value="' . fe($group) . '">' : '')
-            . '<label>Tarikh diterima<input type="date" name="d" value="' . fe($date) . '" max="' . date('Y-m-d') . '"></label><button type="submit" class="ghost">Tapis</button>'
-            . ($date !== '' ? ' <a class="btn ghost" href="repair.php?view=' . $view . ($group !== '' ? '&amp;g=' . rawurlencode($group) : '') . '">Reset</a>' : '') . '</form>';
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $bb) {
+            $bo .= '<option value="' . (int) $bb['id'] . '"' . ((int) $bb['id'] === $branch ? ' selected' : '') . '>' . fe((string) $bb['name']) . '</option>';
+        }
+        $filtered = $date !== '' || $q !== '' || $branch > 0;
+        $html .= '<form method="get" action="repair.php" class="panel fm-card fm-paid-filter fm-sp-filter fm-board-filter" data-fm-auto><input type="hidden" name="view" value="' . $view . '">' . ($group !== '' ? '<input type="hidden" name="g" value="' . fe($group) . '">' : '')
+            . '<div class="fm-paid-grid"><label class="fm-paid-q">Cari no tiket, nama atau telefon<input type="search" name="q" maxlength="60" value="' . fe($q) . '"></label>'
+            . (count($branches) > 1 ? '<label>Cawangan<select name="branch">' . $bo . '</select></label>' : '')
+            . '<label>Tarikh diterima<input type="date" name="d" value="' . fe($date) . '" max="' . date('Y-m-d') . '"></label></div>'
+            . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . ($group !== '' ? '&amp;g=' . rawurlencode($group) : '') . '">Reset</a>' : '') . '</form>';
         $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($activeRows) . '</span></a>';
         $late = count(array_filter($activeRows, static fn (array $r): bool => !empty($r['late'])));
         $group = ['Baru'=>'Pending', 'Sedang dibaiki'=>'Repair', 'Tunggu part'=>'Pending', 'Siap'=>'Complete'][$group] ?? $group;
@@ -319,7 +328,7 @@ final class FmRepairPages
                 . '<td>' . self::due($r) . '</td>'
                 . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';
         }
-        $keepPg = ['view' => $view] + ($group !== '' ? ['g' => $group] : []) + ($date !== '' ? ['d' => $date] : []);
+        $keepPg = ['view' => $view] + ($group !== '' ? ['g' => $group] : []) + $extra;
         return $html . '</tbody></table></div>' . $dialogs . self::roundPager($page, $pages, $totalRows, 'tiket', static fn (int $n): string => 'repair.php?' . http_build_query($keepPg + ['pg' => $n]));
     }
 
