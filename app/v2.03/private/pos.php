@@ -104,10 +104,10 @@ final class FmPos
         return (new FmTransfers($this->db))->request($user, (int) $s['branch_id'], $branch, [(int) $s['id'] => $qty], 'Opay' . ($note !== '' ? ': ' . $note : ''));
     }
 
-    /** V2.77 harga jualan boleh diubah (kebenaran pos.discount): baris troli ikut harga dari [part_id => sen]. */
+    /** V2.77/V2.81 harga jualan boleh diubah oleh sesiapa yang boleh jual (juga staf/jurujual); potongan jumlah kekal pos.discount. */
     public static function canSetPrice(array $user): bool
     {
-        return fm_can($user, 'pos.discount');
+        return fm_can($user, 'pos.sell');
     }
 
     /**

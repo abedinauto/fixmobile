@@ -105,7 +105,7 @@ $rp = $pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => '12.50'], 'meth
 check('harga ubahan oleh admin disimpan (RM12.50)', $rp['ok'] && (int) $pos->find($adm, $rp['id'])['total_sen'] === 1250 && (int) $pos->items($rp['id'])[0]['unit_price_sen'] === 1250);
 check('harga ubahan tidak sah ditolak', !$pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => 'abc'], 'method' => 'cash'] + $base)['ok']);
 $rs = $pos->checkout($a, $B1, [$pp => 1], ['uprice' => [$pp => '1.00'], 'method' => 'cash'] + $base);
-check('staff tidak boleh ubah harga (harga asal digunakan)', $rs['ok'] && (int) $pos->find($a, $rs['id'])['total_sen'] === 3000);
+check('staff (jurujual) boleh ubah harga item', $rs['ok'] && (int) $pos->find($a, $rs['id'])['total_sen'] === 100);
 check('applyPrices menggantikan harga baris', FmPos::applyPrices([['id' => 7, 'price_sen' => 100, 'qty' => 1]], [7 => 250])[0]['price_sen'] === 250);
 } finally {
     $cleanup();
