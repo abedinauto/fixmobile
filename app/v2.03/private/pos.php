@@ -404,10 +404,27 @@ final class FmPos
     }
 
     /**
-     * Refund penuh (admin/owner): stok dipulangkan, bayaran balik direkod, sebab wajib.
+     * V2.92 Unit yang direfund: "Ganti stok" = Ya pulang ke stok jualan; Tidak (lalai) terus masuk Stok Rosak cawangan itu (defect_qty).
+     * Jejak pergerakan Rosak: Refund Opay +qty kemudian Tanda rosak -qty (stok tersedia tidak berubah).
+     */
+    private function returnUnits(int $partId, int $qty, string $saleNo, int $userId, bool $restock): void
+    {
+        $mv = $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)');
+        if ($restock) {
+            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([$qty, $partId]);
+            $mv->execute([$partId, $qty, 'sale_refund', $saleNo, $userId]);
+            return;
+        }
+        $this->db->prepare('UPDATE fm_v2_parts SET defect_qty = defect_qty + ? WHERE id = ?')->execute([$qty, $partId]);
+        $mv->execute([$partId, $qty, 'sale_refund', $saleNo, $userId]);
+        $mv->execute([$partId, -$qty, 'defect', 'Refund ' . $saleNo, $userId]);
+    }
+
+    /**
+     * Refund penuh (admin/owner): unit masuk Stok Rosak, bayaran balik direkod, sebab wajib.
      * @return array{ok:bool,error?:string}
      */
-    public function refund(array $user, int $id, string $reason, string $method): array
+    public function refund(array $user, int $id, string $reason, string $method, bool $restock = false): array
     {
         fm_require($user, 'pos.refund');
         $reason = trim($reason);
@@ -436,10 +453,8 @@ final class FmPos
                 if ($left <= 0) {
                     continue;
                 }
-                $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([$left, (int) $it['part_id']]);
                 $this->db->prepare('UPDATE fm_v2_sale_items SET refunded_qty = qty WHERE id = ?')->execute([(int) $it['id']]);
-                $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
-                    ->execute([(int) $it['part_id'], $left, 'sale_refund', (string) $s['sale_no'], (int) $user['id']]);
+                $this->returnUnits((int) $it['part_id'], $left, (string) $s['sale_no'], (int) $user['id'], $restock);
             }
             $pr = $this->db->prepare("SELECT COALESCE(SUM(amount_sen), 0) FROM fm_v2_sale_payments WHERE sale_id = ? AND type = 'refund'");
             $pr->execute([$id]);
@@ -462,7 +477,7 @@ final class FmPos
      * Bila semua unit sudah dipulangkan, jualan jadi "refunded".
      * @return array{ok:bool,error?:string,amount_sen?:int,done?:bool}
      */
-    public function refundItem(array $user, int $saleId, int $itemId, int $qty, string $reason, string $method): array
+    public function refundItem(array $user, int $saleId, int $itemId, int $qty, string $reason, string $method, bool $restock = false): array
     {
         fm_require($user, 'pos.refund');
         $reason = trim($reason);
@@ -524,9 +539,7 @@ final class FmPos
             $amount = $allDone ? max(0, (int) $s['total_sen'] - $already) : (int) round($gross * (int) $s['total_sen'] / $subtotal);
             $amount = min($amount, max(0, (int) $s['total_sen'] - $already));
             $this->db->prepare('UPDATE fm_v2_sale_items SET refunded_qty = refunded_qty + ? WHERE id = ?')->execute([$qty, $itemId]);
-            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([$qty, (int) $it['part_id']]);
-            $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
-                ->execute([(int) $it['part_id'], $qty, 'sale_refund', (string) $s['sale_no'], (int) $user['id']]);
+            $this->returnUnits((int) $it['part_id'], $qty, (string) $s['sale_no'], (int) $user['id'], $restock);
             if ($amount > 0) {
                 $this->db->prepare('INSERT INTO fm_v2_sale_payments (sale_id, type, method, amount_sen, reference, created_by) VALUES (?, ?, ?, ?, ?, ?)')
                     ->execute([$saleId, 'refund', $method, $amount, mb_substr($reason, 0, 60), (int) $user['id']]);
@@ -764,7 +777,7 @@ final class FmPosPages
             $mDef = isset(FmPos::METHODS[(string) ($r['method'] ?? '')]) ? (string) $r['method'] : 'cash';
             $h .= '<form method="post" action="pos.php" class="fm-sale-refund-form"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund_item"><input type="hidden" name="id" value="' . $id . '">'
                 . '<div class="fm-sale-refund"><label>Kaedah bayar balik<select name="method">' . self::opts(FmPos::METHODS, $mDef) . '</select></label>'
-                . '<label>Sebab refund<input name="reason" maxlength="255" required placeholder="Contoh: rosak / salah item"></label></div>';
+                . '<label>Sebab refund<input name="reason" maxlength="255" required placeholder="Contoh: rosak / salah item"></label>' . '<label>Ganti stok<select name="restock"><option value="0">Tidak (masuk Stok Rosak)</option><option value="1">Ya (pulang ke stok jualan)</option></select></label></div>';
         }
         $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Kod</th><th>Nama</th><th>Qty</th><th>Waranti</th><th>RM/pc</th><th>Jumlah</th>' . ($can ? '<th>Refund</th>' : '') . '</tr></thead><tbody>';
         foreach ($r['items'] ?? [] as $it) {
@@ -827,7 +840,7 @@ final class FmPosPages
         }
         if ($s['status'] === 'paid' && fm_can($user, 'pos.refund')) {
             $h .= '<details id="fm-return"' . ($openReturn ? ' open' : '') . '><summary>Refund jualan</summary><form method="post" action="pos.php" class="inline"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund"><input type="hidden" name="id" value="' . $id . '">'
-                . '<label>Kaedah<select name="method">' . self::opts(FmPos::METHODS, 'cash') . '</select></label><label class="grow">Sebab<input name="reason" maxlength="255" required></label>'
+                . '<label>Kaedah<select name="method">' . self::opts(FmPos::METHODS, 'cash') . '</select></label><label class="grow">Sebab<input name="reason" maxlength="255" required></label>' . '<label>Ganti stok<select name="restock"><option value="0">Tidak (masuk Stok Rosak)</option><option value="1">Ya (pulang ke stok jualan)</option></select></label>'
                 . '<button type="submit" class="ghost">Refund ' . self::m((int) $s['total_sen']) . '</button></form><p class="muted small">Semua item dipulangkan ke stok.</p></details>';
         }
         return $h . '</section></div></div>';

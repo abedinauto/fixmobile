@@ -1001,6 +1001,58 @@ final class FmRepair
         return ['ok' => true];
     }
 
+    /**
+     * V2.92 Refund satu alat ganti pada tiket: baris dibuang daripada bil, wang dibayar balik (hanya lebihan bayaran
+     * melebihi jumlah baharu), dan unit yang sudah ditolak masuk Stok Rosak cawangan tiket. Alat yang hanya ditempah
+     * (belum ditolak) sekadar dibuang kerana tidak pernah keluar dari stok.
+     * @return array{ok:bool,error?:string,amount_sen?:int}
+     */
+    public function refundPart(array $user, int $id, int $repairPartId, string $method, string $note, bool $restock = false): array
+    {
+        fm_require($user, 'payment.refund');
+        $note = trim($note);
+        if (!isset(self::METHODS[$method])) {
+            return ['ok' => false, 'error' => 'Kaedah bayaran tidak sah.'];
+        }
+        if ($note === '' || mb_strlen($note) > 200) {
+            return ['ok' => false, 'error' => 'Sebab refund diperlukan (maks 200 aksara).'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->lockRepair($user, $id);
+            $repair = $this->find($user, $id);
+            if ($repair === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+            }
+            $st = $this->db->prepare('SELECT * FROM fm_v2_repair_parts WHERE id = ? AND repair_id = ?');
+            $st->execute([$repairPartId, $id]);
+            $rp = $st->fetch();
+            if (!$rp) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Alat ganti tidak dijumpai.'];
+            }
+            $sum = $this->summary($id);
+            $line = (int) $rp['qty'] * (int) $rp['unit_price_sen'];
+            $amount = max(0, min($line, $sum['paid_sen'] - ($sum['total_sen'] - $line)));
+            $this->db->prepare('DELETE FROM fm_v2_repair_parts WHERE id = ?')->execute([$repairPartId]);
+            if ((int) ($rp['deducted'] ?? 1) === 1) {
+                $this->db->prepare($restock ? 'UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?' : 'UPDATE fm_v2_parts SET defect_qty = defect_qty + ? WHERE id = ?')->execute([(int) $rp['qty'], (int) $rp['part_id']]);
+                $this->logMovement((int) $rp['part_id'], (int) $rp['qty'], 'return', $id, null, (int) $user['id']);
+                if (!$restock) $this->logMovement((int) $rp['part_id'], -(int) $rp['qty'], 'defect', $id, 'Refund tiket ' . $repair['ticket_no'] . ': ' . $note, (int) $user['id']);
+            }
+            if ($amount > 0) {
+                $this->insertPayment($id, 'refund', $method, $amount, null, mb_substr('Refund alat ganti: ' . $note, 0, 255), (int) $user['id']);
+            }
+            $this->syncLineWarranty($id, (int) $user['id']);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'amount_sen' => $amount];
+    }
+
     /** @return array{ok:bool,error?:string} */
     public function addPayment(array $user, int $id, string $type, string $method, string $amount, string $reference = '', string $note = ''): array
     {

@@ -67,13 +67,14 @@ try {
             $id = pos_id($_POST, 'id');
             $method = pos_str($_POST, 'method', 10);
             $reason = pos_str($_POST, 'reason', 255);
+            $restock = pos_str($_POST, 'restock', 3) === '1';
             if (isset($_POST['all'])) {
-                $res = $pos->refund($u, $id, $reason, $method);
+                $res = $pos->refund($u, $id, $reason, $method, $restock);
                 $msg = 'Semua baki jualan direfund.';
             } else {
                 $item = pos_id($_POST, 'item');
                 $qv = is_array($_POST['qty'] ?? null) && is_string($_POST['qty'][$item] ?? null) ? $_POST['qty'][$item] : '';
-                $res = $pos->refundItem($u, $id, $item, ctype_digit($qv) ? (int) $qv : 0, $reason, $method);
+                $res = $pos->refundItem($u, $id, $item, ctype_digit($qv) ? (int) $qv : 0, $reason, $method, $restock);
                 $msg = 'Item direfund: ' . FmRepair::formatMoney((int) ($res['amount_sen'] ?? 0)) . ' dibayar balik.' . (!empty($res['done']) ? ' Semua item sudah direfund.' : '');
             }
             if (!$res['ok']) {
@@ -87,7 +88,7 @@ try {
         }
         if ($do === 'refund') {
             $id = pos_id($_POST, 'id');
-            $res = $pos->refund($u, $id, pos_str($_POST, 'reason', 255), pos_str($_POST, 'method', 10));
+            $res = $pos->refund($u, $id, pos_str($_POST, 'reason', 255), pos_str($_POST, 'method', 10), pos_str($_POST, 'restock', 3) === '1');
             if (!$res['ok']) {
                 $s = $pos->find($u, $id);
                 if ($s === null) { http_response_code(404); exit; }

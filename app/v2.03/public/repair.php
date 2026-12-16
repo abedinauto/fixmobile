@@ -167,6 +167,7 @@ try {
             'settle' => repair_voucher($svc, $u, $id) ?? $svc->settle($u, $id, post_str('method'), post_str('reference')),
             'part_add' => $svc->addPart($u, $id, (int)post_str('part_id'), (int)post_str('qty')),
             'part_remove' => $svc->removePart($u, $id, (int)post_str('rp')),
+            'part_refund' => $svc->refundPart($u, $id, (int)post_str('rp'), post_str('method'), post_str('note')),
             'part_line' => $svc->setPartLine($u, $id, (int)post_str('rp'), isset($_POST['warranty']) ? post_str('warranty') : null, isset($_POST['unit_price']) ? post_str('unit_price') : null, isset($_POST['qty']) ? post_str('qty') : null),
             'part_price' => $svc->setPartPrice($u, $id, (int)post_str('rp'), post_str('unit_price')),
             'stock_req' => $svc->requestStock($u, $id, (int)post_str('part_id'), (int)post_str('qty'), post_str('note')),

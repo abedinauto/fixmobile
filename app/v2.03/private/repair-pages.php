@@ -1084,6 +1084,13 @@ final class FmRepairPages
                 $rm = ($open && fm_can($user, 'repair.parts'))
                     ? '<form method="post" action="repair.php">' . self::act('part_remove', $id) . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '">' . self::hidden($csrf) . '<button type="submit" class="link">Buang</button></form>'
                     : '';
+                if ($rm === '' && $d['summary']['paid_sen'] > 0 && fm_can($user, 'payment.refund')) {
+                    $rm = '<details class="fm-part-refund"><summary>Refund</summary><form method="post" action="repair.php">' . self::act('part_refund', $id) . '<input type="hidden" name="rp" value="' . (int) $p['id'] . '">' . self::hidden($csrf)
+                        . '<label>Kaedah<select name="method">' . implode('', array_map(static fn ($k, $l) => '<option value="' . fe($k) . '">' . fe($l) . '</option>', array_keys(FmRepair::METHODS), FmRepair::METHODS)) . '</select></label>'
+                        . '<label>Sebab<input name="note" maxlength="200" required placeholder="Contoh: rosak / pelanggan batal"></label>'
+                        . '<label>Ganti stok<select name="restock"><option value="0">Tidak (masuk Stok Rosak)</option><option value="1">Ya (pulang ke stok)</option></select></label>'
+                        . '<button type="submit" class="ghost fm-refund-btn">Refund</button></form></details>';
+                }
                 $html .= '<tr><td>' . fe($p['name']) . '<br><span class="muted small">' . fe($p['sku']) . '</span></td><td>' . (int) $p['qty'] . '</td><td>'
                     . $m((int) $p['qty'] * (int) $p['unit_price_sen']) . '</td><td>'
                     . ((int) $p['deducted'] === 1 ? '<span class="fm-pill fm-ok">Ditolak</span>' : '<span class="fm-pill fm-warn">Ditempah</span>') . '</td><td>' . $rm . '</td></tr>';
