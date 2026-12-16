@@ -7,8 +7,16 @@ require_once __DIR__ . '/repair-pages.php';
 final class FmPos
 {
     /** Kaedah bayaran sistem lama (Cash, Transfer, Credit Card, Debit, Boost, Touch N Go, Bank In, Loan, Cash & Transfer). */
-    public const METHODS = ['cash' => 'Tunai', 'transfer' => 'Transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit', 'boost' => 'Boost',
+    public const METHODS = ['cash' => 'Tunai', 'transfer' => 'Transfer', 'card' => 'Kad kredit', 'debit' => 'Kad debit',
                             'tng' => 'Touch N Go eWallet', 'bankin' => 'Bank in', 'loan' => 'Loan / ansuran', 'cash_tf' => 'Tunai & transfer'];
+    /** V2.81.2 Boost dibuang dari pilihan; label kekal untuk jualan lama. */
+    public const METHODS_LEGACY = ['boost' => 'Boost'];
+
+    public static function methodLabel(string $m): string
+    {
+        return self::METHODS[$m] ?? self::METHODS_LEGACY[$m] ?? $m;
+    }
+
     public const MAX_LINES = 30;
     /** Stok tersedia = stok - ditempah tiket repair (belum ditolak). */
     private const AVAILABLE = '(p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0))';
@@ -546,7 +554,7 @@ final class FmPosPages
         $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
         $h .= '<div class="fm-mini-stats fm-inv-stats">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
         foreach ($day['by_method'] as $m => $sen) {
-            $h .= $card(FmPos::METHODS[$m] ?? $m, self::m($sen));
+            $h .= $card(FmPos::methodLabel((string) $m), self::m($sen));
         }
         if ($day['refund_sen'] > 0) {
             $h .= $card('Refund', self::m($day['refund_sen']));
@@ -559,7 +567,7 @@ final class FmPosPages
         foreach ($day['rows'] as $r) {
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . fe(mb_strimwidth((string) $r['item_names'], 0, 60, '…')) . '</td>'
-                . '<td>' . fe(FmPos::METHODS[$r['method'] ?? ''] ?? '-') . '</td><td><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td></tr>';
+                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td></tr>';
         }
         return $h . '</tbody></table></div>';
     }
@@ -589,7 +597,7 @@ final class FmPosPages
             . ((int) $s['discount_sen'] > 0 ? '<div class="fm-line"><span>Potongan</span><b>− ' . self::m((int) $s['discount_sen']) . '</b></div>' : '')
             . '<div class="fm-line fm-grand"><span>Jumlah</span><b>' . self::m((int) $s['total_sen']) . '</b></div>';
         foreach ($pays as $p) {
-            $h .= '<div class="fm-line muted"><span>' . fe(($p['type'] === 'refund' ? 'Refund' : 'Bayaran') . ' · ' . (FmPos::METHODS[$p['method']] ?? $p['method']) . ($p['reference'] !== null ? ' · ' . $p['reference'] : '')) . '</span><b>' . ($p['type'] === 'refund' ? '− ' : '') . self::m((int) $p['amount_sen']) . '</b></div>';
+            $h .= '<div class="fm-line muted"><span>' . fe(($p['type'] === 'refund' ? 'Refund' : 'Bayaran') . ' · ' . FmPos::methodLabel((string) $p['method']) . ($p['reference'] !== null ? ' · ' . $p['reference'] : '')) . '</span><b>' . ($p['type'] === 'refund' ? '− ' : '') . self::m((int) $p['amount_sen']) . '</b></div>';
             if ($p['type'] === 'payment' && $p['tendered_sen'] !== null && (int) $p['tendered_sen'] > (int) $p['amount_sen']) {
                 $h .= '<div class="fm-line muted"><span>Diterima ' . self::m((int) $p['tendered_sen']) . '</span><b>Baki ' . self::m((int) $p['tendered_sen'] - (int) $p['amount_sen']) . '</b></div>';
             }
@@ -629,10 +637,10 @@ final class FmPosPages
         foreach ($pays as $p) {
             if ($p['type'] === 'payment') {
                 $tendered = (int) ($p['tendered_sen'] ?? $p['amount_sen']);
-                $h .= '<div><span>Bayar (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</span><span>' . $money($tendered) . '</span></div>'
+                $h .= '<div><span>Bayar (' . fe(FmPos::methodLabel((string) $p['method'])) . ')</span><span>' . $money($tendered) . '</span></div>'
                     . '<div><span>Baki</span><span>' . $money($tendered - (int) $p['amount_sen']) . '</span></div>';
             } else {
-                $h .= '<div><span>Refund (' . fe(FmPos::METHODS[$p['method']] ?? $p['method']) . ')</span><span>-' . $money((int) $p['amount_sen']) . '</span></div>';
+                $h .= '<div><span>Refund (' . fe(FmPos::methodLabel((string) $p['method'])) . ')</span><span>-' . $money((int) $p['amount_sen']) . '</span></div>';
             }
         }
         return $h . '</div>' . ($s['note'] !== null ? '<p class="fm-b-war"><b>Nota:</b> ' . fe($s['note']) . '</p>' : '')
