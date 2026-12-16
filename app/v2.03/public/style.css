@@ -814,6 +814,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media(max-width:550px){.fm-sp-filter label,.fm-sp-filter label.fm-paid-q{flex:1 1 100%}}
 .fm-sp-filter label.fm-paid-q{flex:3 1 340px;max-width:none}.fm-sp-filter label.fm-paid-q input{min-width:120px}
 /* V2.72 Opay katalog kiri + butiran bayaran kanan */
-.fm-pos-cat{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}
+.fm-pos-cat{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px}.fm-pos-cat .fm-picker-name{font-size:12px}.fm-pos-cat .fm-picker-pic{height:72px}
 .fm-pos-cat .fm-pager{margin:14px 0 0}.fm-pos-cat .fm-picker-item.is-out .fm-picker-name strong{color:#fecaca}
-@media(max-width:1000px){.fm-pos-cat{grid-template-columns:1fr}.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:550px){.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1000px){.fm-pos-cat{grid-template-columns:1fr}}@media(max-width:760px){.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:550px){.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
