@@ -772,3 +772,10 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-dev-link{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}.fm-dev-link:hover{color:#ffd21a}
 /* V2.64 Tiket aktif: penapis tarikh */
 .fm-board-date{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:0 0 10px}.fm-board-date label{font-size:12px;color:var(--muted,#9a9aa0);display:flex;flex-direction:column;gap:2px}.fm-board-date input[type=date]{min-height:34px}
+/* V2.65 pop-up Part ditukar muat tanpa skrol mendatar */
+.fm-pt-modal{width:min(760px,96vw)}.fm-pt-modal .fm-table-wrap{overflow-x:visible}
+.fm-pt-modal table.fm-pt-tbl{width:100%;min-width:0;table-layout:auto}.fm-pt-modal .fm-pt-tbl td:nth-child(3){min-width:0}
+.fm-pt-modal .fm-pt-tbl th,.fm-pt-modal .fm-pt-tbl td{padding:7px 8px;font-size:13px;white-space:normal;word-break:break-word}
+.fm-pt-modal .fm-pt-tbl th:nth-child(1),.fm-pt-modal .fm-pt-tbl td:nth-child(1){white-space:nowrap;width:1%}
+.fm-pt-modal .fm-pt-tbl th.num,.fm-pt-modal .fm-pt-tbl td.num{white-space:nowrap;text-align:right;width:1%}
+@media(max-width:600px){.fm-pt-modal{padding:14px}.fm-pt-modal .fm-pt-tbl th,.fm-pt-modal .fm-pt-tbl td{padding:6px 3px;font-size:11px}.fm-pt-modal .fm-pt-tbl th.num{white-space:normal}.fm-pt-modal .fm-pt-tbl td.num{font-size:10.5px}}
