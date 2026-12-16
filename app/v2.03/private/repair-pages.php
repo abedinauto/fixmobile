@@ -826,7 +826,7 @@ final class FmRepairPages
         }
         $showCost = !empty($data['cost']);
         $costTh = $showCost ? '<th class="num fm-c-kos">Kos</th><th class="num fm-c-jual">Jualan (RM)</th><th class="num fm-c-margin">Margin %</th><th class="num fm-c-untung">Untung (RM)</th>' : '';
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th>Kaedah</th><th class="num">Jumlah bayaran</th><th class="fm-c-bank">Bank Receipt</th><th>Cawangan</th><th>Staf</th><th>Status</th>' . $costTh . '<th></th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th>Kaedah</th><th class="num">Jumlah bayaran</th><th>Cawangan</th><th>Staf</th><th>Status</th>' . $costTh . '<th></th><th class="fm-c-bank">Bank Receipt</th></tr></thead><tbody>';
         $dialogs = '';
         foreach ($data['rows'] as $r) {
             $id = (int) $r['id'];
@@ -838,13 +838,13 @@ final class FmRepairPages
                 . ($sp ? '<td data-label="Kategori"><span class="fm-pill fm-warn">' . fe((string) ($r['pkg_name'] ?? '-')) . '</span></td>' : '')
                 . '<td data-label="Kaedah">' . fe($methods !== '' ? $methods : '-') . '</td>'
                 . '<td data-label="Jumlah bayaran" class="num nowrap"><b>' . self::m((int) ($r['paid_sen'] ?? 0)) . '</b></td>'
-                . '<td data-label="Bank Receipt" class="fm-c-bank">' . self::bankReceiptCell($r, $view, $date, $f, $csrf) . '</td>'
                 . '<td data-label="Cawangan">' . fe($r['branch_name']) . '</td>'
                 . '<td data-label="Staf">' . fe((string) ($r['staff'] ?? '-')) . '</td>'
                 . '<td data-label="Status">' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
                 . ($showCost ? self::costCells($r) : '')
                 . '<td data-label="Cetak" class="fm-paid-act"><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=invoice" target="_blank" rel="noopener">Invois</a><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener">Resit</a>'
-                . (isset($data['edit'][$id]) ? '<a class="btn" href="repair.php?id=' . $id . '" data-fm-inv="fm-ed-' . $id . '">Edit</a>' : '') . '</td></tr>';
+                . (isset($data['edit'][$id]) ? '<a class="btn" href="repair.php?id=' . $id . '" data-fm-inv="fm-ed-' . $id . '">Edit</a>' : '') . '</td>'
+                . '<td data-label="Bank Receipt" class="fm-c-bank">' . self::bankReceiptCell($r, $view, $date, $f, $csrf) . '</td></tr>';
             if (isset($data['pparts'])) {
                 $dialogs .= self::partsDialog($r, $data['pparts'][$id] ?? [], $showCost, !empty($data['canRefundPart']), $csrf, $view, $date, $f);
             }
