@@ -209,11 +209,13 @@ try {
         repair_page($u, $claims ? 'Tuntutan waranti' : 'Waranti aktif', FmRepairPages::warrantyList($svc->warrantyList($u, $q, $claims), $q, $claims), 'warranty');
     }
     if ($view === 'paid') {
-        $pf = ['q' => get_str('q'), 'from' => get_str('from', 10), 'to' => get_str('to', 10), 'branch' => (int) get_str('branch', 6), 'method' => get_str('method', 10), 'page' => max(1, (int) get_str('pg', 6))];
+        $pf = ['q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'method' => get_str('method', 10), 'page' => max(1, (int) get_str('pg', 6))];
+        $pf['from'] = $pf['to'] = $pf['d'];
         repair_page($u, 'Invois dibayar', FmRepairPages::paidList($svc->paidInvoices($u, $pf), $pf, $svc->branches($u)), 'paid');
     }
     if ($view === 'special') {
-        $pf = ['special' => true, 'cat' => get_str('cat', 30), 'q' => get_str('q'), 'from' => get_str('from', 10), 'to' => get_str('to', 10), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6))];
+        $pf = ['special' => true, 'cat' => get_str('cat', 30), 'q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6))];
+        $pf['from'] = $pf['to'] = $pf['d'];
         repair_page($u, 'Invois special case', FmRepairPages::paidList($svc->paidInvoices($u, $pf), $pf, $svc->branches($u)), 'special');
     }
     if ($view === 'partlog') {
