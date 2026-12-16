@@ -797,3 +797,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-ed-hist{margin-top:8px;font-size:12px}.fm-ed-hist summary{cursor:pointer;color:#ffd21a}
 .fm-ed-modal p.muted{margin:4px 0;font-size:11px}
 @media(max-width:760px){.fm-ed-cols{grid-template-columns:1fr}.fm-ed-foot{flex-direction:column;align-items:stretch}}
+/* V2.67 ringkasan jumlah Edit invois */
+.fm-ed-sum{display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:#9a9aa0}.fm-ed-sum b{color:#fff;font-size:15px;margin-left:4px}.fm-ed-sum b.fm-ed-ok{color:#4fdc8c}.fm-ed-sum b.fm-ed-bad{color:#ff6b6b}
