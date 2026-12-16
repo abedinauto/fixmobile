@@ -107,6 +107,17 @@ check('harga ubahan tidak sah ditolak', !$pos->checkout($adm, $B1, [$pp => 1], [
 $rs = $pos->checkout($a, $B1, [$pp => 1], ['uprice' => [$pp => '1.00'], 'method' => 'cash'] + $base);
 check('staff (jurujual) boleh ubah harga item', $rs['ok'] && (int) $pos->find($a, $rs['id'])['total_sen'] === 100);
 check('applyPrices menggantikan harga baris', FmPos::applyPrices([['id' => 7, 'price_sen' => 100, 'qty' => 1]], [7 => 250])[0]['price_sen'] === 250);
+$pw = $part($B1, 'ZZ-WARR', 'ZZ Waranti Baris', 'accessory', 2000, 9);
+$rw = $pos->checkout($a, $B1, [$pw => 1], ['lw' => [$pw => '3'], 'method' => 'cash'] + $base);
+$wi = $rw['ok'] ? $pos->items($rw['id'])[0] : [];
+check('waranti baris 3 bulan = 90 hari, dipapar "3 bulan"', $rw['ok'] && (int) $wi['warranty_days'] === 90 && FmRepairPages::warrantyText($wi) === '3 bulan');
+$rw2 = $pos->checkout($a, $B1, [$pw => 1], ['lw' => [$pw => '99'], 'method' => 'cash'] + $base);
+check('waranti 1 minggu = 7 hari', $rw2['ok'] && (int) $pos->items($rw2['id'])[0]['warranty_days'] === 7);
+$rw3 = $pos->checkout($a, $B1, [$pw => 1], ['lw' => [$pw => '12'], 'method' => 'cash'] + $base);
+check('waranti 12 bulan = 365 hari "12 bulan"', $rw3['ok'] && FmRepairPages::warrantyText($pos->items($rw3['id'])[0]) === '12 bulan');
+check('waranti baris tidak sah ditolak', !$pos->checkout($a, $B1, [$pw => 1], ['lw' => [$pw => '7'], 'method' => 'cash'] + $base)['ok']);
+$rw4 = $pos->checkout($a, $B1, [$pw => 1], ['method' => 'cash'] + $base);
+check('tanpa pilihan waranti = Tiada waranti', $rw4['ok'] && FmRepairPages::warrantyText($pos->items($rw4['id'])[0]) === 'Tiada waranti');
 $dd = $pos->day($adm, date('Y-m-d'), 0, '');
 $withItems = array_values(array_filter($dd['rows'], static fn (array $r): bool => !empty($r['items'])));
 check('senarai jualan: baris ada butiran item untuk pop-up', count($withItems) > 0 && isset($withItems[0]['items'][0]['code'], $withItems[0]['items'][0]['name']));

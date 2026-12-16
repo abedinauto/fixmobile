@@ -881,3 +881,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-sale-modal{width:min(760px,96vw)}.fm-sale-modal .fm-table-wrap{margin:8px 0}.fm-sale-refund{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:end;margin-top:10px}.fm-sale-refund label{margin:0;font-size:12px}.fm-sale-refund .fm-refund-btn{margin:0;background:#c52232;border-color:#e44b55;color:#fff;font-weight:800}@media(max-width:600px){.fm-sale-refund{grid-template-columns:1fr}}
 .fm-sale-modal .fm-list th,.fm-sale-modal .fm-list td{padding:6px 8px;font-size:13px;white-space:normal}.fm-sale-modal .fm-list td.nowrap{white-space:nowrap}.fm-sale-modal .fm-table-wrap{overflow-x:auto}
 .fm-sale-modal .fm-list{min-width:0;width:100%}
+/* V2.86 Waranti baris troli Opay */
+.fm-pos-right .fm-pos-lw{height:28px;min-height:28px;padding:2px 4px;font-size:12px;margin:0;width:auto;min-width:84px}
