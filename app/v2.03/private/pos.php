@@ -376,7 +376,7 @@ final class FmPosPages
                     ? '<form method="post" action="pos.php" class="fm-picker-add fm-picker-hitform">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '"><button type="submit" class="fm-picker-hit" aria-label="' . fe('Tambah ' . $r['name'] . ' ke troli') . '"></button></form>'
                     : '';
                 $h .= '<article class="fm-picker-item' . ($avail > 0 ? ' is-avail' : ' is-out') . '">' . $hit . '<div class="fm-picker-pic">' . $pic . '</div><div class="fm-picker-name"><strong>' . fe($r['name']) . '</strong><span class="fm-picker-code">' . fe($meta) . '</span></div>'
-                    . '<div class="fm-picker-price"><b>' . self::m((int) $r['price_sen']) . '</b><span class="fm-pill ' . ($avail >= FmParts::LOW ? 'fm-ok' : ($avail > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($avail > 0 ? $avail . ' stok' : 'Habis') . '</span></div></article>';
+                    . '<div class="fm-picker-price"><b>' . self::m((int) $r['price_sen']) . '</b><span class="fm-pill ' . ($avail >= FmParts::LOW ? 'fm-ok' : ($avail > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($avail > 0 ? $avail . ' stok' : 'Habis') . '</span></div>' . ($avail > 0 ? '' : '<button type="button" disabled class="fm-picker-unavailable">Stok habis</button>') . '</article>';
             }
             $h .= '</div>';
             if ($pages > 1) {
