@@ -1,0 +1,53 @@
+<?php
+declare(strict_types=1);
+// V2.61 Owner edit invois dibayar: info, harga/bayaran, alasan wajib, rekod sejarah, bukan owner ditolak. Data rekaan "ZZ OE".
+ob_start();
+require dirname(__DIR__) . '/private/repair.php';
+require_once dirname(__DIR__) . '/private/repair-pages.php';
+$fail = 0;
+function pc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 'FAIL ') . $name . "\n"; if (!$ok) $fail++; }
+try { $db = db(); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; exit(0); }
+$clean = static function () use ($db): void {
+    $ids = "SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'";
+    foreach (["DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_oe_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ OE%'"] as $sql) $db->exec($sql);
+};
+try {
+    $clean();
+    $db->exec("INSERT INTO fm_v2_branches(name) VALUES ('ZZ OE A')");
+    $A = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ OE A'")->fetchColumn();
+    $mk = static function (string $n, string $role, ?int $b) use ($db): array {
+        $db->prepare('INSERT INTO fm_v2_users(username,password_hash,role,branch_id) VALUES(?,?,?,?)')->execute([$n, 'x', $role, $b]);
+        return ['id' => (int) $db->lastInsertId(), 'role' => $role, 'branch_id' => $b, 'active' => 1];
+    };
+    $owner = $mk('zz_oe_owner', 'owner', null); $staff = $mk('zz_oe_staff', 'staff', $A);
+    $svc = new FmRepair($db);
+    $r = $svc->create($owner, ['customer_name' => 'ZZ OE Satu', 'customer_phone' => '0123450000', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'estimate' => '1', 'deposit' => '0', 'deposit_method' => 'cash', 'branch_id' => (string) $A]);
+    $id = (int) $r['id'];
+    $db->prepare('UPDATE fm_v2_repairs SET labour_sen = 9000 WHERE id = ?')->execute([$id]);
+    $db->prepare("INSERT INTO fm_v2_repair_payments(repair_id,type,method,amount_sen,created_by) VALUES(?,?,?,?,?)")->execute([$id, 'payment', 'cash', 9000, $owner['id']]);
+    $pid = (int) $db->query("SELECT id FROM fm_v2_repair_payments WHERE repair_id = $id")->fetchColumn();
+
+    pc('staff ditolak', !$svc->ownerEdit($staff, $id, 'info', ['reason' => 'x', 'customer_name' => 'A', 'customer_phone' => '0123456', 'device_model' => 'm', 'issue' => 'i'])['ok']);
+    pc('alasan wajib', !$svc->ownerEdit($owner, $id, 'info', ['reason' => '', 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123456', 'device_model' => 'm', 'issue' => 'i'])['ok']);
+    pc('telefon tidak sah', !$svc->ownerEdit($owner, $id, 'info', ['reason' => 'x', 'customer_name' => 'ZZ OE Dua', 'customer_phone' => 'abc', 'device_model' => 'm', 'issue' => 'i'])['ok']);
+    $res = $svc->ownerEdit($owner, $id, 'info', ['reason' => 'salah nama', 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => 'bateri']);
+    pc('info disimpan, 1 ubahan', $res['ok'] && $res['changed'] === 1 && $db->query("SELECT customer_name FROM fm_v2_repairs WHERE id = $id")->fetchColumn() === 'ZZ OE Dua');
+    $res = $svc->ownerEdit($owner, $id, 'money', ['reason' => 'salah harga', 'labour' => '80.00', 'method' => [(string) $pid => 'card'], 'amount' => [(string) $pid => '80.00']]);
+    pc('upah + mod + amaun', $res['ok'] && $res['changed'] === 3);
+    $row = $db->query("SELECT r.labour_sen, p.method, p.amount_sen FROM fm_v2_repairs r JOIN fm_v2_repair_payments p ON p.repair_id = r.id WHERE r.id = $id")->fetch();
+    pc('nilai baharu tersimpan', (int) $row['labour_sen'] === 8000 && $row['method'] === 'card' && (int) $row['amount_sen'] === 8000);
+    pc('mod tidak sah ditolak', !$svc->ownerEdit($owner, $id, 'money', ['reason' => 'x', 'labour' => '80', 'method' => [(string) $pid => 'zzz']])['ok']);
+    pc('amaun 0 ditolak', !$svc->ownerEdit($owner, $id, 'money', ['reason' => 'x', 'labour' => '80', 'amount' => [(string) $pid => '0']])['ok']);
+    $logs = (int) $db->query("SELECT COUNT(*) FROM fm_v2_repair_history WHERE repair_id = $id AND note LIKE 'Edit owner:%'")->fetchColumn();
+    pc('4 rekod sejarah', $logs === 4);
+    $b = $svc->editBundles($owner, [$id]);
+    pc('sejarah dalam bundle', count($b[$id]['log']) === 4);
+    pc('bundle owner sahaja', isset($b[$id]) && $svc->editBundles($staff, [$id]) === []);
+    $html = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'edit' => $b], ['d' => date('Y-m-d')], []);
+    pc('input harga tanpa RM', !str_contains(preg_replace('/^.*fm-ed-form.*?<\/dialog>/s','',$html) , 'value="RM') && str_contains($html, 'name="labour" value="80.00"'));
+    pc('HTML ada dialog Edit', str_contains($html, 'id="fm-ed-' . $id . '"') && str_contains($html, 'data-fm-inv="fm-ed-' . $id . '"') && str_contains($html, 'owner_edit') && str_contains($html, 'Sejarah perubahan') && str_contains($html, 'Upah:'));
+} finally {
+    $clean();
+}
+echo $fail === 0 ? "OK\n" : "$fail GAGAL\n";
+exit($fail === 0 ? 0 : 1);
