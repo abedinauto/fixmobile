@@ -869,13 +869,15 @@ final class FmRepair
             }
             $uid = (int) $user['id'];
             $log = [];
-            if ($section === 'info') {
+            $sections = $section === 'all' ? ['info', 'money'] : [$section];
+            foreach ($sections as $sec) {
+            if ($sec === 'info') {
                 $fields = ['customer_name' => ['Pelanggan', 100], 'customer_phone' => ['Telefon', 20], 'device_model' => ['Model', 80], 'issue' => ['Kerosakan', 500]];
                 $set = [];
                 $vals = [];
                 foreach ($fields as $col => [$label, $max]) {
                     $new = trim((string) ($in[$col] ?? ''));
-                    if ($new === '' || mb_strlen($new) > $max) {
+                    if (($new === '' && $col !== 'issue') || mb_strlen($new) > $max) {
                         $this->db->rollBack();
                         return ['ok' => false, 'error' => $label . ' tidak sah.'];
                     }
@@ -892,7 +894,7 @@ final class FmRepair
                 if ($set) {
                     $this->db->prepare('UPDATE fm_v2_repairs SET ' . implode(', ', $set) . ' WHERE id = ?')->execute([...$vals, $id]);
                 }
-            } elseif ($section === 'money') {
+            } elseif ($sec === 'money') {
                 $labour = self::parseMoney((string) ($in['labour'] ?? ''));
                 if ($labour === null || $labour < 0) {
                     $this->db->rollBack();
@@ -945,6 +947,7 @@ final class FmRepair
             } else {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Bahagian tidak sah.'];
+            }
             }
             foreach ($log as $line) {
                 $this->logStatus($id, $r['status'], $r['status'], mb_substr('Edit owner: ' . $line . ' (' . $reason . ')', 0, 500), $uid);

@@ -36,12 +36,14 @@ try {
     pc('upah + mod + amaun', $res['ok'] && $res['changed'] === 3);
     $row = $db->query("SELECT r.labour_sen, p.method, p.amount_sen FROM fm_v2_repairs r JOIN fm_v2_repair_payments p ON p.repair_id = r.id WHERE r.id = $id")->fetch();
     pc('nilai baharu tersimpan', (int) $row['labour_sen'] === 8000 && $row['method'] === 'card' && (int) $row['amount_sen'] === 8000);
+    $res = $svc->ownerEdit($owner, $id, 'all', ['reason' => 'gabung', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'labour' => '80.00']);
+    pc('satu borang (all): nama berubah, kerosakan kosong dibenarkan', $res['ok'] && $res['changed'] === 2 && $db->query("SELECT customer_name FROM fm_v2_repairs WHERE id = $id")->fetchColumn() === 'ZZ OE Tiga');
     pc('mod tidak sah ditolak', !$svc->ownerEdit($owner, $id, 'money', ['reason' => 'x', 'labour' => '80', 'method' => [(string) $pid => 'zzz']])['ok']);
     pc('amaun 0 ditolak', !$svc->ownerEdit($owner, $id, 'money', ['reason' => 'x', 'labour' => '80', 'amount' => [(string) $pid => '0']])['ok']);
     $logs = (int) $db->query("SELECT COUNT(*) FROM fm_v2_repair_history WHERE repair_id = $id AND note LIKE 'Edit owner:%'")->fetchColumn();
-    pc('4 rekod sejarah', $logs === 4);
+    pc('6 rekod sejarah', $logs === 6);
     $b = $svc->editBundles($owner, [$id]);
-    pc('sejarah dalam bundle', count($b[$id]['log']) === 4);
+    pc('sejarah dalam bundle', count($b[$id]['log']) === 6);
     pc('bundle owner sahaja', isset($b[$id]) && $svc->editBundles($staff, [$id]) === []);
     $html = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'edit' => $b], ['d' => date('Y-m-d')], []);
     pc('input harga tanpa RM', !str_contains(preg_replace('/^.*fm-ed-form.*?<\/dialog>/s','',$html) , 'value="RM') && str_contains($html, 'name="labour" value="80.00"'));
