@@ -1580,7 +1580,10 @@ final class FmRepair
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
                 TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min, DATE(r.created_at) AS created_date,
                 (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS late, r.kind,
-                EXISTS (SELECT 1 FROM fm_v2_repair_payments rf WHERE rf.repair_id = r.id AND rf.type = 'refund') AS has_refund
+                EXISTS (SELECT 1 FROM fm_v2_repair_payments rf WHERE rf.repair_id = r.id AND rf.type = 'refund') AS has_refund,
+                (COALESCE((SELECT SUM(rp2.qty * rp2.unit_price_sen) FROM fm_v2_repair_parts rp2 WHERE rp2.repair_id = r.id), 0) + r.labour_sen + r.warranty_extra_sen > 0
+                 AND COALESCE((SELECT SUM(CASE WHEN pm.type = 'refund' THEN -pm.amount_sen ELSE pm.amount_sen END) FROM fm_v2_repair_payments pm WHERE pm.repair_id = r.id), 0)
+                     >= COALESCE((SELECT SUM(rp3.qty * rp3.unit_price_sen) FROM fm_v2_repair_parts rp3 WHERE rp3.repair_id = r.id), 0) + r.labour_sen + r.warranty_extra_sen) AS fully_paid
             FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
             LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
             WHERE (r.status NOT IN ('collected','cancelled') OR EXISTS (SELECT 1 FROM fm_v2_repair_payments rf2 WHERE rf2.repair_id = r.id AND rf2.type = 'refund')) AND {$where}

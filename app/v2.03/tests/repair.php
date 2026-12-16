@@ -63,6 +63,11 @@ check('WhatsApp invalid phone rejected', FmRepairPages::statusWhatsApp($row) ===
 check('inactive user no shortcuts', FmRepairPages::boardShortcuts(['role'=>'owner','active'=>0], $row) === '');
 $row['status'] = 'collected';
 check('closed ticket payment disabled', !str_contains(FmRepairPages::boardShortcuts($owner, $row), 'pay=1'));
+$row['status'] = 'repairing'; $row['part_qty'] = 1; $row['fully_paid'] = 1;
+check('invois dibayar penuh: butang bayar disabled', !str_contains(FmRepairPages::boardShortcuts($owner, $row), 'pay=1') && str_contains(FmRepairPages::boardShortcuts($owner, $row), 'Sudah dibayar penuh'));
+$row['fully_paid'] = 0;
+check('belum bayar penuh: butang bayar aktif', str_contains(FmRepairPages::boardShortcuts($owner, $row), 'pay=1'));
+$row['status'] = 'collected';
 $ticket = ['id'=>3,'status'=>'repairing','ticket_no'=>'ZZ-3','device_brand'=>'Test','device_model'=>'<script>x</script>','branch_name'=>'A','customer_name'=>'Test & user'];
 $catalog = ['rows'=>[
     ['id'=>5,'sku'=>'LCD1','name'=>'<script>Part</script>','barcode'=>'AB123','brand'=>'Test','category'=>'LCD','price_sen'=>15000,'qty'=>2,'has_image'=>1,'warranty_months'=>12],
