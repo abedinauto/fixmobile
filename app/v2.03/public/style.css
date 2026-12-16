@@ -888,3 +888,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-sale-modal .fm-refund-btn{background:#c52232;border-color:#e44b55;color:#fff;font-weight:800;width:auto}.fm-sale-modal .fm-refund-btn:hover{background:#a71927}
 .fm-sale-codes{display:inline-block;line-height:1.6}
 .fm-sale-acts a.fm-sale-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;vertical-align:middle}
+/* V2.90 Senarai jualan Opay: butang ikon sama seperti senarai tiket (36x36, biru resit, merah return) */
+.fm-sale-acts{text-align:right;white-space:nowrap}.fm-sale-acts .fm-shortcut+.fm-shortcut{margin-left:5px}
+.fm-sale-acts .fm-shortcut{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:36px;height:36px;min-height:36px;padding:0;margin:0;flex:0 0 36px;border:1px solid #4b4b50;border-radius:7px;background:#222227;color:#f4f4f5;text-decoration:none}
+.fm-sale-acts .fm-sc-print{background:#194a78;border-color:#347ab5;color:#fff}
+.fm-sale-acts .fm-sc-return{background:#b52c35;border-color:#db5059;color:#fff}
+.fm-sale-acts .fm-shortcut:hover{filter:brightness(1.18)}.fm-sale-acts .fm-shortcut:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
