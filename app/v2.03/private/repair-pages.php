@@ -716,9 +716,15 @@ final class FmRepairPages
         $page = (int) $data['page'];
         $pages = (int) $data['pages'];
         $url = static fn (int $n): string => 'repair.php?' . http_build_query($keep + ['pg' => $n]);
-        return $h . '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
-            . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . number_format((int) $data['total']) . ' invois)</span>'
-            . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>';
+        $a = static fn (int $n, string $t, bool $on): string => $on
+            ? '<a class="fm-pg-i" href="' . fe($url($n)) . '">' . $t . '</a>'
+            : '<span class="fm-pg-i fm-off">' . $t . '</span>';
+        $nav = '<nav class="fm-pager fm-pager-round" aria-label="Halaman (' . number_format((int) $data['total']) . ' invois)">'
+            . $a(1, '&laquo;&laquo;', $page > 1) . $a(max(1, $page - 1), '&laquo;', $page > 1);
+        for ($n = max(1, $page - 2); $n <= min($pages, $page + 2); $n++) {
+            $nav .= $n === $page ? '<span class="fm-pg-i fm-pg-cur" aria-current="page">' . $n . '</span>' : $a($n, (string) $n, true);
+        }
+        return $h . $nav . $a(min($pages, $page + 1), '&raquo;', $page < $pages) . $a($pages, '&raquo;&raquo;', $page < $pages) . '</nav>';
     }
 
     /** V2.58.1 Kos, Jualan, Margin %, Untung (merah bila margin < 50%, sama seperti Stok). */
