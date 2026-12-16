@@ -7,7 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.71.0-filter-nipis"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.72.0-opay-katalog"></head><body>
 <?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -23,9 +23,10 @@ function pos_save_cart(?int $branch, array $lines): void { $_SESSION['pos_cart']
 function pos_sell(array $u, FmPos $pos, FmRepair $rep, string $q = '', array $old = [], string $error = '', string $notice = ''): never {
     $branch = pos_branch($u, $pos);
     $lines = $branch !== null ? $pos->cartLines($branch, pos_cart($branch)) : [];
-    $results = $branch !== null && $q !== '' ? $pos->search($u, $branch, $q) : [];
+    $cat = $branch !== null ? $pos->catalog($u, $branch, $q, pos_id($_GET, 'pg')) : ['rows' => [], 'page' => 1, 'pages' => 1, 'total' => 0];
+    $results = $cat['rows'];
     if ($error !== '') http_response_code(422);
-    pos_page($u, 'Jualan baru', FmPosPages::sell($u, $rep->branches($u), $branch, $q, $results, $lines, csrf(), $old, $error, $notice), 'sell');
+    pos_page($u, 'Jualan baru', FmPosPages::sell($u, $rep->branches($u), $branch, $q, $results, $lines, csrf(), $old, $error, $notice, $cat['page'], $cat['pages'], $cat['total']), 'sell');
 }
 /** Owner: cawangan dari ?branch= (diingat dalam sesi). Lain: cawangan sendiri. */
 function pos_branch(array $u, FmPos $pos): ?int {
@@ -69,7 +70,9 @@ try {
             if (count($cart) >= FmPos::MAX_LINES && !isset($cart[$pid])) pos_sell($u, $pos, $rep, '', [], 'Troli penuh.');
             $cart[$pid] = min(999, ($cart[$pid] ?? 0) + 1);
             pos_save_cart($branch, $cart);
-            redirect('pos.php');
+            $bq = pos_str($_POST, 'q'); $bp = pos_id($_POST, 'pg');
+            $back = array_filter(['q' => $bq !== '' ? $bq : null, 'pg' => $bp > 1 ? $bp : null], static fn ($v): bool => $v !== null);
+            redirect('pos.php' . ($back ? '?' . http_build_query($back) : ''));
         }
         // Borang troli: qty[], butang Buang (remove), Kemas kini, Kosongkan, Bayar.
         $rm = pos_id($_POST, 'remove');
@@ -107,9 +110,9 @@ try {
         $s = $id > 0 ? $pos->find($u, $id) : null;
         if ($s === null) { http_response_code(404); pos_page($u, 'Tidak dijumpai', '<p class="muted">Jualan tidak dijumpai.</p>', 'sales'); }
         if (isset($_GET['print'])) {
-            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.71.0-filter-nipis"></head><body class="fm-pr-body fm-pr-receipt">
+            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.72.0-opay-katalog"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.71.0-filter-nipis"></script></body></html><?php
+<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.72.0-opay-katalog"></script></body></html><?php
             exit;
         }
         $notice = is_string($_SESSION['pos_notice'] ?? null) ? $_SESSION['pos_notice'] : '';

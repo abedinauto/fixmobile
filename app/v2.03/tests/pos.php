@@ -45,6 +45,10 @@ check('cawangan: staff ikut cawangan sendiri', $pos->branchFor($a, $B2) === $B1)
 check('cawangan: owner pilih, tidak wujud ditolak', $pos->branchFor($owner, $B2) === $B2 && $pos->branchFor($owner, 999999) === null);
 check('cari ikut barcode tepat', ($pos->search($a, $B1, '9555000000011')[0]['id'] ?? 0) == $case);
 check('cari tidak nampak cawangan lain', !in_array($other, array_map('intval', array_column($pos->search($a, $B1, 'ZZ'), 'id')), true));
+$cat = $pos->catalog($a, $B1, 'ZZ', 1);
+check('katalog: cari ZZ, 2 item cawangan sendiri, had 12', $cat['total'] === 2 && count($cat['rows']) === 2 && !in_array($other, array_map('intval', array_column($cat['rows'], 'id')), true));
+check('katalog tanpa carian + halaman luar julat dihadkan', ($pos->catalog($a, $B1, '', 999)['page'] ?? 0) >= 1 && $pos->catalog($a, $B1, '9555000000011', 1)['rows'][0]['id'] == $case);
+check('katalog dirender: kad klik tambah + pager', str_contains(FmPosPages::sell($a, [], $B1, '', $cat['rows'], [], 'tok', [], '', '', 1, 1, 2), 'fm-picker-hit'));
 check('troli abaikan item cawangan lain', count($pos->cartLines($B1, [$case => 1, $other => 1])) === 1);
 $base = ['method' => 'cash', 'customer_name' => 'ZZ Ali', 'customer_phone' => '012-3456789'];
 check('troli kosong ditolak', !$pos->checkout($a, $B1, [], $base)['ok']);
