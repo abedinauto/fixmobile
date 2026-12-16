@@ -10,7 +10,7 @@ const FM_PERMISSIONS = [
                 'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund'],
     'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view', 'parts.receive', 'parts.defect',
-                'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell'],
+                'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund'],
 ];
 final class FmForbidden extends RuntimeException {}
 function fm_can(array $user, string $permission): bool {

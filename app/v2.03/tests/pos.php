@@ -5,7 +5,7 @@ ob_start();
 require dirname(__DIR__) . '/private/pos.php';
 $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
-check('staff boleh jual, tidak boleh potongan/refund', fm_can(['role' => 'staff', 'active' => 1], 'pos.sell') && !fm_can(['role' => 'staff', 'active' => 1], 'pos.discount') && !fm_can(['role' => 'staff', 'active' => 1], 'pos.refund'));
+check('staff boleh jual & refund, tidak boleh potongan', fm_can(['role' => 'staff', 'active' => 1], 'pos.sell') && !fm_can(['role' => 'staff', 'active' => 1], 'pos.discount') && fm_can(['role' => 'staff', 'active' => 1], 'pos.refund'));
 check('admin boleh potongan & refund', fm_can(['role' => 'admin', 'active' => 1], 'pos.discount') && fm_can(['role' => 'admin', 'active' => 1], 'pos.refund'));
 check('peranan lain tiada POS', !fm_can(['role' => 'x', 'active' => 1], 'pos.view'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi POS: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
@@ -79,7 +79,7 @@ check('laporan cari IMEI', count($pos->day($a, date('Y-m-d'), 0, '86123456')['ro
 $r2 = $pos->checkout($adm, $B1, [$case => 1], ['discount' => '5', 'method' => 'tng', 'tendered' => '20', 'reference' => 'TNG123'] + $base);
 check('admin potongan + e-wallet', $r2['ok'] && (int) $pos->find($adm, $r2['id'])['total_sen'] === 2000);
 check('potongan lebih dari jumlah ditolak', !$pos->checkout($adm, $B1, [$case => 1], ['discount' => '30'] + $base)['ok']);
-check('staff tidak boleh refund', (function () use ($pos, $a, $r2): bool { try { $pos->refund($a, $r2['id'], 'x', 'cash'); return false; } catch (FmForbidden) { return true; } })());
+check('staff cawangan lain tidak boleh refund jualan ini', !$pos->refund($b, $r2['id'], 'x', 'cash')['ok'] && $pos->find($adm, $r2['id'])['status'] === 'paid');
 check('refund perlu sebab', !$pos->refund($adm, $r2['id'], ' ', 'cash')['ok']);
 check('refund berjaya, stok pulang', $pos->refund($adm, $r2['id'], 'Rosak', 'tng')['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 3);
 check('refund dua kali ditolak', !$pos->refund($adm, $r2['id'], 'Lagi', 'cash')['ok']);
@@ -125,7 +125,7 @@ $sa = $pos->checkout($adm, $B1, [$ra => 2, $rb => 1], ['discount' => '10', 'meth
 $sid = (int) $sa['id']; $itA = 0; $itB = 0;
 foreach ($pos->items($sid) as $x) { if ((int) $x['part_id'] === $ra) $itA = (int) $x['id']; else $itB = (int) $x['id']; }
 check('jualan refund-item: jumlah 80 (RM80 - RM10 potongan)', (int) $pos->find($adm, $sid)['total_sen'] === 7000);
-check('staff tidak boleh refund item', (function () use ($pos, $a, $sid, $itA): bool { try { $pos->refundItem($a, $sid, $itA, 1, 'x', 'cash'); return false; } catch (FmForbidden) { return true; } })());
+check('staff cawangan lain tidak boleh refund item', !$pos->refundItem($b, $sid, $itA, 1, 'x', 'cash')['ok']);
 check('refund item perlu sebab', !$pos->refundItem($adm, $sid, $itA, 1, ' ', 'cash')['ok']);
 check('refund item melebihi baki ditolak', !$pos->refundItem($adm, $sid, $itA, 3, 'x', 'cash')['ok']);
 check('refund item kepunyaan jualan lain ditolak', !$pos->refundItem($adm, $sid, 999999, 1, 'x', 'cash')['ok']);
@@ -162,6 +162,11 @@ $withItems = array_values(array_filter($dd['rows'], static fn (array $r): bool =
 check('senarai jualan: baris ada butiran item untuk pop-up', count($withItems) > 0 && isset($withItems[0]['items'][0]['code'], $withItems[0]['items'][0]['name']));
 $htmlList = FmPosPages::sales($adm, $dd, date('Y-m-d'), 0, '', [], 'tok');
 check('senarai jualan: lajur Item = kod, pop-up + borang refund ada', str_contains($htmlList, 'data-fm-dlg="fm-rq-') && str_contains($htmlList, 'name="do" value="refund_item"') && !str_contains($htmlList, '>HYDROGEL'));
+// V2.91 staf cawangan sendiri boleh refund
+$sf = $pos->checkout($a, $B1, [$ra => 1], ['method' => 'cash'] + $base);
+$sfl = $pos->day($a, date('Y-m-d'), 0, '');
+check('staf: jualan sendiri dipapar dengan butang refund', $sf['ok'] && str_contains(FmPosPages::sales($a, $sfl, date('Y-m-d'), 0, '', [], 'tok'), 'name="do" value="refund_item"'));
+check('staf cawangan sendiri refund penuh berjaya', $pos->refund($a, (int) $sf['id'], 'Pelanggan tukar fikiran', 'cash')['ok'] && $pos->find($adm, (int) $sf['id'])['status'] === 'refunded');
 } finally {
     $cleanup();
 }
