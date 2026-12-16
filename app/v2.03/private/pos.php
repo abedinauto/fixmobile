@@ -47,14 +47,14 @@ final class FmPos
     public const PER_PAGE = 12;
 
     /**
-     * V2.72 katalog jualan: semua item aktif cawangan (atau hasil carian), 12 sehalaman, yang ada stok dahulu.
+     * V2.78 katalog jualan: semua item aktif cawangan kecuali kategori Alat ganti (part) (atau hasil carian), 12 sehalaman, yang ada stok dahulu.
      * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int}
      */
     public function catalog(array $user, int $branch, string $q, int $page): array
     {
         fm_require($user, 'pos.view');
         $q = trim($q);
-        $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1';
+        $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1 AND it.category <> \'part\'';
         $params = [$branch];
         if ($q !== '') {
             $like = '%' . addcslashes($q, '%_\\') . '%';
