@@ -695,9 +695,9 @@ final class FmRepairPages
             $rows .= '<td class="num fm-c-jual">' . self::m($sell) . '</td></tr>';
         }
         $tbl = $rows === '' ? '<p class="muted">Tiada part ditukar pada tiket ini.</p>'
-            : '<div class="fm-table-wrap"><table class="fm-list fm-ed-tbl"><thead><tr><th>Kod</th><th>Part</th><th class="num">Qty</th>' . ($showCost ? '<th class="num">Kos seunit</th>' : '') . '<th class="num">Harga jual seunit</th></tr></thead><tbody>' . $rows . '</tbody>'
+            : '<div class="fm-table-wrap"><table class="fm-list fm-ed-tbl fm-pt-tbl"><thead><tr><th>Kod</th><th>Part</th><th class="num">Qty</th>' . ($showCost ? '<th class="num">Kos seunit</th>' : '') . '<th class="num">Harga jual seunit</th></tr></thead><tbody>' . $rows . '</tbody>'
                 . '<tfoot><tr><td colspan="3"><b>Jumlah</b></td>' . ($showCost ? '<td class="num fm-c-kos"><b>' . self::m($sumCost) . '</b></td>' : '') . '<td class="num fm-c-jual"><b>' . self::m($sumSell) . '</b></td></tr></tfoot></table></div>';
-        return '<dialog class="fm-modal fm-inv-modal fm-ed-modal" id="fm-pt-' . $id . '" aria-labelledby="fm-pt-h' . $id . '"><div class="fm-section-head"><h3 id="fm-pt-h' . $id . '">Part ditukar: ' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . ' (' . fe((string) $r['ticket_no']) . ')</h3><button type="button" class="ghost" data-fm-inv-close aria-label="Tutup">Tutup</button></div>' . $tbl
+        return '<dialog class="fm-modal fm-inv-modal fm-pt-modal" id="fm-pt-' . $id . '" aria-labelledby="fm-pt-h' . $id . '"><div class="fm-section-head"><h3 id="fm-pt-h' . $id . '">Part ditukar: ' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . ' (' . fe((string) $r['ticket_no']) . ')</h3><button type="button" class="ghost" data-fm-inv-close aria-label="Tutup">Tutup</button></div>' . $tbl
             . '<p class="small"><a href="repair.php?id=' . $id . '">Buka tiket</a></p></dialog>';
     }
 
