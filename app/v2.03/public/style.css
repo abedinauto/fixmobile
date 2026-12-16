@@ -865,3 +865,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pos-right .fm-pos-pay,.fm-pos-cat .fm-pos-pay{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:900px){.fm-pos-right .fm-pos-pay{grid-template-columns:repeat(2,minmax(0,1fr))}.fm-pos-right .fm-table-wrap{max-height:100px}}
 .fm-pos-right .fm-big-btn{margin-top:18px}
+.fm-pos-cat .fm-pager-round{justify-content:center;margin-left:auto;margin-right:auto}
