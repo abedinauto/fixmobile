@@ -7,8 +7,8 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.76.0-opay-jadual"></head><body>
-<?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.76.0-opay-jadual"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.77.0-opay-harga"></head><body>
+<?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.77.0-opay-harga"></script></body></html><?php
     exit;
 }
 function pos_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -19,10 +19,16 @@ function pos_cart(?int $branch): array {
     if (!is_array($c) || ($c['branch'] ?? null) !== $branch || !is_array($c['lines'] ?? null)) return [];
     return array_filter($c['lines'], static fn ($q, $id): bool => is_int($id) && is_int($q) && $q > 0 && $q <= 999, ARRAY_FILTER_USE_BOTH);
 }
-function pos_save_cart(?int $branch, array $lines): void { $_SESSION['pos_cart'] = ['branch' => $branch, 'lines' => $lines]; }
+function pos_save_cart(?int $branch, array $lines): void { $_SESSION['pos_cart'] = ['branch' => $branch, 'lines' => $lines]; if (!$lines) unset($_SESSION['pos_prices']); }
+/** V2.77 harga jualan ubahan troli (sen) mengikut cawangan; hanya untuk yang boleh ubah harga. @return array<int,int> */
+function pos_prices(?int $branch): array {
+    $p = $_SESSION['pos_prices'] ?? null;
+    if ($branch === null || !is_array($p) || ($p['branch'] ?? null) !== $branch || !is_array($p['p'] ?? null)) return [];
+    return array_filter($p['p'], static fn ($v, $k): bool => is_int($k) && is_int($v) && $v >= 0, ARRAY_FILTER_USE_BOTH);
+}
 function pos_sell(array $u, FmPos $pos, FmRepair $rep, string $q = '', array $old = [], string $error = '', string $notice = ''): never {
     $branch = pos_branch($u, $pos);
-    $lines = $branch !== null ? $pos->cartLines($branch, pos_cart($branch)) : [];
+    $lines = $branch !== null ? FmPos::applyPrices($pos->cartLines($branch, pos_cart($branch)), FmPos::canSetPrice($u) ? pos_prices($branch) : []) : [];
     $cat = $branch !== null ? $pos->catalog($u, $branch, $q, pos_id($_GET, 'pg')) : ['rows' => [], 'page' => 1, 'pages' => 1, 'total' => 0];
     $results = $cat['rows'];
     if ($error !== '') http_response_code(422);
@@ -90,6 +96,16 @@ try {
                 $cart[$id] = (int) $v;
             }
             if ($rm > 0) unset($cart[$rm]);
+            if (FmPos::canSetPrice($u) && is_array($_POST['uprice'] ?? null)) {
+                $pr = pos_prices($branch);
+                foreach ($_POST['uprice'] as $id => $v) {
+                    if (!is_int($id) || !isset($cart[$id]) || !is_string($v) || trim($v) === '') continue;
+                    $sen = FmRepair::parseMoney($v);
+                    if ($sen === null || $sen > 99999999) pos_sell($u, $pos, $rep, '', [], 'Harga tidak sah.');
+                    $pr[$id] = $sen;
+                }
+                $_SESSION['pos_prices'] = ['branch' => $branch, 'p' => array_intersect_key($pr, $cart)];
+            }
             pos_save_cart($branch, $cart);
             if ($do !== 'checkout') redirect('pos.php');
         }
@@ -101,6 +117,8 @@ try {
                 $in[$k] = [];
                 foreach ((is_array($_POST[$k] ?? null) ? $_POST[$k] : []) as $id => $v) if (is_int($id) && is_string($v)) $in[$k][$id] = mb_substr($v, 0, 40);
             }
+            $in['uprice'] = [];
+            foreach ((is_array($_POST['uprice'] ?? null) ? $_POST['uprice'] : []) as $id => $v) if (is_int($id) && is_string($v)) $in['uprice'][$id] = mb_substr($v, 0, 12);
             $res = $pos->checkout($u, $branch, $cart, $in);
             if (!$res['ok']) pos_sell($u, $pos, $rep, '', $in, $res['error']);
             pos_save_cart($branch, []);
@@ -116,9 +134,9 @@ try {
         $s = $id > 0 ? $pos->find($u, $id) : null;
         if ($s === null) { http_response_code(404); pos_page($u, 'Tidak dijumpai', '<p class="muted">Jualan tidak dijumpai.</p>', 'sales'); }
         if (isset($_GET['print'])) {
-            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.76.0-opay-jadual"></head><body class="fm-pr-body fm-pr-receipt">
+            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.77.0-opay-harga"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.76.0-opay-jadual"></script></body></html><?php
+<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.77.0-opay-harga"></script></body></html><?php
             exit;
         }
         $notice = is_string($_SESSION['pos_notice'] ?? null) ? $_SESSION['pos_notice'] : '';

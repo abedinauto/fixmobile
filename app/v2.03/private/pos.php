@@ -104,6 +104,28 @@ final class FmPos
         return (new FmTransfers($this->db))->request($user, (int) $s['branch_id'], $branch, [(int) $s['id'] => $qty], 'Opay' . ($note !== '' ? ': ' . $note : ''));
     }
 
+    /** V2.77 harga jualan boleh diubah (kebenaran pos.discount): baris troli ikut harga dari [part_id => sen]. */
+    public static function canSetPrice(array $user): bool
+    {
+        return fm_can($user, 'pos.discount');
+    }
+
+    /**
+     * @param list<array<string,mixed>> $lines @param array<int,int> $prices
+     * @return list<array<string,mixed>>
+     */
+    public static function applyPrices(array $lines, array $prices): array
+    {
+        foreach ($lines as &$l) {
+            $id = (int) $l['id'];
+            if (isset($prices[$id])) {
+                $l['list_price_sen'] = (int) $l['price_sen'];
+                $l['price_sen'] = (int) $prices[$id];
+            }
+        }
+        return $lines;
+    }
+
     /**
      * Baris troli dari [part_id => qty] (hanya item aktif cawangan ini).
      * @param array<int,int> $cart
@@ -139,6 +161,21 @@ final class FmPos
         $lines = $this->cartLines($branch, $cart);
         if (!$lines) {
             return ['ok' => false, 'error' => 'Troli kosong.'];
+        }
+        if (is_array($input['uprice'] ?? null) && self::canSetPrice($user)) {
+            $prices = [];
+            foreach ($lines as $l) {
+                $raw = is_string($input['uprice'][(int) $l['id']] ?? null) ? trim($input['uprice'][(int) $l['id']]) : '';
+                if ($raw === '') {
+                    continue;
+                }
+                $sen = FmRepair::parseMoney($raw);
+                if ($sen === null || $sen > 99999999) {
+                    return ['ok' => false, 'error' => 'Harga tidak sah untuk ' . $l['name'] . '.'];
+                }
+                $prices[(int) $l['id']] = $sen;
+            }
+            $lines = self::applyPrices($lines, $prices);
         }
         if (count($lines) > self::MAX_LINES) {
             return ['ok' => false, 'error' => 'Terlalu banyak item dalam satu resit.'];
@@ -430,7 +467,7 @@ final class FmPosPages
                 $h .= FmRepairPages::roundPager($page, $pages, $total, 'item', static fn (int $n): string => 'pos.php?' . http_build_query(array_filter(['branch' => $isA ? $branch : null, 'q' => $q !== '' ? $q : null, 'pg' => $n > 1 ? $n : null], static fn ($v): bool => $v !== null)));
             }
         }
-        $h .= '</div><div class="fm-pos-right"><form method="post" action="pos.php"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran bayaran</h3>'
+        $h .= '</div><div class="fm-pos-right"><form method="post" action="pos.php" data-fm-postotal><input type="hidden" name="csrf" value="' . fe($csrf) . '"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran bayaran</h3>'
             . ($lines ? '<span><button type="submit" name="do" value="update" class="ghost fm-pos-upd" formnovalidate>Kemas kini troli</button> <button type="submit" name="do" value="clear" class="link" formnovalidate>Kosongkan</button></span>' : '') . '</div>';
         if (!$lines) {
             return $h . '<p class="muted small">Belum ada item. Klik kad item di sebelah kiri.</p></section></form></div></div>';
@@ -439,19 +476,20 @@ final class FmPosPages
         $o = static fn (string $k, string $def = ''): string => is_string($old[$k] ?? null) ? $old[$k] : $def;
         $sub = 0;
         $showCost = fm_can($user, 'parts.manage');
+        $canPrice = FmPos::canSetPrice($user);
         $h .= '<div class="fm-table-wrap"><table class="fm-list fm-pos-cart"><thead><tr><th>Item</th><th>Qty</th>' . ($showCost ? '<th>Kos</th>' : '') . '<th>Harga</th><th></th></tr></thead><tbody>';
         foreach ($lines as $l) {
             $id = (int) $l['id'];
             $sub += (int) $l['qty'] * (int) $l['price_sen'];
-            $h .= '<tr><td><strong>' . fe($l['name']) . '</strong><br><span class="muted small">' . fe($l['sku']) . ' · stok ' . max(0, (int) $l['available']) . '</span></td>'
-                . '<td><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" aria-label="' . fe('Kuantiti ' . $l['name']) . '"></td>'
+            $h .= '<tr data-fm-pr="' . $id . '"><td><strong>' . fe($l['name']) . '</strong><br><span class="muted small">' . fe($l['sku']) . ' · stok ' . max(0, (int) $l['available']) . '</span></td>'
+                . '<td><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" data-fm-uq aria-label="' . fe('Kuantiti ' . $l['name']) . '"></td>'
                 . ($showCost ? '<td class="num">' . number_format((int) $l['cost_sen'] / 100, 2) . '</td>' : '')
-                . '<td class="num">' . number_format((int) $l['price_sen'] / 100, 2) . '</td>'
+                . '<td class="num">' . ($canPrice ? '<input name="uprice[' . $id . ']" type="text" inputmode="decimal" value="' . number_format((int) $l['price_sen'] / 100, 2, '.', '') . '" class="fm-pos-up" data-fm-up aria-label="' . fe('Harga ' . $l['name']) . '">' : number_format((int) $l['price_sen'] / 100, 2)) . '</td>'
                 . '<td><button type="submit" name="remove" value="' . $id . '" class="ghost" formnovalidate aria-label="' . fe('Buang ' . $l['name']) . '" title="Buang item">&times;</button></td></tr>';
         }
         $h .= '</tbody></table></div>';
         $canDisc = fm_can($user, 'pos.discount');
-        $h .= '<div class="fm-line fm-grand"><span>Jumlah item</span><b>' . self::m($sub) . '</b></div>'
+        $h .= '<div class="fm-line fm-grand"><span>Jumlah item</span><b data-fm-possum>' . self::m($sub) . '</b></div>'
             . '<p class="muted small">Tekan Enter atau Kemas kini troli selepas tukar kuantiti.</p></section>'
             . '<section class="panel fm-card"><div class="fm-section-head"><h3>Bayaran</h3></div><div class="fm-pos-pay">'
             . '<label>Nama pelanggan<input name="customer_name" maxlength="100" value="' . fe($o('customer_name')) . '"></label>'
