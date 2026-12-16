@@ -76,6 +76,7 @@ expected_purchasecost_sql=$(printf '%s\n' "$expected_branchprofile_sql" "4221bdb
 expected_purchasenote_sql=$(printf '%s\n' "$expected_purchasecost_sql" "7c704ccdc62527c10e6dda893a474b97ae61f1ce19816b82823ab41215c43473  testing-purchase-note.sql" | sort -k2)
 expected_claims_sql=$(printf '%s\n' "$expected_purchasenote_sql" "61aa63501d51c49de6f5cf2584bf828950e085d649eef6566c7292e439439e82  testing-staff-claims.sql" | sort -k2)
 expected_receipt_sql=$(printf '%s\n' "$expected_claims_sql" "0d95c93b1795bfc2c574dbd203e8fe47141f38370cceb085dbefdb607ab395c7  testing-staff-claimreceipt.sql" | sort -k2)
+expected_cashier_sql=$(printf '%s\n' "$expected_receipt_sql" "0cd5ba953a80cb57e561b4ff2a5731251ed8211e5bd771b03a55ffab0aa48c13  testing-sale-cashier.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -84,7 +85,18 @@ purchasecost_schema=0
 purchasenote_schema=0
 claims_schema=0
 receipt_schema=0
-if [[ "$actual_sql" == "$expected_receipt_sql" ]]; then
+cashier_schema=0
+if [[ "$actual_sql" == "$expected_cashier_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+  purchasenote_schema=1
+  claims_schema=1
+  receipt_schema=1
+  cashier_schema=1
+elif [[ "$actual_sql" == "$expected_receipt_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -194,6 +206,10 @@ fi
 # Claim receipt column must already be applied manually; validate without modifying data.
 if (( receipt_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT receipt FROM fm_v2_claims LIMIT 0"); echo "CLAIM RECEIPT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CLAIM RECEIPT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Sale cashier column must already be applied manually; validate without modifying data.
+if (( cashier_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT cashier_id FROM fm_v2_sales LIMIT 0"); echo "SALE CASHIER DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"SALE CASHIER DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'sale cashier schema missing; import testing-sale-cashier.sql manually'
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

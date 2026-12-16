@@ -7,8 +7,8 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.79.1-opay-togol"></head><body>
-<?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.79.1-opay-togol"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.80.0-opay-juruwang"></head><body>
+<?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.80.0-opay-juruwang"></script></body></html><?php
     exit;
 }
 function pos_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -32,7 +32,7 @@ function pos_sell(array $u, FmPos $pos, FmRepair $rep, string $q = '', array $ol
     $cat = $branch !== null ? $pos->catalog($u, $branch, $q, pos_id($_GET, 'pg')) : ['rows' => [], 'page' => 1, 'pages' => 1, 'total' => 0];
     $results = $cat['rows'];
     if ($error !== '') http_response_code(422);
-    pos_page($u, 'Jualan baru', FmPosPages::sell($u, $rep->branches($u), $branch, $q, $results, $lines, csrf(), $old, $error, $notice, $cat['page'], $cat['pages'], $cat['total'], pos_str($_GET, 'layout', 4) === 'list' ? 'list' : 'grid'), 'sell');
+    pos_page($u, 'Jualan baru', FmPosPages::sell($u, $rep->branches($u), $branch, $q, $results, $lines, csrf(), $old, $error, $notice, $cat['page'], $cat['pages'], $cat['total'], pos_str($_GET, 'layout', 4) === 'list' ? 'list' : 'grid', $branch !== null ? $pos->cashiers($u, $branch) : []), 'sell');
 }
 /** Owner: cawangan dari ?branch= (diingat dalam sesi). Lain: cawangan sendiri. */
 function pos_branch(array $u, FmPos $pos): ?int {
@@ -112,7 +112,7 @@ try {
         if ($do === 'clear') { pos_save_cart($branch, []); redirect('pos.php'); }
         if ($do === 'checkout') {
             $in = [];
-            foreach (['customer_name', 'customer_phone', 'discount', 'method', 'tendered', 'reference', 'note'] as $k) $in[$k] = pos_str($_POST, $k, 255);
+            foreach (['customer_name', 'customer_phone', 'discount', 'method', 'tendered', 'reference', 'note', 'cashier_id'] as $k) $in[$k] = pos_str($_POST, $k, 255);
             foreach (['imei', 'wdays', 'wextra', 'wprice'] as $k) {
                 $in[$k] = [];
                 foreach ((is_array($_POST[$k] ?? null) ? $_POST[$k] : []) as $id => $v) if (is_int($id) && is_string($v)) $in[$k][$id] = mb_substr($v, 0, 40);
@@ -134,9 +134,9 @@ try {
         $s = $id > 0 ? $pos->find($u, $id) : null;
         if ($s === null) { http_response_code(404); pos_page($u, 'Tidak dijumpai', '<p class="muted">Jualan tidak dijumpai.</p>', 'sales'); }
         if (isset($_GET['print'])) {
-            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.79.1-opay-togol"></head><body class="fm-pr-body fm-pr-receipt">
+            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.80.0-opay-juruwang"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.79.1-opay-togol"></script></body></html><?php
+<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.80.0-opay-juruwang"></script></body></html><?php
             exit;
         }
         $notice = is_string($_SESSION['pos_notice'] ?? null) ? $_SESSION['pos_notice'] : '';

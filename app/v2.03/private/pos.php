@@ -127,6 +127,22 @@ final class FmPos
     }
 
     /**
+     * V2.80 Juruwang yang boleh dipilih: staf aktif cawangan jualan + pengguna semasa (owner tiada cawangan).
+     * @return array<int,string> id => nama
+     */
+    public function cashiers(array $user, int $branch): array
+    {
+        $st = $this->db->prepare('SELECT u.id, COALESCE(NULLIF(p.full_name, \'\'), u.username) AS name FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles p ON p.user_id = u.id
+            WHERE u.active = 1 AND (u.branch_id = ? OR u.id = ?) AND u.role IN (\'owner\', \'admin\', \'staff\') ORDER BY name');
+        $st->execute([$branch, (int) $user['id']]);
+        $out = [];
+        foreach ($st->fetchAll() as $r) {
+            $out[(int) $r['id']] = (string) $r['name'];
+        }
+        return $out;
+    }
+
+    /**
      * Baris troli dari [part_id => qty] (hanya item aktif cawangan ini).
      * @param array<int,int> $cart
      * @return list<array<string,mixed>>
@@ -237,10 +253,15 @@ final class FmPos
         if ($tendered === null || $tendered < $total || ($method !== 'cash' && $tendered !== $total)) {
             return ['ok' => false, 'error' => $method === 'cash' ? 'Wang diterima kurang dari jumlah.' : 'Amaun bayaran mesti sama dengan jumlah.'];
         }
+        $cashiers = $this->cashiers($user, $branch);
+        $cid = ctype_digit($s('cashier_id')) ? (int) $s('cashier_id') : (int) $user['id'];
+        if (!isset($cashiers[$cid])) {
+            return ['ok' => false, 'error' => 'Juruwang tidak sah.'];
+        }
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('INSERT INTO fm_v2_sales (branch_id, customer_name, customer_phone, subtotal_sen, discount_sen, total_sen, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$branch, $name === '' ? null : $name, $phone === '' ? null : $phone, $subtotal, $discount, $total, $note === '' ? null : $note, (int) $user['id']]);
+            $this->db->prepare('INSERT INTO fm_v2_sales (branch_id, customer_name, customer_phone, subtotal_sen, discount_sen, total_sen, note, created_by, cashier_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$branch, $name === '' ? null : $name, $phone === '' ? null : $phone, $subtotal, $discount, $total, $note === '' ? null : $note, (int) $user['id'], $cid]);
             $id = (int) $this->db->lastInsertId();
             $this->db->prepare('UPDATE fm_v2_sales SET sale_no = ? WHERE id = ?')->execute([sprintf('S%s-%06d', date('y'), $id), $id]);
             foreach ($items as $it) {
@@ -274,7 +295,7 @@ final class FmPos
     {
         fm_require($user, 'pos.view');
         [$where, $params] = FmRepair::scope($user, 's.branch_id');
-        $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, u.username AS cashier, ru.username AS refunded_name FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users ru ON ru.id = s.refunded_by WHERE s.id = ? AND {$where}");
+        $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, COALESCE(NULLIF(cp.full_name, ''), cu.username, u.username) AS cashier, ru.username AS refunded_name FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users cu ON cu.id = s.cashier_id LEFT JOIN fm_v2_staff_profiles cp ON cp.user_id = s.cashier_id LEFT JOIN fm_v2_users ru ON ru.id = s.refunded_by WHERE s.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
         return $st->fetch() ?: null;
     }
@@ -315,10 +336,10 @@ final class FmPos
             $like = '%' . addcslashes($q, '%_\\') . '%';
             array_push($params, $like, $like, $like, $like);
         }
-        $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, u.username AS cashier,
+        $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, COALESCE(NULLIF(cp.full_name, ''), cu.username, u.username) AS cashier,
                 (SELECT GROUP_CONCAT(i.name ORDER BY i.id SEPARATOR ', ') FROM fm_v2_sale_items i WHERE i.sale_id = s.id) AS item_names,
                 (SELECT pm.method FROM fm_v2_sale_payments pm WHERE pm.sale_id = s.id AND pm.type = 'payment' ORDER BY pm.id LIMIT 1) AS method
-            FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by
+            FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users cu ON cu.id = s.cashier_id LEFT JOIN fm_v2_staff_profiles cp ON cp.user_id = s.cashier_id
             WHERE {$where} ORDER BY s.id DESC LIMIT 500");
         $st->execute($params);
         $rows = $st->fetchAll();
@@ -410,7 +431,7 @@ final class FmPosPages
      * @param list<array<string,mixed>> $results
      * @param list<array<string,mixed>> $lines
      */
-    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = '', int $page = 1, int $pages = 1, int $total = 0, string $layout = 'grid'): string
+    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = '', int $page = 1, int $pages = 1, int $total = 0, string $layout = 'grid', array $cashiers = []): string
     {
         $h = ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . ($notice !== '' ? '<p class="fm-notice" role="status">' . $notice . '</p>' : '');
         if (FmRepair::isAdmin($user)) {
@@ -500,11 +521,11 @@ final class FmPosPages
             . '<section class="panel fm-card"><div class="fm-section-head"><h3>Bayaran</h3></div><div class="fm-pos-pay">'
             . '<label>Nama pelanggan<input name="customer_name" maxlength="100" value="' . fe($o('customer_name')) . '"></label>'
             . '<label>No. telefon<input name="customer_phone" inputmode="tel" maxlength="20" value="' . fe($o('customer_phone')) . '"></label>'
-            . ($canDisc ? '<label>Potongan (RM)<input name="discount" inputmode="decimal" value="' . fe($o('discount', '0.00')) . '"></label>' : '')
             . '<label>Kaedah bayaran<select name="method">' . self::opts(FmPos::METHODS, $o('method', 'cash')) . '</select></label>'
             . '<label>Wang diterima (RM)<input name="tendered" inputmode="decimal" placeholder="Kosong = jumlah tepat" value="' . fe($o('tendered')) . '"></label>'
-            . '<label>Terminal / akaun / rujukan<input name="reference" maxlength="60" value="' . fe($o('reference')) . '"></label>'
-            . '<label class="wide">Nota<input name="note" maxlength="255" value="' . fe($o('note')) . '"></label>'
+            . '<label>Juruwang<select name="cashier_id">' . self::opts($cashiers, $o('cashier_id', (string) (int) $user['id'])) . '</select></label>'
+            . ($canDisc ? '<label>Potongan (RM)<input name="discount" inputmode="decimal" value="' . fe($o('discount', '0.00')) . '"></label>' : '')
+            . '<label' . ($canDisc ? ' class="wide"' : '') . '>Nota<input name="note" maxlength="255" value="' . fe($o('note')) . '"></label>'
             . '</div><button type="submit" name="do" value="checkout" class="fm-big-btn">Bayar &amp; simpan</button></section></form></div></div>';
         return $h;
     }
