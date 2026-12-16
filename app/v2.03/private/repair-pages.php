@@ -676,15 +676,15 @@ final class FmRepairPages
             if (($f[$k] ?? '') !== '' && ($f[$k] ?? 0) !== 0) $keepNav[$k] = (string) $f[$k];
         }
         $link = static fn (string $d): string => 'repair.php?' . fe(http_build_query($keepNav + ['d' => $d]));
-        $h = '<div class="fm-pl-nav"><a class="btn ghost" href="' . $link($day(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>' . ($sp ? 'Invois special case ' : 'Invois dibayar ') . fe(date('d/m/Y', strtotime($date))) . '</h2>'
-            . ($date < $today ? '<a class="btn ghost" href="' . $link($day(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>'
-            . '<div class="fm-paid-sum"><div><span class="muted small">Jumlah dibayar</span><b>' . self::m((int) $data['sum_sen']) . '</b></div><div><span class="muted small">Bilangan invois</span><b>' . number_format((int) $data['total']) . '</b></div></div>'
+        $nav = '<div class="fm-pl-nav"><a class="btn ghost" href="' . $link($day(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>' . ($sp ? 'Invois special case ' : 'Invois dibayar ') . fe(date('d/m/Y', strtotime($date))) . '</h2>'
+            . ($date < $today ? '<a class="btn ghost" href="' . $link($day(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>';
+        $h = '<div class="fm-paid-sum"><div><span class="muted small">Jumlah dibayar</span><b>' . self::m((int) $data['sum_sen']) . '</b></div><div><span class="muted small">Bilangan invois</span><b>' . number_format((int) $data['total']) . '</b></div></div>'
             . '<form method="get" action="repair.php" class="panel fm-card fm-paid-filter fm-sp-filter" data-fm-auto><input type="hidden" name="view" value="' . $view . '"><input type="hidden" name="d" value="' . fe($date) . '"><div class="fm-paid-grid">'
             . ($sp ? '<label>Kategori<select name="cat">' . $opt($co, (string) ($f['cat'] ?? '')) . '</select></label>' : '')
             . '<label class="fm-paid-q">Cari no tiket, nama atau telefon<input type="search" name="q" maxlength="60" value="' . $v('q') . '"></label>'
             . (count($branches) > 1 ? '<label>Cawangan<select name="branch">' . $opt($bo, (string) (int) ($f['branch'] ?? 0)) . '</select></label>' : '')
             . ($sp ? '' : '<label>Kaedah<select name="method">' . $opt($mo, (string) ($f['method'] ?? '')) . '</select></label>') . '</div>'
-            . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . '&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>';
+            . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . '&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>' . $nav;
         if (!$data['rows']) {
             return $h . '<p class="muted">' . ($filtered ? 'Tiada invois dibayar yang sepadan dengan penapis pada hari ini.' : ($sp ? 'Tiada invois special case dibayar pada tarikh ini.' : 'Tiada invois dibayar pada tarikh ini.')) . '</p>';
         }
