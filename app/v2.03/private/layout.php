@@ -231,7 +231,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
 <?php
 $children=null; $label=$item[0];
 if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
-elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],['repair.php?view=special','Invois special case',$active==='repair_special'],['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
+elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; }
 if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
 <details class="fm-inventory-menu"<?=$open?' open':''?>><summary class="fm-link<?=$open?' is-parent':''?>"><?=e($label)?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>

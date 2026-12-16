@@ -256,6 +256,7 @@ try {
         repair_page($u, 'Invois dibayar', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'paid');
     }
     if ($view === 'special') {
+        if (($u['role'] ?? '') !== 'owner') { http_response_code(403); repair_page($u, 'Tiada akses', '<p class="fm-empty">Halaman ini untuk owner sahaja.</p>', 'repair'); }
         $pf = ['special' => true, 'cat' => get_str('cat', 30), 'q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
         $pf['from'] = $pf['to'] = $pf['d'];
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
