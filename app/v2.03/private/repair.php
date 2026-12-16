@@ -801,6 +801,32 @@ final class FmRepair
     }
 
     /**
+     * V2.62 Pop-up Peranti di Invois dibayar: part yang ditukar setiap tiket (kod, nama, qty, kos seunit, harga jual seunit).
+     * Kos hanya untuk parts.manage; skop cawangan ikut pengguna.
+     * @param list<int> $ids @return array<int,list<array<string,mixed>>>
+     */
+    public function partsByRepair(array $user, array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids) {
+            return [];
+        }
+        [$where, $params] = $this->scope($user);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $this->db->prepare("SELECT rp.repair_id, rp.qty, rp.unit_price_sen, COALESCE(NULLIF(it.barcode, ''), it.sku) AS code, it.name, it.cost_sen FROM fm_v2_repair_parts rp JOIN fm_v2_repairs r ON r.id = rp.repair_id JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id IN ($in) AND {$where} ORDER BY rp.id");
+        $st->execute([...$ids, ...$params]);
+        $cost = fm_can($user, 'parts.manage');
+        $out = [];
+        foreach ($st->fetchAll() as $row) {
+            if (!$cost) {
+                unset($row['cost_sen']);
+            }
+            $out[(int) $row['repair_id']][] = $row;
+        }
+        return $out;
+    }
+
+    /**
      * V2.61 Edit invois dibayar (owner sahaja): bahan pop-up untuk senarai id tiket (item + bayaran).
      * @param list<int> $ids @return array<int,array{parts:list<array<string,mixed>>,payments:list<array<string,mixed>>,log:list<array<string,mixed>>}>
      */

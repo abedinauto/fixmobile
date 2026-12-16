@@ -643,6 +643,35 @@ final class FmRepairPages
     }
 
     /**
+     * V2.62 pop-up part yang ditukar (klik nama peranti): kod, item, qty, kos seunit (parts.manage), harga jual seunit, jumlah.
+     * @param array<string,mixed> $r @param list<array<string,mixed>> $parts
+     */
+    private static function partsDialog(array $r, array $parts, bool $showCost): string
+    {
+        $id = (int) $r['id'];
+        $rows = '';
+        $sumCost = 0;
+        $sumSell = 0;
+        foreach ($parts as $p) {
+            $q = (int) $p['qty'];
+            $sell = (int) $p['unit_price_sen'];
+            $sumSell += $q * $sell;
+            $rows .= '<tr><td>' . fe((string) $p['code']) . '</td><td>' . fe((string) $p['name']) . '</td><td class="num">' . $q . '</td>';
+            if ($showCost) {
+                $c = (int) ($p['cost_sen'] ?? 0);
+                $sumCost += $q * $c;
+                $rows .= '<td class="num fm-c-kos">' . self::m($c) . '</td>';
+            }
+            $rows .= '<td class="num fm-c-jual">' . self::m($sell) . '</td></tr>';
+        }
+        $tbl = $rows === '' ? '<p class="muted">Tiada part ditukar pada tiket ini.</p>'
+            : '<div class="fm-table-wrap"><table class="fm-list fm-ed-tbl"><thead><tr><th>Kod</th><th>Part</th><th class="num">Qty</th>' . ($showCost ? '<th class="num">Kos seunit</th>' : '') . '<th class="num">Harga jual seunit</th></tr></thead><tbody>' . $rows . '</tbody>'
+                . '<tfoot><tr><td colspan="3"><b>Jumlah</b></td>' . ($showCost ? '<td class="num fm-c-kos"><b>' . self::m($sumCost) . '</b></td>' : '') . '<td class="num fm-c-jual"><b>' . self::m($sumSell) . '</b></td></tr></tfoot></table></div>';
+        return '<dialog class="fm-modal fm-inv-modal fm-ed-modal" id="fm-pt-' . $id . '" aria-labelledby="fm-pt-h' . $id . '"><div class="fm-section-head"><h3 id="fm-pt-h' . $id . '">Part ditukar: ' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . ' (' . fe((string) $r['ticket_no']) . ')</h3><button type="button" class="ghost" data-fm-inv-close aria-label="Tutup">Tutup</button></div>' . $tbl
+            . '<p class="small"><a href="repair.php?id=' . $id . '">Buka tiket</a></p></dialog>';
+    }
+
+    /**
      * V2.61 pop-up Edit invois dibayar (owner): bahagian Maklumat, Harga & bayaran. Tiap bahagian borang sendiri + alasan wajib;
      * ubahan direkod dalam sejarah tiket. Tanpa JS pautan Edit buka halaman tiket.
      * @param array<string,mixed> $r @param array{parts:list<array<string,mixed>>,payments:list<array<string,mixed>>,log?:list<array<string,mixed>>} $b
@@ -743,7 +772,7 @@ final class FmRepairPages
             $h .= '<tr data-href="repair.php?id=' . $id . '"><td data-label="Invois"><a href="repair.php?id=' . $id . '"><strong>' . fe($r['ticket_no']) . '</strong></a></td>'
                 . '<td data-label="Tarikh bayar">' . fe($r['last_paid'] !== null ? date('d/m/Y H:i', strtotime((string) $r['last_paid']) ?: 0) : '-') . '</td>'
                 . '<td data-label="Pelanggan"><span>' . fe($r['customer_name']) . '<span class="muted small">' . fe($r['customer_phone']) . '</span></span></td>'
-                . '<td data-label="Peranti">' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</td>'
+                . '<td data-label="Peranti">' . (isset($data['pparts']) ? '<a href="repair.php?id=' . $id . '" class="fm-dev-link" data-fm-inv="fm-pt-' . $id . '">' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</a>' : fe(trim($r['device_brand'] . ' ' . $r['device_model']))) . '</td>'
                 . ($sp ? '<td data-label="Kategori"><span class="fm-pill fm-warn">' . fe((string) ($r['pkg_name'] ?? '-')) . '</span></td>' : '')
                 . '<td data-label="Kaedah">' . fe($methods !== '' ? $methods : '-') . '</td>'
                 . '<td data-label="Cawangan">' . fe($r['branch_name']) . '</td>'
@@ -752,6 +781,9 @@ final class FmRepairPages
                 . ($showCost ? self::costCells($r) : '')
                 . '<td data-label="Cetak" class="fm-paid-act"><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=invoice" target="_blank" rel="noopener">Invois</a><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener">Resit</a>'
                 . (isset($data['edit'][$id]) ? '<a class="btn" href="repair.php?id=' . $id . '" data-fm-inv="fm-ed-' . $id . '">Edit</a>' : '') . '</td></tr>';
+            if (isset($data['pparts'])) {
+                $dialogs .= self::partsDialog($r, $data['pparts'][$id] ?? [], $showCost);
+            }
             if (isset($data['edit'][$id])) {
                 $dialogs .= self::editDialog($r, $data['edit'][$id], $view, $date);
             }

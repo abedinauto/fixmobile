@@ -769,3 +769,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-ed-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fm-ed-form label{display:block;font-size:12px;margin:6px 0}.fm-ed-form input[type=text],.fm-ed-form select{width:100%}
 .fm-ed-tbl input,.fm-ed-tbl select{width:100%;min-width:90px}@media(max-width:600px){.fm-ed-grid{grid-template-columns:1fr}}
 .fm-paid-act .btn{margin-left:4px}
+.fm-dev-link{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}.fm-dev-link:hover{color:#ffd21a}

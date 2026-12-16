@@ -584,7 +584,7 @@
   var links = document.querySelectorAll('a[data-fm-inv]');
   for (var i = 0; i < links.length; i++) links[i].addEventListener('click', function (e) {
     var id = e.currentTarget.getAttribute('data-fm-inv') || '';
-    if (!/^fm-(inv|tr|ed)-\d+$/.test(id)) return;
+    if (!/^fm-(inv|tr|ed|pt)-\d+$/.test(id)) return;
     var d = document.getElementById(id);
     if (!d || typeof d.showModal !== 'function') return;
     e.preventDefault();

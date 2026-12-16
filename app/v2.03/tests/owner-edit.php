@@ -9,7 +9,7 @@ function pc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 
 try { $db = db(); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
     $ids = "SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'";
-    foreach (["DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_oe_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ OE%'"] as $sql) $db->exec($sql);
+    foreach (["DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'", "DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-OE-1')", "DELETE FROM fm_v2_items WHERE sku = 'ZZ-OE-1'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_oe_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ OE%'"] as $sql) $db->exec($sql);
 };
 try {
     $clean();
@@ -46,6 +46,17 @@ try {
     $html = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'edit' => $b], ['d' => date('Y-m-d')], []);
     pc('input harga tanpa RM', !str_contains(preg_replace('/^.*fm-ed-form.*?<\/dialog>/s','',$html) , 'value="RM') && str_contains($html, 'name="labour" value="80.00"'));
     pc('HTML ada dialog Edit', str_contains($html, 'id="fm-ed-' . $id . '"') && str_contains($html, 'data-fm-inv="fm-ed-' . $id . '"') && str_contains($html, 'owner_edit') && str_contains($html, 'Sejarah perubahan') && str_contains($html, 'Upah:'));
+    $db->exec("INSERT IGNORE INTO fm_v2_items(sku,name,price_sen,cost_sen) VALUES ('ZZ-OE-1','ZZ OE Bateri',5000,2000)");
+    $iid = (int) $db->query("SELECT id FROM fm_v2_items WHERE sku='ZZ-OE-1'")->fetchColumn();
+    $db->prepare('INSERT INTO fm_v2_parts(branch_id,item_id,qty) VALUES (?,?,5)')->execute([$A, $iid]);
+    $ptid = (int) $db->lastInsertId();
+    $db->prepare('INSERT INTO fm_v2_repair_parts(repair_id,part_id,qty,unit_price_sen,added_by) VALUES (?,?,2,5000,?)')->execute([$id, $ptid, $owner['id']]);
+    $pp = $svc->partsByRepair($owner, [$id]);
+    pc('part ditukar + kos (owner)', count($pp[$id] ?? []) === 1 && (int) $pp[$id][0]['cost_sen'] === 2000 && (int) $pp[$id][0]['unit_price_sen'] === 5000);
+    $pps = $svc->partsByRepair($staff, [$id]);
+    pc('staf cawangan sama: tiada kos', count($pps[$id] ?? []) === 1 && !array_key_exists('cost_sen', $pps[$id][0]));
+    $ph = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'pparts' => $pp, 'cost' => true], ['d' => date('Y-m-d')], []);
+    pc('HTML pop-up part', str_contains($ph, 'data-fm-inv="fm-pt-' . $id . '"') && str_contains($ph, 'id="fm-pt-' . $id . '"') && str_contains($ph, 'ZZ OE Bateri') && str_contains($ph, 'Kos seunit'));
 } finally {
     $clean();
 }
