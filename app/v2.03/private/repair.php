@@ -1157,6 +1157,14 @@ final class FmRepair
      * @param array{q?:string,from?:string,to?:string,branch?:int,method?:string,page?:int} $f
      * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int,sum_sen:int}
      */
+    /** V2.59 Hari semasa senarai Invois dibayar: tarikh sah (YYYY-MM-DD) atau hari ini (Asia/Kuala_Lumpur); tidak melebihi hari ini. */
+    public static function payDay(string $d): string
+    {
+        $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
+        $ok = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) === 1 && strtotime($d) !== false && date('Y-m-d', strtotime($d)) === $d;
+        return $ok && $d <= $today ? $d : $today;
+    }
+
     /** V2.57 Invois special case: kategori kerosakan (nama pakej Special Case). */
     public const SPECIAL_CATS = ['Sub IC', 'Back Glass', 'Apple Part Genuine'];
 

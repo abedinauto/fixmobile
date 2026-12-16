@@ -666,22 +666,31 @@ final class FmRepairPages
         $view = $sp ? 'special' : 'paid';
         $co = ['' => 'Semua kategori'];
         foreach (FmRepair::SPECIAL_CATS as $c) $co[$c] = $c;
-        $filtered = ($sp && ($f['cat'] ?? '') !== '') || ($f['q'] ?? '') !== '' || ($f['from'] ?? '') !== '' || ($f['to'] ?? '') !== '' || (int) ($f['branch'] ?? 0) > 0 || ($f['method'] ?? '') !== '';
-        $h = '<div class="row"><h2>' . ($sp ? 'Invois special case' : 'Invois dibayar') . '</h2></div>'
+        $filtered = ($sp && ($f['cat'] ?? '') !== '') || ($f['q'] ?? '') !== '' || (int) ($f['branch'] ?? 0) > 0 || ($f['method'] ?? '') !== '';
+        // V2.59 Navigasi hari (seperti Senarai tukar part): ← tajuk + tarikh →; lalai hari ini, tiada hari akan datang.
+        $date = FmRepair::payDay((string) ($f['d'] ?? ''));
+        $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
+        $day = static fn (int $off): string => date('Y-m-d', strtotime($date . ' ' . ($off >= 0 ? '+' : '') . $off . ' day'));
+        $keepNav = ['view' => $view];
+        foreach (['cat', 'q', 'branch', 'method'] as $k) {
+            if (($f[$k] ?? '') !== '' && ($f[$k] ?? 0) !== 0) $keepNav[$k] = (string) $f[$k];
+        }
+        $link = static fn (string $d): string => 'repair.php?' . fe(http_build_query($keepNav + ['d' => $d]));
+        $h = '<div class="fm-pl-nav"><a class="btn ghost" href="' . $link($day(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>' . ($sp ? 'Invois special case ' : 'Invois dibayar ') . fe(date('d/m/Y', strtotime($date))) . '</h2>'
+            . ($date < $today ? '<a class="btn ghost" href="' . $link($day(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>'
             . '<div class="fm-paid-sum"><div><span class="muted small">Jumlah dibayar</span><b>' . self::m((int) $data['sum_sen']) . '</b></div><div><span class="muted small">Bilangan invois</span><b>' . number_format((int) $data['total']) . '</b></div></div>'
-            . '<form method="get" action="repair.php" class="panel fm-card fm-paid-filter' . ($sp ? ' fm-sp-filter' : '') . '" data-fm-auto><input type="hidden" name="view" value="' . $view . '"><div class="fm-paid-grid">'
+            . '<form method="get" action="repair.php" class="panel fm-card fm-paid-filter fm-sp-filter" data-fm-auto><input type="hidden" name="view" value="' . $view . '"><input type="hidden" name="d" value="' . fe($date) . '"><div class="fm-paid-grid">'
             . ($sp ? '<label>Kategori<select name="cat">' . $opt($co, (string) ($f['cat'] ?? '')) . '</select></label>' : '')
             . '<label class="fm-paid-q">Cari no tiket, nama atau telefon<input type="search" name="q" maxlength="60" value="' . $v('q') . '"></label>'
-            . '<label>Dari<input type="date" name="from" value="' . $v('from') . '"></label><label>Hingga<input type="date" name="to" value="' . $v('to') . '"></label>'
             . (count($branches) > 1 ? '<label>Cawangan<select name="branch">' . $opt($bo, (string) (int) ($f['branch'] ?? 0)) . '</select></label>' : '')
             . ($sp ? '' : '<label>Kaedah<select name="method">' . $opt($mo, (string) ($f['method'] ?? '')) . '</select></label>') . '</div>'
-            . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . '">Reset</a>' : '') . '</form>';
+            . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . '&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>';
         if (!$data['rows']) {
-            return $h . '<p class="muted">' . ($filtered ? 'Tiada invois dibayar yang sepadan dengan penapis.' : ($sp ? 'Belum ada invois special case yang dibayar.' : 'Belum ada invois yang telah dibayar.')) . '</p>';
+            return $h . '<p class="muted">' . ($filtered ? 'Tiada invois dibayar yang sepadan dengan penapis pada hari ini.' : ($sp ? 'Tiada invois special case dibayar pada tarikh ini.' : 'Tiada invois dibayar pada tarikh ini.')) . '</p>';
         }
         $showCost = !empty($data['cost']);
         $costTh = $showCost ? '<th class="num fm-c-kos">Kos</th><th class="num fm-c-jual">Jualan (RM)</th><th class="num fm-c-margin">Margin %</th><th class="num fm-c-untung">Untung (RM)</th>' : '';
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th class="num">Jumlah</th><th>Kaedah</th><th>Cawangan</th><th>Staf</th><th>Status</th>' . $costTh . '<th></th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th>Kaedah</th><th>Cawangan</th><th>Staf</th><th>Status</th>' . $costTh . '<th></th></tr></thead><tbody>';
         foreach ($data['rows'] as $r) {
             $id = (int) $r['id'];
             $methods = implode(', ', array_map(static fn (string $k): string => FmRepair::methodLabel($k), array_filter(explode(',', (string) ($r['methods'] ?? '')))));
@@ -690,7 +699,6 @@ final class FmRepairPages
                 . '<td data-label="Pelanggan"><span>' . fe($r['customer_name']) . '<span class="muted small">' . fe($r['customer_phone']) . '</span></span></td>'
                 . '<td data-label="Peranti">' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</td>'
                 . ($sp ? '<td data-label="Kategori"><span class="fm-pill fm-warn">' . fe((string) ($r['pkg_name'] ?? '-')) . '</span></td>' : '')
-                . '<td data-label="Jumlah" class="num"><b>' . self::m((int) $r['paid_sen']) . '</b></td>'
                 . '<td data-label="Kaedah">' . fe($methods !== '' ? $methods : '-') . '</td>'
                 . '<td data-label="Cawangan">' . fe($r['branch_name']) . '</td>'
                 . '<td data-label="Staf">' . fe((string) ($r['staff'] ?? '-')) . '</td>'
@@ -699,8 +707,8 @@ final class FmRepairPages
                 . '<td data-label="Cetak" class="fm-paid-act"><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=invoice" target="_blank" rel="noopener">Invois</a><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener">Resit</a></td></tr>';
         }
         $h .= '</tbody></table></div>';
-        $keep = ['view' => $view];
-        foreach (['q', 'from', 'to', 'branch', 'method', 'cat'] as $k) {
+        $keep = ['view' => $view, 'd' => $date];
+        foreach (['q', 'branch', 'method', 'cat'] as $k) {
             if (($f[$k] ?? '') !== '' && ($f[$k] ?? 0) !== 0) {
                 $keep[$k] = (string) $f[$k];
             }
