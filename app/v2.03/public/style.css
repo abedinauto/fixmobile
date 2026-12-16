@@ -806,3 +806,10 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media(max-width:550px){.fm-sp-filter label,.fm-sp-filter label.fm-paid-q{flex:1 1 45%;max-width:none}}
 /* V2.70 Tiket aktif: penapis di bawah butang status */
 .fm-filter+.fm-board-filter{margin-top:-6px;margin-bottom:12px}
+/* V2.71 kad penapis nipis: label sebaris di kiri medan (satu baris ~38px) */
+.fm-sp-filter{padding:4px 8px;gap:4px 8px;margin-top:4px;align-items:center}
+.fm-sp-filter label{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px;flex:1 1 150px;max-width:none}
+.fm-sp-filter label.fm-paid-q{flex:2 1 260px}
+.fm-sp-filter label input:not([type=hidden]),.fm-sp-filter label select{flex:1 1 auto;min-width:0;margin-top:0;height:28px}
+@media(max-width:550px){.fm-sp-filter label,.fm-sp-filter label.fm-paid-q{flex:1 1 100%}}
+.fm-sp-filter label.fm-paid-q{flex:3 1 340px;max-width:none}.fm-sp-filter label.fm-paid-q input{min-width:120px}
