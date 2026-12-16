@@ -675,7 +675,7 @@ final class FmPosPages
     }
 
     /** @param array<string,mixed> $day */
-    public static function sales(array $user, array $day, string $date, int $branch, string $q, array $branches, string $csrf = ''): string
+    public static function sales(array $user, array $day, string $date, int $branch, string $q, array $branches, string $csrf = '', int $page = 1): string
     {
         $h = '<form method="get" action="pos.php" class="panel fm-card inline fm-sp-filter" data-fm-auto><input type="hidden" name="view" value="sales">'
             . '<label>Tarikh<input type="date" name="date" value="' . fe($date) . '"></label>';
@@ -702,7 +702,12 @@ final class FmPosPages
         $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th></tr></thead><tbody>';
         $canRet = fm_can($user, 'pos.refund');
         $dialogs = '';
-        foreach ($day['rows'] as $r) {
+        // V2.88 10 jualan setiap halaman (jumlah kad di atas tetap untuk seluruh hari).
+        $per = 10;
+        $total = count($day['rows']);
+        $pages = max(1, (int) ceil($total / $per));
+        $page = max(1, min($pages, $page));
+        foreach (array_slice($day['rows'], ($page - 1) * $per, $per) as $r) {
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : ((int) ($r['refunded_sen'] ?? 0) > 0 ? ' <span class="fm-pill fm-bad">Refund ' . self::m((int) $r['refunded_sen']) . '</span>' : '')) . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . self::saleCodes($r) . '</td>'
                 . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
@@ -710,7 +715,14 @@ final class FmPosPages
                 . ($canRet && $r['status'] === 'paid' ? ' <a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '">Return</a>' : '') . '</td></tr>';
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
         }
-        return $h . '</tbody></table></div>' . $dialogs;
+        $h .= '</tbody></table></div>';
+        if ($pages > 1) {
+            $h .= FmRepairPages::roundPager($page, $pages, $total, 'jualan', static fn (int $n): string => 'pos.php?' . http_build_query(array_filter(
+                ['view' => 'sales', 'date' => $date, 'branch' => $branch > 0 ? $branch : null, 'q' => $q !== '' ? $q : null, 'pg' => $n > 1 ? $n : null],
+                static fn ($v): bool => $v !== null
+            )));
+        }
+        return $h . $dialogs;
     }
 
     private static function lwSelect(int $id, string $cur, string $name): string

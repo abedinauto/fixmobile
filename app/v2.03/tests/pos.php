@@ -145,6 +145,15 @@ $g1 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'a', 'cash');
 $g2 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'b', 'cash');
 check('refund item unit terakhir menutup jualan (status refunded, jumlah penuh)', $g1['ok'] && $g2['ok'] && $g2['done'] && $g1['amount_sen'] + $g2['amount_sen'] === 6000 && $pos->find($adm, (int) $sb['id'])['status'] === 'refunded');
 check('refund item selepas refunded ditolak', !$pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'c', 'cash')['ok']);
+// V2.88 senarai jualan 10 setiap halaman
+$many = $pos->day($adm, date('Y-m-d'), 0, '');
+$manyRows = $many['rows'];
+while (count($manyRows) < 25) { $manyRows[] = $manyRows[0]; }
+$many['rows'] = $manyRows;
+$p1 = FmPosPages::sales($adm, $many, date('Y-m-d'), 0, '', [], 'tok', 1);
+$p3 = FmPosPages::sales($adm, $many, date('Y-m-d'), 0, '', [], 'tok', 3);
+check('senarai jualan: 10 baris halaman 1, pager ada', substr_count($p1, '<tr><td><a href="pos.php?id=') === 10 && str_contains($p1, 'fm-pager-round') && str_contains($p1, 'pg=2'));
+check('senarai jualan: halaman 3 = 5 baris (25 jumlah)', substr_count($p3, '<tr><td><a href="pos.php?id=') === 5);
 $dd = $pos->day($adm, date('Y-m-d'), 0, '');
 $withItems = array_values(array_filter($dd['rows'], static fn (array $r): bool => !empty($r['items'])));
 check('senarai jualan: baris ada butiran item untuk pop-up', count($withItems) > 0 && isset($withItems[0]['items'][0]['code'], $withItems[0]['items'][0]['name']));
