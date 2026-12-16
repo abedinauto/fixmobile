@@ -78,6 +78,7 @@ expected_claims_sql=$(printf '%s\n' "$expected_purchasenote_sql" "61aa63501d51c4
 expected_receipt_sql=$(printf '%s\n' "$expected_claims_sql" "0d95c93b1795bfc2c574dbd203e8fe47141f38370cceb085dbefdb607ab395c7  testing-staff-claimreceipt.sql" | sort -k2)
 expected_cashier_sql=$(printf '%s\n' "$expected_receipt_sql" "0cd5ba953a80cb57e561b4ff2a5731251ed8211e5bd771b03a55ffab0aa48c13  testing-sale-cashier.sql" | sort -k2)
 expected_itemrefund_sql=$(printf '%s\n' "$expected_cashier_sql" "669c6b477d9bbddd610616de51e592fff8cb5de82eef200b4fad464bf1a45d31  testing-sale-itemrefund.sql" | sort -k2)
+expected_bankreceipt_sql=$(printf '%s\n' "$expected_itemrefund_sql" "16724d97b3485c06af2722a31407482e79ce6d7e701462725864dc363d18eb6b  testing-repair-bankreceipt.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -88,7 +89,20 @@ claims_schema=0
 receipt_schema=0
 cashier_schema=0
 itemrefund_schema=0
-if [[ "$actual_sql" == "$expected_itemrefund_sql" ]]; then
+bankreceipt_schema=0
+if [[ "$actual_sql" == "$expected_bankreceipt_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+  purchasenote_schema=1
+  claims_schema=1
+  receipt_schema=1
+  cashier_schema=1
+  itemrefund_schema=1
+  bankreceipt_schema=1
+elif [[ "$actual_sql" == "$expected_itemrefund_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -227,6 +241,10 @@ fi
 # Sale item refunded_qty column must already be applied manually; validate without modifying data.
 if (( itemrefund_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT refunded_qty FROM fm_v2_sale_items LIMIT 0"); echo "SALE ITEM REFUND DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"SALE ITEM REFUND DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'sale item refund schema missing; import testing-sale-itemrefund.sql manually'
+fi
+# Repair bank_receipt column must already be applied manually; validate without modifying data.
+if (( bankreceipt_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT bank_receipt FROM fm_v2_repairs LIMIT 0"); echo "BANK RECEIPT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"BANK RECEIPT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'bank receipt schema missing; import testing-repair-bankreceipt.sql manually'
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

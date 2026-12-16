@@ -765,7 +765,7 @@ final class FmRepairPages
      * @param array{rows:list<array<string,mixed>>,total:int,pages:int,page:int,sum_sen:int} $data
      * @param array<string,mixed> $f @param list<array{id:int,name:string}> $branches
      */
-    public static function paidList(array $data, array $f, array $branches): string
+    public static function paidList(array $data, array $f, array $branches, string $csrf = ''): string
     {
         $v = static fn (string $k): string => fe((string) ($f[$k] ?? ''));
         $opt = static function (array $opts, string $cur): string {
@@ -808,7 +808,7 @@ final class FmRepairPages
         }
         $showCost = !empty($data['cost']);
         $costTh = $showCost ? '<th class="num fm-c-kos">Kos</th><th class="num fm-c-jual">Jualan (RM)</th><th class="num fm-c-margin">Margin %</th><th class="num fm-c-untung">Untung (RM)</th>' : '';
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th>Kaedah</th><th>Cawangan</th><th>Staf</th><th>Status</th>' . $costTh . '<th></th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-paid-table' . ($showCost ? ' fm-paid-cost' : '') . '"><thead><tr><th>Invois / tiket</th><th>Tarikh bayar</th><th>Pelanggan</th><th>Peranti</th>' . ($sp ? '<th>Kategori</th>' : '') . '<th>Kaedah</th><th class="fm-c-bank">Bank Receipt</th><th>Cawangan</th><th>Staf</th><th>Status</th>' . $costTh . '<th></th></tr></thead><tbody>';
         $dialogs = '';
         foreach ($data['rows'] as $r) {
             $id = (int) $r['id'];
@@ -819,6 +819,7 @@ final class FmRepairPages
                 . '<td data-label="Peranti">' . (isset($data['pparts']) ? '<a href="repair.php?id=' . $id . '" class="fm-dev-link" data-fm-inv="fm-pt-' . $id . '">' . fe(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</a>' : fe(trim($r['device_brand'] . ' ' . $r['device_model']))) . '</td>'
                 . ($sp ? '<td data-label="Kategori"><span class="fm-pill fm-warn">' . fe((string) ($r['pkg_name'] ?? '-')) . '</span></td>' : '')
                 . '<td data-label="Kaedah">' . fe($methods !== '' ? $methods : '-') . '</td>'
+                . '<td data-label="Bank Receipt" class="fm-c-bank">' . self::bankReceiptCell($r, $view, $date, $f, $csrf) . '</td>'
                 . '<td data-label="Cawangan">' . fe($r['branch_name']) . '</td>'
                 . '<td data-label="Staf">' . fe((string) ($r['staff'] ?? '-')) . '</td>'
                 . '<td data-label="Status">' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
@@ -843,6 +844,31 @@ final class FmRepairPages
         $pages = (int) $data['pages'];
         $url = static fn (int $n): string => 'repair.php?' . http_build_query($keep + ['pg' => $n]);
         return $h . self::roundPager($page, $pages, (int) $data['total'], 'invois', $url);
+    }
+
+    /** V2.94 Lajur Bank Receipt (invois dibayar): butang muat naik + gambar kecil, hanya untuk tiket yang ada bayaran bukan tunai. */
+    private static function bankReceiptCell(array $r, string $view, string $date, array $f, string $csrf): string
+    {
+        if ((int) ($r['noncash_n'] ?? 0) < 1) {
+            return '<span class="muted small">–</span>';
+        }
+        $id = (int) $r['id'];
+        $has = (string) ($r['bank_receipt'] ?? '') !== '';
+        $keep = '';
+        foreach (['q', 'branch', 'method', 'cat'] as $k) {
+            if (($f[$k] ?? '') !== '' && ($f[$k] ?? 0) !== 0) {
+                $keep .= '<input type="hidden" name="back_' . $k . '" value="' . fe((string) $f[$k]) . '">';
+            }
+        }
+        if ((int) ($f['page'] ?? 1) > 1) {
+            $keep .= '<input type="hidden" name="back_pg" value="' . (int) $f['page'] . '">';
+        }
+        $img = $has ? '<a class="fm-bank-thumb" href="repair.php?receipt=' . $id . '" target="_blank" rel="noopener" title="Lihat bukti bayaran"><img src="repair.php?receipt=' . $id . '" alt="Bukti bayaran ' . fe($r['ticket_no']) . '" loading="lazy"></a>' : '';
+        $up = '<form method="post" action="repair.php" enctype="multipart/form-data" class="fm-bank-form"><input type="hidden" name="do" value="bank_receipt"><input type="hidden" name="id" value="' . $id . '">'
+            . '<input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="back_view" value="' . fe($view) . '"><input type="hidden" name="back_d" value="' . fe($date) . '">' . $keep
+            . '<label class="fm-bank-up" title="' . ($has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran') . '"><span class="fm-bank-ico" aria-hidden="true">&#8679;</span><span class="fm-sr">' . ($has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran') . '</span>'
+            . '<input type="file" name="receipt" accept="image/*" data-fm-autosubmit></label></form>';
+        return '<div class="fm-bank-cell">' . $up . $img . '</div>';
     }
 
     /** V2.58.1 Kos, Jualan, Margin %, Untung (merah bila margin < 50%, sama seperti Stok). */

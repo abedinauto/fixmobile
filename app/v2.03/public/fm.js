@@ -773,3 +773,13 @@
     if (b && f.requestSubmit) f.requestSubmit(b); else if (b) b.click();
   });
 })();
+
+// V2.94 Bank Receipt: pilih gambar terus hantar borang muat naik (tiada butang hantar berasingan).
+(function () {
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute('data-fm-autosubmit') || !t.files || !t.files.length) return;
+    var form = t.closest('form');
+    if (form) { t.disabled = false; form.submit(); }
+  });
+})();
