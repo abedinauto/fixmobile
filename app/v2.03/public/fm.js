@@ -762,3 +762,14 @@
     });
   })(forms[i]);
 })();
+
+// V2.86 Opay: tukar Waranti baris troli terus disimpan (hantar butang Kemas kini) supaya tidak hilang bila item lain ditambah.
+(function () {
+  var sels = document.querySelectorAll('select[data-fm-lw]');
+  for (var i = 0; i < sels.length; i++) sels[i].addEventListener('change', function (e) {
+    var f = e.currentTarget.form;
+    if (!f) return;
+    var b = f.querySelector('button[name="do"][value="update"]');
+    if (b && f.requestSubmit) f.requestSubmit(b); else if (b) b.click();
+  });
+})();

@@ -113,6 +113,17 @@ final class FmPos
     }
 
     /** V2.77/V2.81 harga jualan boleh diubah oleh sesiapa yang boleh jual (juga staf/jurujual); potongan jumlah kekal pos.discount. */
+    /** Kod waranti baris (FmRepair::LINE_WARRANTY) -> hari: 99 = 1 minggu, 12 = 365, n bulan = n x 30. */
+    public static function warrantyDays(int $code): int
+    {
+        return $code === 99 ? 7 : ($code === 12 ? 365 : $code * 30);
+    }
+
+    public static function warrantyCode(int $days): int
+    {
+        return $days === 7 ? 99 : ($days === 365 ? 12 : (int) round($days / 30));
+    }
+
     public static function canSetPrice(array $user): bool
     {
         return fm_can($user, 'pos.sell');
@@ -237,8 +248,16 @@ final class FmPos
             $wd = $arr('wdays', $id);
             $we = $arr('wextra', $id);
             $wdays = ctype_digit($wd) ? (int) $wd : 0;
+            // V2.86 waranti setiap baris troli (pilihan sama seperti tiket): 0 tiada, 99 = 1 minggu, 1..6 / 12 bulan.
+            $lw = $arr('lw', $id);
+            if ($lw !== '') {
+                if (!ctype_digit($lw) || !isset(FmRepair::LINE_WARRANTY[(int) $lw])) {
+                    return ['ok' => false, 'error' => 'Waranti item tidak sah.'];
+                }
+                $wdays = self::warrantyDays((int) $lw);
+            }
             $wextra = ctype_digit($we) ? (int) $we : 0;
-            if (!isset(FmRepair::WARRANTY[$wdays]) || !isset(FmRepair::WARRANTY_EXTRA[$wextra])) {
+            if (($lw === '' && !isset(FmRepair::WARRANTY[$wdays])) || !isset(FmRepair::WARRANTY_EXTRA[$wextra])) {
                 return ['ok' => false, 'error' => 'Pilihan waranti tidak sah.'];
             }
             $wprice = $wextra > 0 ? FmRepair::parseMoney($arr('wprice', $id)) : 0;
@@ -526,7 +545,7 @@ final class FmPosPages
         $sub = 0;
         $showCost = fm_can($user, 'parts.manage');
         $canPrice = FmPos::canSetPrice($user);
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-pos-cart"><thead><tr><th>Item</th><th>Qty</th>' . ($showCost ? '<th>Kos</th>' : '') . '<th>Harga</th><th></th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-pos-cart"><thead><tr><th>Item</th><th>Qty</th>' . ($showCost ? '<th>Kos</th>' : '') . '<th>Harga</th><th>Waranti</th><th></th></tr></thead><tbody>';
         foreach ($lines as $l) {
             $id = (int) $l['id'];
             $sub += (int) $l['qty'] * (int) $l['price_sen'];
@@ -534,6 +553,7 @@ final class FmPosPages
                 . '<td><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" data-fm-uq aria-label="' . fe('Kuantiti ' . $l['name']) . '"></td>'
                 . ($showCost ? '<td class="num">' . number_format((int) $l['cost_sen'] / 100, 2) . '</td>' : '')
                 . '<td class="num">' . ($canPrice ? '<input name="uprice[' . $id . ']" type="text" inputmode="decimal" value="' . number_format((int) $l['price_sen'] / 100, 2, '.', '') . '" class="fm-pos-up" data-fm-up aria-label="' . fe('Harga ' . $l['name']) . '">' : number_format((int) $l['price_sen'] / 100, 2)) . '</td>'
+                . '<td>' . self::lwSelect($id, (string) $v('lw', $id, '0'), (string) $l['name']) . '</td>'
                 . '<td><button type="submit" name="remove" value="' . $id . '" class="ghost" formnovalidate aria-label="' . fe('Buang ' . $l['name']) . '" title="Buang item">&times;</button></td></tr>';
         }
         $h .= '</tbody></table></div>';
@@ -591,6 +611,15 @@ final class FmPosPages
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
         }
         return $h . '</tbody></table></div>' . $dialogs;
+    }
+
+    private static function lwSelect(int $id, string $cur, string $name): string
+    {
+        $h = '<select name="lw[' . $id . ']" class="fm-pos-lw" data-fm-lw aria-label="' . fe('Waranti ' . $name) . '">';
+        foreach (FmRepair::LINE_WARRANTY as $code => $label) {
+            $h .= '<option value="' . $code . '"' . ((string) $code === $cur ? ' selected' : '') . '>' . fe($label) . '</option>';
+        }
+        return $h . '</select>';
     }
 
     /** Lajur Item: kod barcode sahaja; klik buka pop-up butiran/refund (tanpa JS = halaman jualan). */

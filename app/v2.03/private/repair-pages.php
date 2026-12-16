@@ -483,7 +483,7 @@ final class FmRepairPages
         if ($base + $extra === 0) {
             return 'Tiada waranti';
         }
-        return trim(($base > 0 ? FmRepair::WARRANTY[$base] ?? $base . ' hari' : '') . ($extra > 0 ? ' ' . (FmRepair::WARRANTY_EXTRA[$extra] ?? '+' . $extra . ' hari') : ''));
+        return trim(($base > 0 ? FmRepair::WARRANTY[$base] ?? ($base === 365 ? '12 bulan' : ($base % 30 === 0 ? ($base / 30) . ' bulan' : $base . ' hari')) : '') . ($extra > 0 ? ' ' . (FmRepair::WARRANTY_EXTRA[$extra] ?? '+' . $extra . ' hari') : ''));
     }
 
     private static function dmy(?string $date): string
