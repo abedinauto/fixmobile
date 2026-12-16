@@ -108,6 +108,7 @@ try {
     $db->prepare('UPDATE fm_v2_repairs SET bank_receipt = ? WHERE id = ?')->execute([$fname, $c]);
     $htmlT = FmRepairPages::paidList($svc->paidInvoices($owner, ['q' => 'ZZ Paid Penuh']), ['q' => 'ZZ Paid Penuh'], $svc->branches($owner), 'tok');
     pc('Bank Receipt: gambar kecil dipapar dengan pautan skop', str_contains($rowOf($htmlT, 'ZZ Paid Penuh C'), 'repair.php?receipt=' . $c));
+    pc('Bank Receipt: gambar buka dalam pop-up di halaman sama (dialog + data-fm-bank)', str_contains($rowOf($htmlT, 'ZZ Paid Penuh C'), 'data-fm-bank="fm-bk-r' . $c . '"') && str_contains($htmlT, '<dialog class="fm-modal fm-rc-modal fm-bank-modal" id="fm-bk-r' . $c . '"') && str_contains($htmlT, 'data-src="repair.php?receipt=' . $c . '"'));
     $own = $svc->bankReceiptFile($owner, $c);
     pc('Bank Receipt: fail dibaca owner, bukan di public', $own !== null && $own['mime'] === 'image/png' && !str_contains($own['path'], '/public/'));
     pc('Bank Receipt: staf cawangan lain tidak boleh baca (IDOR)', $svc->bankReceiptFile($staffA, $c) === null);

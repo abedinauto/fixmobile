@@ -194,6 +194,7 @@ $bfn = bin2hex(random_bytes(16)) . '.png';
 file_put_contents($bdir . '/' . $bfn, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
 $db->prepare('UPDATE fm_v2_sales SET bank_receipt = ? WHERE id = ?')->execute([$bfn, (int) $sbc['id']]);
 $bh2 = FmPosPages::sales($adm, $pos->day($adm, date('Y-m-d'), 0, ''), date('Y-m-d'), 0, '', [], 'tok', 1);
+check('Bank Receipt jualan: gambar buka dalam pop-up di halaman sama', str_contains($bh2, 'data-fm-bank="fm-bk-s' . (int) $sbc['id'] . '"') && str_contains($bh2, 'id="fm-bk-s' . (int) $sbc['id'] . '"') && str_contains($bh2, 'data-src="pos.php?receipt=' . (int) $sbc['id'] . '"'));
 check('Bank Receipt jualan: gambar kecil dipapar', str_contains($rowBy($bh2, $noOf((int) $sbc['id'])), 'pos.php?receipt=' . (int) $sbc['id']));
 $bf = $pos->bankReceiptFile($adm, (int) $sbc['id']);
 check('Bank Receipt jualan: fail dibaca, bukan di public; staf cawangan lain tidak boleh (IDOR)', $bf !== null && $bf['mime'] === 'image/png' && !str_contains($bf['path'], '/public/') && $pos->bankReceiptFile($b, (int) $sbc['id']) === null && !$pos->setBankReceipt($b, (int) $sbc['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);

@@ -783,3 +783,19 @@
     if (form) { t.disabled = false; form.submit(); }
   });
 })();
+
+// V2.100 Bukti bayaran: klik gambar kecil buka gambar penuh dalam pop-up di halaman sama (dialog .fm-rc-modal; Tutup/klik luar ditangani modul sedia ada).
+(function () {
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[data-fm-bank]') : null;
+    if (!a) return;
+    var id = a.getAttribute('data-fm-bank') || '';
+    if (!/^fm-bk-[rs]\d+$/.test(id)) return;
+    var d = document.getElementById(id);
+    if (!d || typeof d.showModal !== 'function') return;
+    e.preventDefault();
+    var img = d.querySelector('img[data-src]');
+    if (img && !img.getAttribute('src')) img.setAttribute('src', img.getAttribute('data-src'));
+    d.showModal();
+  });
+})();
