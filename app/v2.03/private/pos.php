@@ -410,7 +410,7 @@ final class FmPosPages
      * @param list<array<string,mixed>> $results
      * @param list<array<string,mixed>> $lines
      */
-    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = '', int $page = 1, int $pages = 1, int $total = 0): string
+    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = '', int $page = 1, int $pages = 1, int $total = 0, string $layout = 'grid'): string
     {
         $h = ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . ($notice !== '' ? '<p class="fm-notice" role="status">' . $notice . '</p>' : '');
         if (FmRepair::isAdmin($user)) {
@@ -425,9 +425,16 @@ final class FmPosPages
         }
         // Katalog: cari/scan + kad item + halaman
         $isA = FmRepair::isAdmin($user);
-        $keep = ($isA ? '<input type="hidden" name="branch" value="' . $branch . '">' : '');
+        $layout = $layout === 'list' ? 'list' : 'grid';
+        $keep = ($isA ? '<input type="hidden" name="branch" value="' . $branch . '">' : '') . '<input type="hidden" name="layout" value="' . $layout . '">';
+        $tog = '<nav class="fm-picker-toggle" aria-label="Paparan">';
+        foreach (['grid' => 'Grid View', 'list' => 'List View'] as $mode => $lab) {
+            $tog .= '<a class="' . ($mode === $layout ? 'is-on' : '') . '" href="pos.php?' . fe(http_build_query(array_filter(['branch' => $isA ? $branch : null, 'q' => $q !== '' ? $q : null, 'pg' => $page > 1 ? $page : null, 'layout' => $mode], static fn ($v): bool => $v !== null))) . '"' . ($mode === $layout ? ' aria-current="page"' : '') . '>' . $lab . '</a>';
+        }
+        $tog .= '</nav>';
         $h .= '<div class="fm-pos fm-pos-cat"><div class="fm-pos-left"><form method="get" action="pos.php" class="panel fm-card inline">' . $keep
             . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="pos.php' . ($isA ? '?branch=' . $branch : '') . '">Reset</a>' : '') . '</form>';
+        $h .= $tog;
         if (!$results) {
             $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
         } else {
@@ -440,7 +447,7 @@ final class FmPosPages
             }
             $canReq = fm_can($user, 'transfer.request') && $bn !== FmParts::STORE_NAME;
             $dialogs = '';
-            $h .= '<div class="fm-picker-items fm-picker-grid">';
+            $h .= '<div class="fm-picker-items fm-picker-' . $layout . '">';
             foreach ($results as $r) {
                 $avail = (int) $r['available'];
                 $pid = (int) $r['id'];
@@ -451,20 +458,20 @@ final class FmPosPages
                 if ($canReq && $avail <= 2) {
                     $sq = ($r['store_qty'] ?? null) === null ? null : max(0, (int) $r['store_qty']);
                     $dialogs .= '<dialog class="fm-modal fm-rq-modal" id="fm-rq-' . $pid . '" aria-labelledby="fm-rq-h' . $pid . '"><div class="fm-section-head"><h3 id="fm-rq-h' . $pid . '">Minta stok</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
-                        . '<form method="post" action="pos.php" class="fm-rq-form">' . self::hidden($csrf, 'stock_req') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '">'
+                        . '<form method="post" action="pos.php" class="fm-rq-form">' . self::hidden($csrf, 'stock_req') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '"><input type="hidden" name="layout" value="' . $layout . '">'
                         . '<dl class="fm-rq-info"><dt>Item</dt><dd><strong>' . fe($r['name']) . '</strong></dd><dt>' . fe(FmParts::STORE_NAME) . '</dt><dd><strong>' . ($sq === null ? 'Tiada rekod' : (string) $sq) . '</strong></dd><dt>Stok ' . fe($bn) . '</dt><dd>' . max(0, $avail) . '</dd></dl>'
                         . ($sq === null ? '<p class="error">Item ini tiada rekod di ' . fe(FmParts::STORE_NAME) . '.</p>' : '<label>Kuantiti<input type="number" name="qty" min="1" max="1000" value="1" required inputmode="numeric"></label><label>Nota<input type="text" name="note" maxlength="150" placeholder="Nota (pilihan)"></label><div class="fm-rq-actions"><button type="submit">Hantar permintaan</button><button type="button" class="ghost" data-fm-dlg-close>Batal</button></div><p class="muted small">Permintaan masuk Pindah stok untuk cawangan ' . fe($bn) . '. Troli tidak berubah.</p>')
                         . '</form></dialog>';
                 }
                 $hit = $avail > 0
-                    ? '<form method="post" action="pos.php" class="fm-picker-add fm-picker-hitform">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '"><button type="submit" class="fm-picker-hit" aria-label="' . fe('Tambah ' . $r['name'] . ' ke troli') . '"></button></form>'
+                    ? '<form method="post" action="pos.php" class="fm-picker-add fm-picker-hitform">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '"><input type="hidden" name="layout" value="' . $layout . '"><button type="submit" class="fm-picker-hit" aria-label="' . fe('Tambah ' . $r['name'] . ' ke troli') . '"></button></form>'
                     : '';
                 $h .= '<article class="fm-picker-item' . ($avail > 0 ? ' is-avail' : ' is-out') . '">' . $hit . '<div class="fm-picker-pic">' . $pic . '</div><div class="fm-picker-name"><strong>' . fe($r['name']) . '</strong><span class="fm-picker-code">' . fe($meta) . '</span></div>'
                     . '<div class="fm-picker-price"><b>' . self::m((int) $r['price_sen']) . '</b>' . ($canReq && $avail <= 2 ? '<button type="button" class="fm-pill fm-pill-btn ' : '<span class="fm-pill ') . ($avail >= FmParts::LOW ? 'fm-ok' : ($avail > 0 ? 'fm-warn' : 'fm-bad')) . '"' . ($canReq && $avail <= 2 ? ' data-fm-dlg="fm-rq-' . $pid . '" title="Minta stok dari ' . fe(FmParts::STORE_NAME) . '" aria-label="' . fe('Minta stok ' . $r['name'] . ' (stok semasa ' . max(0, $avail) . ')') . '"' : '') . '>' . ($avail > 0 ? $avail . ' stok' : 'Habis') . ($canReq && $avail <= 2 ? '</button>' : '</span>') . '</div>' . ($avail > 0 ? '' : '<button type="button" disabled class="fm-picker-unavailable">Stok habis</button>') . '</article>';
             }
             $h .= '</div>' . $dialogs;
             if ($pages > 1) {
-                $h .= FmRepairPages::roundPager($page, $pages, $total, 'item', static fn (int $n): string => 'pos.php?' . http_build_query(array_filter(['branch' => $isA ? $branch : null, 'q' => $q !== '' ? $q : null, 'pg' => $n > 1 ? $n : null], static fn ($v): bool => $v !== null)));
+                $h .= FmRepairPages::roundPager($page, $pages, $total, 'item', static fn (int $n): string => 'pos.php?' . http_build_query(array_filter(['branch' => $isA ? $branch : null, 'q' => $q !== '' ? $q : null, 'layout' => $layout === 'list' ? 'list' : null, 'pg' => $n > 1 ? $n : null], static fn ($v): bool => $v !== null)));
             }
         }
         $h .= '</div><div class="fm-pos-right"><form method="post" action="pos.php" data-fm-postotal><input type="hidden" name="csrf" value="' . fe($csrf) . '"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran bayaran</h3>'

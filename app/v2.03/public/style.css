@@ -828,3 +828,4 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pos-cat .fm-pos-cart input{width:64px;min-width:0;margin:0;padding:6px;min-height:34px;text-align:center}.fm-pos-cat .fm-pos-cart td:last-child{width:1%}
 .fm-pos-cat .fm-pos-cart td button{margin:0;width:30px;height:30px;padding:0;color:#ff9c9c}
 .fm-pos-cat .fm-pos-cart input.fm-pos-up{width:84px;text-align:right}
+.fm-pos-cat .fm-picker-toggle{display:inline-flex;margin:10px 0 0}.fm-pos-cat .fm-picker-list{grid-template-columns:1fr;margin-top:10px}
