@@ -360,7 +360,7 @@ final class FmInventoryPages
         if ($owner && empty($f['branch'])) {
             return $html . self::listByItem($rows, $branches, $manage, (max(1, (int) ($f['page'] ?? 1)) - 1) * FmParts::perPage($f));
         }
-        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Kategori</th>' . ($owner ? '<th>Cawangan</th>' : '') . '<th>Harga</th>' . ($manage ? '<th>Kos</th><th>Margin</th>' : '') . '<th>Tersedia</th><th>Ditempah</th><th>Status</th></tr></thead><tbody>';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-stok-tbl"><thead><tr><th>Item</th><th>Kategori</th>' . ($owner ? '<th>Cawangan</th>' : '') . '<th>Harga</th>' . ($manage ? '<th>Kos</th><th>Margin</th>' : '') . '<th>Tersedia</th><th>Ditempah</th><th>Status</th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $html .= '<tr><td><a href="inventory.php?id=' . (int) $r['id'] . '"><strong>' . fe($r['name']) . '</strong></a><span class="muted small">' . fe($r['sku']) . '' . '</span></td>'
                 . '<td>' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</td>'

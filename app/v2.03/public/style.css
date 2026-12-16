@@ -920,3 +920,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-repair .fm-board-tbl .fm-board-actions .fm-shortcut{width:30px;height:30px;min-height:30px;flex:0 0 30px}
 .fm-board-tbl .fm-board-actions .fm-acts{display:contents}
 }
+
+/* V2.104 jadual Stok cawangan: baris lebih rendah (kod kekal di bawah nama) */
+.fm-stok-tbl td{padding-top:6px;padding-bottom:6px;line-height:1.25}
+.fm-stok-tbl td .small,.fm-stok-tbl td small{font-size:11px}
