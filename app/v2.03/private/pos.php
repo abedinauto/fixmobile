@@ -438,20 +438,21 @@ final class FmPosPages
         $v = static fn (string $k, int $id, string $def = ''): string => is_array($old[$k] ?? null) && is_string($old[$k][$id] ?? null) ? $old[$k][$id] : $def;
         $o = static fn (string $k, string $def = ''): string => is_string($old[$k] ?? null) ? $old[$k] : $def;
         $sub = 0;
+        $no = 0;
         foreach ($lines as $l) {
             $id = (int) $l['id'];
             $line = (int) $l['qty'] * (int) $l['price_sen'];
             $sub += $line;
-            $h .= '<div class="fm-pos-line"><div class="fm-pos-lhead"><b>' . fe($l['name']) . '</b><span>' . self::m($line) . '</span></div>'
-                . '<div class="fm-pos-lrow"><label>Qty<input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" class="fm-qty"></label>'
-                . '<span class="muted small">' . self::m((int) $l['price_sen']) . ' seunit · stok ' . (int) $l['available'] . '</span>'
-                . '<button type="submit" name="remove" value="' . $id . '" class="link" formnovalidate>Buang</button></div>'
-                . '<div class="fm-pos-lrow">'
-                . '<label>' . ($l['category'] === 'phone' ? 'IMEI' : 'IMEI / serial (pilihan)') . '<input name="imei[' . $id . ']" maxlength="40" value="' . fe($v('imei', $id)) . '"></label>'
-                . '<label>Waranti<select name="wdays[' . $id . ']">' . self::opts(FmRepair::WARRANTY, $v('wdays', $id, '0')) . '</select></label>'
-                . '<label>Tambahan<select name="wextra[' . $id . ']">' . self::opts(FmRepair::WARRANTY_EXTRA, $v('wextra', $id, '0')) . '</select></label>'
-                . '<label>Harga tambahan (RM)<input name="wprice[' . $id . ']" inputmode="decimal" class="fm-qty" value="' . fe($v('wprice', $id, '0.00')) . '"></label>'
-                . '</div></div>';
+            $no++;
+            $h .= '<div class="fm-pl-row"><span class="fm-pl-no">' . $no . '</span><div class="fm-pl-name"><strong>' . fe($l['name']) . '</strong><span class="muted small">' . fe($l['sku']) . ' · stok ' . max(0, (int) $l['available']) . '</span></div>'
+                . '<span class="fm-pl-del"><button type="submit" name="remove" value="' . $id . '" class="ghost" formnovalidate aria-label="' . fe('Buang ' . $l['name']) . '" title="Buang item">&times;</button></span>'
+                . '<div class="fm-pl-fields"><label><span>Waranti</span><select name="wdays[' . $id . ']" aria-label="' . fe('Waranti ' . $l['name']) . '">' . self::opts(FmRepair::WARRANTY, $v('wdays', $id, '0')) . '</select></label>'
+                . '<label><span>Harga (RM)</span><span class="fm-pl-static">' . number_format((int) $l['price_sen'] / 100, 2) . '</span></label>'
+                . '<label><span>Qty</span><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" aria-label="' . fe('Kuantiti ' . $l['name']) . '"></label></div>'
+                . '<div class="fm-pl-fields fm-pos-more"><label><span>' . ($l['category'] === 'phone' ? 'IMEI' : 'IMEI / serial (pilihan)') . '</span><input name="imei[' . $id . ']" maxlength="40" value="' . fe($v('imei', $id)) . '"></label>'
+                . '<label><span>Waranti tambahan</span><select name="wextra[' . $id . ']">' . self::opts(FmRepair::WARRANTY_EXTRA, $v('wextra', $id, '0')) . '</select></label>'
+                . '<label><span>Harga tambahan (RM)</span><input name="wprice[' . $id . ']" inputmode="decimal" value="' . fe($v('wprice', $id, '0.00')) . '"></label></div>'
+                . '<div class="fm-pl-sum"><span class="muted small">' . (int) $l['qty'] . ' &times; ' . self::m((int) $l['price_sen']) . '</span><b>' . self::m($line) . '</b></div></div>';
         }
         $canDisc = fm_can($user, 'pos.discount');
         $h .= '<div class="fm-line fm-grand"><span>Jumlah item</span><b>' . self::m($sub) . '</b></div>'

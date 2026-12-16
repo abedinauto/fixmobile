@@ -817,3 +817,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pos-cat{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px}.fm-pos-cat .fm-picker-name{font-size:12px}.fm-pos-cat .fm-picker-pic{height:72px}
 .fm-pos-cat .fm-pager{margin:14px 0 0}.fm-pos-cat .fm-picker-item.is-out .fm-picker-name strong{color:#fecaca}
 @media(max-width:1000px){.fm-pos-cat{grid-template-columns:1fr}}@media(max-width:760px){.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:550px){.fm-pos-cat .fm-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* V2.74 Opay Butiran bayaran: senarai item gaya Item dipilih di tiket */
+.fm-pos-cat .fm-pl-sum b{color:var(--yellow,#facc15);font-size:16px}.fm-pos-cat .fm-pl-del button{width:32px;height:32px}
+.fm-pos-more{margin-top:2px}.fm-pos-more label{font-size:11px}.fm-pos-more input,.fm-pos-more select{min-height:34px}
