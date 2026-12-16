@@ -800,6 +800,166 @@ final class FmRepair
         return ['ok' => true];
     }
 
+    /**
+     * V2.62 Pop-up Peranti di Invois dibayar: part yang ditukar setiap tiket (kod, nama, qty, kos seunit, harga jual seunit).
+     * Kos hanya untuk parts.manage; skop cawangan ikut pengguna.
+     * @param list<int> $ids @return array<int,list<array<string,mixed>>>
+     */
+    public function partsByRepair(array $user, array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids) {
+            return [];
+        }
+        [$where, $params] = $this->scope($user);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $this->db->prepare("SELECT rp.repair_id, rp.qty, rp.unit_price_sen, COALESCE(NULLIF(it.barcode, ''), it.sku) AS code, it.name, it.cost_sen FROM fm_v2_repair_parts rp JOIN fm_v2_repairs r ON r.id = rp.repair_id JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id IN ($in) AND {$where} ORDER BY rp.id");
+        $st->execute([...$ids, ...$params]);
+        $cost = fm_can($user, 'parts.manage');
+        $out = [];
+        foreach ($st->fetchAll() as $row) {
+            if (!$cost) {
+                unset($row['cost_sen']);
+            }
+            $out[(int) $row['repair_id']][] = $row;
+        }
+        return $out;
+    }
+
+    /**
+     * V2.61 Edit invois dibayar (owner sahaja): bahan pop-up untuk senarai id tiket (item + bayaran).
+     * @param list<int> $ids @return array<int,array{parts:list<array<string,mixed>>,payments:list<array<string,mixed>>,log:list<array<string,mixed>>}>
+     */
+    public function editBundles(array $user, array $ids): array
+    {
+        if (!self::isAdmin($user) || !$ids) {
+            return [];
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            $st = $this->db->prepare("SELECT h.note, h.changed_at, u.username FROM fm_v2_repair_history h JOIN fm_v2_users u ON u.id = h.changed_by WHERE h.repair_id = ? AND h.note LIKE 'Edit owner:%' ORDER BY h.id DESC LIMIT 30");
+            $st->execute([(int) $id]);
+            $out[(int) $id] = ['parts' => $this->parts((int) $id), 'payments' => $this->payments((int) $id), 'log' => $st->fetchAll()];
+        }
+        return $out;
+    }
+
+    /**
+     * V2.61 Owner betulkan invois yang sudah dibayar. section 'info' = pelanggan/telefon/model/kerosakan;
+     * 'money' = upah, harga seunit item, amaun + mod setiap bayaran. Alasan wajib; setiap ubahan masuk fm_v2_repair_history
+     * (nilai lama -> baru). Tiada SQL baharu. Bayaran kekal > 0; jumlah selepas ubah tidak dihalang (owner tanggungjawab), baki dipaparkan.
+     * @param array<string,mixed> $in @return array{ok:bool,error?:string,changed?:int}
+     */
+    public function ownerEdit(array $user, int $id, string $section, array $in): array
+    {
+        if (!self::isAdmin($user)) {
+            return ['ok' => false, 'error' => 'Hanya owner boleh edit invois.'];
+        }
+        $reason = trim((string) ($in['reason'] ?? ''));
+        if ($reason === '' || mb_strlen($reason) > 200) {
+            return ['ok' => false, 'error' => 'Alasan ubahan wajib (maksimum 200 aksara).'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->lockRepair($user, $id);
+            $r = $this->find($user, $id);
+            if ($r === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+            }
+            $uid = (int) $user['id'];
+            $log = [];
+            if ($section === 'info') {
+                $fields = ['customer_name' => ['Pelanggan', 100], 'customer_phone' => ['Telefon', 20], 'device_model' => ['Model', 80], 'issue' => ['Kerosakan', 500]];
+                $set = [];
+                $vals = [];
+                foreach ($fields as $col => [$label, $max]) {
+                    $new = trim((string) ($in[$col] ?? ''));
+                    if ($new === '' || mb_strlen($new) > $max) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => $label . ' tidak sah.'];
+                    }
+                    if ($col === 'customer_phone' && !preg_match('/^[0-9+\- ]{6,20}$/', $new)) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Telefon tidak sah.'];
+                    }
+                    if ($new !== (string) $r[$col]) {
+                        $set[] = $col . ' = ?';
+                        $vals[] = $new;
+                        $log[] = $label . ': ' . mb_substr((string) $r[$col], 0, 60) . ' → ' . mb_substr($new, 0, 60);
+                    }
+                }
+                if ($set) {
+                    $this->db->prepare('UPDATE fm_v2_repairs SET ' . implode(', ', $set) . ' WHERE id = ?')->execute([...$vals, $id]);
+                }
+            } elseif ($section === 'money') {
+                $labour = self::parseMoney((string) ($in['labour'] ?? ''));
+                if ($labour === null || $labour < 0) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Upah tidak sah.'];
+                }
+                if ($labour !== (int) $r['labour_sen']) {
+                    $this->db->prepare('UPDATE fm_v2_repairs SET labour_sen = ? WHERE id = ?')->execute([$labour, $id]);
+                    $log[] = 'Upah: ' . self::formatMoney((int) $r['labour_sen']) . ' → ' . self::formatMoney($labour);
+                }
+                $unit = is_array($in['unit'] ?? null) ? $in['unit'] : [];
+                foreach ($this->parts($id) as $p) {
+                    $k = (string) $p['id'];
+                    if (!isset($unit[$k]) || !is_string($unit[$k])) {
+                        continue;
+                    }
+                    $sen = self::parseMoney($unit[$k]);
+                    if ($sen === null || $sen < 0) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Harga item tidak sah.'];
+                    }
+                    if ($sen !== (int) $p['unit_price_sen']) {
+                        $this->db->prepare('UPDATE fm_v2_repair_parts SET unit_price_sen = ? WHERE id = ? AND repair_id = ?')->execute([$sen, (int) $p['id'], $id]);
+                        $log[] = 'Harga item ' . ($p['barcode'] ?: $p['sku']) . ': ' . self::formatMoney((int) $p['unit_price_sen']) . ' → ' . self::formatMoney($sen);
+                    }
+                }
+                $amt = is_array($in['amount'] ?? null) ? $in['amount'] : [];
+                $meth = is_array($in['method'] ?? null) ? $in['method'] : [];
+                foreach ($this->payments($id) as $pm) {
+                    $k = (string) $pm['id'];
+                    $newM = isset($meth[$k]) && is_string($meth[$k]) ? $meth[$k] : (string) $pm['method'];
+                    if ($newM !== (string) $pm['method'] && !isset(self::METHODS[$newM])) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Mod bayaran tidak sah.'];
+                    }
+                    $newA = isset($amt[$k]) && is_string($amt[$k]) ? self::parseMoney($amt[$k]) : (int) $pm['amount_sen'];
+                    if ($newA === null || $newA <= 0) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Amaun bayaran tidak sah.'];
+                    }
+                    if ($newM !== (string) $pm['method'] || $newA !== (int) $pm['amount_sen']) {
+                        $this->db->prepare('UPDATE fm_v2_repair_payments SET method = ?, amount_sen = ? WHERE id = ? AND repair_id = ?')->execute([$newM, $newA, (int) $pm['id'], $id]);
+                        if ($newM !== (string) $pm['method']) {
+                            $log[] = 'Mod bayaran #' . $pm['id'] . ': ' . self::methodLabel((string) $pm['method']) . ' → ' . self::methodLabel($newM);
+                        }
+                        if ($newA !== (int) $pm['amount_sen']) {
+                            $log[] = 'Amaun bayaran #' . $pm['id'] . ': ' . self::formatMoney((int) $pm['amount_sen']) . ' → ' . self::formatMoney($newA);
+                        }
+                    }
+                }
+            } else {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Bahagian tidak sah.'];
+            }
+            foreach ($log as $line) {
+                $this->logStatus($id, $r['status'], $r['status'], mb_substr('Edit owner: ' . $line . ' (' . $reason . ')', 0, 500), $uid);
+            }
+            $this->db->prepare('UPDATE fm_v2_repairs SET updated_at = NOW() WHERE id = ?')->execute([$id]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+        return ['ok' => true, 'changed' => count($log)];
+    }
+
     /** Serialize ticket-price, payment, status and part mutations within branch scope. */
     private function lockRepair(array $user, int $id): void
     {
