@@ -760,7 +760,7 @@ final class FmPosPages
         if (!$day['rows']) {
             return $h . '<p class="muted">Tiada jualan pada tarikh ini.</p>';
         }
-        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th class="fm-c-bank">Bank Receipt</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th><th class="fm-c-bank">Bank Receipt</th></tr></thead><tbody>';
         $canRet = fm_can($user, 'pos.refund');
         $dialogs = '';
         // V2.88 10 jualan setiap halaman (jumlah kad di atas tetap untuk seluruh hari).
@@ -771,9 +771,9 @@ final class FmPosPages
         foreach (array_slice($day['rows'], ($page - 1) * $per, $per) as $r) {
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : ((int) ($r['refunded_sen'] ?? 0) > 0 ? ' <span class="fm-pill fm-bad">Refund ' . self::m((int) $r['refunded_sen']) . '</span>' : '')) . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . self::saleCodes($r) . '</td>'
-                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="fm-c-bank">' . self::bankReceiptCell($r, $date, $branch, $q, $page, $csrf) . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
+                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
                 . '<td class="fm-sale-acts"><a class="fm-shortcut fm-sc-print" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1" title="Lihat resit" aria-label="Lihat resit">' . FmRepairPages::actionIcon('receipt') . '</a>'
-                . ($canRet && $r['status'] === 'paid' ? ' <a class="fm-shortcut fm-sc-return" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Return / refund" aria-label="Return / refund">' . FmRepairPages::actionIcon('return') . '</a>' : '') . '</td></tr>';
+                . ($canRet && $r['status'] === 'paid' ? ' <a class="fm-shortcut fm-sc-return" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Return / refund" aria-label="Return / refund">' . FmRepairPages::actionIcon('return') . '</a>' : '') . '</td><td class="fm-c-bank">' . self::bankReceiptCell($r, $date, $branch, $q, $page, $csrf) . '</td></tr>';
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
         }
         $h .= '</tbody></table></div>';
