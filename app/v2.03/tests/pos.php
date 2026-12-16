@@ -81,7 +81,7 @@ check('admin potongan + e-wallet', $r2['ok'] && (int) $pos->find($adm, $r2['id']
 check('potongan lebih dari jumlah ditolak', !$pos->checkout($adm, $B1, [$case => 1], ['discount' => '30'] + $base)['ok']);
 check('staff cawangan lain tidak boleh refund jualan ini', !$pos->refund($b, $r2['id'], 'x', 'cash')['ok'] && $pos->find($adm, $r2['id'])['status'] === 'paid');
 check('refund perlu sebab', !$pos->refund($adm, $r2['id'], ' ', 'cash')['ok']);
-check('refund berjaya, stok pulang', $pos->refund($adm, $r2['id'], 'Rosak', 'tng')['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 3);
+check('refund berjaya, unit masuk Stok Rosak (stok jualan tidak bertambah)', $pos->refund($adm, $r2['id'], 'Rosak', 'tng')['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 2 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 1);
 check('refund dua kali ditolak', !$pos->refund($adm, $r2['id'], 'Lagi', 'cash')['ok']);
 $d = $pos->day($adm, date('Y-m-d'));
 check('laporan: refund diasingkan', $d['refund_sen'] === 2000 && $d['total_sen'] === (int) $s['total_sen']);
@@ -131,14 +131,14 @@ check('refund item melebihi baki ditolak', !$pos->refundItem($adm, $sid, $itA, 3
 check('refund item kepunyaan jualan lain ditolak', !$pos->refundItem($adm, $sid, 999999, 1, 'x', 'cash')['ok']);
 $q0 = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn();
 $f1 = $pos->refundItem($adm, $sid, $itA, 1, 'Rosak', 'cash');
-check('refund 1 unit A: RM30 x 70/80 = RM26.25, stok +1, jualan masih paid', $f1['ok'] && $f1['amount_sen'] === 2625 && !$f1['done'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === $q0 + 1 && $pos->find($adm, $sid)['status'] === 'paid');
+check('refund 1 unit A: RM30 x 70/80 = RM26.25, Stok Rosak +1, jualan masih paid', $f1['ok'] && $f1['amount_sen'] === 2625 && !$f1['done'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === $q0 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === 1 && $pos->find($adm, $sid)['status'] === 'paid');
 $dday = $pos->day($adm, date('Y-m-d'), 0, '');
 $myRow = array_values(array_filter($dday['rows'], static fn (array $r): bool => (int) $r['id'] === $sid))[0] ?? [];
 check('laporan: refund sebahagian dikira bersih', (int) ($myRow['refunded_sen'] ?? 0) === 2625 && $dday['refund_sen'] >= 2625);
 $wh = $pos->refund($adm, $sid, 'Baki', 'cash');
 $sumRef = (int) $db->query("SELECT SUM(amount_sen) FROM fm_v2_sale_payments WHERE sale_id = $sid AND type = 'refund'")->fetchColumn();
 check('refund semua baki: jumlah bayar balik = jumlah jualan tepat, status refunded', $wh['ok'] && $sumRef === 7000 && $pos->find($adm, $sid)['status'] === 'refunded');
-check('refund semua baki: stok kembali penuh (tiada kiraan berganda)', (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === $q0 + 2 && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 10);
+check('refund semua baki: semua unit masuk Stok Rosak (tiada kiraan berganda)', (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === 2 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 1 && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 9);
 $sb = $pos->checkout($adm, $B1, [$ra => 2], ['method' => 'cash'] + $base);
 $ibs = $pos->items((int) $sb['id'])[0]['id'];
 $g1 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'a', 'cash');
@@ -167,6 +167,18 @@ $sf = $pos->checkout($a, $B1, [$ra => 1], ['method' => 'cash'] + $base);
 $sfl = $pos->day($a, date('Y-m-d'), 0, '');
 check('staf: jualan sendiri dipapar dengan butang refund', $sf['ok'] && str_contains(FmPosPages::sales($a, $sfl, date('Y-m-d'), 0, '', [], 'tok'), 'name="do" value="refund_item"'));
 check('staf cawangan sendiri refund penuh berjaya', $pos->refund($a, (int) $sf['id'], 'Pelanggan tukar fikiran', 'cash')['ok'] && $pos->find($adm, (int) $sf['id'])['status'] === 'refunded');
+// V2.92 Ganti stok Ya = unit pengganti, stok baik ditolak; unit dipulangkan tetap masuk Stok Rosak
+$rg = $part($B1, 'ZZ-RFG', 'ZZ Refund G', 'accessory', 1000, 5);
+$sg = $pos->checkout($adm, $B1, [$rg => 2], ['method' => 'cash'] + $base);
+$itG = (int) $pos->items((int) $sg['id'])[0]['id'];
+$qG = static fn (string $c): int => (int) $db->query("SELECT $c FROM fm_v2_parts WHERE id = $rg")->fetchColumn();
+check('refund item Ganti stok Tidak: Stok Rosak +1, stok baik tidak berubah', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Rosak', 'cash')['ok'] && $qG('qty') === 3 && $qG('defect_qty') === 1);
+check('refund item Ganti stok Ya: Stok Rosak +1 dan stok baik -1', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Tukar unit', 'cash', true)['ok'] && $qG('qty') === 2 && $qG('defect_qty') === 2);
+$db->exec("UPDATE fm_v2_parts SET qty = 0 WHERE id = $rg");
+$sg2 = $pos->checkout($adm, $B1, [$part($B1, 'ZZ-RFH', 'ZZ Refund H', 'accessory', 1000, 1) => 1], ['method' => 'cash'] + $base);
+$itH = (int) $pos->items((int) $sg2['id'])[0]['id'];
+$partH = (int) $pos->items((int) $sg2['id'])[0]['part_id'];
+check('refund item Ganti stok Ya ditolak bila stok pengganti tiada (tiada perubahan)', !$pos->refundItem($adm, (int) $sg2['id'], $itH, 1, 'Tukar', 'cash', true)['ok'] && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $partH")->fetchColumn() === 0 && $pos->find($adm, (int) $sg2['id'])['status'] === 'paid');
 } finally {
     $cleanup();
 }
