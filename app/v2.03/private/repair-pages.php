@@ -312,7 +312,7 @@ final class FmRepairPages
         $pages = max(1, (int) ceil($totalRows / self::BOARD_PER_PAGE));
         $page = min(max(1, $page), $pages);
         $rows = array_slice($rows, ($page - 1) * self::BOARD_PER_PAGE, self::BOARD_PER_PAGE);
-        $html .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Alat ganti</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
+        $html .= '<div class="fm-table-wrap"><table class="fm-list fm-board-tbl"><thead><tr><th>Tiket</th><th>Peranti &amp; kerosakan</th><th>Pelanggan</th><th>Juruteknik</th><th>Alat ganti</th><th>Status</th><th>Siap</th><th>Tindakan</th></tr></thead><tbody>';
         $dialogs = '';
         foreach ($rows as $r) {
             $id = (int) $r['id'];
