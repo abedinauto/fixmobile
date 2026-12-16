@@ -93,6 +93,7 @@ final class FmRepairPages
             'invoice' => '<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/>',
             'sticker' => '<path d="M4 4h16v10l-6 6H4zM14 20v-6h6M8 8h8"/>',
             'payment' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+            'edit' => '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
         ];
         return '<svg class="fm-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $paths[$key] . '</svg>';
     }
@@ -842,8 +843,9 @@ final class FmRepairPages
                 . '<td data-label="Staf">' . fe((string) ($r['staff'] ?? '-')) . '</td>'
                 . '<td data-label="Status">' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
                 . ($showCost ? self::costCells($r) : '')
-                . '<td data-label="Cetak" class="fm-paid-act"><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=invoice" target="_blank" rel="noopener">Invois</a><a class="btn ghost" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener">Resit</a>'
-                . (isset($data['edit'][$id]) ? '<a class="btn" href="repair.php?id=' . $id . '" data-fm-inv="fm-ed-' . $id . '">Edit</a>' : '') . '</td>'
+                . '<td data-label="Cetak" class="fm-paid-act"><span class="fm-paid-btns"><a class="fm-shortcut fm-sc-print" href="repair.php?id=' . $id . '&amp;print=invoice" target="_blank" rel="noopener" title="Invois" aria-label="Invois ' . fe((string) $r['ticket_no']) . '">' . self::actionIcon('invoice') . '</a>'
+                . '<a class="fm-shortcut fm-sc-print" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener" title="Resit" aria-label="Resit ' . fe((string) $r['ticket_no']) . '">' . self::actionIcon('receipt') . '</a>'
+                . (isset($data['edit'][$id]) ? '<a class="fm-shortcut fm-sc-edit" href="repair.php?id=' . $id . '" data-fm-inv="fm-ed-' . $id . '" title="Edit invois" aria-label="Edit invois ' . fe((string) $r['ticket_no']) . '">' . self::actionIcon('edit') . '</a>' : '') . '</span></td>'
                 . '<td data-label="Bank Receipt" class="fm-c-bank">' . self::bankReceiptCell($r, $view, $date, $f, $csrf) . '</td></tr>';
             if (isset($data['pparts'])) {
                 $dialogs .= self::partsDialog($r, $data['pparts'][$id] ?? [], $showCost, !empty($data['canRefundPart']), $csrf, $view, $date, $f);
