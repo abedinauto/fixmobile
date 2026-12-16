@@ -822,3 +822,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pos-more{margin-top:2px}.fm-pos-more label{font-size:11px}.fm-pos-more input,.fm-pos-more select{min-height:34px}
 /* V2.75 Opay troli ringkas: Item, Kos (parts.manage), Harga, Qty */
 .fm-pos-cat .fm-pl-fields.fm-pos-4{grid-template-columns:repeat(3,minmax(0,1fr))}.fm-pos-cat .fm-pl-fields.fm-pos-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* V2.76 Opay troli = jadual, satu item satu baris */
+.fm-pos-cat table.fm-pos-cart{min-width:0;width:100%}.fm-pos-cat .fm-pos-cart th,.fm-pos-cat .fm-pos-cart td{padding:8px 6px;vertical-align:middle}
+.fm-pos-cat .fm-pos-cart td:first-child{white-space:normal;overflow-wrap:anywhere}.fm-pos-cat .fm-pos-cart .num{text-align:right;white-space:nowrap}
+.fm-pos-cat .fm-pos-cart input{width:64px;min-width:0;margin:0;padding:6px;min-height:34px;text-align:center}.fm-pos-cat .fm-pos-cart td:last-child{width:1%}
+.fm-pos-cat .fm-pos-cart td button{margin:0;width:30px;height:30px;padding:0;color:#ff9c9c}

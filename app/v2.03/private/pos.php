@@ -438,20 +438,18 @@ final class FmPosPages
         $v = static fn (string $k, int $id, string $def = ''): string => is_array($old[$k] ?? null) && is_string($old[$k][$id] ?? null) ? $old[$k][$id] : $def;
         $o = static fn (string $k, string $def = ''): string => is_string($old[$k] ?? null) ? $old[$k] : $def;
         $sub = 0;
-        $no = 0;
         $showCost = fm_can($user, 'parts.manage');
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-pos-cart"><thead><tr><th>Item</th><th>Qty</th>' . ($showCost ? '<th>Kos</th>' : '') . '<th>Harga</th><th></th></tr></thead><tbody>';
         foreach ($lines as $l) {
             $id = (int) $l['id'];
-            $line = (int) $l['qty'] * (int) $l['price_sen'];
-            $sub += $line;
-            $no++;
-            $h .= '<div class="fm-pl-row"><span class="fm-pl-no">' . $no . '</span><div class="fm-pl-name"><strong>' . fe($l['name']) . '</strong><span class="muted small">' . fe($l['sku']) . ' · stok ' . max(0, (int) $l['available']) . '</span></div>'
-                . '<span class="fm-pl-del"><button type="submit" name="remove" value="' . $id . '" class="ghost" formnovalidate aria-label="' . fe('Buang ' . $l['name']) . '" title="Buang item">&times;</button></span>'
-                . '<div class="fm-pl-fields fm-pos-4' . ($showCost ? '' : ' fm-pos-3') . '">' . ($showCost ? '<label><span>Kos (RM)</span><span class="fm-pl-static">' . number_format((int) $l['cost_sen'] / 100, 2) . '</span></label>' : '')
-                . '<label><span>Harga (RM)</span><span class="fm-pl-static">' . number_format((int) $l['price_sen'] / 100, 2) . '</span></label>'
-                . '<label><span>Qty</span><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" aria-label="' . fe('Kuantiti ' . $l['name']) . '"></label></div>'
-                . '<div class="fm-pl-sum"><span class="muted small">' . (int) $l['qty'] . ' &times; ' . self::m((int) $l['price_sen']) . '</span><b>' . self::m($line) . '</b></div></div>';
+            $sub += (int) $l['qty'] * (int) $l['price_sen'];
+            $h .= '<tr><td><strong>' . fe($l['name']) . '</strong><br><span class="muted small">' . fe($l['sku']) . ' · stok ' . max(0, (int) $l['available']) . '</span></td>'
+                . '<td><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" aria-label="' . fe('Kuantiti ' . $l['name']) . '"></td>'
+                . ($showCost ? '<td class="num">' . number_format((int) $l['cost_sen'] / 100, 2) . '</td>' : '')
+                . '<td class="num">' . number_format((int) $l['price_sen'] / 100, 2) . '</td>'
+                . '<td><button type="submit" name="remove" value="' . $id . '" class="ghost" formnovalidate aria-label="' . fe('Buang ' . $l['name']) . '" title="Buang item">&times;</button></td></tr>';
         }
+        $h .= '</tbody></table></div>';
         $canDisc = fm_can($user, 'pos.discount');
         $h .= '<div class="fm-line fm-grand"><span>Jumlah item</span><b>' . self::m($sub) . '</b></div>'
             . '<p class="muted small">Tekan Enter atau Kemas kini troli selepas tukar kuantiti.</p></section>'
