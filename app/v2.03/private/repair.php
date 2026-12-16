@@ -1564,7 +1564,7 @@ final class FmRepair
         $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
                 COALESCE((SELECT SUM(rp.qty) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS part_qty,
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
-                TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min,
+                TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min, DATE(r.created_at) AS created_date,
                 (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS late, r.kind,
                 EXISTS (SELECT 1 FROM fm_v2_repair_payments rf WHERE rf.repair_id = r.id AND rf.type = 'refund') AS has_refund
             FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
