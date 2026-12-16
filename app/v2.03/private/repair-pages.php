@@ -167,11 +167,9 @@ final class FmRepairPages
             $h .= '</article>';
         }
         if (!$catalog['rows']) $h .= '<p class="muted">Tiada item dijumpai.</p>';
-        $h .= '</div>' . $dialogs . '<nav class="fm-picker-pages" aria-label="Halaman katalog">';
-        if ($page > 1) $h .= '<a class="fm-back" href="' . $url($layout, $page - 1) . '">&larr; Sebelum</a>';
-        $h .= '<span class="muted small">Halaman ' . $page . (isset($catalog['pages']) ? ' dari ' . (int) $catalog['pages'] : '') . (isset($catalog['total']) ? ' (' . (int) $catalog['total'] . ' item)' : '') . '</span>';
-        if (!empty($catalog['more'])) $h .= '<a class="btn ghost" href="' . $url($layout, $page + 1) . '">Seterusnya &rarr;</a>';
-        $h .= '</nav></section><aside class="fm-picker-cart" aria-label="Item dipilih"><h3>Item dipilih</h3><p class="muted small">' . fe($r['customer_name']) . ' · ' . fe($r['ticket_no']) . '</p>';
+        $pages = max(1, (int) ($catalog['pages'] ?? 1));
+        $h .= '</div>' . $dialogs . '<div class="fm-picker-pages">' . ($pages > 1 ? self::roundPager($page, $pages, (int) ($catalog['total'] ?? 0), 'item', static fn (int $n): string => self::pickerUrl($id, $layout, $q, $n)) : '') . '</div>';
+        $h .= '</section><aside class="fm-picker-cart" aria-label="Item dipilih"><h3>Item dipilih</h3><p class="muted small">' . fe($r['customer_name']) . ' · ' . fe($r['ticket_no']) . '</p>';
         $total = 0; $units = 0; $no = 0;
         $canCharge = fm_can($u, 'repair.charge') && $r['status'] !== 'rejected';
         $canEdit = fm_can($u, 'repair.parts') && !in_array($r['status'], ['collected', 'cancelled', 'rejected'], true);
