@@ -423,6 +423,7 @@
     if (!/^fm-rq-\d+$/.test(id)) return;
     var d = document.getElementById(id);
     if (!d || typeof d.showModal !== 'function') return;
+    if (e.currentTarget.tagName === 'A') e.preventDefault();
     d.showModal();
     var f = d.querySelector('input[name="qty"]');
     if (f) { f.focus(); f.select(); }

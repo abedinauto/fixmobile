@@ -345,12 +345,26 @@ final class FmPos
             array_push($params, $like, $like, $like, $like);
         }
         $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, COALESCE(NULLIF(cp.full_name, ''), cu.username, u.username) AS cashier,
-                (SELECT GROUP_CONCAT(i.name ORDER BY i.id SEPARATOR ', ') FROM fm_v2_sale_items i WHERE i.sale_id = s.id) AS item_names,
+                (SELECT GROUP_CONCAT(COALESCE(NULLIF(it2.barcode, ''), it2.sku) ORDER BY i.id SEPARATOR ', ') FROM fm_v2_sale_items i JOIN fm_v2_parts p2 ON p2.id = i.part_id JOIN fm_v2_items it2 ON it2.id = p2.item_id WHERE i.sale_id = s.id) AS item_names,
                 (SELECT pm.method FROM fm_v2_sale_payments pm WHERE pm.sale_id = s.id AND pm.type = 'payment' ORDER BY pm.id LIMIT 1) AS method
             FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users cu ON cu.id = s.cashier_id LEFT JOIN fm_v2_staff_profiles cp ON cp.user_id = s.cashier_id
             WHERE {$where} ORDER BY s.id DESC LIMIT 500");
         $st->execute($params);
         $rows = $st->fetchAll();
+        // V2.85 butiran item setiap jualan untuk pop-up (satu pertanyaan sahaja).
+        $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+        $byId = [];
+        if ($ids) {
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $it = $this->db->prepare("SELECT i.*, COALESCE(NULLIF(x.barcode, ''), x.sku) AS code FROM fm_v2_sale_items i JOIN fm_v2_parts p ON p.id = i.part_id JOIN fm_v2_items x ON x.id = p.item_id WHERE i.sale_id IN ({$in}) ORDER BY i.id");
+            $it->execute($ids);
+            foreach ($it->fetchAll() as $row) {
+                $byId[(int) $row['sale_id']][] = $row;
+            }
+        }
+        foreach ($rows as $k => $r) {
+            $rows[$k]['items'] = $byId[(int) $r['id']] ?? [];
+        }
         $by = [];
         $total = 0;
         $refund = 0;
@@ -541,7 +555,7 @@ final class FmPosPages
     }
 
     /** @param array<string,mixed> $day */
-    public static function sales(array $user, array $day, string $date, int $branch, string $q, array $branches): string
+    public static function sales(array $user, array $day, string $date, int $branch, string $q, array $branches, string $csrf = ''): string
     {
         $h = '<form method="get" action="pos.php" class="panel fm-card inline fm-sp-filter" data-fm-auto><input type="hidden" name="view" value="sales">'
             . '<label>Tarikh<input type="date" name="date" value="' . fe($date) . '"></label>';
@@ -567,14 +581,54 @@ final class FmPosPages
         }
         $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th></tr></thead><tbody>';
         $canRet = fm_can($user, 'pos.refund');
+        $dialogs = '';
         foreach ($day['rows'] as $r) {
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
-                . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . fe(mb_strimwidth((string) $r['item_names'], 0, 60, '…')) . '</td>'
+                . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . self::saleCodes($r) . '</td>'
                 . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
                 . '<td class="fm-sale-acts"><a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1">Lihat resit</a>'
-                . ($canRet && $r['status'] === 'paid' ? ' <a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return">Return</a>' : '') . '</td></tr>';
+                . ($canRet && $r['status'] === 'paid' ? ' <a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '">Return</a>' : '') . '</td></tr>';
+            $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
         }
-        return $h . '</tbody></table></div>';
+        return $h . '</tbody></table></div>' . $dialogs;
+    }
+
+    /** Lajur Item: kod barcode sahaja; klik buka pop-up butiran/refund (tanpa JS = halaman jualan). */
+    private static function saleCodes(array $r): string
+    {
+        $codes = trim((string) ($r['item_names'] ?? ''));
+        $label = $codes === '' ? '-' : mb_strimwidth($codes, 0, 40, '…');
+        return '<a href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . fe($label) . '</a>';
+    }
+
+    /** Pop-up butiran item (gaya sistem lama) + borang Refund. @param array<string,mixed> $r */
+    private static function saleDialog(array $user, array $r, string $csrf, bool $canRet): string
+    {
+        $id = (int) $r['id'];
+        $created = strtotime((string) $r['created_at']) ?: time();
+        $h = '<dialog class="fm-modal fm-rq-modal fm-sale-modal" id="fm-rq-' . $id . '" aria-labelledby="fm-rq-h' . $id . '"><div class="fm-section-head"><h3 id="fm-rq-h' . $id . '">' . fe($r['sale_no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
+            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Kod</th><th>Nama</th><th>Qty</th><th>Waranti</th><th>RM/pc</th><th>Jumlah</th></tr></thead><tbody>';
+        foreach ($r['items'] ?? [] as $it) {
+            $wd = (int) $it['warranty_days'] + (int) $it['warranty_extra_days'];
+            $h .= '<tr><td>' . fe($it['code']) . '</td><td>' . fe($it['name']) . '</td><td>' . (int) $it['qty'] . '</td>'
+                . '<td>' . fe(FmRepairPages::warrantyText($it)) . ($wd > 0 ? '<br><span class="muted small">sehingga ' . fe(date('d/m/Y', $created + $wd * 86400)) . '</span>' : '') . '</td>'
+                . '<td class="nowrap">' . number_format((int) $it['unit_price_sen'] / 100, 2) . '</td>'
+                . '<td class="nowrap"><b>' . number_format(((int) $it['qty'] * (int) $it['unit_price_sen'] + (int) $it['warranty_extra_sen']) / 100, 2) . '</b></td></tr>';
+        }
+        $h .= '</tbody></table></div>'
+            . ((int) $r['discount_sen'] > 0 ? '<div class="fm-line muted"><span>Potongan</span><b>− ' . self::m((int) $r['discount_sen']) . '</b></div>' : '')
+            . '<div class="fm-line fm-grand"><span>Jumlah</span><b>' . self::m((int) $r['total_sen']) . '</b></div>';
+        if ($r['status'] === 'refunded') {
+            return $h . '<p><span class="fm-pill fm-bad">Sudah di-refund</span></p></dialog>';
+        }
+        if ($canRet && $r['status'] === 'paid') {
+            $h .= '<form method="post" action="pos.php" class="fm-sale-refund"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund"><input type="hidden" name="id" value="' . $id . '">'
+                . '<label>Kaedah bayar balik<select name="method">' . self::opts(FmPos::METHODS, (string) ($r['method'] ?? 'cash') === '' || !isset(FmPos::METHODS[(string) ($r['method'] ?? '')]) ? 'cash' : (string) $r['method']) . '</select></label>'
+                . '<label>Sebab<input name="reason" maxlength="255" required></label>'
+                . '<button type="submit" class="ghost fm-refund-btn">Refund ' . self::m((int) $r['total_sen']) . '</button></form>'
+                . '<p class="muted small">Refund setakat ini memulangkan semua item dalam resit ke stok.</p>';
+        }
+        return $h . '</dialog>';
     }
 
     /** @param list<array<string,mixed>> $items @param list<array<string,mixed>> $pays */
