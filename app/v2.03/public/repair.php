@@ -9,8 +9,8 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     $tabs = ['board' => ['repair.php', 'Tiket aktif'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.90.0-butang-tiket"></head><body>
-<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : ($tab === 'paid' ? 'repair_paid' : ($tab === 'special' ? 'repair_special' : ($tab === 'partlog' ? 'repair_partlog' : 'repair'))), ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><?php if ($tab !== 'partlog' && $tab !== 'special'): ?><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.90.0-butang-tiket"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.94.0-bank-receipt"></head><body>
+<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : ($tab === 'paid' ? 'repair_paid' : ($tab === 'special' ? 'repair_special' : ($tab === 'partlog' ? 'repair_partlog' : 'repair'))), ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><?php if ($tab !== 'partlog' && $tab !== 'special'): ?><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.94.0-bank-receipt"></script></body></html><?php
     exit;
 }
 function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null, bool $focusPayment = false): never {
@@ -79,9 +79,9 @@ function repair_print(FmRepair $svc, array $r, string $kind): never {
     $id = (int) $r['id'];
     $d = ['summary' => $svc->summary($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id)];
     $label = FmRepairPages::PRINTS[$kind];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.90.0-butang-tiket"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.94.0-bank-receipt"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
 <p class="fm-rec-bar"><a class="fm-back" href="repair.php?id=<?=$id?>">&larr; Kembali ke tiket</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small"><?=$kind === 'sticker' ? 'Label 50 x 25 mm.' : 'Kertas resit 80 mm.'?> Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.90.0-butang-tiket"></script></body></html><?php
+<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.94.0-bank-receipt"></script></body></html><?php
     exit;
 }
 function post_str(string $k): string { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; }
@@ -152,6 +152,17 @@ try {
             if (!$res['ok']) repair_status($u, $svc, $id, $back, $g, $res['error'], $old, $search);
             redirect(repair_status_return($id, $back, $g, $search));
         }
+        if ($do === 'bank_receipt') {
+            $res = $svc->setBankReceipt($u, $id, is_array($_FILES['receipt'] ?? null) ? $_FILES['receipt'] : null);
+            $q = ['view' => in_array(post_str('back_view'), ['paid', 'special'], true) ? post_str('back_view') : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))];
+            foreach (['q' => 60, 'branch' => 6, 'method' => 10, 'cat' => 30, 'pg' => 6] as $k => $max) {
+                $v = mb_substr(post_str('back_' . $k), 0, $max);
+                if ($v !== '') $q[$k] = $v;
+            }
+            $back = 'repair.php?' . http_build_query($q);
+            if (!$res['ok']) { http_response_code(422); repair_page($u, 'Bukti bayaran', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</p><p><a class="btn ghost" href="' . e($back) . '">&larr; Kembali ke Invois dibayar</a></p>', 'paid'); }
+            redirect($back);
+        }
         if ($do === 'owner_edit') {
             $res = $svc->ownerEdit($u, $id, post_str('section'), $input + ['unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : []]);
             $back = 'repair.php?' . http_build_query(['view' => in_array(post_str('back_view'), ['paid', 'special'], true) ? post_str('back_view') : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
@@ -191,6 +202,19 @@ try {
         redirect($back === 'board' ? 'repair.php' : ($back === 'mine' ? 'repair.php?view=mine' : 'repair.php?id=' . $id));
     }
 
+    if (isset($_GET['receipt'])) {
+        // Bukti bayaran: dari folder runtime (luar public), ikut skop cawangan pengguna.
+        $f = is_string($_GET['receipt']) && ctype_digit($_GET['receipt']) ? $svc->bankReceiptFile($u, (int) $_GET['receipt']) : null;
+        if ($f === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $f['mime']);
+        header('Content-Length: ' . filesize($f['path']));
+        header('Cache-Control: private, max-age=86400');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline');
+        readfile($f['path']);
+        exit;
+    }
+
     $view = get_str('view', 20);
     if (isset($_GET['id'])) {
         if (!is_string($_GET['id']) || !ctype_digit($_GET['id'])) { http_response_code(404); exit; }
@@ -219,13 +243,13 @@ try {
         $pf = ['q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'method' => get_str('method', 10), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
         $pf['from'] = $pf['to'] = $pf['d'];
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
-        repair_page($u, 'Invois dibayar', FmRepairPages::paidList($pd, $pf, $svc->branches($u)), 'paid');
+        repair_page($u, 'Invois dibayar', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'paid');
     }
     if ($view === 'special') {
         $pf = ['special' => true, 'cat' => get_str('cat', 30), 'q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
         $pf['from'] = $pf['to'] = $pf['d'];
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
-        repair_page($u, 'Invois special case', FmRepairPages::paidList($pd, $pf, $svc->branches($u)), 'special');
+        repair_page($u, 'Invois special case', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'special');
     }
     if ($view === 'partlog') {
         $pf = ['date' => get_str('d', 10), 'q' => get_str('q'), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6))];

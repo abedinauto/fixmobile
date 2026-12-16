@@ -1373,6 +1373,84 @@ final class FmRepair
         return $st->fetchAll();
     }
 
+    public const BANK_RECEIPT_MAX = 6291456;
+    private const BANK_RECEIPT_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
+    /** V2.94 Folder bukti bayaran: di luar public, bawah folder runtime (sama tempat gambar item/resit claim). */
+    public static function bankReceiptDir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/bank-receipts';
+    }
+
+    /**
+     * V2.94 Simpan bukti bayaran (gambar) pada tiket yang ada bayaran bukan tunai. Jenis sebenar fail disemak, bukan nama fail.
+     * Muat naik baharu menggantikan yang lama (fail lama dipadam).
+     * @param array<string,mixed>|null $file entri $_FILES
+     * @return array{ok:bool,error?:string}
+     */
+    public function setBankReceipt(array $user, int $id, ?array $file): array
+    {
+        fm_require($user, 'payment.create');
+        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($file === null || $err === UPLOAD_ERR_NO_FILE) {
+            return ['ok' => false, 'error' => 'Pilih gambar bukti bayaran.'];
+        }
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::BANK_RECEIPT_MAX) {
+            return ['ok' => false, 'error' => 'Gambar terlalu besar (maks 6 MB).'];
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) {
+            return ['ok' => false, 'error' => 'Muat naik gambar gagal. Cuba lagi.'];
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        $info = @getimagesize($tmp);
+        if (!isset(self::BANK_RECEIPT_TYPES[$mime]) || !is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) {
+            return ['ok' => false, 'error' => 'Gambar mesti JPG, PNG atau WEBP.'];
+        }
+        $repair = $this->find($user, $id);
+        if ($repair === null) {
+            return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
+        }
+        $nc = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_repair_payments WHERE repair_id = ? AND type = 'payment' AND method <> 'cash'");
+        $nc->execute([$id]);
+        if ((int) $nc->fetchColumn() < 1) {
+            return ['ok' => false, 'error' => 'Bukti bayaran hanya untuk bayaran selain tunai.'];
+        }
+        $dir = self::bankReceiptDir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new RuntimeException('Cannot create bank receipt dir');
+        }
+        if (is_link($dir)) {
+            throw new RuntimeException('Unsafe bank receipt dir');
+        }
+        $name = bin2hex(random_bytes(16)) . '.' . self::BANK_RECEIPT_TYPES[$mime];
+        if (!move_uploaded_file($tmp, $dir . '/' . $name)) {
+            throw new RuntimeException('Cannot store bank receipt');
+        }
+        chmod($dir . '/' . $name, 0600);
+        $old = (string) $this->db->query('SELECT bank_receipt FROM fm_v2_repairs WHERE id = ' . (int) $id)->fetchColumn();
+        $this->db->prepare('UPDATE fm_v2_repairs SET bank_receipt = ? WHERE id = ?')->execute([$name, $id]);
+        if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $old) && is_file($dir . '/' . $old) && !is_link($dir . '/' . $old)) {
+            @unlink($dir . '/' . $old);
+        }
+        return ['ok' => true];
+    }
+
+    /** Fail bukti bayaran untuk tiket yang boleh dilihat pengguna (skop cawangan). @return array{path:string,mime:string}|null */
+    public function bankReceiptFile(array $user, int $id): ?array
+    {
+        $r = $this->find($user, $id);
+        $name = (string) ($r['bank_receipt'] ?? '');
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name, $m)) {
+            return null;
+        }
+        $path = self::bankReceiptDir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) {
+            return null;
+        }
+        return ['path' => $path, 'mime' => array_search($m[1], self::BANK_RECEIPT_TYPES, true) ?: 'application/octet-stream'];
+    }
+
     public const PAID_PER_PAGE = 10;
 
     /**
@@ -1439,7 +1517,8 @@ final class FmRepair
         [$total, $sum] = array_map('intval', $st->fetch(\PDO::FETCH_NUM));
         $pages = max(1, (int) ceil($total / self::PAID_PER_PAGE));
         $page = max(1, min($pages, (int) ($f['page'] ?? 1)));
-        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, r.pkg_name, b.name AS branch_name,
+        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, r.pkg_name, r.bank_receipt, b.name AS branch_name,
+                (SELECT COUNT(*) FROM fm_v2_repair_payments pn WHERE pn.repair_id = r.id AND pn.type = 'payment' AND pn.method <> 'cash') AS noncash_n,
                 COALESCE((SELECT SUM(rp.qty * it.cost_sen) FROM fm_v2_repair_parts rp JOIN fm_v2_parts pt ON pt.id = rp.part_id JOIN fm_v2_items it ON it.id = pt.item_id WHERE rp.repair_id = r.id), 0) AS cost_sen,
                 (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ',') FROM fm_v2_repair_payments p WHERE p.repair_id = r.id AND p.type <> 'refund') AS methods,
                 (SELECT GROUP_CONCAT(DISTINCT u.username ORDER BY u.username SEPARATOR ', ') FROM fm_v2_repair_payments p JOIN fm_v2_users u ON u.id = p.created_by WHERE p.repair_id = r.id AND p.type <> 'refund') AS staff

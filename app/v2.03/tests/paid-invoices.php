@@ -94,6 +94,24 @@ try {
     $html = FmRepairPages::paidList($pg1, ['q' => 'ZZ Paid'], $svc->branches($owner));
     pc('HTML: jadual, cetak, reset, paging', str_contains($html, 'fm-paid-table') && str_contains($html, 'print=receipt') && str_contains($html, 'Reset') && str_contains($html, 'fm-pager-round') && str_contains($html, 'fm-pg-cur'));
     pc('HTML: nama pelanggan di-escape', !str_contains(FmRepairPages::paidList(['rows' => [['id' => 1, 'ticket_no' => 'R-1', 'customer_name' => '<b>x</b>', 'customer_phone' => '1', 'device_brand' => 'a', 'device_model' => 'b', 'paid_sen' => 100, 'total_sen' => 100, 'last_paid' => null, 'branch_name' => 'c', 'methods' => 'cash', 'staff' => null, 'status' => 'collected', 'kind' => null]], 'total' => 1, 'pages' => 1, 'page' => 1, 'sum_sen' => 100], [], []), '<b>x</b>'));
+    // V2.94 Bank Receipt: hanya bayaran bukan tunai; gambar disimpan di luar public dan ikut skop cawangan
+    $bd = $svc->paidInvoices($owner, ['q' => 'ZZ Paid Penuh']);
+    $htmlB = FmRepairPages::paidList($bd, ['q' => 'ZZ Paid Penuh'], $svc->branches($owner), 'tok');
+    $rowOf = static fn (string $html, string $nm): string => (preg_match('~<tr data-href[^>]*>(?:(?!</tr>).)*' . preg_quote($nm, '~') . '(?:(?!</tr>).)*</tr>~s', $html, $m) ? $m[0] : '');
+    pc('Bank Receipt: tiket tunai sahaja tiada butang muat naik', !str_contains($rowOf($htmlB, 'ZZ Paid Penuh A'), 'name="receipt"'));
+    pc('Bank Receipt: tiket ada bayaran kad ada butang muat naik', str_contains($rowOf($htmlB, 'ZZ Paid Penuh C'), 'name="receipt"') && str_contains($rowOf($htmlB, 'ZZ Paid Penuh C'), 'enctype="multipart/form-data"') && str_contains($rowOf($htmlB, 'ZZ Paid Penuh C'), 'data-fm-autosubmit'));
+    pc('Bank Receipt: tajuk lajur', str_contains($htmlB, 'Bank Receipt'));
+    pc('Bank Receipt: tanpa fail, ralat; tanpa kebenaran bayaran ditolak', !$svc->setBankReceipt($owner, $c, null)['ok'] && !$svc->setBankReceipt($owner, $a, ['error' => UPLOAD_ERR_NO_FILE])['ok']);
+    $bdir = FmRepair::bankReceiptDir(); @mkdir($bdir, 0700, true);
+    $fname = bin2hex(random_bytes(16)) . '.png';
+    file_put_contents($bdir . '/' . $fname, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+    $db->prepare('UPDATE fm_v2_repairs SET bank_receipt = ? WHERE id = ?')->execute([$fname, $c]);
+    $htmlT = FmRepairPages::paidList($svc->paidInvoices($owner, ['q' => 'ZZ Paid Penuh']), ['q' => 'ZZ Paid Penuh'], $svc->branches($owner), 'tok');
+    pc('Bank Receipt: gambar kecil dipapar dengan pautan skop', str_contains($rowOf($htmlT, 'ZZ Paid Penuh C'), 'repair.php?receipt=' . $c));
+    $own = $svc->bankReceiptFile($owner, $c);
+    pc('Bank Receipt: fail dibaca owner, bukan di public', $own !== null && $own['mime'] === 'image/png' && !str_contains($own['path'], '/public/'));
+    pc('Bank Receipt: staf cawangan lain tidak boleh baca (IDOR)', $svc->bankReceiptFile($staffA, $c) === null);
+    @unlink($bdir . '/' . $fname);
 } finally {
     $clean();
 }
