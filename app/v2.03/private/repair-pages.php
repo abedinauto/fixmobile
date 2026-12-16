@@ -642,6 +642,20 @@ final class FmRepairPages
         return $h . '</tbody></table></div>';
     }
 
+    /** V2.63 pager bulat dikongsi: «« « 4 5 [6] 7 8 » »»; $url(n) bina pautan halaman. */
+    private static function roundPager(int $page, int $pages, int $total, string $unit, callable $url): string
+    {
+        $a = static fn (int $n, string $t, bool $on): string => $on
+            ? '<a class="fm-pg-i" href="' . fe($url($n)) . '">' . $t . '</a>'
+            : '<span class="fm-pg-i fm-off">' . $t . '</span>';
+        $nav = '<nav class="fm-pager fm-pager-round" aria-label="Halaman (' . number_format($total) . ' ' . $unit . ')">'
+            . $a(1, '&laquo;&laquo;', $page > 1) . $a(max(1, $page - 1), '&laquo;', $page > 1);
+        for ($n = max(1, $page - 2); $n <= min($pages, $page + 2); $n++) {
+            $nav .= $n === $page ? '<span class="fm-pg-i fm-pg-cur" aria-current="page">' . $n . '</span>' : $a($n, (string) $n, true);
+        }
+        return $nav . $a(min($pages, $page + 1), '&raquo;', $page < $pages) . $a($pages, '&raquo;&raquo;', $page < $pages) . '</nav>';
+    }
+
     /**
      * V2.62 pop-up part yang ditukar (klik nama peranti): kod, item, qty, kos seunit (parts.manage), harga jual seunit, jumlah.
      * @param array<string,mixed> $r @param list<array<string,mixed>> $parts
@@ -798,15 +812,7 @@ final class FmRepairPages
         $page = (int) $data['page'];
         $pages = (int) $data['pages'];
         $url = static fn (int $n): string => 'repair.php?' . http_build_query($keep + ['pg' => $n]);
-        $a = static fn (int $n, string $t, bool $on): string => $on
-            ? '<a class="fm-pg-i" href="' . fe($url($n)) . '">' . $t . '</a>'
-            : '<span class="fm-pg-i fm-off">' . $t . '</span>';
-        $nav = '<nav class="fm-pager fm-pager-round" aria-label="Halaman (' . number_format((int) $data['total']) . ' invois)">'
-            . $a(1, '&laquo;&laquo;', $page > 1) . $a(max(1, $page - 1), '&laquo;', $page > 1);
-        for ($n = max(1, $page - 2); $n <= min($pages, $page + 2); $n++) {
-            $nav .= $n === $page ? '<span class="fm-pg-i fm-pg-cur" aria-current="page">' . $n . '</span>' : $a($n, (string) $n, true);
-        }
-        return $h . $nav . $a(min($pages, $page + 1), '&raquo;', $page < $pages) . $a($pages, '&raquo;&raquo;', $page < $pages) . '</nav>';
+        return $h . self::roundPager($page, $pages, (int) $data['total'], 'invois', $url);
     }
 
     /** V2.58.1 Kos, Jualan, Margin %, Untung (merah bila margin < 50%, sama seperti Stok). */
@@ -833,12 +839,13 @@ final class FmRepairPages
             $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === (int) ($f['branch'] ?? 0) ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
         }
         $filtered = ($f['q'] ?? '') !== '' || (int) ($f['branch'] ?? 0) > 0;
-        $h = '<div class="fm-partlog"><div class="fm-pl-nav"><a class="btn ghost" href="' . $link($day(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Senarai tukar part ' . fe(date('d/m/Y', strtotime($date))) . '</h2>'
-            . ($date < $today ? '<a class="btn ghost" href="' . $link($day(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>'
+        $nav = '<div class="fm-pl-nav"><a class="btn ghost" href="' . $link($day(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Senarai tukar part ' . fe(date('d/m/Y', strtotime($date))) . '</h2>'
+            . ($date < $today ? '<a class="btn ghost" href="' . $link($day(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>';
+        $h = '<div class="fm-partlog">'
             . '<form method="get" action="repair.php" class="fm-pl-filter" data-fm-auto><input type="hidden" name="view" value="partlog"><input type="hidden" name="d" value="' . fe($date) . '">'
             . '<input type="search" name="q" placeholder="Cari tiket, barcode, item, juruteknik atau cawangan" maxlength="60" value="' . fe((string) ($f['q'] ?? '')) . '">'
             . (count($branches) > 1 ? '<select name="branch" aria-label="Cawangan">' . $bo . '</select>' : '') . '<button type="submit" class="ghost">Cari</button>'
-            . ($filtered ? ' <a class="btn ghost" href="repair.php?view=partlog&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>';
+            . ($filtered ? ' <a class="btn ghost" href="repair.php?view=partlog&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>' . $nav;
         if (!$data['rows']) {
             return $h . '<p class="muted">' . ($filtered ? 'Tiada alat ganti sepadan pada hari ini.' : 'Tiada alat ganti dipilih pada tarikh ini.') . '</p></div>';
         }
@@ -867,10 +874,8 @@ final class FmRepairPages
         $h .= '</tbody></table></div>';
         $page = (int) $data['page'];
         $pages = (int) $data['pages'];
-        $url = static fn (int $n): string => 'repair.php?' . fe(http_build_query($keep + ['d' => $date, 'pg' => $n]));
-        return $h . '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . $url($page - 1) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>')
-            . '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . number_format((int) $data['total']) . ' baris)</span>'
-            . ($page < $pages ? '<a class="btn ghost" href="' . $url($page + 1) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav></div>';
+        $url = static fn (int $n): string => 'repair.php?' . http_build_query($keep + ['d' => $date, 'pg' => $n]);
+        return $h . self::roundPager($page, $pages, (int) $data['total'], 'baris', $url) . '</div>';
     }
 
     /** Panel Caj (ringkas, dalam butiran tiket) atau halaman Bayaran sahaja ($page). */
