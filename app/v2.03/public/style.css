@@ -758,3 +758,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.58.2 Invois dibayar: Kos/Jualan/Margin/Untung selepas Status, tanpa latar, font tebal berwarna */
 .fm-paid-table td.fm-c-kos,.fm-paid-table td.fm-c-jual,.fm-paid-table td.fm-c-margin,.fm-paid-table td.fm-c-untung{background:none;font-weight:800}.fm-paid-table td.fm-c-kos{color:#ff6b6b}.fm-paid-table td.fm-c-jual{color:#ffd21a}.fm-paid-table td.fm-c-margin{color:#6cb6ff}.fm-paid-table td.fm-c-margin.fm-margin-neg{color:#ff6b6b}.fm-paid-table td.fm-c-untung{color:#4fdc8c}
 @media(min-width:801px){.fm-paid-cost{font-size:12px}.fm-repair .fm-paid-cost td,.fm-paid-cost th{padding:6px 5px}.fm-paid-cost td.fm-c-kos,.fm-paid-cost td.fm-c-jual,.fm-paid-cost td.fm-c-margin,.fm-paid-cost td.fm-c-untung{white-space:nowrap}.fm-paid-cost .fm-paid-act .btn{padding:4px 8px;font-size:11px}}
+/* V2.60 pager bulat (Invois dibayar) */
+.fm-pager-round{display:flex;align-items:center;justify-content:space-between;gap:6px;max-width:460px;margin:10px auto;padding:8px 14px;background:#131315;border:1px solid #232326;border-radius:999px}
+.fm-pager-round .fm-pg-i{min-width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:#a8a8ad;text-decoration:none;font-weight:600;font-size:14px}
+.fm-pager-round a.fm-pg-i:hover{color:#fff;background:#222226}
+.fm-pager-round .fm-pg-cur{background:#f5f5f5;color:#111;font-weight:700}
+.fm-pager-round .fm-off{opacity:.35;pointer-events:none}
