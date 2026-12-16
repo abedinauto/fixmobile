@@ -867,3 +867,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pos-right .fm-big-btn{margin-top:18px}
 .fm-pos-cat .fm-pager-round{justify-content:center;margin-left:auto;margin-right:auto}
 .fm-pos-right .fm-table-wrap{max-height:none;overflow:visible}
+/* V2.83 Opay Wang diterima gaya Bayaran tiket: input besar, butang cepat, kotak hijau baki */
+.fm-pos-right .fm-cash{margin:8px 0 0}.fm-pos-right .fm-cash input.fm-cashin{font-size:22px;min-height:44px;height:44px;padding:4px 12px;text-align:right}.fm-pos-right .fm-cash input.fm-cashin::placeholder{font-size:13px;font-weight:400}
+.fm-pos-right .fm-cashq button{padding:7px 2px;font-size:13px}.fm-pos-right .fm-chg{padding:6px 12px}.fm-pos-right .fm-chg b{font-size:20px}
+@media(max-width:550px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:551px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(6,minmax(0,1fr))}}

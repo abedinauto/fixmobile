@@ -500,16 +500,28 @@
     var input = box.querySelector('.fm-cashin');
     var out = box.querySelector('[data-fm-change]');
     var amountIn = form.querySelector('input[name="amount"]');
-    var due = function () { return amountIn ? num(amountIn.value) : num(box.getAttribute('data-due')); };
+    var posSum = box.hasAttribute('data-fm-pos') ? form.querySelector('[data-fm-possum]') : null;
+    var posDisc = posSum ? form.querySelector('input[name="discount"]') : null;
+    var due = function () {
+      if (posSum) { return Math.max(0, num(posSum.textContent.replace(/[^0-9.,]/g, '')) - (posDisc ? num(posDisc.value) : 0)); }
+      return amountIn ? num(amountIn.value) : num(box.getAttribute('data-due'));
+    };
     var upd = function () {
       var c = num(input.value) - due();
       out.textContent = fmt(c > 0 ? c : 0);
       out.classList.toggle('is-short', input.value !== '' && c < 0);
     };
-    var cash = function () { var r = form.querySelector('input[name="method"]:checked'); return !r || r.value === 'cash'; };
-    var sync = function () { box.hidden = !cash(); };
+    var cash = function () {
+      var r = form.querySelector('input[name="method"]:checked') || form.querySelector('select[name="method"]');
+      return !r || r.value === 'cash';
+    };
+    // Opay: kalau bukan Tunai, medan wang diterima dilumpuhkan supaya tidak dihantar (pelayan menolak jumlah selain tepat).
+    var sync = function () { var c = cash(); box.hidden = !c; if (posSum) input.disabled = !c; };
     var radios = form.querySelectorAll('input[name="method"]');
     for (var j = 0; j < radios.length; j++) radios[j].addEventListener('change', sync);
+    var msel = form.querySelector('select[name="method"]');
+    if (msel) msel.addEventListener('change', sync);
+    if (posSum) form.addEventListener('input', function (e) { if (e.target !== input) upd(); });
     input.addEventListener('input', upd);
     if (amountIn) amountIn.addEventListener('input', upd);
     box.addEventListener('click', function (e) {

@@ -530,11 +530,13 @@ final class FmPosPages
             . '<label>Nama pelanggan<input name="customer_name" maxlength="100" value="' . fe($o('customer_name')) . '"></label>'
             . '<label>No. telefon<input name="customer_phone" inputmode="tel" maxlength="20" value="' . fe($o('customer_phone')) . '"></label>'
             . '<label>Kaedah bayaran<select name="method">' . self::opts(FmPos::METHODS, $o('method', 'cash')) . '</select></label>'
-            . '<label>Wang diterima (RM)<input name="tendered" inputmode="decimal" placeholder="Kosong = jumlah tepat" value="' . fe($o('tendered')) . '"></label>'
             . '<label>Juruwang<select name="cashier_id">' . self::opts($cashiers, $o('cashier_id', (string) (int) $user['id'])) . '</select></label>'
             . ($canDisc ? '<label>Potongan (RM)<input name="discount" inputmode="decimal" value="' . fe($o('discount', '0.00')) . '"></label>' : '')
             . '<label' . ($canDisc ? ' class="wide"' : '') . '>Nota<input name="note" maxlength="255" value="' . fe($o('note')) . '"></label>'
-            . '</div><button type="submit" name="do" value="checkout" class="fm-big-btn">Bayar &amp; simpan</button></section></form></div></div>';
+            . '</div><div class="fm-cash" data-fm-cash data-fm-pos data-due="' . fe(number_format($sub / 100, 2, '.', '')) . '"><label>Wang diterima (RM)<input name="tendered" type="text" class="fm-cashin" inputmode="decimal" autocomplete="off" placeholder="0.00 (kosong = jumlah tepat)" value="' . fe($o('tendered')) . '"></label>'
+            . '<div class="fm-cashq"><button type="button" data-q="exact">Tepat</button><button type="button" data-q="50">RM 50</button><button type="button" data-q="100">RM 100</button><button type="button" data-q="200">RM 200</button><button type="button" data-q="500">RM 500</button><button type="button" data-q="0">Kosongkan</button></div>'
+            . '<div class="fm-chg"><span>Baki dikembalikan</span><b data-fm-change>RM 0.00</b></div></div>'
+            . '<button type="submit" name="do" value="checkout" class="fm-big-btn">Bayar &amp; simpan</button></section></form></div></div>';
         return $h;
     }
 
