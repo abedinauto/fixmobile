@@ -433,8 +433,7 @@ final class FmPosPages
         }
         $tog .= '</nav>';
         $h .= '<div class="fm-pos fm-pos-cat"><div class="fm-pos-left"><form method="get" action="pos.php" class="panel fm-card inline">' . $keep
-            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="pos.php' . ($isA ? '?branch=' . $branch : '') . '">Reset</a>' : '') . '</form>';
-        $h .= $tog;
+            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="pos.php' . ($isA ? '?branch=' . $branch : '') . '">Reset</a>' : '') . '' . $tog . '</form>';
         if (!$results) {
             $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
         } else {
