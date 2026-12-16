@@ -543,7 +543,7 @@ final class FmPosPages
     /** @param array<string,mixed> $day */
     public static function sales(array $user, array $day, string $date, int $branch, string $q, array $branches): string
     {
-        $h = '<form method="get" action="pos.php" class="panel fm-card inline" data-fm-auto><input type="hidden" name="view" value="sales">'
+        $h = '<form method="get" action="pos.php" class="panel fm-card inline fm-sp-filter" data-fm-auto><input type="hidden" name="view" value="sales">'
             . '<label>Tarikh<input type="date" name="date" value="' . fe($date) . '"></label>';
         if (FmRepair::isAdmin($user)) {
             $h .= '<label>Cawangan<select name="branch"><option value="0">Semua cawangan</option>';
@@ -552,7 +552,7 @@ final class FmPosPages
             }
             $h .= '</select></label>';
         }
-        $h .= '<label class="grow">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label><button type="submit" class="ghost">Tapis</button>' . ($q !== '' || $date !== date('Y-m-d') || (FmRepair::isAdmin($user) && $branch > 0) ? '<a class="btn ghost" href="pos.php?view=sales">Reset</a>' : '') . '</form>';
+        $h .= '<label class="grow fm-paid-q">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label>' . ($q !== '' || $date !== date('Y-m-d') || (FmRepair::isAdmin($user) && $branch > 0) ? '<a class="btn ghost" href="pos.php?view=sales">Reset</a>' : '') . '</form>';
         $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
         $h .= '<div class="fm-mini-stats fm-inv-stats">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
         foreach ($day['by_method'] as $m => $sen) {
@@ -565,17 +565,20 @@ final class FmPosPages
         if (!$day['rows']) {
             return $h . '<p class="muted">Tiada jualan pada tarikh ini.</p>';
         }
-        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th></tr></thead><tbody>';
+        $canRet = fm_can($user, 'pos.refund');
         foreach ($day['rows'] as $r) {
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . fe(mb_strimwidth((string) $r['item_names'], 0, 60, '…')) . '</td>'
-                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td></tr>';
+                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
+                . '<td class="fm-sale-acts"><a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1">Lihat resit</a>'
+                . ($canRet && $r['status'] === 'paid' ? ' <a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return">Return</a>' : '') . '</td></tr>';
         }
         return $h . '</tbody></table></div>';
     }
 
     /** @param list<array<string,mixed>> $items @param list<array<string,mixed>> $pays */
-    public static function show(array $user, array $s, array $items, array $pays, string $csrf, string $error = '', string $notice = ''): string
+    public static function show(array $user, array $s, array $items, array $pays, string $csrf, string $error = '', string $notice = '', bool $openReturn = false): string
     {
         $id = (int) $s['id'];
         $h = '<p><a class="fm-back" href="pos.php?view=sales&amp;date=' . fe(substr((string) $s['created_at'], 0, 10)) . '">&larr; Senarai jualan</a></p>'
@@ -605,7 +608,7 @@ final class FmPosPages
             }
         }
         if ($s['status'] === 'paid' && fm_can($user, 'pos.refund')) {
-            $h .= '<details><summary>Refund jualan</summary><form method="post" action="pos.php" class="inline"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund"><input type="hidden" name="id" value="' . $id . '">'
+            $h .= '<details id="fm-return"' . ($openReturn ? ' open' : '') . '><summary>Refund jualan</summary><form method="post" action="pos.php" class="inline"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund"><input type="hidden" name="id" value="' . $id . '">'
                 . '<label>Kaedah<select name="method">' . self::opts(FmPos::METHODS, 'cash') . '</select></label><label class="grow">Sebab<input name="reason" maxlength="255" required></label>'
                 . '<button type="submit" class="ghost">Refund ' . self::m((int) $s['total_sen']) . '</button></form><p class="muted small">Semua item dipulangkan ke stok.</p></details>';
         }
