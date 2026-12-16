@@ -226,7 +226,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
     ?>
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
-<p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='advance'?'advance.php':($id==='claim'?'claim.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?'pos.php':'dashboard.php?module='.$id)))))); ?>
+<p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='advance'?'advance.php':($id==='claim'?'claim.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id)))))); ?>
 <?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
 <?php
 $children=null; $label=$item[0];
