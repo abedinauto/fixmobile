@@ -396,11 +396,7 @@ final class FmInventoryPages
             $keep['low'] = '1';
         }
         $url = static fn (int $n): string => 'inventory.php?' . http_build_query($keep + ['page' => $n]);
-        $html = '<nav class="fm-pager">';
-        $html .= $page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>';
-        $html .= '<span class="muted small">Halaman ' . $page . ' dari ' . $pages . ' (' . number_format($total) . ' item)</span>';
-        $html .= $page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>';
-        return $html . '</nav>';
+        return FmRepairPages::roundPager($page, $pages, $total, 'item', $url);
     }
 
     /**
