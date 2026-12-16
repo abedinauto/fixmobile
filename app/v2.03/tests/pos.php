@@ -179,6 +179,25 @@ $sg2 = $pos->checkout($adm, $B1, [$part($B1, 'ZZ-RFH', 'ZZ Refund H', 'accessory
 $itH = (int) $pos->items((int) $sg2['id'])[0]['id'];
 $partH = (int) $pos->items((int) $sg2['id'])[0]['part_id'];
 check('refund item Ganti stok Ya ditolak bila stok pengganti tiada (tiada perubahan)', !$pos->refundItem($adm, (int) $sg2['id'], $itH, 1, 'Tukar', 'cash', true)['ok'] && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $partH")->fetchColumn() === 0 && $pos->find($adm, (int) $sg2['id'])['status'] === 'paid');
+// V2.95 Bank Receipt pada senarai jualan Opay: hanya bayaran bukan tunai, fail di luar public, ikut skop cawangan
+$sbc = $pos->checkout($adm, $B1, [$ra => 1], ['method' => 'tng', 'tendered' => '30', 'reference' => 'TNG9'] + $base);
+$scash = $pos->checkout($adm, $B1, [$ra => 1], ['method' => 'cash'] + $base);
+$bdd = $pos->day($adm, date('Y-m-d'), 0, '');
+$bh = FmPosPages::sales($adm, $bdd, date('Y-m-d'), 0, '', [], 'tok', 1);
+$rowBy = static fn (string $html, string $no): string => (preg_match('~<tr><td><a href="pos\.php\?id=\d+">' . preg_quote($no, '~') . '</a>(?:(?!</tr>).)*</tr>~s', $html, $m) ? $m[0] : '');
+$noOf = static fn (int $id): string => (string) $pos->find($adm, $id)['sale_no'];
+check('Bank Receipt jualan: lajur ada', str_contains($bh, '>Bank Receipt<'));
+check('Bank Receipt jualan: tunai tiada butang, e-wallet ada butang muat naik', !str_contains($rowBy($bh, $noOf((int) $scash['id'])), 'name="receipt"') && str_contains($rowBy($bh, $noOf((int) $sbc['id'])), 'name="receipt"') && str_contains($rowBy($bh, $noOf((int) $sbc['id'])), 'data-fm-autosubmit'));
+check('Bank Receipt jualan: tiada fail ditolak, tunai ditolak', !$pos->setBankReceipt($adm, (int) $sbc['id'], null)['ok'] && !$pos->setBankReceipt($adm, (int) $scash['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);
+$bdir = FmRepair::bankReceiptDir(); @mkdir($bdir, 0700, true);
+$bfn = bin2hex(random_bytes(16)) . '.png';
+file_put_contents($bdir . '/' . $bfn, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+$db->prepare('UPDATE fm_v2_sales SET bank_receipt = ? WHERE id = ?')->execute([$bfn, (int) $sbc['id']]);
+$bh2 = FmPosPages::sales($adm, $pos->day($adm, date('Y-m-d'), 0, ''), date('Y-m-d'), 0, '', [], 'tok', 1);
+check('Bank Receipt jualan: gambar kecil dipapar', str_contains($rowBy($bh2, $noOf((int) $sbc['id'])), 'pos.php?receipt=' . (int) $sbc['id']));
+$bf = $pos->bankReceiptFile($adm, (int) $sbc['id']);
+check('Bank Receipt jualan: fail dibaca, bukan di public; staf cawangan lain tidak boleh (IDOR)', $bf !== null && $bf['mime'] === 'image/png' && !str_contains($bf['path'], '/public/') && $pos->bankReceiptFile($b, (int) $sbc['id']) === null && !$pos->setBankReceipt($b, (int) $sbc['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);
+@unlink($bdir . '/' . $bfn);
 } finally {
     $cleanup();
 }

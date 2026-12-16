@@ -366,6 +366,7 @@ final class FmPos
         $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, COALESCE(NULLIF(cp.full_name, ''), cu.username, u.username) AS cashier,
                 (SELECT GROUP_CONCAT(COALESCE(NULLIF(it2.barcode, ''), it2.sku) ORDER BY i.id SEPARATOR ', ') FROM fm_v2_sale_items i JOIN fm_v2_parts p2 ON p2.id = i.part_id JOIN fm_v2_items it2 ON it2.id = p2.item_id WHERE i.sale_id = s.id) AS item_names,
                 (SELECT pm.method FROM fm_v2_sale_payments pm WHERE pm.sale_id = s.id AND pm.type = 'payment' ORDER BY pm.id LIMIT 1) AS method,
+                (SELECT COUNT(*) FROM fm_v2_sale_payments pn WHERE pn.sale_id = s.id AND pn.type = 'payment' AND pn.method <> 'cash') AS noncash_n,
                 COALESCE((SELECT SUM(rf.amount_sen) FROM fm_v2_sale_payments rf WHERE rf.sale_id = s.id AND rf.type = 'refund'), 0) AS refunded_sen
             FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users cu ON cu.id = s.cashier_id LEFT JOIN fm_v2_staff_profiles cp ON cp.user_id = s.cashier_id
             WHERE {$where} ORDER BY s.id DESC LIMIT 500");
@@ -401,6 +402,40 @@ final class FmPos
             $total += $net;
         }
         return ['rows' => $rows, 'by_method' => $by, 'total_sen' => $total, 'refund_sen' => $refund, 'count' => count($rows)];
+    }
+
+    /**
+     * V2.95 Bukti bayaran (gambar) untuk jualan Opay yang ada bayaran selain tunai. Satu bukti bagi setiap jualan; muat naik baharu menggantikan yang lama.
+     * @param array<string,mixed>|null $file entri $_FILES
+     * @return array{ok:bool,error?:string}
+     */
+    public function setBankReceipt(array $user, int $id, ?array $file): array
+    {
+        fm_require($user, 'pos.sell');
+        $s = $this->find($user, $id);
+        if ($s === null) {
+            return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
+        }
+        $nc = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_sale_payments WHERE sale_id = ? AND type = 'payment' AND method <> 'cash'");
+        $nc->execute([$id]);
+        if ((int) $nc->fetchColumn() < 1) {
+            return ['ok' => false, 'error' => 'Bukti bayaran hanya untuk bayaran selain tunai.'];
+        }
+        $saved = FmRepair::storeBankImage($file);
+        if ($saved['name'] === null) {
+            return ['ok' => false, 'error' => (string) $saved['error']];
+        }
+        $old = (string) ($s['bank_receipt'] ?? '');
+        $this->db->prepare('UPDATE fm_v2_sales SET bank_receipt = ? WHERE id = ?')->execute([$saved['name'], $id]);
+        FmRepair::dropBankImage($old);
+        return ['ok' => true];
+    }
+
+    /** Fail bukti bayaran jualan yang boleh dilihat pengguna (skop cawangan). @return array{path:string,mime:string}|null */
+    public function bankReceiptFile(array $user, int $id): ?array
+    {
+        $s = $this->find($user, $id);
+        return $s === null ? null : FmRepair::bankImagePath((string) ($s['bank_receipt'] ?? ''));
     }
 
     /**
@@ -725,7 +760,7 @@ final class FmPosPages
         if (!$day['rows']) {
             return $h . '<p class="muted">Tiada jualan pada tarikh ini.</p>';
         }
-        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Resit</th><th>Masa</th><th>Pelanggan</th><th>Item</th><th>Kaedah</th><th class="fm-c-bank">Bank Receipt</th><th>Jumlah</th><th>Juruwang</th><th>Cawangan</th><th>Tindakan</th></tr></thead><tbody>';
         $canRet = fm_can($user, 'pos.refund');
         $dialogs = '';
         // V2.88 10 jualan setiap halaman (jumlah kad di atas tetap untuk seluruh hari).
@@ -736,7 +771,7 @@ final class FmPosPages
         foreach (array_slice($day['rows'], ($page - 1) * $per, $per) as $r) {
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : ((int) ($r['refunded_sen'] ?? 0) > 0 ? ' <span class="fm-pill fm-bad">Refund ' . self::m((int) $r['refunded_sen']) . '</span>' : '')) . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . self::saleCodes($r) . '</td>'
-                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
+                . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="fm-c-bank">' . self::bankReceiptCell($r, $date, $branch, $q, $page, $csrf) . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
                 . '<td class="fm-sale-acts"><a class="fm-shortcut fm-sc-print" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1" title="Lihat resit" aria-label="Lihat resit">' . FmRepairPages::actionIcon('receipt') . '</a>'
                 . ($canRet && $r['status'] === 'paid' ? ' <a class="fm-shortcut fm-sc-return" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Return / refund" aria-label="Return / refund">' . FmRepairPages::actionIcon('return') . '</a>' : '') . '</td></tr>';
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
@@ -819,6 +854,23 @@ final class FmPosPages
                 . '<p class="muted small">Butang Refund pada baris memulangkan item itu ke stok dan merekod bayaran balik mengikut kadar (potongan dikira sama rata).</p></form>';
         }
         return $h . '</dialog>';
+    }
+
+    /** V2.95 Lajur Bank Receipt (senarai jualan): butang muat naik + gambar kecil, hanya untuk jualan yang ada bayaran bukan tunai. */
+    private static function bankReceiptCell(array $r, string $date, int $branch, string $q, int $page, string $csrf): string
+    {
+        if ((int) ($r['noncash_n'] ?? 0) < 1) {
+            return '<span class="muted small">–</span>';
+        }
+        $id = (int) $r['id'];
+        $has = (string) ($r['bank_receipt'] ?? '') !== '';
+        $label = $has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran';
+        $img = $has ? '<a class="fm-bank-thumb" href="pos.php?receipt=' . $id . '" target="_blank" rel="noopener" title="Lihat bukti bayaran"><img src="pos.php?receipt=' . $id . '" alt="Bukti bayaran ' . fe($r['sale_no']) . '" loading="lazy"></a>' : '';
+        $up = '<form method="post" action="pos.php" enctype="multipart/form-data" class="fm-bank-form"><input type="hidden" name="do" value="bank_receipt"><input type="hidden" name="id" value="' . $id . '">'
+            . '<input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="back_date" value="' . fe($date) . '">'
+            . ($branch > 0 ? '<input type="hidden" name="back_branch" value="' . $branch . '">' : '') . ($q !== '' ? '<input type="hidden" name="back_q" value="' . fe($q) . '">' : '') . ($page > 1 ? '<input type="hidden" name="back_pg" value="' . $page . '">' : '')
+            . '<label class="fm-bank-up" title="' . $label . '"><span class="fm-bank-ico" aria-hidden="true">&#8679;</span><span class="fm-sr">' . $label . '</span><input type="file" name="receipt" accept="image/*" data-fm-autosubmit></label></form>';
+        return '<div class="fm-bank-cell">' . $up . $img . '</div>';
     }
 
     /** @param list<array<string,mixed>> $items @param list<array<string,mixed>> $pays */
