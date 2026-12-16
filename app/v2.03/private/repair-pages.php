@@ -716,7 +716,7 @@ final class FmRepairPages
             . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $inp('issue', 'Kerosakan', (string) $r['issue'], 500) . '</div></div>';
         $rows = '';
         foreach ($b['parts'] as $p) {
-            $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td></tr>';
+            $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" data-qty="' . (int) $p['qty'] . '" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td></tr>';
         }
         $items = $rows !== '' ? '<table class="fm-list fm-ed-tbl"><thead><tr><th>Kod</th><th>Item</th><th>Qty</th><th>Harga seunit (RM)</th></tr></thead><tbody>' . $rows . '</tbody></table>' : '<p class="muted small">Tiada item alat ganti.</p>';
         $prow = '';
@@ -730,20 +730,25 @@ final class FmRepairPages
                 $opts .= '<option value="' . fe((string) $k) . '"' . ((string) $k === (string) $pm['method'] ? ' selected' : '') . '>' . fe($label) . '</option>';
             }
             $refund = $pm['type'] === 'refund';
-            $prow .= '<tr><td>' . fe(date('d/m H:i', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td><select name="method[' . (int) $pm['id'] . ']" aria-label="Mod bayaran">' . $opts . '</select></td><td><input type="text" inputmode="decimal" name="amount[' . (int) $pm['id'] . ']" value="' . number_format((int) $pm['amount_sen'] / 100, 2, '.', '') . '" aria-label="Amaun"></td></tr>';
+            $prow .= '<tr><td>' . fe(date('d/m H:i', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td><select name="method[' . (int) $pm['id'] . ']" aria-label="Mod bayaran">' . $opts . '</select></td><td><input type="text" inputmode="decimal" name="amount[' . (int) $pm['id'] . ']" data-sign="' . ($refund ? '-1' : '1') . '" value="' . number_format((int) $pm['amount_sen'] / 100, 2, '.', '') . '" aria-label="Amaun"></td></tr>';
         }
         $money = '<div class="fm-ed-col"><h4>Harga &amp; bayaran</h4>'
             . '<label>Upah / harga repair (RM)<input type="text" inputmode="decimal" name="labour" value="' . number_format((int) $r['labour_sen'] / 100, 2, '.', '') . '" required></label>'
             . $items . '<table class="fm-list fm-ed-tbl"><thead><tr><th>Bayaran</th><th>Mod</th><th>Amaun (RM)</th></tr></thead><tbody>' . $prow . '</tbody></table>'
             . '<p class="muted small">Jumlah dan baki dikira semula; jika tidak sama dengan bayaran, invois keluar daripada senarai dibayar.</p></div>';
+        $partsSen = 0;
+        foreach ($b['parts'] as $p) {
+            $partsSen += (int) $p['qty'] * (int) $p['unit_price_sen'];
+        }
+        $extra = isset($r['total_sen']) ? max(0, (int) $r['total_sen'] - (int) $r['labour_sen'] - $partsSen) : 0;
         $lg = '';
         foreach ($b['log'] ?? [] as $l) {
             $lg .= '<tr><td>' . fe(date('d/m/Y H:i', strtotime((string) $l['changed_at']) ?: 0)) . '</td><td>' . fe((string) $l['username']) . '</td><td>' . fe(preg_replace('/^Edit owner: /', '', (string) $l['note'])) . '</td></tr>';
         }
         $hist = '<details class="fm-ed-hist"><summary>Sejarah perubahan (' . count($b['log'] ?? []) . ')</summary>' . ($lg !== '' ? '<table class="fm-list fm-ed-tbl"><thead><tr><th>Masa</th><th>Oleh</th><th>Ubahan (alasan)</th></tr></thead><tbody>' . $lg . '</tbody></table>' : '<p class="muted small">Belum ada ubahan.</p>') . '</details>';
         return '<dialog class="fm-modal fm-inv-modal fm-ed-modal" id="fm-ed-' . $id . '" aria-labelledby="fm-ed-h' . $id . '"><div class="fm-section-head"><h3 id="fm-ed-h' . $id . '">Edit invois ' . fe((string) $r['ticket_no']) . '</h3><button type="button" class="ghost" data-fm-inv-close aria-label="Tutup">Tutup</button></div>'
-            . '<form method="post" action="repair.php" class="fm-ed-form">' . $hid . '<input type="hidden" name="section" value="all"><div class="fm-ed-cols">' . $info . $money . '</div>'
-            . '<div class="fm-ed-foot"><label>Alasan ubahan (wajib)<input type="text" name="reason" maxlength="200" required placeholder="cth. salah harga / salah mod bayaran"></label><button type="submit">Simpan perubahan</button></div></form>' . $hist . '</dialog>';
+            . '<form method="post" action="repair.php" class="fm-ed-form" data-fm-edtotal data-extra="' . $extra . '">' . $hid . '<input type="hidden" name="section" value="all"><div class="fm-ed-cols">' . $info . $money . '</div>'
+            . '<div class="fm-ed-sum"><span>Jumlah invois <b data-fm-ed-total>RM 0.00</b></span><span>Dibayar <b data-fm-ed-paid>RM 0.00</b></span><span>Baki <b data-fm-ed-baki>RM 0.00</b></span></div><div class="fm-ed-foot"><label>Alasan ubahan (wajib)<input type="text" name="reason" maxlength="200" required placeholder="cth. salah harga / salah mod bayaran"></label><button type="submit">Simpan perubahan</button></div></form>' . $hist . '</dialog>';
     }
 
     /**

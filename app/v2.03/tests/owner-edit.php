@@ -47,6 +47,7 @@ try {
     pc('bundle owner sahaja', isset($b[$id]) && $svc->editBundles($staff, [$id]) === []);
     $html = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'edit' => $b], ['d' => date('Y-m-d')], []);
     pc('input harga tanpa RM', !str_contains(preg_replace('/^.*fm-ed-form.*?<\/dialog>/s','',$html) , 'value="RM') && str_contains($html, 'name="labour" value="80.00"'));
+    pc('jumlah auto: data-fm-edtotal + data-qty + data-sign', str_contains($html, 'data-fm-edtotal') && str_contains($html, 'data-fm-ed-baki') && str_contains($html, 'data-sign="1"'));
     pc('HTML ada dialog Edit', str_contains($html, 'id="fm-ed-' . $id . '"') && str_contains($html, 'data-fm-inv="fm-ed-' . $id . '"') && str_contains($html, 'owner_edit') && str_contains($html, 'Sejarah perubahan') && str_contains($html, 'Upah:'));
     $db->exec("INSERT IGNORE INTO fm_v2_items(sku,name,price_sen,cost_sen) VALUES ('ZZ-OE-1','ZZ OE Bateri',5000,2000)");
     $iid = (int) $db->query("SELECT id FROM fm_v2_items WHERE sku='ZZ-OE-1'")->fetchColumn();

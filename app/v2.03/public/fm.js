@@ -682,3 +682,44 @@
     if (t.tagName === 'DIALOG' && t.classList.contains('fm-rc-modal')) t.close();
   });
 })();
+
+// V2.67 Edit invois (owner): jumlah invois, dibayar dan baki dikira semula terus bila upah / harga item / amaun bayaran diubah.
+// Jika hanya satu bayaran dan ia sama dengan jumlah asal, amaun bayaran mengikut jumlah baharu.
+(function () {
+  var forms = document.querySelectorAll('form[data-fm-edtotal]');
+  function sen(v) { v = String(v || '').replace(/,/g, '').trim(); return /^\d{1,7}(\.\d{1,2})?$/.test(v) ? Math.round(parseFloat(v) * 100) : 0; }
+  function rm(n) { return 'RM ' + (n / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  for (var i = 0; i < forms.length; i++) (function (f) {
+    var extra = parseInt(f.getAttribute('data-extra') || '0', 10) || 0;
+    var labour = f.querySelector('input[name="labour"]');
+    var units = f.querySelectorAll('input[data-qty]');
+    var amts = f.querySelectorAll('input[data-sign]');
+    function total() {
+      var t = extra + sen(labour && labour.value);
+      for (var k = 0; k < units.length; k++) t += sen(units[k].value) * (parseInt(units[k].getAttribute('data-qty'), 10) || 0);
+      return t;
+    }
+    function paid() {
+      var p = 0;
+      for (var k = 0; k < amts.length; k++) p += sen(amts[k].value) * (amts[k].getAttribute('data-sign') === '-1' ? -1 : 1);
+      return p;
+    }
+    var lastTotal = total(), lastPaid = paid();
+    var single = amts.length === 1 && amts[0].getAttribute('data-sign') !== '-1' && lastTotal === lastPaid;
+    function show() {
+      var t = total(), p = paid();
+      var a = f.querySelector('[data-fm-ed-total]'), b = f.querySelector('[data-fm-ed-paid]'), c = f.querySelector('[data-fm-ed-baki]');
+      if (a) a.textContent = rm(t);
+      if (b) b.textContent = rm(p);
+      if (c) { c.textContent = rm(t - p); c.className = (t - p) === 0 ? 'fm-ed-ok' : 'fm-ed-bad'; }
+    }
+    function onPrice() {
+      if (single) amts[0].value = (total() / 100).toFixed(2);
+      show();
+    }
+    if (labour) labour.addEventListener('input', onPrice);
+    for (var k = 0; k < units.length; k++) units[k].addEventListener('input', onPrice);
+    for (var m = 0; m < amts.length; m++) amts[m].addEventListener('input', function () { single = false; show(); });
+    show();
+  })(forms[i]);
+})();
