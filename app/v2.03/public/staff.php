@@ -25,7 +25,7 @@ function st_page(array $actor, string $title, string $body): never {
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
 function st_branch_opts(array $branches): array { $o = []; foreach ($branches as $b) $o[(string) $b['id']] = (string) $b['name']; return $o; }
 
-function st_list(array $rows, array $f, array $branches, string $notice, array $pos): string {
+function st_list(array $rows, array $f, array $branches, string $notice, array $pos, bool $cards = false): string {
     $active = count(array_filter($rows, fn ($r) => (int) $r['active'] === 1));
     $tech = count(array_filter($rows, fn ($r) => $r['position'] === 'technician'));
     $allPos = $GLOBALS['st_pos_all'];
@@ -38,6 +38,17 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
         . st_sel('branch', st_branch_opts($branches), $f['branch'] > 0 ? (string) $f['branch'] : '', 'Semua cawangan')
         . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button>' . ($f['q'] !== '' || $f['branch'] > 0 || $f['position'] !== '' ? '<a class="btn ghost" href="staff.php">Reset</a>' : '') . '</form>';
     if (!$rows) return $h . '<p class="muted">Tiada staf.</p>';
+    if (!$cards) {
+    $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Jawatan</th><th>Telefon</th><th>Status</th><th></th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $url = 'staff.php?u=' . rawurlencode((string) $r['username']);
+        $h .= '<tr><td><a href="' . fe($url) . '"><strong>' . fe($r['full_name'] ?? $r['username']) . '</strong></a><span class="muted small">@' . fe($r['username']) . ($r['role'] === 'admin' ? ' · Admin' : '') . '</span></td>'
+            . '<td>' . fe($r['branch_name'] ?? 'Tiada cawangan') . '</td><td>' . fe($allPos[$r['position'] ?? ''] ?? '-') . '</td><td>' . fe($r['phone'] ?? '-') . '</td>'
+            . '<td>' . ((int) $r['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>') . '</td>'
+            . '<td><a class="btn" href="' . fe($url) . '">Buka profil</a></td></tr>';
+    }
+    return $h . '</tbody></table></div>';
+    }
     $h .= '<div class="fm-staff-grid">';
     foreach ($rows as $r) {
         $url = 'staff.php?u=' . rawurlencode((string) $r['username']);
@@ -267,7 +278,7 @@ try {
         st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));
     }
     $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset($GLOBALS['st_pos_all'][st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : ''];
-    st_page($actor, 'Senarai staf', st_list(staff_list($pdo, $actor, $f), $f, $branches, $notice, $GLOBALS['st_pos_all']));
+    st_page($actor, 'Senarai staf', st_list(staff_list($pdo, $actor, $f), $f, $branches, $notice, $GLOBALS['st_pos_all'], ($actor['role'] ?? '') === 'owner'));
 } catch (Throwable $ex) {
     error_log('Fix Mobile testing staff management unavailable: ' . $ex::class);
     fail_page(503);
