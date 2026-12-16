@@ -7,7 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.72.3-pager-bulat"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.73.0-opay-minta-stok"></head><body>
 <?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -66,6 +66,12 @@ try {
         if ($branch === null) { http_response_code(400); pos_sell($u, $pos, $rep, '', [], 'Pilih cawangan dahulu.'); }
         $cart = pos_cart($branch);
         $pid = pos_id($_POST, 'part_id');
+        if ($do === 'stock_req' && $pid > 0) {
+            $res = $pos->requestStock($u, $branch, $pid, (int) pos_str($_POST, 'qty', 6), pos_str($_POST, 'note', 150));
+            if (!$res['ok']) pos_sell($u, $pos, $rep, '', [], $res['error']);
+            $bq = pos_str($_POST, 'q'); $bp = pos_id($_POST, 'pg');
+            redirect('pos.php?' . http_build_query(array_filter(['q' => $bq !== '' ? $bq : null, 'pg' => $bp > 1 ? $bp : null, 'req' => (int) ($res['id'] ?? 0)], static fn ($v): bool => $v !== null)));
+        }
         if ($do === 'add' && $pid > 0) {
             if (count($cart) >= FmPos::MAX_LINES && !isset($cart[$pid])) pos_sell($u, $pos, $rep, '', [], 'Troli penuh.');
             $cart[$pid] = min(999, ($cart[$pid] ?? 0) + 1);
@@ -110,9 +116,9 @@ try {
         $s = $id > 0 ? $pos->find($u, $id) : null;
         if ($s === null) { http_response_code(404); pos_page($u, 'Tidak dijumpai', '<p class="muted">Jualan tidak dijumpai.</p>', 'sales'); }
         if (isset($_GET['print'])) {
-            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.72.3-pager-bulat"></head><body class="fm-pr-body fm-pr-receipt">
+            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.73.0-opay-minta-stok"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.72.3-pager-bulat"></script></body></html><?php
+<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.73.0-opay-minta-stok"></script></body></html><?php
             exit;
         }
         $notice = is_string($_SESSION['pos_notice'] ?? null) ? $_SESSION['pos_notice'] : '';
@@ -126,7 +132,7 @@ try {
         $q = pos_str($_GET, 'q');
         pos_page($u, 'Senarai jualan', FmPosPages::sales($u, $pos->day($u, $date, $branch, $q), $date, $branch, $q, $rep->branches($u)), 'sales');
     }
-    pos_sell($u, $pos, $rep, pos_str($_GET, 'q'));
+    pos_sell($u, $pos, $rep, pos_str($_GET, 'q'), [], '', pos_id($_GET, 'req') > 0 ? 'Permintaan stok dihantar (lihat Pindah stok).' : '');
 } catch (FmForbidden $ex) {
     fail_page(403);
 } catch (Throwable $ex) {

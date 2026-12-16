@@ -66,11 +66,42 @@ final class FmPos
         $total = (int) $st->fetchColumn();
         $pages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = min(max(1, $page), $pages);
-        $st = $this->db->prepare('SELECT p.id, it.sku, it.barcode, it.name, it.category, it.brand, it.price_sen, (it.image IS NOT NULL AND it.image <> \'\') AS has_image, ' . self::AVAILABLE . " AS available
+        $st = $this->db->prepare('SELECT p.id, it.sku, it.barcode, it.name, it.category, it.brand, it.price_sen, (it.image IS NOT NULL AND it.image <> \'\') AS has_image, (SELECT sp.qty FROM fm_v2_parts sp JOIN fm_v2_branches sb ON sb.id = sp.branch_id WHERE sp.item_id = it.id AND sb.name = ' . $this->db->quote(FmParts::STORE_NAME) . ' AND sp.active = 1 LIMIT 1) AS store_qty, ' . self::AVAILABLE . " AS available
             FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where}
             ORDER BY (it.barcode = ?) DESC, (" . self::AVAILABLE . ' > 0) DESC, it.name LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
         $st->execute([...$params, $q]);
         return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page];
+    }
+
+    /** V2.73 Minta stok dari kad Opay: permintaan pindah stok Stor Utama -> cawangan jualan. @return array{ok:bool,error?:string,id?:int} */
+    public function requestStock(array $user, int $branch, int $partId, int $qty, string $note): array
+    {
+        fm_require($user, 'pos.sell');
+        fm_require($user, 'transfer.request');
+        if ($qty < 1 || $qty > 100000) {
+            return ['ok' => false, 'error' => 'Kuantiti tidak sah.'];
+        }
+        $note = trim($note);
+        if (mb_strlen($note) > 150) {
+            return ['ok' => false, 'error' => 'Nota terlalu panjang.'];
+        }
+        $it = $this->db->prepare('SELECT item_id FROM fm_v2_parts WHERE id = ? AND branch_id = ? AND active = 1');
+        $it->execute([$partId, $branch]);
+        $itemId = $it->fetchColumn();
+        if ($itemId === false) {
+            return ['ok' => false, 'error' => 'Item tidak sah untuk cawangan ini.'];
+        }
+        $st = $this->db->prepare('SELECT s.id, s.branch_id FROM fm_v2_parts s JOIN fm_v2_branches b ON b.id = s.branch_id WHERE s.item_id = ? AND b.name = ? AND s.active = 1 AND b.active = 1 LIMIT 1');
+        $st->execute([(int) $itemId, FmParts::STORE_NAME]);
+        $s = $st->fetch();
+        if (!$s) {
+            return ['ok' => false, 'error' => 'Item ini tiada rekod di ' . FmParts::STORE_NAME . '.'];
+        }
+        if ((int) $s['branch_id'] === $branch) {
+            return ['ok' => false, 'error' => 'Cawangan ini sudah ' . FmParts::STORE_NAME . '.'];
+        }
+        require_once __DIR__ . '/inventory.php';
+        return (new FmTransfers($this->db))->request($user, (int) $s['branch_id'], $branch, [(int) $s['id'] => $qty], 'Opay' . ($note !== '' ? ': ' . $note : ''));
     }
 
     /**
@@ -364,6 +395,14 @@ final class FmPosPages
             $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
         } else {
             $canImg = fm_can($user, 'parts.view');
+            $bn = '';
+            foreach ($branches as $b) {
+                if ((int) $b['id'] === $branch) {
+                    $bn = (string) $b['name'];
+                }
+            }
+            $canReq = fm_can($user, 'transfer.request') && $bn !== FmParts::STORE_NAME;
+            $dialogs = '';
             $h .= '<div class="fm-picker-items fm-picker-grid">';
             foreach ($results as $r) {
                 $avail = (int) $r['available'];
@@ -372,13 +411,21 @@ final class FmPosPages
                     ? '<img loading="lazy" src="inventory.php?img=' . $pid . '" alt="">'
                     : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg>';
                 $meta = implode(' · ', array_filter([(string) $r['sku'], (string) ($r['brand'] ?? '')], static fn ($v): bool => $v !== ''));
+                if ($canReq && $avail <= 2) {
+                    $sq = ($r['store_qty'] ?? null) === null ? null : max(0, (int) $r['store_qty']);
+                    $dialogs .= '<dialog class="fm-modal fm-rq-modal" id="fm-rq-' . $pid . '" aria-labelledby="fm-rq-h' . $pid . '"><div class="fm-section-head"><h3 id="fm-rq-h' . $pid . '">Minta stok</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
+                        . '<form method="post" action="pos.php" class="fm-rq-form">' . self::hidden($csrf, 'stock_req') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '">'
+                        . '<dl class="fm-rq-info"><dt>Item</dt><dd><strong>' . fe($r['name']) . '</strong></dd><dt>' . fe(FmParts::STORE_NAME) . '</dt><dd><strong>' . ($sq === null ? 'Tiada rekod' : (string) $sq) . '</strong></dd><dt>Stok ' . fe($bn) . '</dt><dd>' . max(0, $avail) . '</dd></dl>'
+                        . ($sq === null ? '<p class="error">Item ini tiada rekod di ' . fe(FmParts::STORE_NAME) . '.</p>' : '<label>Kuantiti<input type="number" name="qty" min="1" max="1000" value="1" required inputmode="numeric"></label><label>Nota<input type="text" name="note" maxlength="150" placeholder="Nota (pilihan)"></label><div class="fm-rq-actions"><button type="submit">Hantar permintaan</button><button type="button" class="ghost" data-fm-dlg-close>Batal</button></div><p class="muted small">Permintaan masuk Pindah stok untuk cawangan ' . fe($bn) . '. Troli tidak berubah.</p>')
+                        . '</form></dialog>';
+                }
                 $hit = $avail > 0
                     ? '<form method="post" action="pos.php" class="fm-picker-add fm-picker-hitform">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '"><button type="submit" class="fm-picker-hit" aria-label="' . fe('Tambah ' . $r['name'] . ' ke troli') . '"></button></form>'
                     : '';
                 $h .= '<article class="fm-picker-item' . ($avail > 0 ? ' is-avail' : ' is-out') . '">' . $hit . '<div class="fm-picker-pic">' . $pic . '</div><div class="fm-picker-name"><strong>' . fe($r['name']) . '</strong><span class="fm-picker-code">' . fe($meta) . '</span></div>'
-                    . '<div class="fm-picker-price"><b>' . self::m((int) $r['price_sen']) . '</b><span class="fm-pill ' . ($avail >= FmParts::LOW ? 'fm-ok' : ($avail > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($avail > 0 ? $avail . ' stok' : 'Habis') . '</span></div>' . ($avail > 0 ? '' : '<button type="button" disabled class="fm-picker-unavailable">Stok habis</button>') . '</article>';
+                    . '<div class="fm-picker-price"><b>' . self::m((int) $r['price_sen']) . '</b>' . ($canReq && $avail <= 2 ? '<button type="button" class="fm-pill fm-pill-btn ' : '<span class="fm-pill ') . ($avail >= FmParts::LOW ? 'fm-ok' : ($avail > 0 ? 'fm-warn' : 'fm-bad')) . '"' . ($canReq && $avail <= 2 ? ' data-fm-dlg="fm-rq-' . $pid . '" title="Minta stok dari ' . fe(FmParts::STORE_NAME) . '" aria-label="' . fe('Minta stok ' . $r['name'] . ' (stok semasa ' . max(0, $avail) . ')') . '"' : '') . '>' . ($avail > 0 ? $avail . ' stok' : 'Habis') . ($canReq && $avail <= 2 ? '</button>' : '</span>') . '</div>' . ($avail > 0 ? '' : '<button type="button" disabled class="fm-picker-unavailable">Stok habis</button>') . '</article>';
             }
-            $h .= '</div>';
+            $h .= '</div>' . $dialogs;
             if ($pages > 1) {
                 $h .= FmRepairPages::roundPager($page, $pages, $total, 'item', static fn (int $n): string => 'pos.php?' . http_build_query(array_filter(['branch' => $isA ? $branch : null, 'q' => $q !== '' ? $q : null, 'pg' => $n > 1 ? $n : null], static fn ($v): bool => $v !== null)));
             }
