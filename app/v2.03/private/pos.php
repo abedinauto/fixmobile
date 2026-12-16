@@ -365,7 +365,8 @@ final class FmPos
         }
         $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, COALESCE(NULLIF(cp.full_name, ''), cu.username, u.username) AS cashier,
                 (SELECT GROUP_CONCAT(COALESCE(NULLIF(it2.barcode, ''), it2.sku) ORDER BY i.id SEPARATOR ', ') FROM fm_v2_sale_items i JOIN fm_v2_parts p2 ON p2.id = i.part_id JOIN fm_v2_items it2 ON it2.id = p2.item_id WHERE i.sale_id = s.id) AS item_names,
-                (SELECT pm.method FROM fm_v2_sale_payments pm WHERE pm.sale_id = s.id AND pm.type = 'payment' ORDER BY pm.id LIMIT 1) AS method
+                (SELECT pm.method FROM fm_v2_sale_payments pm WHERE pm.sale_id = s.id AND pm.type = 'payment' ORDER BY pm.id LIMIT 1) AS method,
+                COALESCE((SELECT SUM(rf.amount_sen) FROM fm_v2_sale_payments rf WHERE rf.sale_id = s.id AND rf.type = 'refund'), 0) AS refunded_sen
             FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users cu ON cu.id = s.cashier_id LEFT JOIN fm_v2_staff_profiles cp ON cp.user_id = s.cashier_id
             WHERE {$where} ORDER BY s.id DESC LIMIT 500");
         $st->execute($params);
@@ -392,9 +393,12 @@ final class FmPos
                 $refund += (int) $r['total_sen'];
                 continue;
             }
+            // V2.87 refund sebahagian: jualan bersih = jumlah tolak bayaran balik item.
+            $net = (int) $r['total_sen'] - (int) ($r['refunded_sen'] ?? 0);
+            $refund += (int) ($r['refunded_sen'] ?? 0);
             $m = (string) ($r['method'] ?? 'cash');
-            $by[$m] = ($by[$m] ?? 0) + (int) $r['total_sen'];
-            $total += (int) $r['total_sen'];
+            $by[$m] = ($by[$m] ?? 0) + $net;
+            $total += $net;
         }
         return ['rows' => $rows, 'by_method' => $by, 'total_sen' => $total, 'refund_sen' => $refund, 'count' => count($rows)];
     }
@@ -426,14 +430,23 @@ final class FmPos
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Jualan ini sudah direfund.'];
             }
+            // V2.87 baki sahaja: unit yang belum dipulangkan dan jumlah yang belum dibayar balik.
             foreach ($this->items($id) as $it) {
-                $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([(int) $it['qty'], (int) $it['part_id']]);
+                $left = (int) $it['qty'] - (int) ($it['refunded_qty'] ?? 0);
+                if ($left <= 0) {
+                    continue;
+                }
+                $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([$left, (int) $it['part_id']]);
+                $this->db->prepare('UPDATE fm_v2_sale_items SET refunded_qty = qty WHERE id = ?')->execute([(int) $it['id']]);
                 $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
-                    ->execute([(int) $it['part_id'], (int) $it['qty'], 'sale_refund', (string) $s['sale_no'], (int) $user['id']]);
+                    ->execute([(int) $it['part_id'], $left, 'sale_refund', (string) $s['sale_no'], (int) $user['id']]);
             }
-            if ((int) $s['total_sen'] > 0) {
+            $pr = $this->db->prepare("SELECT COALESCE(SUM(amount_sen), 0) FROM fm_v2_sale_payments WHERE sale_id = ? AND type = 'refund'");
+            $pr->execute([$id]);
+            $remain = (int) $s['total_sen'] - (int) $pr->fetchColumn();
+            if ($remain > 0) {
                 $this->db->prepare('INSERT INTO fm_v2_sale_payments (sale_id, type, method, amount_sen, reference, created_by) VALUES (?, ?, ?, ?, ?, ?)')
-                    ->execute([$id, 'refund', $method, (int) $s['total_sen'], null, (int) $user['id']]);
+                    ->execute([$id, 'refund', $method, $remain, null, (int) $user['id']]);
             }
             $this->db->commit();
         } catch (Throwable $e) {
@@ -441,6 +454,93 @@ final class FmPos
             throw $e;
         }
         return ['ok' => true];
+    }
+
+    /**
+     * V2.87 Refund satu item (atau sebahagian unit): stok dipulangkan, bayaran balik direkod (kaedah dipilih), sebab wajib.
+     * Jumlah = harga unit x unit (+ waranti tambahan mengikut kadar) dikurangkan potongan mengikut kadar; unit terakhir menutup baki tepat.
+     * Bila semua unit sudah dipulangkan, jualan jadi "refunded".
+     * @return array{ok:bool,error?:string,amount_sen?:int,done?:bool}
+     */
+    public function refundItem(array $user, int $saleId, int $itemId, int $qty, string $reason, string $method): array
+    {
+        fm_require($user, 'pos.refund');
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 255) {
+            return ['ok' => false, 'error' => 'Sebab refund diperlukan (maks 255 aksara).'];
+        }
+        if (!isset(self::METHODS[$method])) {
+            return ['ok' => false, 'error' => 'Kaedah refund tidak sah.'];
+        }
+        if ($qty < 1 || $qty > 999) {
+            return ['ok' => false, 'error' => 'Kuantiti refund tidak sah.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $s = $this->find($user, $saleId);
+            if ($s === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
+            }
+            // Kunci baris jualan supaya dua refund serentak tidak melebihi baki.
+            $this->db->prepare('SELECT id FROM fm_v2_sales WHERE id = ? FOR UPDATE')->execute([$saleId]);
+            $s = $this->find($user, $saleId);
+            if ($s === null || $s['status'] !== 'paid') {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Jualan ini sudah direfund.'];
+            }
+            $items = $this->items($saleId);
+            $it = null;
+            foreach ($items as $row) {
+                if ((int) $row['id'] === $itemId) {
+                    $it = $row;
+                }
+            }
+            if ($it === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Item tidak dijumpai dalam jualan ini.'];
+            }
+            $left = (int) $it['qty'] - (int) ($it['refunded_qty'] ?? 0);
+            if ($qty > $left) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => $left <= 0 ? 'Item ini sudah direfund.' : 'Hanya ' . $left . ' unit boleh direfund.'];
+            }
+            $before = (int) ($it['refunded_qty'] ?? 0);
+            $after = $before + $qty;
+            $lineQty = (int) $it['qty'];
+            $extra = (int) $it['warranty_extra_sen'];
+            $gross = $qty * (int) $it['unit_price_sen'] + intdiv($extra * $after, $lineQty) - intdiv($extra * $before, $lineQty);
+            $pr = $this->db->prepare("SELECT COALESCE(SUM(amount_sen), 0) FROM fm_v2_sale_payments WHERE sale_id = ? AND type = 'refund'");
+            $pr->execute([$saleId]);
+            $already = (int) $pr->fetchColumn();
+            $allDone = true;
+            foreach ($items as $row) {
+                $r = (int) ($row['refunded_qty'] ?? 0) + ((int) $row['id'] === $itemId ? $qty : 0);
+                if ($r < (int) $row['qty']) {
+                    $allDone = false;
+                }
+            }
+            $subtotal = max(1, (int) $s['subtotal_sen']);
+            $amount = $allDone ? max(0, (int) $s['total_sen'] - $already) : (int) round($gross * (int) $s['total_sen'] / $subtotal);
+            $amount = min($amount, max(0, (int) $s['total_sen'] - $already));
+            $this->db->prepare('UPDATE fm_v2_sale_items SET refunded_qty = refunded_qty + ? WHERE id = ?')->execute([$qty, $itemId]);
+            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([$qty, (int) $it['part_id']]);
+            $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)')
+                ->execute([(int) $it['part_id'], $qty, 'sale_refund', (string) $s['sale_no'], (int) $user['id']]);
+            if ($amount > 0) {
+                $this->db->prepare('INSERT INTO fm_v2_sale_payments (sale_id, type, method, amount_sen, reference, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$saleId, 'refund', $method, $amount, mb_substr($reason, 0, 60), (int) $user['id']]);
+            }
+            if ($allDone) {
+                $this->db->prepare("UPDATE fm_v2_sales SET status = 'refunded', refunded_by = ?, refunded_at = CURRENT_TIMESTAMP, refund_reason = ? WHERE id = ? AND status = 'paid'")
+                    ->execute([(int) $user['id'], $reason, $saleId]);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'amount_sen' => $amount, 'done' => $allDone];
     }
 }
 
@@ -603,7 +703,7 @@ final class FmPosPages
         $canRet = fm_can($user, 'pos.refund');
         $dialogs = '';
         foreach ($day['rows'] as $r) {
-            $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
+            $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : ((int) ($r['refunded_sen'] ?? 0) > 0 ? ' <span class="fm-pill fm-bad">Refund ' . self::m((int) $r['refunded_sen']) . '</span>' : '')) . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . self::saleCodes($r) . '</td>'
                 . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
                 . '<td class="fm-sale-acts"><a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1">Lihat resit</a>'
@@ -630,32 +730,44 @@ final class FmPosPages
         return '<a href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . fe($label) . '</a>';
     }
 
-    /** Pop-up butiran item (gaya sistem lama) + borang Refund. @param array<string,mixed> $r */
+    /** Pop-up butiran item (gaya sistem lama): setiap baris ada butang REFUND (unit yang masih boleh dipulangkan). @param array<string,mixed> $r */
     private static function saleDialog(array $user, array $r, string $csrf, bool $canRet): string
     {
         $id = (int) $r['id'];
         $created = strtotime((string) $r['created_at']) ?: time();
-        $h = '<dialog class="fm-modal fm-rq-modal fm-sale-modal" id="fm-rq-' . $id . '" aria-labelledby="fm-rq-h' . $id . '"><div class="fm-section-head"><h3 id="fm-rq-h' . $id . '">' . fe($r['sale_no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
-            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Kod</th><th>Nama</th><th>Qty</th><th>Waranti</th><th>RM/pc</th><th>Jumlah</th></tr></thead><tbody>';
+        $can = $canRet && $r['status'] === 'paid';
+        $h = '<dialog class="fm-modal fm-rq-modal fm-sale-modal" id="fm-rq-' . $id . '" aria-labelledby="fm-rq-h' . $id . '"><div class="fm-section-head"><h3 id="fm-rq-h' . $id . '">' . fe($r['sale_no']) . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Sudah di-refund</span>' : '') . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>';
+        if ($can) {
+            $mDef = isset(FmPos::METHODS[(string) ($r['method'] ?? '')]) ? (string) $r['method'] : 'cash';
+            $h .= '<form method="post" action="pos.php" class="fm-sale-refund-form"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund_item"><input type="hidden" name="id" value="' . $id . '">'
+                . '<div class="fm-sale-refund"><label>Kaedah bayar balik<select name="method">' . self::opts(FmPos::METHODS, $mDef) . '</select></label>'
+                . '<label>Sebab refund<input name="reason" maxlength="255" required placeholder="Contoh: rosak / salah item"></label></div>';
+        }
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Kod</th><th>Nama</th><th>Qty</th><th>Waranti</th><th>RM/pc</th><th>Jumlah</th>' . ($can ? '<th>Refund</th>' : '') . '</tr></thead><tbody>';
         foreach ($r['items'] ?? [] as $it) {
             $wd = (int) $it['warranty_days'] + (int) $it['warranty_extra_days'];
-            $h .= '<tr><td>' . fe($it['code']) . '</td><td>' . fe($it['name']) . '</td><td>' . (int) $it['qty'] . '</td>'
+            $iid = (int) $it['id'];
+            $done = (int) ($it['refunded_qty'] ?? 0);
+            $left = (int) $it['qty'] - $done;
+            $h .= '<tr><td>' . fe($it['code']) . '</td><td>' . fe($it['name']) . '</td><td>' . (int) $it['qty'] . ($done > 0 ? '<br><span class="fm-pill fm-bad">' . $done . ' refund</span>' : '') . '</td>'
                 . '<td>' . fe(FmRepairPages::warrantyText($it)) . ($wd > 0 ? '<br><span class="muted small">sehingga ' . fe(date('d/m/Y', $created + $wd * 86400)) . '</span>' : '') . '</td>'
                 . '<td class="nowrap">' . number_format((int) $it['unit_price_sen'] / 100, 2) . '</td>'
-                . '<td class="nowrap"><b>' . number_format(((int) $it['qty'] * (int) $it['unit_price_sen'] + (int) $it['warranty_extra_sen']) / 100, 2) . '</b></td></tr>';
+                . '<td class="nowrap"><b>' . number_format(((int) $it['qty'] * (int) $it['unit_price_sen'] + (int) $it['warranty_extra_sen']) / 100, 2) . '</b></td>';
+            if ($can) {
+                $h .= '<td class="fm-sale-rfcell">' . ($left > 0
+                    ? ($left > 1 ? '<input type="number" name="qty[' . $iid . ']" min="1" max="' . $left . '" value="' . $left . '" inputmode="numeric" aria-label="' . fe('Qty refund ' . $it['name']) . '">' : '<input type="hidden" name="qty[' . $iid . ']" value="1">')
+                        . '<button type="submit" name="item" value="' . $iid . '" class="ghost fm-refund-btn" title="Refund item ini">Refund</button>'
+                    : '<span class="muted small">Selesai</span>') . '</td>';
+            }
+            $h .= '</tr>';
         }
         $h .= '</tbody></table></div>'
             . ((int) $r['discount_sen'] > 0 ? '<div class="fm-line muted"><span>Potongan</span><b>− ' . self::m((int) $r['discount_sen']) . '</b></div>' : '')
-            . '<div class="fm-line fm-grand"><span>Jumlah</span><b>' . self::m((int) $r['total_sen']) . '</b></div>';
-        if ($r['status'] === 'refunded') {
-            return $h . '<p><span class="fm-pill fm-bad">Sudah di-refund</span></p></dialog>';
-        }
-        if ($canRet && $r['status'] === 'paid') {
-            $h .= '<form method="post" action="pos.php" class="fm-sale-refund"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="refund"><input type="hidden" name="id" value="' . $id . '">'
-                . '<label>Kaedah bayar balik<select name="method">' . self::opts(FmPos::METHODS, (string) ($r['method'] ?? 'cash') === '' || !isset(FmPos::METHODS[(string) ($r['method'] ?? '')]) ? 'cash' : (string) $r['method']) . '</select></label>'
-                . '<label>Sebab<input name="reason" maxlength="255" required></label>'
-                . '<button type="submit" class="ghost fm-refund-btn">Refund ' . self::m((int) $r['total_sen']) . '</button></form>'
-                . '<p class="muted small">Refund setakat ini memulangkan semua item dalam resit ke stok.</p>';
+            . '<div class="fm-line fm-grand"><span>Jumlah</span><b>' . self::m((int) $r['total_sen']) . '</b></div>'
+            . ((int) ($r['refunded_sen'] ?? 0) > 0 ? '<div class="fm-line muted"><span>Sudah dibayar balik</span><b>' . self::m((int) $r['refunded_sen']) . '</b></div>' : '');
+        if ($can) {
+            $h .= '<div class="fm-sale-refund-all"><button type="submit" name="all" value="1" class="ghost fm-refund-btn">Refund semua baki</button></div>'
+                . '<p class="muted small">Butang Refund pada baris memulangkan item itu ke stok dan merekod bayaran balik mengikut kadar (potongan dikira sama rata).</p></form>';
         }
         return $h . '</dialog>';
     }

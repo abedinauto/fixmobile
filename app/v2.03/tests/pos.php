@@ -118,11 +118,38 @@ check('waranti 12 bulan = 365 hari "12 bulan"', $rw3['ok'] && FmRepairPages::war
 check('waranti baris tidak sah ditolak', !$pos->checkout($a, $B1, [$pw => 1], ['lw' => [$pw => '7'], 'method' => 'cash'] + $base)['ok']);
 $rw4 = $pos->checkout($a, $B1, [$pw => 1], ['method' => 'cash'] + $base);
 check('tanpa pilihan waranti = Tiada waranti', $rw4['ok'] && FmRepairPages::warrantyText($pos->items($rw4['id'])[0]) === 'Tiada waranti');
+// V2.87 refund per item
+$ra = $part($B1, 'ZZ-RFA', 'ZZ Refund A', 'accessory', 3000, 10);
+$rb = $part($B1, 'ZZ-RFB', 'ZZ Refund B', 'accessory', 2000, 10);
+$sa = $pos->checkout($adm, $B1, [$ra => 2, $rb => 1], ['discount' => '10', 'method' => 'cash'] + $base);
+$sid = (int) $sa['id']; $itA = 0; $itB = 0;
+foreach ($pos->items($sid) as $x) { if ((int) $x['part_id'] === $ra) $itA = (int) $x['id']; else $itB = (int) $x['id']; }
+check('jualan refund-item: jumlah 80 (RM80 - RM10 potongan)', (int) $pos->find($adm, $sid)['total_sen'] === 7000);
+check('staff tidak boleh refund item', (function () use ($pos, $a, $sid, $itA): bool { try { $pos->refundItem($a, $sid, $itA, 1, 'x', 'cash'); return false; } catch (FmForbidden) { return true; } })());
+check('refund item perlu sebab', !$pos->refundItem($adm, $sid, $itA, 1, ' ', 'cash')['ok']);
+check('refund item melebihi baki ditolak', !$pos->refundItem($adm, $sid, $itA, 3, 'x', 'cash')['ok']);
+check('refund item kepunyaan jualan lain ditolak', !$pos->refundItem($adm, $sid, 999999, 1, 'x', 'cash')['ok']);
+$q0 = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn();
+$f1 = $pos->refundItem($adm, $sid, $itA, 1, 'Rosak', 'cash');
+check('refund 1 unit A: RM30 x 70/80 = RM26.25, stok +1, jualan masih paid', $f1['ok'] && $f1['amount_sen'] === 2625 && !$f1['done'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === $q0 + 1 && $pos->find($adm, $sid)['status'] === 'paid');
+$dday = $pos->day($adm, date('Y-m-d'), 0, '');
+$myRow = array_values(array_filter($dday['rows'], static fn (array $r): bool => (int) $r['id'] === $sid))[0] ?? [];
+check('laporan: refund sebahagian dikira bersih', (int) ($myRow['refunded_sen'] ?? 0) === 2625 && $dday['refund_sen'] >= 2625);
+$wh = $pos->refund($adm, $sid, 'Baki', 'cash');
+$sumRef = (int) $db->query("SELECT SUM(amount_sen) FROM fm_v2_sale_payments WHERE sale_id = $sid AND type = 'refund'")->fetchColumn();
+check('refund semua baki: jumlah bayar balik = jumlah jualan tepat, status refunded', $wh['ok'] && $sumRef === 7000 && $pos->find($adm, $sid)['status'] === 'refunded');
+check('refund semua baki: stok kembali penuh (tiada kiraan berganda)', (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === $q0 + 2 && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 10);
+$sb = $pos->checkout($adm, $B1, [$ra => 2], ['method' => 'cash'] + $base);
+$ibs = $pos->items((int) $sb['id'])[0]['id'];
+$g1 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'a', 'cash');
+$g2 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'b', 'cash');
+check('refund item unit terakhir menutup jualan (status refunded, jumlah penuh)', $g1['ok'] && $g2['ok'] && $g2['done'] && $g1['amount_sen'] + $g2['amount_sen'] === 6000 && $pos->find($adm, (int) $sb['id'])['status'] === 'refunded');
+check('refund item selepas refunded ditolak', !$pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'c', 'cash')['ok']);
 $dd = $pos->day($adm, date('Y-m-d'), 0, '');
 $withItems = array_values(array_filter($dd['rows'], static fn (array $r): bool => !empty($r['items'])));
 check('senarai jualan: baris ada butiran item untuk pop-up', count($withItems) > 0 && isset($withItems[0]['items'][0]['code'], $withItems[0]['items'][0]['name']));
 $htmlList = FmPosPages::sales($adm, $dd, date('Y-m-d'), 0, '', [], 'tok');
-check('senarai jualan: lajur Item = kod, pop-up + borang refund ada', str_contains($htmlList, 'data-fm-dlg="fm-rq-') && str_contains($htmlList, 'name="do" value="refund"') && !str_contains($htmlList, '>HYDROGEL'));
+check('senarai jualan: lajur Item = kod, pop-up + borang refund ada', str_contains($htmlList, 'data-fm-dlg="fm-rq-') && str_contains($htmlList, 'name="do" value="refund_item"') && !str_contains($htmlList, '>HYDROGEL'));
 } finally {
     $cleanup();
 }
