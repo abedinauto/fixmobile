@@ -89,6 +89,13 @@ $rec = FmPosPages::receipt($pos->find($adm, $r2['id']), $pos->items($r2['id']), 
 check('resit: no, potongan, refund', str_contains($rec, (string) $pos->find($adm, $r2['id'])['sale_no']) && str_contains($rec, 'Potongan') && str_contains($rec, 'REFUND'));
 $rec1 = FmPosPages::receipt($s, $pos->items($r['id']), $pos->payments($r['id']));
 check('resit: IMEI & waranti', str_contains($rec1, '861234567890123') && str_contains($rec1, 'Waranti 6 bulan +12 bulan'));
+    $pp = $part($B1, 'ZZ-PRICE', 'ZZ Harga Ubah', 'accessory', 3000, 5);
+$rp = $pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => '12.50'], 'method' => 'cash'] + $base);
+check('harga ubahan oleh admin disimpan (RM12.50)', $rp['ok'] && (int) $pos->find($adm, $rp['id'])['total_sen'] === 1250 && (int) $pos->items($rp['id'])[0]['unit_price_sen'] === 1250);
+check('harga ubahan tidak sah ditolak', !$pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => 'abc'], 'method' => 'cash'] + $base)['ok']);
+$rs = $pos->checkout($a, $B1, [$pp => 1], ['uprice' => [$pp => '1.00'], 'method' => 'cash'] + $base);
+check('staff tidak boleh ubah harga (harga asal digunakan)', $rs['ok'] && (int) $pos->find($a, $rs['id'])['total_sen'] === 3000);
+check('applyPrices menggantikan harga baris', FmPos::applyPrices([['id' => 7, 'price_sen' => 100, 'qty' => 1]], [7 => 250])[0]['price_sen'] === 250);
 } finally {
     $cleanup();
 }

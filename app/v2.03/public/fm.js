@@ -723,3 +723,29 @@
     show();
   })(forms[i]);
 })();
+
+// V2.77 Opay: harga item boleh diubah dan Jumlah item dikira semula terus (harga x qty setiap baris).
+(function () {
+  var forms = document.querySelectorAll('form[data-fm-postotal]');
+  function sen(v) { v = String(v || '').replace(/,/g, '').trim(); return /^\d{1,8}(\.\d{1,2})?$/.test(v) ? Math.round(parseFloat(v) * 100) : 0; }
+  function rm(n) { return 'RM ' + (n / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  for (var i = 0; i < forms.length; i++) (function (f) {
+    var out = f.querySelector('[data-fm-possum]');
+    var rows = f.querySelectorAll('tr[data-fm-pr]');
+    if (!out || !rows.length) return;
+    function calc() {
+      var t = 0;
+      for (var k = 0; k < rows.length; k++) {
+        var q = rows[k].querySelector('input[data-fm-uq]'), p = rows[k].querySelector('input[data-fm-up]');
+        var qty = q ? (parseInt(q.value, 10) || 0) : 0;
+        var price = p ? sen(p.value) : sen((rows[k].querySelector('td.num:last-of-type') || {}).textContent);
+        t += Math.max(0, qty) * price;
+      }
+      out.textContent = rm(t);
+    }
+    f.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t && t.matches && (t.matches('input[data-fm-up]') || t.matches('input[data-fm-uq]'))) calc();
+    });
+  })(forms[i]);
+})();
