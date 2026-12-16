@@ -820,3 +820,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.74 Opay Butiran bayaran: senarai item gaya Item dipilih di tiket */
 .fm-pos-cat .fm-pl-sum b{color:var(--yellow,#facc15);font-size:16px}.fm-pos-cat .fm-pl-del button{width:32px;height:32px}
 .fm-pos-more{margin-top:2px}.fm-pos-more label{font-size:11px}.fm-pos-more input,.fm-pos-more select{min-height:34px}
+/* V2.75 Opay troli ringkas: Item, Kos (parts.manage), Harga, Qty */
+.fm-pos-cat .fm-pl-fields.fm-pos-4{grid-template-columns:repeat(3,minmax(0,1fr))}.fm-pos-cat .fm-pl-fields.fm-pos-3{grid-template-columns:repeat(2,minmax(0,1fr))}
