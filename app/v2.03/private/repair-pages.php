@@ -668,7 +668,7 @@ final class FmRepairPages
     }
 
     /** V2.63 pager bulat dikongsi: «« « 4 5 [6] 7 8 » »»; $url(n) bina pautan halaman. */
-    private static function roundPager(int $page, int $pages, int $total, string $unit, callable $url): string
+    public static function roundPager(int $page, int $pages, int $total, string $unit, callable $url): string
     {
         $a = static fn (int $n, string $t, bool $on): string => $on
             ? '<a class="fm-pg-i" href="' . fe($url($n)) . '">' . $t . '</a>'

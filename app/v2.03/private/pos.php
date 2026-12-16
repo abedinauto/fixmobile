@@ -36,11 +36,41 @@ final class FmPos
             return [];
         }
         $like = '%' . addcslashes($q, '%_\\') . '%';
-        $st = $this->db->prepare('SELECT p.id, it.sku, it.barcode, it.name, it.category, it.price_sen, ' . self::AVAILABLE . ' AS available
+        $st = $this->db->prepare('SELECT p.id, it.sku, it.barcode, it.name, it.category, it.brand, it.price_sen, (it.image IS NOT NULL AND it.image <> \'\') AS has_image, ' . self::AVAILABLE . ' AS available
             FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 AND (it.barcode = ? OR it.sku = ? OR it.name LIKE ? OR it.sku LIKE ?)
             ORDER BY (it.barcode = ?) DESC, it.name LIMIT 20');
         $st->execute([$branch, $q, $q, $like, $like, $q]);
         return $st->fetchAll();
+    }
+
+
+    public const PER_PAGE = 12;
+
+    /**
+     * V2.72 katalog jualan: semua item aktif cawangan (atau hasil carian), 12 sehalaman, yang ada stok dahulu.
+     * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int}
+     */
+    public function catalog(array $user, int $branch, string $q, int $page): array
+    {
+        fm_require($user, 'pos.view');
+        $q = trim($q);
+        $where = 'p.branch_id = ? AND p.active = 1 AND it.active = 1';
+        $params = [$branch];
+        if ($q !== '') {
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            $where .= ' AND (it.barcode = ? OR it.sku = ? OR it.name LIKE ? OR it.sku LIKE ? OR it.brand LIKE ?)';
+            array_push($params, $q, $q, $like, $like, $like);
+        }
+        $st = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where}");
+        $st->execute($params);
+        $total = (int) $st->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, $page), $pages);
+        $st = $this->db->prepare('SELECT p.id, it.sku, it.barcode, it.name, it.category, it.brand, it.price_sen, (it.image IS NOT NULL AND it.image <> \'\') AS has_image, ' . self::AVAILABLE . " AS available
+            FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE {$where}
+            ORDER BY (it.barcode = ?) DESC, (" . self::AVAILABLE . ' > 0) DESC, it.name LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $st->execute([...$params, $q]);
+        return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page];
     }
 
     /**
@@ -312,7 +342,7 @@ final class FmPosPages
      * @param list<array<string,mixed>> $results
      * @param list<array<string,mixed>> $lines
      */
-    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = ''): string
+    public static function sell(array $user, array $branches, ?int $branch, string $q, array $results, array $lines, string $csrf, array $old = [], string $error = '', string $notice = '', int $page = 1, int $pages = 1, int $total = 0): string
     {
         $h = ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '') . ($notice !== '' ? '<p class="fm-notice" role="status">' . $notice . '</p>' : '');
         if (FmRepair::isAdmin($user)) {
@@ -325,27 +355,38 @@ final class FmPosPages
         if ($branch === null) {
             return $h . '<p class="muted">' . (FmRepair::isAdmin($user) ? 'Pilih cawangan untuk mula menjual.' : 'Akaun anda tiada cawangan. Hubungi owner.') . '</p>';
         }
-        // Cari / scan
-        $h .= '<div class="fm-pos"><div class="fm-pos-left"><form method="get" action="pos.php" class="panel fm-card inline">' . (FmRepair::isAdmin($user) ? '<input type="hidden" name="branch" value="' . $branch . '">' : '')
-            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="pos.php' . (FmRepair::isAdmin($user) ? '?branch=' . $branch : '') . '">Reset</a>' : '') . '</form>';
-        if ($q !== '') {
-            if (!$results) {
-                $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
-            } else {
-                $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Harga</th><th>Stok</th><th></th></tr></thead><tbody>';
-                foreach ($results as $r) {
-                    $avail = (int) $r['available'];
-                    $h .= '<tr><td>' . fe($r['name']) . '<br><span class="muted small">' . fe($r['sku']) . ($r['barcode'] !== null ? ' · ' . fe($r['barcode']) : '') . ' · ' . fe(FmParts::CATEGORIES[$r['category']] ?? $r['category']) . '</span></td><td>' . self::m((int) $r['price_sen']) . '</td><td>' . $avail . '</td><td>'
-                        . ($avail > 0 ? '<form method="post" action="pos.php">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . (int) $r['id'] . '"><button type="submit" class="ghost">+ Tambah</button></form>' : '<span class="muted small">Habis</span>')
-                        . '</td></tr>';
-                }
-                $h .= '</tbody></table></div>';
+        // Katalog: cari/scan + kad item + halaman
+        $isA = FmRepair::isAdmin($user);
+        $keep = ($isA ? '<input type="hidden" name="branch" value="' . $branch . '">' : '');
+        $h .= '<div class="fm-pos fm-pos-cat"><div class="fm-pos-left"><form method="get" action="pos.php" class="panel fm-card inline">' . $keep
+            . '<label class="grow">Scan barcode atau cari item<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus autocomplete="off"></label><button type="submit" class="ghost">Cari</button>' . ($q !== '' ? '<a class="btn ghost" href="pos.php' . ($isA ? '?branch=' . $branch : '') . '">Reset</a>' : '') . '</form>';
+        if (!$results) {
+            $h .= '<p class="muted">Tiada item sepadan di cawangan ini.</p>';
+        } else {
+            $canImg = fm_can($user, 'parts.view');
+            $h .= '<div class="fm-picker-items fm-picker-grid">';
+            foreach ($results as $r) {
+                $avail = (int) $r['available'];
+                $pid = (int) $r['id'];
+                $pic = !empty($r['has_image']) && $canImg
+                    ? '<img loading="lazy" src="inventory.php?img=' . $pid . '" alt="">'
+                    : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg>';
+                $meta = implode(' · ', array_filter([(string) $r['sku'], (string) ($r['brand'] ?? '')], static fn ($v): bool => $v !== ''));
+                $hit = $avail > 0
+                    ? '<form method="post" action="pos.php" class="fm-picker-add fm-picker-hitform">' . self::hidden($csrf, 'add') . '<input type="hidden" name="part_id" value="' . $pid . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $page . '"><button type="submit" class="fm-picker-hit" aria-label="' . fe('Tambah ' . $r['name'] . ' ke troli') . '"></button></form>'
+                    : '';
+                $h .= '<article class="fm-picker-item' . ($avail > 0 ? ' is-avail' : ' is-out') . '">' . $hit . '<div class="fm-picker-pic">' . $pic . '</div><div class="fm-picker-name"><strong>' . fe($r['name']) . '</strong><span class="fm-picker-code">' . fe($meta) . '</span></div>'
+                    . '<div class="fm-picker-price"><b>' . self::m((int) $r['price_sen']) . '</b><span class="fm-pill ' . ($avail >= FmParts::LOW ? 'fm-ok' : ($avail > 0 ? 'fm-warn' : 'fm-bad')) . '">' . ($avail > 0 ? $avail . ' stok' : 'Habis') . '</span></div></article>';
+            }
+            $h .= '</div>';
+            if ($pages > 1) {
+                $h .= FmRepairPages::roundPager($page, $pages, $total, 'item', static fn (int $n): string => 'pos.php?' . http_build_query(array_filter(['branch' => $isA ? $branch : null, 'q' => $q !== '' ? $q : null, 'pg' => $n > 1 ? $n : null], static fn ($v): bool => $v !== null)));
             }
         }
-        $h .= '</div><div class="fm-pos-right"><form method="post" action="pos.php"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><section class="panel fm-card"><div class="fm-section-head"><h3>Troli</h3>'
+        $h .= '</div><div class="fm-pos-right"><form method="post" action="pos.php"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><section class="panel fm-card"><div class="fm-section-head"><h3>Butiran bayaran</h3>'
             . ($lines ? '<span><button type="submit" name="do" value="update" class="ghost fm-pos-upd" formnovalidate>Kemas kini troli</button> <button type="submit" name="do" value="clear" class="link" formnovalidate>Kosongkan</button></span>' : '') . '</div>';
         if (!$lines) {
-            return $h . '<p class="muted small">Belum ada item. Scan atau cari item di sebelah.</p></section></form></div></div>';
+            return $h . '<p class="muted small">Belum ada item. Klik kad item di sebelah kiri.</p></section></form></div></div>';
         }
         $v = static fn (string $k, int $id, string $def = ''): string => is_array($old[$k] ?? null) && is_string($old[$k][$id] ?? null) ? $old[$k][$id] : $def;
         $o = static fn (string $k, string $def = ''): string => is_string($old[$k] ?? null) ? $old[$k] : $def;
