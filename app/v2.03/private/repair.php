@@ -7,9 +7,9 @@ require_once __DIR__ . '/auth.php';
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'repair.assign', 'payment.create', 'payment.refund', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect',
+                'repair.assign', 'payment.create', 'payment.refund', 'part.refund', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund'],
-    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'parts.view', 'parts.receive', 'parts.defect',
+    'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'part.refund', 'parts.view', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund'],
 ];
 final class FmForbidden extends RuntimeException {}
@@ -1009,7 +1009,7 @@ final class FmRepair
      */
     public function refundPart(array $user, int $id, int $repairPartId, string $method, string $note, bool $replace = false): array
     {
-        fm_require($user, 'payment.refund');
+        fm_require($user, 'part.refund');
         $note = trim($note);
         if (!isset(self::METHODS[$method])) {
             return ['ok' => false, 'error' => 'Kaedah bayaran tidak sah.'];

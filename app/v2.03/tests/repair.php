@@ -363,10 +363,10 @@ $defq = static fn (int $id): int => (int) $db->query("SELECT defect_qty FROM fm_
 $insRp = static function () use ($db, $idA, $p1, $mgr): int { $db->exec('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, deducted) VALUES (' . (int) $idA . ', ' . (int) $p1['id'] . ', 1, 1000, ' . (int) $mgr['id'] . ', 1)'); return (int) $db->lastInsertId(); };
 $rpX = $insRp();
 $qX = $qty($p1['id']); $dX = $defq($p1['id']);
-check('refund alat ganti: staf tidak dibenarkan', $forbidden(fn () => $svc->refundPart($a, $idA, $rpX, 'cash', 'x')));
+check('refund alat ganti: staf cawangan lain ditolak (IDOR)', !$svc->refundPart($b, $idA, $rpX, 'cash', 'x')['ok'] && fm_can($a, 'part.refund'));
 check('refund alat ganti: sebab wajib', !$svc->refundPart($mgr, $idA, $rpX, 'cash', ' ')['ok']);
 check('refund alat ganti: cawangan lain ditolak', !$svc->refundPart(['id' => 99999, 'role' => 'admin', 'branch_id' => $B2, 'active' => 1], $idA, $rpX, 'cash', 'x')['ok']);
-check('refund alat ganti: masuk Stok Rosak, stok jualan tidak berubah, baris dibuang', $svc->refundPart($mgr, $idA, $rpX, 'cash', 'Rosak')['ok'] && $qty($p1['id']) === $qX && $defq($p1['id']) === $dX + 1 && count(array_filter($svc->parts($idA), static fn (array $r): bool => (int) $r['id'] === $rpX)) === 0);
+check('refund alat ganti: masuk Stok Rosak, stok jualan tidak berubah, baris dibuang', $svc->refundPart($a, $idA, $rpX, 'cash', 'Rosak')['ok'] && $qty($p1['id']) === $qX && $defq($p1['id']) === $dX + 1 && count(array_filter($svc->parts($idA), static fn (array $r): bool => (int) $r['id'] === $rpX)) === 0);
 $rpY = $insRp();
 check('refund alat ganti: Ganti stok Ya = Stok Rosak +1 dan stok baik -1', $svc->refundPart($mgr, $idA, $rpY, 'cash', 'Tukar unit', true)['ok'] && $qty($p1['id']) === $qX - 1 && $defq($p1['id']) === $dX + 2);
 } finally {
