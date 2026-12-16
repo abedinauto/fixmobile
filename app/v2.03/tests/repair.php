@@ -368,7 +368,7 @@ check('refund alat ganti: sebab wajib', !$svc->refundPart($mgr, $idA, $rpX, 'cas
 check('refund alat ganti: cawangan lain ditolak', !$svc->refundPart(['id' => 99999, 'role' => 'admin', 'branch_id' => $B2, 'active' => 1], $idA, $rpX, 'cash', 'x')['ok']);
 check('refund alat ganti: masuk Stok Rosak, stok jualan tidak berubah, baris dibuang', $svc->refundPart($mgr, $idA, $rpX, 'cash', 'Rosak')['ok'] && $qty($p1['id']) === $qX && $defq($p1['id']) === $dX + 1 && count(array_filter($svc->parts($idA), static fn (array $r): bool => (int) $r['id'] === $rpX)) === 0);
 $rpY = $insRp();
-check('refund alat ganti: Ganti stok Ya = pulang ke stok jualan', $svc->refundPart($mgr, $idA, $rpY, 'cash', 'Salah item', true)['ok'] && $qty($p1['id']) === $qX + 1 && $defq($p1['id']) === $dX + 1);
+check('refund alat ganti: Ganti stok Ya = Stok Rosak +1 dan stok baik -1', $svc->refundPart($mgr, $idA, $rpY, 'cash', 'Tukar unit', true)['ok'] && $qty($p1['id']) === $qX - 1 && $defq($p1['id']) === $dX + 2);
 } finally {
     $cleanup();
 }

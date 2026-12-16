@@ -167,12 +167,18 @@ $sf = $pos->checkout($a, $B1, [$ra => 1], ['method' => 'cash'] + $base);
 $sfl = $pos->day($a, date('Y-m-d'), 0, '');
 check('staf: jualan sendiri dipapar dengan butang refund', $sf['ok'] && str_contains(FmPosPages::sales($a, $sfl, date('Y-m-d'), 0, '', [], 'tok'), 'name="do" value="refund_item"'));
 check('staf cawangan sendiri refund penuh berjaya', $pos->refund($a, (int) $sf['id'], 'Pelanggan tukar fikiran', 'cash')['ok'] && $pos->find($adm, (int) $sf['id'])['status'] === 'refunded');
-// V2.92 Ganti stok Ya = pulang ke stok jualan
+// V2.92 Ganti stok Ya = unit pengganti, stok baik ditolak; unit dipulangkan tetap masuk Stok Rosak
 $rg = $part($B1, 'ZZ-RFG', 'ZZ Refund G', 'accessory', 1000, 5);
 $sg = $pos->checkout($adm, $B1, [$rg => 2], ['method' => 'cash'] + $base);
 $itG = (int) $pos->items((int) $sg['id'])[0]['id'];
-check('refund item Ganti stok Ya: stok jualan +1, tiada Stok Rosak', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Salah item', 'cash', true)['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rg")->fetchColumn() === 4 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $rg")->fetchColumn() === 0);
-check('refund item Ganti stok Tidak: masuk Stok Rosak', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Rosak', 'cash')['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rg")->fetchColumn() === 4 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $rg")->fetchColumn() === 1);
+$qG = static fn (string $c): int => (int) $db->query("SELECT $c FROM fm_v2_parts WHERE id = $rg")->fetchColumn();
+check('refund item Ganti stok Tidak: Stok Rosak +1, stok baik tidak berubah', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Rosak', 'cash')['ok'] && $qG('qty') === 3 && $qG('defect_qty') === 1);
+check('refund item Ganti stok Ya: Stok Rosak +1 dan stok baik -1', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Tukar unit', 'cash', true)['ok'] && $qG('qty') === 2 && $qG('defect_qty') === 2);
+$db->exec("UPDATE fm_v2_parts SET qty = 0 WHERE id = $rg");
+$sg2 = $pos->checkout($adm, $B1, [$part($B1, 'ZZ-RFH', 'ZZ Refund H', 'accessory', 1000, 1) => 1], ['method' => 'cash'] + $base);
+$itH = (int) $pos->items((int) $sg2['id'])[0]['id'];
+$partH = (int) $pos->items((int) $sg2['id'])[0]['part_id'];
+check('refund item Ganti stok Ya ditolak bila stok pengganti tiada (tiada perubahan)', !$pos->refundItem($adm, (int) $sg2['id'], $itH, 1, 'Tukar', 'cash', true)['ok'] && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $partH")->fetchColumn() === 0 && $pos->find($adm, (int) $sg2['id'])['status'] === 'paid');
 } finally {
     $cleanup();
 }

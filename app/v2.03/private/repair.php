@@ -1007,7 +1007,7 @@ final class FmRepair
      * (belum ditolak) sekadar dibuang kerana tidak pernah keluar dari stok.
      * @return array{ok:bool,error?:string,amount_sen?:int}
      */
-    public function refundPart(array $user, int $id, int $repairPartId, string $method, string $note, bool $restock = false): array
+    public function refundPart(array $user, int $id, int $repairPartId, string $method, string $note, bool $replace = false): array
     {
         fm_require($user, 'payment.refund');
         $note = trim($note);
@@ -1037,9 +1037,18 @@ final class FmRepair
             $amount = max(0, min($line, $sum['paid_sen'] - ($sum['total_sen'] - $line)));
             $this->db->prepare('DELETE FROM fm_v2_repair_parts WHERE id = ?')->execute([$repairPartId]);
             if ((int) ($rp['deducted'] ?? 1) === 1) {
-                $this->db->prepare($restock ? 'UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?' : 'UPDATE fm_v2_parts SET defect_qty = defect_qty + ? WHERE id = ?')->execute([(int) $rp['qty'], (int) $rp['part_id']]);
+                if ($replace) {
+                    $ds = $this->db->prepare('UPDATE fm_v2_parts SET qty = qty - ? WHERE id = ? AND qty >= ?');
+                    $ds->execute([(int) $rp['qty'], (int) $rp['part_id'], (int) $rp['qty']]);
+                    if ($ds->rowCount() !== 1) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Stok pengganti tidak cukup.'];
+                    }
+                    $this->logMovement((int) $rp['part_id'], -(int) $rp['qty'], 'repair', $id, 'Ganti ' . $repair['ticket_no'], (int) $user['id']);
+                }
+                $this->db->prepare('UPDATE fm_v2_parts SET defect_qty = defect_qty + ? WHERE id = ?')->execute([(int) $rp['qty'], (int) $rp['part_id']]);
                 $this->logMovement((int) $rp['part_id'], (int) $rp['qty'], 'return', $id, null, (int) $user['id']);
-                if (!$restock) $this->logMovement((int) $rp['part_id'], -(int) $rp['qty'], 'defect', $id, 'Refund tiket ' . $repair['ticket_no'] . ': ' . $note, (int) $user['id']);
+                $this->logMovement((int) $rp['part_id'], -(int) $rp['qty'], 'defect', $id, 'Refund tiket ' . $repair['ticket_no'] . ': ' . $note, (int) $user['id']);
             }
             if ($amount > 0) {
                 $this->insertPayment($id, 'refund', $method, $amount, null, mb_substr('Refund alat ganti: ' . $note, 0, 255), (int) $user['id']);
