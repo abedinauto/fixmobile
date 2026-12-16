@@ -9,7 +9,7 @@ function pc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 
 try { $db = db(); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
     $ids = "SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ Paid%'";
-    foreach (["DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-PD-1')", "DELETE FROM fm_v2_items WHERE sku = 'ZZ-PD-1'",
+    foreach (["DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-PD-1'))", "DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-PD-1')", "DELETE FROM fm_v2_items WHERE sku = 'ZZ-PD-1'",
               "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)",
               "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ Paid%'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_pd_%'",
               "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Paid%'"] as $sql) $db->exec($sql);
@@ -112,6 +112,22 @@ try {
     pc('Bank Receipt: fail dibaca owner, bukan di public', $own !== null && $own['mime'] === 'image/png' && !str_contains($own['path'], '/public/'));
     pc('Bank Receipt: staf cawangan lain tidak boleh baca (IDOR)', $svc->bankReceiptFile($staffA, $c) === null);
     @unlink($bdir . '/' . $fname);
+    // V2.96 Butang Refund dalam pop-up Part ditukar (guna refundPart V2.92)
+    $rpid = static fn (int $t): int => (int) $db->query('SELECT id FROM fm_v2_repair_parts WHERE repair_id = ' . $t . ' AND unit_price_sen = 5000 AND deducted = 1 ORDER BY id DESC LIMIT 1')->fetchColumn();
+    $itemId = (int) $db->query("SELECT id FROM fm_v2_items WHERE sku = 'ZZ-PD-1'")->fetchColumn();
+    $partId = (int) $db->query("SELECT id FROM fm_v2_parts WHERE item_id = $itemId AND branch_id = $A")->fetchColumn();
+    $db->exec("UPDATE fm_v2_parts SET qty = 5, defect_qty = 0 WHERE id = $partId");
+    $db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, deducted) VALUES (?, ?, 1, 5000, ?, 1)')->execute([$a, $partId, $owner['id']]);
+    $pay($a, 'payment', 'cash', 5000, $owner['id']);
+    $pdn = $svc->paidInvoices($owner, ['q' => 'ZZ Paid Penuh A']);
+    $pdn['pparts'] = $svc->partsByRepair($owner, [$a]);
+    $dlg = FmRepairPages::paidList($pdn, ['q' => 'ZZ Paid Penuh A'], $svc->branches($owner), 'tok');
+    pc('Refund alat ganti dalam pop-up Part ditukar: borang ada (owner)', $pdn['canRefundPart'] === true && str_contains($dlg, 'name="do" value="part_refund"') && str_contains($dlg, 'name="rp" value="' . $rpid($a) . '"') && str_contains($dlg, 'name="replace"') && str_contains($dlg, 'name="back" value="paid"'));
+    $pdn['canRefundPart'] = false;
+    pc('Refund alat ganti: tiada borang tanpa kebenaran', !str_contains(FmRepairPages::paidList($pdn, ['q' => 'ZZ Paid Penuh A'], $svc->branches($owner), 'tok'), 'part_refund'));
+    $q0 = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $partId")->fetchColumn();
+    $rr = $svc->refundPart($owner, $a, $rpid($a), 'cash', 'Rosak', true);
+    pc('Refund alat ganti (Ganti stok Ya): Stok Rosak +1, stok baik -1, bayaran balik rekod', $rr['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $partId")->fetchColumn() === $q0 - 1 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $partId")->fetchColumn() === 1 && $rr['amount_sen'] === 5000);
 } finally {
     $clean();
 }

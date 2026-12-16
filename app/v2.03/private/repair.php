@@ -813,7 +813,7 @@ final class FmRepair
         }
         [$where, $params] = $this->scope($user);
         $in = implode(',', array_fill(0, count($ids), '?'));
-        $st = $this->db->prepare("SELECT rp.repair_id, rp.qty, rp.unit_price_sen, COALESCE(NULLIF(it.barcode, ''), it.sku) AS code, it.name, it.cost_sen FROM fm_v2_repair_parts rp JOIN fm_v2_repairs r ON r.id = rp.repair_id JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id IN ($in) AND {$where} ORDER BY rp.id");
+        $st = $this->db->prepare("SELECT rp.id AS rp_id, rp.repair_id, rp.qty, rp.unit_price_sen, COALESCE(NULLIF(it.barcode, ''), it.sku) AS code, it.name, it.cost_sen FROM fm_v2_repair_parts rp JOIN fm_v2_repairs r ON r.id = rp.repair_id JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id IN ($in) AND {$where} ORDER BY rp.id");
         $st->execute([...$ids, ...$params]);
         $cost = fm_can($user, 'parts.manage');
         $out = [];
@@ -1063,7 +1063,7 @@ final class FmRepair
     }
 
     /** @return array{ok:bool,error?:string} */
-    public function addPayment(array $user, int $id, string $type, string $method, string $amount, string $reference = '', string $note = ''): array
+    public function addPayment(array $user, int $id, string $type, string $method, string $amount, string $reference = '', string $note = '', bool $autoDeliver = true): array
     {
         if (!in_array($type, ['payment', 'refund'], true)) {
             return ['ok' => false, 'error' => 'Jenis bayaran tidak sah.'];
@@ -1111,6 +1111,13 @@ final class FmRepair
         } catch (Throwable $e) {
             $this->db->rollBack();
             throw $e;
+        }
+        // V2.97 Tiket Siap (atau Tak dapat dibaiki) yang baru dibayar penuh (baki 0) terus jadi Delivered; tiket lama tidak diubah.
+        if ($autoDeliver && $type === 'payment' && fm_can($user, 'repair.update')) {
+            $cur = $this->find($user, $id);
+            if ($cur !== null && in_array($cur['status'], self::WAITING, true) && $this->summary($id)['balance_sen'] === 0) {
+                $this->changeStatus($user, $id, 'collected', $cur['status'] === 'rejected' ? 'Dipulangkan (tak dapat dibaiki), dibayar penuh' : 'Dibayar penuh, diserah automatik');
+            }
         }
         return ['ok' => true];
     }
@@ -1560,7 +1567,7 @@ final class FmRepair
             $r['margin_pct'] = $sale > 0 ? round($r['profit_sen'] * 100 / $sale, 1) : null;
         }
         unset($r);
-        return ['rows' => $rows, 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum, 'cost' => $showCost];
+        return ['rows' => $rows, 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum, 'cost' => $showCost, 'canRefundPart' => fm_can($user, 'part.refund')];
     }
 
     public const PART_LOG_PER_PAGE = 10;
@@ -1692,7 +1699,7 @@ final class FmRepair
             return ['ok' => false, 'error' => 'Terlebih bayar. Buat refund dahulu.'];
         }
         if ($balance > 0) {
-            $res = $this->addPayment($user, $id, 'payment', $method, number_format($balance / 100, 2, '.', ''), $reference);
+            $res = $this->addPayment($user, $id, 'payment', $method, number_format($balance / 100, 2, '.', ''), $reference, '', false);
             if (!$res['ok']) {
                 return $res;
             }

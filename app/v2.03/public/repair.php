@@ -178,7 +178,7 @@ try {
             'settle' => repair_voucher($svc, $u, $id) ?? $svc->settle($u, $id, post_str('method'), post_str('reference')),
             'part_add' => $svc->addPart($u, $id, (int)post_str('part_id'), (int)post_str('qty')),
             'part_remove' => $svc->removePart($u, $id, (int)post_str('rp')),
-            'part_refund' => $svc->refundPart($u, $id, (int)post_str('rp'), post_str('method'), post_str('note')),
+            'part_refund' => $svc->refundPart($u, $id, (int)post_str('rp'), post_str('method'), post_str('note'), post_str('replace') === '1'),
             'part_line' => $svc->setPartLine($u, $id, (int)post_str('rp'), isset($_POST['warranty']) ? post_str('warranty') : null, isset($_POST['unit_price']) ? post_str('unit_price') : null, isset($_POST['qty']) ? post_str('qty') : null),
             'part_price' => $svc->setPartPrice($u, $id, (int)post_str('rp'), post_str('unit_price')),
             'stock_req' => $svc->requestStock($u, $id, (int)post_str('part_id'), (int)post_str('qty'), post_str('note')),
@@ -192,6 +192,16 @@ try {
             $pg = max(1, min(FmRepair::PICKER_MAX_PAGE, (int) post_str('pg')));
             if (!$res['ok']) repair_picker($u, $svc, $id, $layout, $q, $pg, $res['error'] ?? 'Ralat.');
             redirect(FmRepairPages::pickerUrl($id, $layout, $q, $pg) . ($do === 'stock_req' ? '&req=' . (int) ($res['id'] ?? 0) : '') . ($do === 'part_add' ? '&add=' . (int) post_str('part_id') : ''));
+        }
+        if ($do === 'part_refund' && post_str('back') === 'paid') {
+            $q = ['view' => in_array(post_str('back_view'), ['paid', 'special'], true) ? post_str('back_view') : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))];
+            foreach (['q' => 60, 'branch' => 6, 'method' => 10, 'cat' => 30, 'pg' => 6] as $k => $max) {
+                $v = mb_substr(post_str('back_' . $k), 0, $max);
+                if ($v !== '') $q[$k] = $v;
+            }
+            $back = 'repair.php?' . http_build_query($q);
+            if (!$res['ok']) { http_response_code(422); repair_page($u, 'Refund alat ganti', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</p><p><a class="btn ghost" href="' . e($back) . '">&larr; Kembali ke Invois dibayar</a></p>', 'paid'); }
+            redirect($back);
         }
         if (post_str('back') === 'pay') {
             if (!$res['ok']) repair_pay($u, $svc, $id, $res['error'] ?? 'Ralat.');
