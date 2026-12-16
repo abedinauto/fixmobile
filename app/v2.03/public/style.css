@@ -872,3 +872,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pos-right .fm-cashq button{padding:7px 2px;font-size:13px}.fm-pos-right .fm-chg{padding:6px 12px}.fm-pos-right .fm-chg b{font-size:20px}
 @media(max-width:550px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:551px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(min-width:551px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:550px){.fm-pos-right .fm-cashq{grid-template-columns:repeat(3,minmax(0,1fr))}}
