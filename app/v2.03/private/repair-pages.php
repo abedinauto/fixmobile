@@ -80,7 +80,7 @@ final class FmRepairPages
     }
 
     /** Local SVG icons; accessible names live on the enclosing control. */
-    private static function actionIcon(string $key): string
+    public static function actionIcon(string $key): string
     {
         $paths = [
             'start' => '<path d="M8 5l12 7-12 7z"/>',
