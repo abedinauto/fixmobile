@@ -439,6 +439,7 @@ final class FmPosPages
         $o = static fn (string $k, string $def = ''): string => is_string($old[$k] ?? null) ? $old[$k] : $def;
         $sub = 0;
         $no = 0;
+        $showCost = fm_can($user, 'parts.manage');
         foreach ($lines as $l) {
             $id = (int) $l['id'];
             $line = (int) $l['qty'] * (int) $l['price_sen'];
@@ -446,17 +447,14 @@ final class FmPosPages
             $no++;
             $h .= '<div class="fm-pl-row"><span class="fm-pl-no">' . $no . '</span><div class="fm-pl-name"><strong>' . fe($l['name']) . '</strong><span class="muted small">' . fe($l['sku']) . ' · stok ' . max(0, (int) $l['available']) . '</span></div>'
                 . '<span class="fm-pl-del"><button type="submit" name="remove" value="' . $id . '" class="ghost" formnovalidate aria-label="' . fe('Buang ' . $l['name']) . '" title="Buang item">&times;</button></span>'
-                . '<div class="fm-pl-fields"><label><span>Waranti</span><select name="wdays[' . $id . ']" aria-label="' . fe('Waranti ' . $l['name']) . '">' . self::opts(FmRepair::WARRANTY, $v('wdays', $id, '0')) . '</select></label>'
+                . '<div class="fm-pl-fields fm-pos-4' . ($showCost ? '' : ' fm-pos-3') . '">' . ($showCost ? '<label><span>Kos (RM)</span><span class="fm-pl-static">' . number_format((int) $l['cost_sen'] / 100, 2) . '</span></label>' : '')
                 . '<label><span>Harga (RM)</span><span class="fm-pl-static">' . number_format((int) $l['price_sen'] / 100, 2) . '</span></label>'
                 . '<label><span>Qty</span><input name="qty[' . $id . ']" type="number" min="1" max="999" value="' . (int) $l['qty'] . '" inputmode="numeric" aria-label="' . fe('Kuantiti ' . $l['name']) . '"></label></div>'
-                . '<div class="fm-pl-fields fm-pos-more"><label><span>' . ($l['category'] === 'phone' ? 'IMEI' : 'IMEI / serial (pilihan)') . '</span><input name="imei[' . $id . ']" maxlength="40" value="' . fe($v('imei', $id)) . '"></label>'
-                . '<label><span>Waranti tambahan</span><select name="wextra[' . $id . ']">' . self::opts(FmRepair::WARRANTY_EXTRA, $v('wextra', $id, '0')) . '</select></label>'
-                . '<label><span>Harga tambahan (RM)</span><input name="wprice[' . $id . ']" inputmode="decimal" value="' . fe($v('wprice', $id, '0.00')) . '"></label></div>'
                 . '<div class="fm-pl-sum"><span class="muted small">' . (int) $l['qty'] . ' &times; ' . self::m((int) $l['price_sen']) . '</span><b>' . self::m($line) . '</b></div></div>';
         }
         $canDisc = fm_can($user, 'pos.discount');
         $h .= '<div class="fm-line fm-grand"><span>Jumlah item</span><b>' . self::m($sub) . '</b></div>'
-            . '<p class="muted small">Tekan Enter atau Kemas kini troli selepas tukar kuantiti. Harga waranti tambahan dan potongan dikira semasa bayar.</p></section>'
+            . '<p class="muted small">Tekan Enter atau Kemas kini troli selepas tukar kuantiti.</p></section>'
             . '<section class="panel fm-card"><div class="fm-section-head"><h3>Bayaran</h3></div><div class="fm-pos-pay">'
             . '<label>Nama pelanggan<input name="customer_name" maxlength="100" value="' . fe($o('customer_name')) . '"></label>'
             . '<label>No. telefon<input name="customer_phone" inputmode="tel" maxlength="20" value="' . fe($o('customer_phone')) . '"></label>'
