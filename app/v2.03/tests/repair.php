@@ -243,7 +243,7 @@ check('Siap tolak stok', $svc->changeStatus($a, $idA, 'ready', 'Siap')['ok'] && 
 check('Siap semula tidak tolak dua kali', $svc->changeStatus($a, $idA, 'repairing')['ok'] && $svc->changeStatus($a, $idA, 'ready')['ok'] && $qty($p1['id']) === 1);
 check('tidak boleh ambil jika ada baki', $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
 check('bayar baki', $svc->addPayment($a, $idA, 'payment', 'tng', '399.50', 'TNG123')['ok'] && $svc->summary($idA)['balance_sen'] === 0);
-check('ambil selepas jelas', $svc->changeStatus($a, $idA, 'collected')['ok']);
+check('ambil selepas jelas: tiket Siap dibayar penuh sudah Delivered automatik (V2.97)', $svc->find($a, $idA)['status'] === 'collected' && $svc->changeStatus($a, $idA, 'collected')['ok'] === false);
 check('harga khas: tiket selesai dikunci', !$svc->setPartPrice($a,$idA,(int)$svc->parts($idA)[0]['id'],'200')['ok']);
 check('tiket ditutup: tiada perubahan alat ganti / upah', $svc->addPart($a, $idA, $p1['id'], 1)['ok'] === false && $svc->setLabour($a, $idA, '1')['ok'] === false);
 
@@ -369,6 +369,20 @@ check('refund alat ganti: cawangan lain ditolak', !$svc->refundPart(['id' => 999
 check('refund alat ganti: masuk Stok Rosak, stok jualan tidak berubah, baris dibuang', $svc->refundPart($a, $idA, $rpX, 'cash', 'Rosak')['ok'] && $qty($p1['id']) === $qX && $defq($p1['id']) === $dX + 1 && count(array_filter($svc->parts($idA), static fn (array $r): bool => (int) $r['id'] === $rpX)) === 0);
 $rpY = $insRp();
 check('refund alat ganti: Ganti stok Ya = Stok Rosak +1 dan stok baik -1', $svc->refundPart($mgr, $idA, $rpY, 'cash', 'Tukar unit', true)['ok'] && $qty($p1['id']) === $qX - 1 && $defq($p1['id']) === $dX + 2);
+// V2.97 bayar penuh tiket Siap -> Delivered automatik; separa / bukan Siap tidak berubah
+$mkT = static function (string $status, int $labour) use ($svc, $a, $valid, $db): int {
+    $t = $svc->create($a, ['deposit' => '0', 'assigned_to' => (string) $a['id']] + $valid);
+    $db->prepare('UPDATE fm_v2_repairs SET status = ?, labour_sen = ? WHERE id = ?')->execute([$status, $labour, (int) $t['id']]);
+    return (int) $t['id'];
+};
+$stOf = static fn (int $t): string => (string) $svc->find($a, $t)['status'];
+$tR = $mkT('ready', 10000);
+check('auto delivered: bayaran separa, status kekal Siap', $svc->addPayment($a, $tR, 'payment', 'cash', '40')['ok'] && $stOf($tR) === 'ready');
+check('auto delivered: bayar baki penuh -> Delivered + tarikh diambil', $svc->addPayment($a, $tR, 'payment', 'cash', '60')['ok'] && $stOf($tR) === 'collected' && $svc->find($a, $tR)['collected_at'] !== null);
+$tP = $mkT('repairing', 5000);
+check('auto delivered: tiket belum Siap dibayar penuh kekal status', $svc->addPayment($a, $tP, 'payment', 'cash', '50')['ok'] && $stOf($tP) === 'repairing');
+$tS = $mkT('ready', 3000);
+check('auto delivered: butang Bayar & serah (settle) masih berfungsi', $svc->settle($a, $tS, 'cash')['ok'] && $stOf($tS) === 'collected');
 } finally {
     $cleanup();
 }

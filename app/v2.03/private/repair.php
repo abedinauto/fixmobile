@@ -1063,7 +1063,7 @@ final class FmRepair
     }
 
     /** @return array{ok:bool,error?:string} */
-    public function addPayment(array $user, int $id, string $type, string $method, string $amount, string $reference = '', string $note = ''): array
+    public function addPayment(array $user, int $id, string $type, string $method, string $amount, string $reference = '', string $note = '', bool $autoDeliver = true): array
     {
         if (!in_array($type, ['payment', 'refund'], true)) {
             return ['ok' => false, 'error' => 'Jenis bayaran tidak sah.'];
@@ -1111,6 +1111,13 @@ final class FmRepair
         } catch (Throwable $e) {
             $this->db->rollBack();
             throw $e;
+        }
+        // V2.97 Tiket Siap (atau Tak dapat dibaiki) yang baru dibayar penuh (baki 0) terus jadi Delivered; tiket lama tidak diubah.
+        if ($autoDeliver && $type === 'payment' && fm_can($user, 'repair.update')) {
+            $cur = $this->find($user, $id);
+            if ($cur !== null && in_array($cur['status'], self::WAITING, true) && $this->summary($id)['balance_sen'] === 0) {
+                $this->changeStatus($user, $id, 'collected', $cur['status'] === 'rejected' ? 'Dipulangkan (tak dapat dibaiki), dibayar penuh' : 'Dibayar penuh, diserah automatik');
+            }
         }
         return ['ok' => true];
     }
@@ -1692,7 +1699,7 @@ final class FmRepair
             return ['ok' => false, 'error' => 'Terlebih bayar. Buat refund dahulu.'];
         }
         if ($balance > 0) {
-            $res = $this->addPayment($user, $id, 'payment', $method, number_format($balance / 100, 2, '.', ''), $reference);
+            $res = $this->addPayment($user, $id, 'payment', $method, number_format($balance / 100, 2, '.', ''), $reference, '', false);
             if (!$res['ok']) {
                 return $res;
             }
