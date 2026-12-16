@@ -20,5 +20,6 @@ $hd = FmRepairPages::board($owner, $rows, false, 'tok', '', '2026-12-16', 1);
 pc('tapis tarikh: 8 tiket, kiraan Semua 8', substr_count($hd, 'class="fm-tno"') === 8 && str_contains($hd, 'Semua <span>8</span>') && str_contains($hd, 'Reset') && str_contains($hd, 'name="d" value="2026-12-16"'));
 pc('tarikh tidak sah diabaikan', str_contains(FmRepairPages::board($owner, $rows, false, 'tok', '', '2026-13-45', 1), 'Semua <span>23</span>'));
 pc('pautan status kekal tarikh', str_contains($hd, 'd=2026-12-16&amp;g='));
+pc('penapis di bawah butang status', strpos($h, 'fm-board-filter') > strpos($h, 'fm-st-lewat') && strpos($h, 'fm-board-filter') < strpos($h, '<table'));
 echo $fail === 0 ? "OK\n" : "$fail GAGAL\n";
 exit($fail === 0 ? 0 : 1);

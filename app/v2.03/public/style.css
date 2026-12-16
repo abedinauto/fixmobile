@@ -804,3 +804,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-sp-filter input:not([type=hidden]),.fm-sp-filter select{height:28px;padding:3px 8px;font-size:12px;margin-top:1px;border-radius:8px}
 .fm-sp-filter .btn,.fm-sp-filter button{height:28px;padding:0 12px;font-size:12px;border-radius:8px}
 @media(max-width:550px){.fm-sp-filter label,.fm-sp-filter label.fm-paid-q{flex:1 1 45%;max-width:none}}
+/* V2.70 Tiket aktif: penapis di bawah butang status */
+.fm-filter+.fm-board-filter{margin-top:-6px;margin-bottom:12px}

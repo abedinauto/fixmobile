@@ -276,6 +276,15 @@ final class FmRepairPages
         // Refund = mana-mana tiket (termasuk sudah diambil/dibatalkan) yang ada rekod refund.
         $activeRows = array_values(array_filter($rows, static fn (array $r): bool => !in_array($r['status'], FmRepair::FINAL, true)));
         $refundRows = array_values(array_filter($rows, static fn (array $r): bool => !empty($r['has_refund'])));
+        $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($activeRows) . '</span></a>';
+        $late = count(array_filter($activeRows, static fn (array $r): bool => !empty($r['late'])));
+        $group = ['Baru'=>'Pending', 'Sedang dibaiki'=>'Repair', 'Tunggu part'=>'Pending', 'Siap'=>'Complete'][$group] ?? $group;
+        foreach (self::COLUMNS as $label) {
+            $n = count(array_filter($activeRows, static fn (array $r): bool => FmRepair::displayStatus($r) === $label));
+            $html .= '<a class="fm-st-f fm-st-' . strtolower($label) . ($group === $label ? ' is-on' : '') . '" href="' . fe($base . '&g=' . rawurlencode($label)) . '">' . fe($label) . ' <span>' . $n . '</span></a>';
+        }
+        $html .= '<a class="fm-st-f fm-st-refund' . ($group === 'Refund' ? ' is-on' : '') . '" href="' . fe($base . '&g=Refund') . '">Refund <span>' . count($refundRows) . '</span></a>';
+        $html .= '<a class="fm-st-f fm-st-lewat' . ($group === 'Lewat' ? ' is-on' : '') . '" href="' . fe($base . '&g=Lewat') . '">Lewat <span class="' . ($late ? 'bad' : '') . '">' . $late . '</span></a></nav>';
         $bo = '<option value="0">Semua cawangan</option>';
         foreach ($branches as $bb) {
             $bo .= '<option value="' . (int) $bb['id'] . '"' . ((int) $bb['id'] === $branch ? ' selected' : '') . '>' . fe((string) $bb['name']) . '</option>';
@@ -286,15 +295,6 @@ final class FmRepairPages
             . (count($branches) > 1 ? '<label>Cawangan<select name="branch">' . $bo . '</select></label>' : '')
             . '<label>Tarikh diterima<input type="date" name="d" value="' . fe($date) . '" max="' . date('Y-m-d') . '"></label></div>'
             . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . ($group !== '' ? '&amp;g=' . rawurlencode($group) : '') . '">Reset</a>' : '') . '</form>';
-        $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($activeRows) . '</span></a>';
-        $late = count(array_filter($activeRows, static fn (array $r): bool => !empty($r['late'])));
-        $group = ['Baru'=>'Pending', 'Sedang dibaiki'=>'Repair', 'Tunggu part'=>'Pending', 'Siap'=>'Complete'][$group] ?? $group;
-        foreach (self::COLUMNS as $label) {
-            $n = count(array_filter($activeRows, static fn (array $r): bool => FmRepair::displayStatus($r) === $label));
-            $html .= '<a class="fm-st-f fm-st-' . strtolower($label) . ($group === $label ? ' is-on' : '') . '" href="' . fe($base . '&g=' . rawurlencode($label)) . '">' . fe($label) . ' <span>' . $n . '</span></a>';
-        }
-        $html .= '<a class="fm-st-f fm-st-refund' . ($group === 'Refund' ? ' is-on' : '') . '" href="' . fe($base . '&g=Refund') . '">Refund <span>' . count($refundRows) . '</span></a>';
-        $html .= '<a class="fm-st-f fm-st-lewat' . ($group === 'Lewat' ? ' is-on' : '') . '" href="' . fe($base . '&g=Lewat') . '">Lewat <span class="' . ($late ? 'bad' : '') . '">' . $late . '</span></a></nav>';
         if ($group === 'Lewat') {
             $rows = array_values(array_filter($activeRows, static fn (array $r): bool => !empty($r['late'])));
         } elseif ($group === 'Refund') {
