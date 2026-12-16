@@ -63,6 +63,19 @@ try {
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
         $do = pos_str($_POST, 'do', 20);
+        if ($do === 'bank_receipt') {
+            $id = pos_id($_POST, 'id');
+            $res = $pos->setBankReceipt($u, $id, is_array($_FILES['receipt'] ?? null) ? $_FILES['receipt'] : null);
+            $d = pos_str($_POST, 'back_date', 10);
+            $q = ['view' => 'sales', 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && checkdate((int) substr($d, 5, 2), (int) substr($d, 8, 2), (int) substr($d, 0, 4)) ? $d : date('Y-m-d')];
+            foreach (['branch' => 6, 'q' => 60, 'pg' => 6] as $k => $max) {
+                $v = pos_str($_POST, 'back_' . $k, $max);
+                if ($v !== '') $q[$k] = $v;
+            }
+            $back = 'pos.php?' . http_build_query($q);
+            if (!$res['ok']) { http_response_code(422); pos_page($u, 'Bukti bayaran', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</p><p><a class="btn ghost" href="' . e($back) . '">&larr; Kembali ke Senarai jualan</a></p>', 'sales'); }
+            redirect($back);
+        }
         if ($do === 'refund_item') {
             $id = pos_id($_POST, 'id');
             $method = pos_str($_POST, 'method', 10);
@@ -180,6 +193,18 @@ try {
         $notice = is_string($_SESSION['pos_notice'] ?? null) ? $_SESSION['pos_notice'] : '';
         unset($_SESSION['pos_notice']);
         pos_page($u, (string) $s['sale_no'], FmPosPages::show($u, $s, $pos->items($id), $pos->payments($id), csrf(), '', $notice, isset($_GET['return'])), 'sales');
+    }
+    if (isset($_GET['receipt'])) {
+        // Bukti bayaran: dari folder runtime (luar public), ikut skop cawangan pengguna.
+        $f = is_string($_GET['receipt']) && ctype_digit($_GET['receipt']) ? $pos->bankReceiptFile($u, (int) $_GET['receipt']) : null;
+        if ($f === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $f['mime']);
+        header('Content-Length: ' . filesize($f['path']));
+        header('Cache-Control: private, max-age=86400');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline');
+        readfile($f['path']);
+        exit;
     }
     if (pos_str($_GET, 'view', 10) === 'sales') {
         $date = pos_str($_GET, 'date', 10);

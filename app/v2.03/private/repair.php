@@ -1391,22 +1391,6 @@ final class FmRepair
     public function setBankReceipt(array $user, int $id, ?array $file): array
     {
         fm_require($user, 'payment.create');
-        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
-        if ($file === null || $err === UPLOAD_ERR_NO_FILE) {
-            return ['ok' => false, 'error' => 'Pilih gambar bukti bayaran.'];
-        }
-        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::BANK_RECEIPT_MAX) {
-            return ['ok' => false, 'error' => 'Gambar terlalu besar (maks 6 MB).'];
-        }
-        $tmp = (string) ($file['tmp_name'] ?? '');
-        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) {
-            return ['ok' => false, 'error' => 'Muat naik gambar gagal. Cuba lagi.'];
-        }
-        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
-        $info = @getimagesize($tmp);
-        if (!isset(self::BANK_RECEIPT_TYPES[$mime]) || !is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) {
-            return ['ok' => false, 'error' => 'Gambar mesti JPG, PNG atau WEBP.'];
-        }
         $repair = $this->find($user, $id);
         if ($repair === null) {
             return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
@@ -1415,6 +1399,39 @@ final class FmRepair
         $nc->execute([$id]);
         if ((int) $nc->fetchColumn() < 1) {
             return ['ok' => false, 'error' => 'Bukti bayaran hanya untuk bayaran selain tunai.'];
+        }
+        $saved = self::storeBankImage($file);
+        if ($saved['name'] === null) {
+            return ['ok' => false, 'error' => (string) $saved['error']];
+        }
+        $old = (string) $this->db->query('SELECT bank_receipt FROM fm_v2_repairs WHERE id = ' . (int) $id)->fetchColumn();
+        $this->db->prepare('UPDATE fm_v2_repairs SET bank_receipt = ? WHERE id = ?')->execute([$saved['name'], $id]);
+        self::dropBankImage($old);
+        return ['ok' => true];
+    }
+
+    /**
+     * Semak dan simpan gambar bukti bayaran (dikongsi tiket dan jualan Opay). Jenis sebenar fail disemak, bukan nama fail.
+     * @param array<string,mixed>|null $file entri $_FILES
+     * @return array{name:?string,error:?string}
+     */
+    public static function storeBankImage(?array $file): array
+    {
+        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($file === null || $err === UPLOAD_ERR_NO_FILE) {
+            return ['name' => null, 'error' => 'Pilih gambar bukti bayaran.'];
+        }
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::BANK_RECEIPT_MAX) {
+            return ['name' => null, 'error' => 'Gambar terlalu besar (maks 6 MB).'];
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) {
+            return ['name' => null, 'error' => 'Muat naik gambar gagal. Cuba lagi.'];
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        $info = @getimagesize($tmp);
+        if (!isset(self::BANK_RECEIPT_TYPES[$mime]) || !is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) {
+            return ['name' => null, 'error' => 'Gambar mesti JPG, PNG atau WEBP.'];
         }
         $dir = self::bankReceiptDir();
         if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
@@ -1428,19 +1445,21 @@ final class FmRepair
             throw new RuntimeException('Cannot store bank receipt');
         }
         chmod($dir . '/' . $name, 0600);
-        $old = (string) $this->db->query('SELECT bank_receipt FROM fm_v2_repairs WHERE id = ' . (int) $id)->fetchColumn();
-        $this->db->prepare('UPDATE fm_v2_repairs SET bank_receipt = ? WHERE id = ?')->execute([$name, $id]);
-        if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $old) && is_file($dir . '/' . $old) && !is_link($dir . '/' . $old)) {
-            @unlink($dir . '/' . $old);
-        }
-        return ['ok' => true];
+        return ['name' => $name, 'error' => null];
     }
 
-    /** Fail bukti bayaran untuk tiket yang boleh dilihat pengguna (skop cawangan). @return array{path:string,mime:string}|null */
-    public function bankReceiptFile(array $user, int $id): ?array
+    /** Padam fail bukti bayaran lama (nama dipadankan dengan corak ketat sebelum disentuh). */
+    public static function dropBankImage(string $name): void
     {
-        $r = $this->find($user, $id);
-        $name = (string) ($r['bank_receipt'] ?? '');
+        $path = self::bankReceiptDir() . '/' . $name;
+        if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name) && is_file($path) && !is_link($path)) {
+            @unlink($path);
+        }
+    }
+
+    /** @return array{path:string,mime:string}|null fail dalam folder bukti bayaran untuk nama yang sah */
+    public static function bankImagePath(string $name): ?array
+    {
         if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name, $m)) {
             return null;
         }
@@ -1449,6 +1468,13 @@ final class FmRepair
             return null;
         }
         return ['path' => $path, 'mime' => array_search($m[1], self::BANK_RECEIPT_TYPES, true) ?: 'application/octet-stream'];
+    }
+
+    /** Fail bukti bayaran untuk tiket yang boleh dilihat pengguna (skop cawangan). @return array{path:string,mime:string}|null */
+    public function bankReceiptFile(array $user, int $id): ?array
+    {
+        $r = $this->find($user, $id);
+        return self::bankImagePath((string) ($r['bank_receipt'] ?? ''));
     }
 
     public const PAID_PER_PAGE = 10;
