@@ -107,6 +107,11 @@ check('harga ubahan tidak sah ditolak', !$pos->checkout($adm, $B1, [$pp => 1], [
 $rs = $pos->checkout($a, $B1, [$pp => 1], ['uprice' => [$pp => '1.00'], 'method' => 'cash'] + $base);
 check('staff (jurujual) boleh ubah harga item', $rs['ok'] && (int) $pos->find($a, $rs['id'])['total_sen'] === 100);
 check('applyPrices menggantikan harga baris', FmPos::applyPrices([['id' => 7, 'price_sen' => 100, 'qty' => 1]], [7 => 250])[0]['price_sen'] === 250);
+$dd = $pos->day($adm, date('Y-m-d'), 0, '');
+$withItems = array_values(array_filter($dd['rows'], static fn (array $r): bool => !empty($r['items'])));
+check('senarai jualan: baris ada butiran item untuk pop-up', count($withItems) > 0 && isset($withItems[0]['items'][0]['code'], $withItems[0]['items'][0]['name']));
+$htmlList = FmPosPages::sales($adm, $dd, date('Y-m-d'), 0, '', [], 'tok');
+check('senarai jualan: lajur Item = kod, pop-up + borang refund ada', str_contains($htmlList, 'data-fm-dlg="fm-rq-') && str_contains($htmlList, 'name="do" value="refund"') && !str_contains($htmlList, '>HYDROGEL'));
 } finally {
     $cleanup();
 }
