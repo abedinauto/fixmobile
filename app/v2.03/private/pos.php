@@ -775,6 +775,9 @@ final class FmPosPages
                 . '<td class="fm-sale-acts"><a class="fm-shortcut fm-sc-print" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1" title="Lihat resit" aria-label="Lihat resit">' . FmRepairPages::actionIcon('receipt') . '</a>'
                 . ($canRet && $r['status'] === 'paid' ? ' <a class="fm-shortcut fm-sc-return" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Return / refund" aria-label="Return / refund">' . FmRepairPages::actionIcon('return') . '</a>' : '') . '</td><td class="fm-c-bank">' . self::bankReceiptCell($r, $date, $branch, $q, $page, $csrf) . '</td></tr>';
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
+            if ((string) ($r['bank_receipt'] ?? '') !== '' && (int) ($r['noncash_n'] ?? 0) > 0) {
+                $dialogs .= FmRepairPages::bankDialog('fm-bk-s' . (int) $r['id'], 'Bukti bayaran ' . (string) $r['sale_no'], 'pos.php?receipt=' . (int) $r['id']);
+            }
         }
         $h .= '</tbody></table></div>';
         if ($pages > 1) {
@@ -865,7 +868,7 @@ final class FmPosPages
         $id = (int) $r['id'];
         $has = (string) ($r['bank_receipt'] ?? '') !== '';
         $label = $has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran';
-        $img = $has ? '<a class="fm-bank-thumb" href="pos.php?receipt=' . $id . '" target="_blank" rel="noopener" title="Lihat bukti bayaran"><img src="pos.php?receipt=' . $id . '" alt="Bukti bayaran ' . fe($r['sale_no']) . '" loading="lazy"></a>' : '';
+        $img = $has ? '<a class="fm-bank-thumb" href="pos.php?receipt=' . $id . '" target="_blank" rel="noopener" data-fm-bank="fm-bk-s' . $id . '" title="Lihat bukti bayaran"><img src="pos.php?receipt=' . $id . '" alt="Bukti bayaran ' . fe($r['sale_no']) . '" loading="lazy"></a>' : '';
         $up = '<form method="post" action="pos.php" enctype="multipart/form-data" class="fm-bank-form"><input type="hidden" name="do" value="bank_receipt"><input type="hidden" name="id" value="' . $id . '">'
             . '<input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="back_date" value="' . fe($date) . '">'
             . ($branch > 0 ? '<input type="hidden" name="back_branch" value="' . $branch . '">' : '') . ($q !== '' ? '<input type="hidden" name="back_q" value="' . fe($q) . '">' : '') . ($page > 1 ? '<input type="hidden" name="back_pg" value="' . $page . '">' : '')

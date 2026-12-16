@@ -850,6 +850,9 @@ final class FmRepairPages
             if (isset($data['pparts'])) {
                 $dialogs .= self::partsDialog($r, $data['pparts'][$id] ?? [], $showCost, !empty($data['canRefundPart']), $csrf, $view, $date, $f);
             }
+            if ((string) ($r['bank_receipt'] ?? '') !== '' && (int) ($r['noncash_n'] ?? 0) > 0) {
+                $dialogs .= self::bankDialog('fm-bk-r' . $id, 'Bukti bayaran ' . (string) $r['ticket_no'], 'repair.php?receipt=' . $id);
+            }
             if (isset($data['edit'][$id])) {
                 $dialogs .= self::editDialog($r, $data['edit'][$id], $view, $date);
             }
@@ -865,6 +868,13 @@ final class FmRepairPages
         $pages = (int) $data['pages'];
         $url = static fn (int $n): string => 'repair.php?' . http_build_query($keep + ['pg' => $n]);
         return $h . self::roundPager($page, $pages, (int) $data['total'], 'invois', $url);
+    }
+
+    /** V2.100 Pop-up gambar bukti bayaran di halaman sama (gambar dimuat bila dibuka; tanpa JS thumbnail kekal pautan ke gambar). */
+    public static function bankDialog(string $dlgId, string $title, string $src): string
+    {
+        return '<dialog class="fm-modal fm-rc-modal fm-bank-modal" id="' . fe($dlgId) . '" aria-label="' . fe($title) . '"><div class="fm-section-head"><h3>' . fe($title) . '</h3><button type="button" class="ghost" data-fm-close>Tutup</button></div>'
+            . '<img class="fm-rc-img" data-src="' . fe($src) . '" alt="' . fe($title) . '"></dialog>';
     }
 
     /** V2.94 Lajur Bank Receipt (invois dibayar): butang muat naik + gambar kecil, hanya untuk tiket yang ada bayaran bukan tunai. */
@@ -884,7 +894,7 @@ final class FmRepairPages
         if ((int) ($f['page'] ?? 1) > 1) {
             $keep .= '<input type="hidden" name="back_pg" value="' . (int) $f['page'] . '">';
         }
-        $img = $has ? '<a class="fm-bank-thumb" href="repair.php?receipt=' . $id . '" target="_blank" rel="noopener" title="Lihat bukti bayaran"><img src="repair.php?receipt=' . $id . '" alt="Bukti bayaran ' . fe($r['ticket_no']) . '" loading="lazy"></a>' : '';
+        $img = $has ? '<a class="fm-bank-thumb" href="repair.php?receipt=' . $id . '" target="_blank" rel="noopener" data-fm-bank="fm-bk-r' . $id . '" title="Lihat bukti bayaran"><img src="repair.php?receipt=' . $id . '" alt="Bukti bayaran ' . fe($r['ticket_no']) . '" loading="lazy"></a>' : '';
         $up = '<form method="post" action="repair.php" enctype="multipart/form-data" class="fm-bank-form"><input type="hidden" name="do" value="bank_receipt"><input type="hidden" name="id" value="' . $id . '">'
             . '<input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="back_view" value="' . fe($view) . '"><input type="hidden" name="back_d" value="' . fe($date) . '">' . $keep
             . '<label class="fm-bank-up" title="' . ($has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran') . '"><span class="fm-bank-ico" aria-hidden="true">&#8679;</span><span class="fm-sr">' . ($has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran') . '</span>'
