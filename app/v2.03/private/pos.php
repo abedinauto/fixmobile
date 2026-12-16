@@ -711,7 +711,7 @@ final class FmPosPages
             $h .= '<tr><td><a href="pos.php?id=' . (int) $r['id'] . '">' . fe($r['sale_no']) . '</a>' . ($r['status'] === 'refunded' ? ' <span class="fm-pill fm-bad">Refund</span>' : ((int) ($r['refunded_sen'] ?? 0) > 0 ? ' <span class="fm-pill fm-bad">Refund ' . self::m((int) $r['refunded_sen']) . '</span>' : '')) . '</td><td>' . fe(substr((string) $r['created_at'], 11, 5)) . '</td>'
                 . '<td>' . fe($r['customer_name'] ?? '-') . '<br><span class="muted small">' . fe($r['customer_phone'] ?? '') . '</span></td><td>' . self::saleCodes($r) . '</td>'
                 . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
-                . '<td class="fm-sale-acts"><a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1">Lihat resit</a>'
+                . '<td class="fm-sale-acts"><a class="btn ghost fm-sale-ico" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1" title="Lihat resit" aria-label="Lihat resit">' . FmRepairPages::actionIcon('receipt') . '</a>'
                 . ($canRet && $r['status'] === 'paid' ? ' <a class="btn ghost" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '">Return</a>' : '') . '</td></tr>';
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
         }
@@ -737,9 +737,20 @@ final class FmPosPages
     /** Lajur Item: kod barcode sahaja; klik buka pop-up butiran/refund (tanpa JS = halaman jualan). */
     private static function saleCodes(array $r): string
     {
-        $codes = trim((string) ($r['item_names'] ?? ''));
-        $label = $codes === '' ? '-' : mb_strimwidth($codes, 0, 40, '…');
-        return '<a href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . fe($label) . '</a>';
+        // V2.89 setiap kod pada barisnya sendiri (satu di bawah yang lain).
+        $codes = [];
+        foreach ($r['items'] ?? [] as $it) {
+            $c = trim((string) ($it['code'] ?? ''));
+            if ($c !== '') {
+                $codes[] = fe($c);
+            }
+        }
+        if (!$codes) {
+            $raw = trim((string) ($r['item_names'] ?? ''));
+            $codes = $raw === '' ? [] : array_map('fe', array_map('trim', explode(',', $raw)));
+        }
+        $label = $codes ? implode('<br>', $codes) : '-';
+        return '<a class="fm-sale-codes" href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . $label . '</a>';
     }
 
     /** Pop-up butiran item (gaya sistem lama): setiap baris ada butang REFUND (unit yang masih boleh dipulangkan). @param array<string,mixed> $r */

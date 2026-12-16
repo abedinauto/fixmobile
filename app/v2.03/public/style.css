@@ -886,3 +886,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.87 Refund per item dalam pop-up jualan */
 .fm-sale-refund-form .fm-sale-refund{grid-template-columns:minmax(0,1fr) minmax(0,2fr);margin:4px 0 8px}.fm-sale-rfcell{white-space:nowrap;text-align:right}.fm-sale-rfcell input[type=number]{width:56px;min-height:30px;height:30px;padding:2px 6px;margin:0 6px 0 0;text-align:center}.fm-sale-rfcell .fm-refund-btn{padding:5px 12px;font-size:12px}.fm-sale-refund-all{margin-top:10px;text-align:right}.fm-sale-refund-all .fm-refund-btn{margin:0;padding:8px 14px}
 .fm-sale-modal .fm-refund-btn{background:#c52232;border-color:#e44b55;color:#fff;font-weight:800;width:auto}.fm-sale-modal .fm-refund-btn:hover{background:#a71927}
+.fm-sale-codes{display:inline-block;line-height:1.6}
+.fm-sale-acts a.fm-sale-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;vertical-align:middle}
