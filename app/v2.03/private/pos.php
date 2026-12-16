@@ -737,9 +737,20 @@ final class FmPosPages
     /** Lajur Item: kod barcode sahaja; klik buka pop-up butiran/refund (tanpa JS = halaman jualan). */
     private static function saleCodes(array $r): string
     {
-        $codes = trim((string) ($r['item_names'] ?? ''));
-        $label = $codes === '' ? '-' : mb_strimwidth($codes, 0, 40, '…');
-        return '<a href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . fe($label) . '</a>';
+        // V2.89 setiap kod pada barisnya sendiri (satu di bawah yang lain).
+        $codes = [];
+        foreach ($r['items'] ?? [] as $it) {
+            $c = trim((string) ($it['code'] ?? ''));
+            if ($c !== '') {
+                $codes[] = fe($c);
+            }
+        }
+        if (!$codes) {
+            $raw = trim((string) ($r['item_names'] ?? ''));
+            $codes = $raw === '' ? [] : array_map('fe', array_map('trim', explode(',', $raw)));
+        }
+        $label = $codes ? implode('<br>', $codes) : '-';
+        return '<a class="fm-sale-codes" href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . $label . '</a>';
     }
 
     /** Pop-up butiran item (gaya sistem lama): setiap baris ada butang REFUND (unit yang masih boleh dipulangkan). @param array<string,mixed> $r */
