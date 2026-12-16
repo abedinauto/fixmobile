@@ -110,7 +110,9 @@ final class FmRepairPages
             $h .= '<a class="fm-shortcut fm-sc-print" href="' . fe($url . '&print=' . $kind) . '" title="Cetak ' . fe($label) . '" aria-label="Cetak ' . fe($label) . '">' . self::actionIcon($kind) . '</a>';
         }
         if (fm_can($user, 'payment.create')) {
-            $h .= $parts > 0 && !in_array($r['status'], FmRepair::FINAL, true)
+            if (!empty($r['fully_paid'])) {
+                $h .= '<button type="button" class="fm-shortcut fm-sc-pay" disabled title="Sudah dibayar penuh" aria-label="Payment: sudah dibayar penuh">' . self::actionIcon('payment') . '</button>';
+            } else $h .= $parts > 0 && !in_array($r['status'], FmRepair::FINAL, true)
                 ? '<a class="fm-shortcut fm-sc-pay" href="' . fe($url . '&pay=1') . '" title="Payment" aria-label="Payment">' . self::actionIcon('payment') . '</a>'
                 : '<button type="button" class="fm-shortcut fm-sc-pay" disabled title="Tambah alat ganti dahulu" aria-label="Payment: tambah alat ganti dahulu">' . self::actionIcon('payment') . '</button>';
         }
