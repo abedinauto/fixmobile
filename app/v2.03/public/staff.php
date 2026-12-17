@@ -76,8 +76,8 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
 /** V2.119 Paparan point tech sebulan ikut hari (kad harian) bersama jualan Opay. */
 function st_pointmonth(array $p, string $ym, array $days, string $level): string {
     $name = (string) ($p['full_name'] ?? $p['username']);
-    $tp = 0; $tr = 0; $td = 0; $to = 0;
-    foreach ($days as $d) { $tp += $d['pts']; $tr += $d['rm']; $td += $d['done']; $to += $d['opay_sen']; }
+    $tp = 0; $tr = 0.0; $td = 0; $to = 0;
+    foreach ($days as $d) { $tp += $d['pts']; $tr += $d['rm'] + $d['acc_rm'] + $d['hydro_rm']; $td += $d['done']; $to += $d['opay_sen']; }
     $mq = static fn (string $m): string => 'staff.php?' . http_build_query(['view' => 'pointdetail', 'u' => (string) $p['username'], 'm' => $m]);
     $prev = date('Y-m', strtotime($ym . '-01 -1 month')); $next = date('Y-m', strtotime($ym . '-01 +1 month'));
     $rm = static fn (int $sen): string => 'RM ' . number_format($sen / 100, 2);
@@ -86,7 +86,7 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
         . '<a class="btn ghost" href="staff.php?u=' . rawurlencode((string) $p['username']) . '">Buka profil</a></div>'
         . '<div class="fm-staff-month"><a class="fm-pg-i" href="' . fe($mq($prev)) . '" aria-label="Bulan sebelum">&laquo;</a><strong>' . fe(date('m/Y', strtotime($ym . '-01'))) . '</strong>'
         . ($ym < date('Y-m') ? '<a class="fm-pg-i" href="' . fe($mq($next)) . '" aria-label="Bulan seterusnya">&raquo;</a>' : '<span class="fm-pg-i fm-off">&raquo;</span>') . '</div>'
-        . '<div class="fm-pm-kpi"><div class="fm-mini"><span>Point bulan ini</span><b>' . $tp . '</b></div><div class="fm-mini"><span>Komisen</span><b>RM ' . number_format($tr, 2) . '</b></div><div class="fm-mini"><span>Tiket siap</span><b>' . $td . '</b></div><div class="fm-mini"><span>Jualan Opay</span><b>' . fe($rm($to)) . '</b></div></div>';
+        . '<div class="fm-pm-kpi"><div class="fm-mini"><span>Point bulan ini</span><b>' . $tp . '</b></div><div class="fm-mini"><span>Komisen (servis + Opay)</span><b>RM ' . number_format($tr, 2) . '</b></div><div class="fm-mini"><span>Tiket siap</span><b>' . $td . '</b></div><div class="fm-mini"><span>Jualan Opay</span><b>' . fe($rm($to)) . '</b></div></div>';
     if (!$days) return $h . '<p class="muted">Tiada tiket diambil atau jualan Opay bulan ini.</p>';
     $wd = ['Aha', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'];
     foreach ($days as $d) {
@@ -96,7 +96,8 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
         $h .= '<article class="fm-pm-day"><div class="fm-pm-date"><b>' . date('j', $ts) . '</b><span class="muted small">' . fe(date('M', $ts) . ' · ' . $wd[(int) date('w', $ts)]) . '</span></div>'
             . '<div><span class="muted small">TEKNIKAL</span><div><span class="fm-pill">' . $d['pts'] . ' point</span> <b class="fm-pm-rm">RM ' . number_format($d['rm'], 2) . '</b></div>'
             . '<p class="muted small">' . $d['done'] . ' tiket siap' . ($d['neg'] > 0 ? ' · ' . $d['neg'] . ' refund' : '') . '</p>' . ($tk !== '' ? '<ul class="fm-pm-list">' . $tk . '</ul>' : '') . '</div>'
-            . '<div><span class="muted small">OPAY</span><div class="fm-pm-opay">' . ($d['opay_n'] > 0 ? fe($rm($d['opay_sen'])) : '—') . '</div><p class="muted small">' . $d['opay_n'] . ' jualan</p></div></article>';
+            . '<div><span class="muted small">OPAY</span><div class="fm-pm-opay">' . ($d['opay_n'] > 0 ? fe($rm($d['opay_sen'])) : '—') . '</div><p class="muted small">' . $d['opay_n'] . ' jualan</p>'
+            . '<p class="small">Aksesori: <b>' . $d['acc_pts'] . ' pt</b> · RM ' . number_format($d['acc_rm'], 2) . '</p><p class="small">Hydrogel: <b>' . $d['hydro_pcs'] . ' pcs</b> · RM ' . number_format($d['hydro_rm'], 2) . '</p></div></article>';
     }
     return $h;
 }
