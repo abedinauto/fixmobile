@@ -200,8 +200,10 @@ function fm_settings_page(array $u): string {
             if ($act === 'pointreset') { try { FmStaffPoints::resetRules($db); } catch (Throwable $ex) { error_log('Fix Mobile point rules reset failed'); $err = 'Gagal menetap semula.'; } }
             else {
                 $v = FmStaffPoints::validate(array_map(static fn ($x) => is_string($x) ? $x : '', $_POST));
+                $cu = FmStaffPoints::validateCustom($_POST);
                 if (!$v['ok']) $err = $v['error'];
-                else { try { FmStaffPoints::saveRules($db, $v['values']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+                elseif (!$cu['ok']) $err = $cu['error'];
+                else { try { FmStaffPoints::saveRules($db, $v['values']); FmStaffPoints::saveCustom($db, $cu['list']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
             }
         } else $err = 'Permintaan tidak sah.';
         if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : 'branch')), true, 303); exit; }
@@ -242,6 +244,13 @@ function fm_point_rules_section(): string {
     $h .= '<fieldset class="fm-sc"><legend>Point special case</legend><p class="muted small">Jualan RM (alat + upah). Jika nama kerosakan/pakej sepadan, point ini dipakai menggantikan formula biasa. Jualan di bawah &quot;min&quot; = 0 point.</p>';
     foreach (FmStaffPoints::SPECIAL as $k => [$label]) {
         $h .= '<div class="fm-sc-row"><b>' . e($label) . '</b><span>&ge; RM' . $in($k, 'thr', $label, $R) . ' &rarr; ' . $in($k, 'hi', $label, $R) . ' pt</span><span class="muted">bawah &rarr; ' . $in($k, 'lo', $label, $R) . ' pt</span><span class="muted">min RM' . $in($k, 'min', $label, $R) . '</span></div>';
+    }
+    $cinp = static fn (string $n, string $v, string $cls = ''): string => '<input name="cu_' . $n . '[]"' . ($cls !== '' ? ' class="' . $cls . '"' : ' inputmode="numeric" maxlength="6"') . ' value="' . e($v) . '">';
+    $rows = FmStaffPoints::customList(db());
+    $rows[] = ['label' => '', 'kw' => [], 'min' => 0, 'thr' => 0, 'hi' => 0, 'lo' => 0];
+    $h .= '<p class="fm-sc-new muted small">Special case baru: isi nama dan kata kunci (dipadankan dengan nama kerosakan/pakej, dipisah koma). Kosongkan nama untuk membuang. Simpan untuk menambah baris kosong seterusnya.</p>';
+    foreach ($rows as $c) {
+        $h .= '<div class="fm-sc-row fm-sc-custom"><span>' . $cinp('label', (string) $c['label'], 'fm-sc-name') . '</span><span class="muted">kata kunci ' . $cinp('kw', implode(',', (array) $c['kw']), 'fm-sc-kw') . '</span><span>&ge; RM' . $cinp('thr', (string) $c['thr']) . ' &rarr; ' . $cinp('hi', (string) $c['hi']) . ' pt</span><span class="muted">bawah &rarr; ' . $cinp('lo', (string) $c['lo']) . ' pt</span><span class="muted">min RM' . $cinp('min', (string) $c['min']) . '</span></div>';
     }
     $h .= '</fieldset>';
     $h .= '<fieldset><legend>Tolak point bila refund (RM)</legend>' . $f('ref1_max', 'Refund hingga (RM)') . $f('ref1', 'Tolak point') . $f('ref2_max', 'Refund hingga (RM) tahap 2') . $f('ref2', 'Tolak point tahap 2') . $f('ref3_max', 'Refund hingga (RM) tahap 3') . $f('ref3', 'Tolak point tahap 3') . $f('ref4', 'Tolak point bagi refund lebih besar') . '</fieldset>';

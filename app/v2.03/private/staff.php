@@ -895,6 +895,57 @@ final class FmStaffPoints
         return self::DEFAULTS + self::scDefaults();
     }
 
+    /** Special case tambahan owner: senarai [label, kata kunci (koma), min, thr, hi, lo] dalam fm_v2_settings 'pr:custom' (JSON). */
+    public static function customList(?PDO $db): array
+    {
+        if ($db === null) {
+            return [];
+        }
+        try {
+            $st = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'pr:custom'");
+            $st->execute();
+            $j = json_decode((string) ($st->fetchColumn() ?: '[]'), true);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        return is_array($j) ? array_values(array_filter($j, 'is_array')) : [];
+    }
+
+    /** Sahkan baris special case baru dari borang (cu_label[] dll). Nama kosong = dibuang. @return array{ok:bool,list:list<array<string,mixed>>,error:string} */
+    public static function validateCustom(array $post): array
+    {
+        $out = [];
+        $labels = is_array($post['cu_label'] ?? null) ? $post['cu_label'] : [];
+        foreach ($labels as $i => $label) {
+            $label = trim((string) $label);
+            if ($label === '') {
+                continue;
+            }
+            $kw = array_values(array_filter(array_map(static fn ($w) => mb_strtolower(trim($w)), explode(',', (string) ($post['cu_kw'][$i] ?? '')))));
+            if (mb_strlen($label) > 60 || $kw === [] || mb_strlen(implode(',', $kw)) > 120) {
+                return ['ok' => false, 'list' => [], 'error' => 'Special case baru "' . mb_substr($label, 0, 30) . '": isi kata kunci (dipisah koma, maksimum 120 aksara).'];
+            }
+            $row = ['label' => $label, 'kw' => $kw];
+            foreach (['min', 'thr', 'hi', 'lo'] as $p) {
+                $v = trim((string) ($post['cu_' . $p][$i] ?? ''));
+                if (preg_match('/^\d{1,6}$/D', $v) !== 1) {
+                    return ['ok' => false, 'list' => [], 'error' => 'Special case baru "' . mb_substr($label, 0, 30) . '": nilai mesti nombor bulat.'];
+                }
+                $row[$p] = (int) $v;
+            }
+            $out[] = $row;
+        }
+        if (count($out) > 30) {
+            return ['ok' => false, 'list' => [], 'error' => 'Maksimum 30 special case tambahan.'];
+        }
+        return ['ok' => true, 'list' => $out, 'error' => ''];
+    }
+
+    public static function saveCustom(PDO $db, array $list): void
+    {
+        $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['pr:custom', json_encode($list, JSON_UNESCAPED_UNICODE)]);
+    }
+
     /** @return array<string,int|string> nilai semasa = asal ditimpa tetapan owner. */
     public static function rules(?PDO $db = null): array
     {
@@ -910,6 +961,7 @@ final class FmStaffPoints
             } catch (\Throwable $e) {
                 // jadual tetapan belum ada: guna nilai asal
             }
+            $r['custom'] = self::customList($db);
         }
         return $r;
     }
@@ -968,6 +1020,13 @@ final class FmStaffPoints
         $has = static fn (string $k): bool => str_contains($t, $k);
         if ($sale < $R['mid_min']) {
             return 0;
+        }
+        foreach ((array) ($R['custom'] ?? []) as $c) {
+            foreach ((array) ($c['kw'] ?? []) as $w) {
+                if ($w !== '' && $has((string) $w)) {
+                    return $sale < (int) $c['min'] ? 0 : (int) ($sale >= (int) $c['thr'] ? $c['hi'] : $c['lo']);
+                }
+            }
         }
         foreach (self::SPECIAL as $k => [, $words]) {
             foreach ($words as $w) {

@@ -18,6 +18,10 @@ pp('Lift Upper Glass RM50 = 0, RM100 = 2, RM400 = 3', $tk(50, 'Lift Upper Glass'
 pp('IC RM299 = 2, RM300 = 5; iPad 399 = 2, 400 = 3; Change Body 399 = 2, 400 = 3', $tk(299, 'Big IC') === 2 && $tk(300, 'Integrated Circuit') === 5 && $tk(399, 'iPad') === 2 && $tk(400, 'iPad') === 3 && $tk(399, 'Change Body') === 2 && $tk(400, 'Change Body') === 3);
 pp('Sub IC RM19 = 0, RM20 = 1, RM500 = 1; Sub Glass = 1', $tk(19, 'Sub IC') === 0 && $tk(20, 'Sub IC') === 1 && $tk(500, 'Sub IC') === 1 && $tk(50, 'Sub Glass') === 1);
 pp('Upah Pasang 59 = 1, 60 = 2; Format 79 = 0, 80 = 2; Battery Health 249 = 0, 250 = 3', $tk(59, 'Upah Pasang') === 1 && $tk(60, 'Upah Pasang') === 2 && $tk(79, 'Format') === 0 && $tk(80, 'Forget Passcode') === 2 && $tk(249, 'Battery Health') === 0 && $tk(250, 'Battery Health') === 3);
+$cu = FmStaffPoints::validateCustom(['cu_label' => ['Tukar Mic', ''], 'cu_kw' => ['MIC, speaker', ''], 'cu_min' => ['0', ''], 'cu_thr' => ['80', ''], 'cu_hi' => ['2', ''], 'cu_lo' => ['1', '']]);
+$Rc = FmStaffPoints::defaults(); $Rc['custom'] = $cu['list'];
+pp('special case baru: sah, kosong dibuang, padan kata kunci', $cu['ok'] && count($cu['list']) === 1 && FmStaffPoints::ticket(79, 'Tukar Mic', 'x', $Rc) === 1 && FmStaffPoints::ticket(80, 'Speaker rosak', 'x', $Rc) === 2);
+pp('special case baru tanpa kata kunci ditolak', FmStaffPoints::validateCustom(['cu_label' => ['A'], 'cu_kw' => [''], 'cu_min' => ['0'], 'cu_thr' => ['0'], 'cu_hi' => ['0'], 'cu_lo' => ['0']])['ok'] === false);
 pp('RM250 biasa = 2, RM500 = 3', $tk(250, 'LCD') === 2 && $tk(500, 'LCD') === 3);
 pp('refund -1/-2/-5/-3', FmStaffPoints::refund(100) === -1 && FmStaffPoints::refund(250) === -2 && FmStaffPoints::refund(400) === -5 && FmStaffPoints::refund(700) === -3 && FmStaffPoints::refund(0) === 0);
 pp('waranti 30/70 = 1, 120 = 2, lain 0', FmStaffPoints::warranty(3000) === 1 && FmStaffPoints::warranty(7000) === 1 && FmStaffPoints::warranty(12000) === 2 && FmStaffPoints::warranty(5000) === 0);
