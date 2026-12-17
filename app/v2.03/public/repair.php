@@ -9,8 +9,8 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     $tabs = ['board' => ['repair.php', 'Tiket aktif'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.133.0-tiket-popup-padat"></head><body>
-<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : ($tab === 'paid' ? 'repair_paid' : ($tab === 'special' ? 'repair_special' : ($tab === 'partlog' ? 'repair_partlog' : 'repair'))), ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><?php if ($tab !== 'partlog' && $tab !== 'special'): ?><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.133.0-tiket-popup-padat"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.134.0-tiket-edit"></head><body>
+<?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : ($tab === 'paid' ? 'repair_paid' : ($tab === 'special' ? 'repair_special' : ($tab === 'partlog' ? 'repair_partlog' : 'repair'))), ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><?php if ($tab !== 'partlog' && $tab !== 'special'): ?><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.134.0-tiket-edit"></script></body></html><?php
     exit;
 }
 function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null, bool $focusPayment = false): never {
@@ -79,9 +79,9 @@ function repair_print(FmRepair $svc, array $r, string $kind): never {
     $id = (int) $r['id'];
     $d = ['summary' => $svc->summary($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id)];
     $label = FmRepairPages::PRINTS[$kind];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.133.0-tiket-popup-padat"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.134.0-tiket-edit"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
 <p class="fm-rec-bar"><a class="fm-back" href="repair.php?id=<?=$id?>">&larr; Kembali ke tiket</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small"><?=$kind === 'sticker' ? 'Label 50 x 25 mm.' : 'Kertas resit 80 mm.'?> Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.133.0-tiket-popup-padat"></script></body></html><?php
+<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.134.0-tiket-edit"></script></body></html><?php
     exit;
 }
 function post_str(string $k): string { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; }
@@ -165,7 +165,10 @@ try {
         }
         if ($do === 'owner_edit') {
             $res = $svc->ownerEdit($u, $id, post_str('section'), $input + ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : []]);
-            $back = 'repair.php?' . http_build_query(['view' => in_array(post_str('back_view'), ['paid', 'special'], true) ? post_str('back_view') : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
+            $bv = post_str('back_view');
+            $back = in_array($bv, ['board', 'mine', 'all'], true)
+                ? 'repair.php?' . http_build_query(['view' => $bv, 'saved' => $res['ok'] ? $id : 0])
+                : 'repair.php?' . http_build_query(['view' => in_array($bv, ['paid', 'special'], true) ? $bv : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
             if (!$res['ok']) { http_response_code(422); repair_page($u, 'Edit invois', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</div><p><a class="btn ghost" href="' . e($back) . '">Kembali ke senarai</a></p>', 'paid'); }
             redirect($back);
         }
@@ -270,10 +273,11 @@ try {
     if ($view === 'all') {
         $status = get_str('status', 20) ?: null;
         $q = get_str('q');
-        repair_page($u, 'Semua tiket', FmRepairPages::list($svc->list($u, $status, $q), $status, $q, $u, csrf()), 'all');
+        $allRows = $svc->list($u, $status, $q);
+        repair_page($u, 'Semua tiket', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::list($allRows, $status, $q, $u, csrf(), $svc->editBundles($u, array_map(static fn ($x) => (int) $x['id'], $allRows))), 'all');
     }
     $mine = $view === 'mine';
-    repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', FmRepairPages::board($u, $svc->board($u, $mine, get_str('q'), (int) get_str('branch', 6)), $mine, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $svc->branches($u)), $mine ? 'mine' : 'board');
+    repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, $mine, get_str('q'), (int) get_str('branch', 6)), $mine, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $svc->branches($u), static fn (array $ids): array => $svc->editBundles($u, $ids)), $mine ? 'mine' : 'board');
 } catch (FmForbidden $ex) {
     fail_page(403);
 } catch (Throwable $ex) {
