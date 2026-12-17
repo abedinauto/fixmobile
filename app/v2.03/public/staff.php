@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.141.0-edit-tarikh-bayar"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.143.0-point-opay-semua"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.136.0-opay-edit-a"></script></body></html><?php
     exit;
 }
@@ -105,12 +105,12 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
             . ($d['rp'] !== 0 ? '<p><span>Point return</span><i>' . $d['rp'] . ' pt</i></p>' : '')
             . '<p><span>Kom. servis</span><i>RM ' . number_format($d['rm'], 0) . '</i></p>'
             . '<b class="fm-pm-sec">OPAY</b>'
-            . '<p><span>Point aksesori</span><i>' . $d['acc_pts'] . ' pt</i></p><p><span>Kom. aksesori</span><i>RM ' . rtrim(rtrim(number_format($d['acc_rm'], 2), '0'), '.') . '</i></p>'
+            . '<p><span>Point Opay</span><i>' . $d['acc_pts'] . ' pt</i></p><p><span>Kom. Opay</span><i>RM ' . rtrim(rtrim(number_format($d['acc_rm'], 2), '0'), '.') . '</i></p>'
             . '<p><span>Hydrogel</span><i>' . $d['hydro_pcs'] . ' pcs</i></p><p><span>Kom. hydrogel</span><i>RM ' . $d['hydro_rm'] . '</i></p></div></article>';
     }
     $h .= '</div><div class="fm-pm-tot">'
         . '<article class="fm-pm-cell"><h4>Total Servis</h4><div class="fm-pm-body"><p><span>Point servis</span><i>' . $T['pts'] . ' pt</i></p><p><span>Jualan servis</span><i>' . fe($rm($T['sale'])) . '</i></p><p><span>Komisen servis</span><i>RM ' . number_format($T['rm'], 2) . '</i></p></div></article>'
-        . '<article class="fm-pm-cell"><h4>Total Opay</h4><div class="fm-pm-body"><p><span>Jualan Opay</span><i>' . fe($rm($T['opay'])) . '</i></p><p><span>Point aksesori</span><i>' . $T['acc'] . ' pt</i></p><p><span>Komisen aksesori</span><i>RM ' . number_format($T['acc_rm'], 2) . '</i></p><p><span>Hydrogel</span><i>' . $T['hg'] . ' pcs</i></p><p><span>Komisen hydrogel</span><i>RM ' . $T['hg_rm'] . '</i></p></div></article>'
+        . '<article class="fm-pm-cell"><h4>Total Opay</h4><div class="fm-pm-body"><p><span>Jualan Opay</span><i>' . fe($rm($T['opay'])) . '</i></p><p><span>Point Opay</span><i>' . $T['acc'] . ' pt</i></p><p><span>Komisen aksesori</span><i>RM ' . number_format($T['acc_rm'], 2) . '</i></p><p><span>Hydrogel</span><i>' . $T['hg'] . ' pcs</i></p><p><span>Komisen hydrogel</span><i>RM ' . $T['hg_rm'] . '</i></p></div></article>'
         . '<article class="fm-pm-cell"><h4>Total Return</h4><div class="fm-pm-body"><p><span>Point tambahan (refund)</span><i>' . $T['rp'] . ' pt</i></p></div></article></div>';
     return $h;
 }
@@ -165,10 +165,10 @@ function st_pointday(array $p, string $date, array $day, array $dd): string {
     $i = 0;
     foreach ($dd['opay'] as $o) {
         $i++;
-        $orows .= '<tr><td>' . $i . '</td><td>' . fe($o['no']) . '</td><td>' . fe($o['customer'] !== '' ? $o['customer'] : '–') . '</td><td>' . fe($o['item']) . ($o['qty'] > 1 ? ' ×' . $o['qty'] : '') . ($o['kind'] !== '' ? ' <span class="fm-pill">' . fe($o['kind']) . '</span>' : '') . '</td><td class="fm-pm-g">' . fe($rm($o['sen'])) . '</td><td>' . ($o['komisen'] > 0 ? 'RM ' . number_format($o['komisen'], 2) : '–') . '</td></tr>';
+        $orows .= '<tr><td>' . $i . '</td><td>' . fe($o['no']) . '</td><td>' . fe($o['customer'] !== '' ? $o['customer'] : '–') . '</td><td>' . fe($o['item']) . ($o['qty'] > 1 ? ' ×' . $o['qty'] : '') . ($o['kind'] !== '' ? ' <span class="fm-pill">' . fe($o['kind']) . '</span>' : '') . '</td><td class="fm-pm-g">' . fe($rm($o['sen'])) . '</td><td>' . ($o['pts'] > 0 ? $o['pts'] . ' pt' : '–') . '</td><td>' . ($o['komisen'] > 0 ? 'RM ' . number_format($o['komisen'], 2) : '–') . '</td></tr>';
     }
     $h .= '<section class="panel fm-card fm-pm-panel"><h3>Jualan Opay (' . count($dd['opay']) . ' item)</h3>' . ($orows !== ''
-        ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No</th><th>Invois</th><th>Pelanggan</th><th>Item</th><th>Jualan</th><th>Komisen</th></tr></thead><tbody>' . $orows . '</tbody></table></div>'
+        ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No</th><th>Invois</th><th>Pelanggan</th><th>Item</th><th>Jualan</th><th>Point</th><th>Komisen</th></tr></thead><tbody>' . $orows . '</tbody></table></div>'
           . '<p class="muted small">Aksesori ' . $d['acc_pts'] . ' pt · RM ' . number_format($d['acc_rm'], 2) . ' &nbsp;|&nbsp; Hydrogel ' . $d['hydro_pcs'] . ' pcs · RM ' . $d['hydro_rm'] . ' (RM1 bagi setiap RM10)</p>'
         : '<p class="muted">Tiada jualan Opay hari ini.</p>') . '</section>';
     return $h;
@@ -305,7 +305,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.141.0-edit-tarikh-bayar"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.143.0-point-opay-semua"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;

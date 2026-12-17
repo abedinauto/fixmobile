@@ -1128,7 +1128,7 @@ final class FmStaffPoints
             $out[$d]['opay_n'] = (int) $r['n'];
             $out[$d]['opay_sen'] = (int) $r['sen'];
         }
-        // Opay: aksesori = 1 point setiap unit dijual pada harga >= harga jual item (kurang = 0); komisen RM0.50/point.
+        // Opay: semua item selain hydrogel = 1 point setiap unit dijual pada harga >= harga paparan item (kurang = 0); komisen RM0.50/point.
         // Hydrogel (nama mengandungi "hydrogel") = RM1 bagi setiap RM10 jualan hari itu.
         $q = $db->prepare("SELECT DATE(s.created_at) AS d, si.qty, si.unit_price_sen, si.name, it.price_sen AS list_sen, it.category
             FROM fm_v2_sale_items si JOIN fm_v2_sales s ON s.id = si.sale_id LEFT JOIN fm_v2_parts p ON p.id = si.part_id LEFT JOIN fm_v2_items it ON it.id = p.item_id
@@ -1141,7 +1141,7 @@ final class FmStaffPoints
             if (stripos((string) $r['name'], 'hydrogel') !== false) {
                 $out[$d]['hydro_pcs'] += (int) $r['qty'];
                 $hydroSen[$d] = ($hydroSen[$d] ?? 0) + (int) $r['qty'] * (int) $r['unit_price_sen'];
-            } elseif ((string) ($r['category'] ?? '') === 'accessory' && (int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0)) {
+            } elseif ((int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0)) {
                 $out[$d]['acc_pts'] += (int) $r['qty'];
             }
         }
@@ -1200,9 +1200,9 @@ final class FmStaffPoints
         $opay = [];
         foreach ($q->fetchAll() as $r) {
             $hydro = stripos((string) $r['name'], 'hydrogel') !== false;
-            $acc = !$hydro && (string) ($r['category'] ?? '') === 'accessory' && (int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0);
+            $acc = !$hydro && (int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0);
             $opay[] = ['no' => (string) $r['sale_no'], 'customer' => (string) ($r['customer_name'] ?? ''), 'item' => (string) $r['name'], 'qty' => (int) $r['qty'],
-                'sen' => (int) $r['qty'] * (int) $r['unit_price_sen'], 'kind' => $hydro ? 'hydrogel' : ($acc ? 'aksesori' : ''), 'komisen' => $acc ? (int) $r['qty'] * 0.5 : ($hydro ? (int) $r['qty'] * (int) $r['unit_price_sen'] / 1000 : 0.0)];
+                'sen' => (int) $r['qty'] * (int) $r['unit_price_sen'], 'kind' => $hydro ? 'hydrogel' : ($acc ? 'point' : ''), 'pts' => $acc ? (int) $r['qty'] : 0, 'komisen' => $acc ? (int) $r['qty'] * 0.5 : ($hydro ? (int) $r['qty'] * (int) $r['unit_price_sen'] / 1000 : 0.0)];
         }
         return ['tickets' => $tickets, 'total' => $total, 'pages' => $pages, 'page' => $page, 'opay' => $opay];
     }
