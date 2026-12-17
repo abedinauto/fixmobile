@@ -254,7 +254,6 @@ function fm_point_rules_section(): string {
     }
     $h .= '</fieldset>';
     $h .= '<fieldset><legend>Tolak point bila refund (RM)</legend>' . $f('ref1_max', 'Refund hingga (RM)') . $f('ref1', 'Tolak point') . $f('ref2_max', 'Refund hingga (RM) tahap 2') . $f('ref2', 'Tolak point tahap 2') . $f('ref3_max', 'Refund hingga (RM) tahap 3') . $f('ref3', 'Tolak point tahap 3') . $f('ref4', 'Tolak point bagi refund lebih besar') . '</fieldset>';
-    $h .= '<fieldset><legend>Waranti tambahan</legend>' . $f('war_a', 'Point waranti RM30 / RM70') . $f('war_b', 'Point waranti RM120') . '</fieldset>';
     $h .= '<fieldset><legend>Komisen harian Tahap 1</legend>' . $f('lama_free', 'Point wajib setiap hari (tiada komisen)') . '<label>Komisen RM bagi point ke-(wajib+1), +2 ... (dipisah koma, jumlah hari itu)<input name="lama_list" maxlength="130" required value="' . e((string) $R['lama_list']) . '"></label>' . $f('lama_step', 'Selepas senarai: tambah RM setiap point') . '</fieldset>';
     $h .= '<fieldset><legend>Komisen harian Tahap 2</legend>' . $f('baru_free', 'Point wajib setiap hari (tiada komisen)') . $f('baru_step', 'RM bagi setiap point selepas wajib') . '</fieldset>';
     $h .= '<button type="submit">Simpan point &amp; komisen</button></form>'
