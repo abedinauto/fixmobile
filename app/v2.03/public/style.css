@@ -942,3 +942,10 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.106 kad Point staf: point bulanan */
 .fm-staff-pts{font-size:28px;font-weight:800;color:#facc15;margin:10px 0 0;line-height:1}.fm-staff-pts small{font-size:12px;font-weight:600;color:#9a9aa0}.fm-staff-pts.is-neg{color:#ff6b6b}
 .fm-staff-month{display:flex;align-items:center;gap:8px;margin:12px 0 0}.fm-staff-month .fm-pg-i{min-width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#131315;border:1px solid #2a2a2e;color:#a8a8ad;text-decoration:none}.fm-staff-month .fm-off{opacity:.4}
+/* V2.107 hover kad staf: cahaya ikut kursor + sempadan menyala + naik sedikit (hormati prefers-reduced-motion) */
+.fm-staff-card{--mx:50%;--my:0%;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.fm-staff-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .18s ease;background:radial-gradient(260px circle at var(--mx) var(--my),rgba(250,204,21,.22),transparent 65%)}
+.fm-staff-card>*{position:relative}
+.fm-staff-card:hover,.fm-staff-card:focus-within{transform:translateY(-3px);border-color:rgba(250,204,21,.7);box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 1px rgba(250,204,21,.25)}
+.fm-staff-card:hover::before,.fm-staff-card:focus-within::before{opacity:1}
+@media(prefers-reduced-motion:reduce){.fm-staff-card,.fm-staff-card::before{transition:none}.fm-staff-card:hover{transform:none}}
