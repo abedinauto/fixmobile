@@ -420,7 +420,7 @@
   var btns = document.querySelectorAll('[data-fm-dlg]');
   for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', function (e) {
     var id = e.currentTarget.getAttribute('data-fm-dlg') || '';
-    if (!/^fm-(rq|tk|tp)-\d+$/.test(id)) return;
+    if (!/^fm-(rq|tk|tp|se)-\d+$/.test(id)) return;
     var d = document.getElementById(id);
     if (!d || typeof d.showModal !== 'function') return;
     if (e.currentTarget.tagName === 'A') e.preventDefault();

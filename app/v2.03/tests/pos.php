@@ -152,11 +152,11 @@ while (count($manyRows) < 25) { $manyRows[] = $manyRows[0]; }
 $many['rows'] = $manyRows;
 $p1 = FmPosPages::sales($adm, $many, date('Y-m-d'), 0, '', [], 'tok', 1);
 $p3 = FmPosPages::sales($adm, $many, date('Y-m-d'), 0, '', [], 'tok', 3);
-check('senarai jualan: 10 baris halaman 1, pager ada', substr_count($p1, '<tr><td><a href="pos.php?id=') === 10 && str_contains($p1, 'fm-pager-round') && str_contains($p1, 'pg=2'));
+check('senarai jualan: 10 baris halaman 1, pager ada', preg_match_all('/<tr(?: class="is-refund")?><td><a href="pos\.php\?id=/', $p1) === 10 && str_contains($p1, 'fm-pager-round') && str_contains($p1, 'pg=2'));
 $twoRow = $many['rows'][0]; $twoRow['items'] = [['code' => 'AAA1', 'id' => 1, 'name' => 'x', 'qty' => 1, 'unit_price_sen' => 100, 'warranty_days' => 0, 'warranty_extra_days' => 0, 'warranty_extra_sen' => 0], ['code' => 'BBB2', 'id' => 2, 'name' => 'y', 'qty' => 1, 'unit_price_sen' => 100, 'warranty_days' => 0, 'warranty_extra_days' => 0, 'warranty_extra_sen' => 0]];
 $tr = FmPosPages::sales($adm, ['rows' => [$twoRow]] + $many, date('Y-m-d'), 0, '', [], 'tok', 1);
 check('senarai jualan: kod item satu di bawah yang lain', str_contains($tr, 'AAA1<br>BBB2') && !str_contains($tr, 'AAA1, BBB2'));
-check('senarai jualan: halaman 3 = 5 baris (25 jumlah)', substr_count($p3, '<tr><td><a href="pos.php?id=') === 5);
+check('senarai jualan: halaman 3 = 5 baris (25 jumlah)', preg_match_all('/<tr(?: class="is-refund")?><td><a href="pos\.php\?id=/', $p3) === 5);
 $dd = $pos->day($adm, date('Y-m-d'), 0, '');
 $withItems = array_values(array_filter($dd['rows'], static fn (array $r): bool => !empty($r['items'])));
 check('senarai jualan: baris ada butiran item untuk pop-up', count($withItems) > 0 && isset($withItems[0]['items'][0]['code'], $withItems[0]['items'][0]['name']));
@@ -196,6 +196,9 @@ $db->prepare('UPDATE fm_v2_sales SET bank_receipt = ? WHERE id = ?')->execute([$
 $bh2 = FmPosPages::sales($adm, $pos->day($adm, date('Y-m-d'), 0, ''), date('Y-m-d'), 0, '', [], 'tok', 1);
 check('Bank Receipt jualan: gambar buka dalam pop-up di halaman sama', str_contains($bh2, 'data-fm-bank="fm-bk-s' . (int) $sbc['id'] . '"') && str_contains($bh2, 'id="fm-bk-s' . (int) $sbc['id'] . '"') && str_contains($bh2, 'data-src="pos.php?receipt=' . (int) $sbc['id'] . '"'));
 check('Bank Receipt jualan: gambar kecil dipapar', str_contains($rowBy($bh2, $noOf((int) $sbc['id'])), 'pos.php?receipt=' . (int) $sbc['id']));
+$eo = $pos->ownerEdit($owner, (int) $sbc['id'], ['customer_name' => 'ZZ Ali', 'customer_phone' => '0123456789', 'note' => 'nota', 'reason' => 'salah nama', 'method' => 'cash']);
+check('owner edit jualan: pelanggan + kaedah disimpan, jejak pada nota', $eo['ok'] && (string) $db->query('SELECT customer_name FROM fm_v2_sales WHERE id = ' . (int) $sbc['id'])->fetchColumn() === 'ZZ Ali' && str_contains((string) $db->query('SELECT note FROM fm_v2_sales WHERE id = ' . (int) $sbc['id'])->fetchColumn(), 'Edit owner') && (string) $db->query("SELECT method FROM fm_v2_sale_payments WHERE sale_id = " . (int) $sbc['id'] . " AND type = 'payment'")->fetchColumn() === 'cash');
+check('owner edit jualan: admin ditolak, tanpa alasan ditolak', !$pos->ownerEdit($adm, (int) $sbc['id'], ['reason' => 'x'])['ok'] && !$pos->ownerEdit($owner, (int) $sbc['id'], ['customer_name' => 'Q'])['ok']);
 $bf = $pos->bankReceiptFile($adm, (int) $sbc['id']);
 check('Bank Receipt jualan: fail dibaca, bukan di public; staf cawangan lain tidak boleh (IDOR)', $bf !== null && $bf['mime'] === 'image/png' && !str_contains($bf['path'], '/public/') && $pos->bankReceiptFile($b, (int) $sbc['id']) === null && !$pos->setBankReceipt($b, (int) $sbc['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);
 @unlink($bdir . '/' . $bfn);

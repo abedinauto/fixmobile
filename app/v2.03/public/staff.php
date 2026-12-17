@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.128.0-opay-refund"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.128.0-opay-refund"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.129.1-opay-edit-part"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.129.1-opay-edit-part"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -147,7 +147,7 @@ function st_pointday(array $p, string $date, array $day, array $dd): string {
             $tc += $x['cost_sen'] * $x['qty']; $tp += $x['price_sen'] * $x['qty'];
             $pr .= '<tr><td>' . fe($x['name']) . '</td><td>' . $x['qty'] . '</td><td>' . fe($rm($x['cost_sen'])) . '</td><td>' . fe($rm($x['price_sen'])) . '</td></tr>';
         }
-        $dlg .= '<dialog class="fm-modal fm-rq-modal" id="fm-tp-' . $id . '" aria-label="Part ditukar ' . fe($t['no']) . '"><div class="fm-section-head"><h3>' . fe($t['model']) . ' · ' . fe($t['no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
+        $dlg .= '<dialog class="fm-modal fm-rq-modal fm-tp-modal" id="fm-tp-' . $id . '" aria-label="Part ditukar ' . fe($t['no']) . '"><div class="fm-section-head"><h3>' . fe($t['model']) . ' · ' . fe($t['no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
             . ($pr !== '' ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Part ditukar</th><th>Qty</th><th>Kos</th><th>Harga jual</th></tr></thead><tbody>' . $pr . '<tr><td><b>Jumlah</b></td><td></td><td><b>' . fe($rm($tc)) . '</b></td><td><b>' . fe($rm($tp)) . '</b></td></tr></tbody></table></div><p class="muted small">Harga jual = harga pada tiket ini. Kos = kos item dalam stor.</p>' : '<p class="muted">Tiada part ditukar pada tiket ini.</p>')
             . ($t['labour_sen'] > 0 ? '<p class="small">Upah: ' . fe($rm($t['labour_sen'])) . '</p>' : '') . '</dialog>';
     }
@@ -304,7 +304,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.128.0-opay-refund"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.129.1-opay-edit-part"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
