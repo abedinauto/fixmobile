@@ -1087,3 +1087,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-te-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-bottom:8px}.fm-te-modal label{display:grid;gap:3px;font-size:12px;color:#9a9aa2}.fm-te-modal input,.fm-te-modal select,.fm-te-modal textarea{padding:7px 9px;font-size:13px;width:100%;box-sizing:border-box}
 .fm-te-foot{display:flex;gap:10px;align-items:end;margin-top:10px}.fm-te-foot label{flex:1}.fm-te-foot button{width:auto;margin:0;padding:10px 22px}
 @media (max-width:640px){.fm-te-cols{grid-template-columns:1fr}.fm-te-grid{grid-template-columns:1fr}}
+/* V2.136 Edit jualan Opay: susunan A (3 lajur) */
+.fm-se-modal{width:min(640px,96vw)}.fm-se-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.fm-se-span2{grid-column:span 2}
+.fm-se-modal .fm-sale-edit{gap:8px}.fm-se-modal input,.fm-se-modal select{padding:7px 9px;font-size:13px}.fm-se-modal label{font-size:11px}
+.fm-se-foot{display:flex;gap:10px;align-items:end}.fm-se-foot label{flex:1}.fm-se-total{color:#facc15;white-space:nowrap;padding-bottom:9px}
+@media (max-width:550px){.fm-se-grid3{grid-template-columns:1fr}.fm-se-span2{grid-column:auto}}
