@@ -60,7 +60,7 @@ function old_staff_rows(string $sql): array
 
 function clean(?string $v): string { return trim(preg_replace('/\s+/u', ' ', (string) $v)); }
 
-function slug(string $s): string { $s = strtolower((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s)); return preg_replace('/[^a-z0-9]+/', '', $s); }
+function slug(string $s): string { return preg_replace('/[^a-z0-9]+/', '', mb_strtolower($s)); }
 
 if (defined('FM_IMPORT_TEST')) return; // dimuat untuk ujian sahaja
 
