@@ -48,6 +48,10 @@ try {
     pm('komisen harian 1 point = 0', $d[$k]['rm'] === 0);
     pm('aksesori: harga >= jual = 1 point/unit, kurang = 0', $d[$k]['acc_pts'] === 2 && abs($d[$k]['acc_rm'] - 1.0) < 0.001);
     pm('hydrogel: RM45 -> RM4, 3 pcs', $d[$k]['hydro_pcs'] === 3 && $d[$k]['hydro_rm'] === 4);
+    $dd = FmStaffPoints::dayDetail($db, $u, $k);
+    pm('butiran hari: 1 tiket dibayar + point', $dd['total'] === 1 && $dd['tickets'][0]['no'] === 'ZZPM1' && $dd['tickets'][0]['pt'] === 1);
+    pm('butiran hari: baris Opay (aksesori ada komisen, hydrogel ditanda)', count($dd['opay']) === 3 && $dd['opay'][0]['kind'] === 'aksesori' && abs($dd['opay'][0]['komisen'] - 1.0) < 0.001 && $dd['opay'][1]['kind'] === '' && $dd['opay'][2]['kind'] === 'hydrogel');
+    pm('butiran hari lain kosong', FmStaffPoints::dayDetail($db, $u, $ym . '-06')['total'] === 0);
     $db->exec("UPDATE fm_v2_repair_payments SET amount_sen = 4000 WHERE repair_id = $rid");
     pm('belum dibayar penuh = tiada point', (FmStaffPoints::days($db, $u, $ym)[$k]['done'] ?? 0) === 0);
     pm('bulan lain kosong', FmStaffPoints::days($db, $u, date('Y-m', strtotime('-3 month'))) === []);

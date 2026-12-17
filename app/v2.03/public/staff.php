@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.122.0-point-grid"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.122.0-point-grid"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.123.0-point-hari"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.123.0-point-hari"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -98,7 +98,8 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
         $key = sprintf('%s-%02d', $ym, $i);
         $d = ($days[$key] ?? []) + $zero;
         $on = $d['done'] > 0 || $d['neg'] > 0 || $d['opay_n'] > 0;
-        $h .= '<article class="fm-pm-cell' . ($on ? '' : ' is-empty') . '"><h4>Hari ' . $i . '</h4><div class="fm-pm-body">'
+        $dl = 'staff.php?' . http_build_query(['view' => 'pointday', 'u' => (string) $p['username'], 'd' => $key]);
+        $h .= '<article class="fm-pm-cell fm-pm-link' . ($on ? '' : ' is-empty') . '"><h4><a href="' . fe($dl) . '">Hari ' . $i . '</a></h4><div class="fm-pm-body">'
             . '<b class="fm-pm-sec">SERVIS</b>'
             . '<p><span>Point jualan</span><i>' . $d['sp'] . ' pt</i></p><p><span>Point waranti</span><i>' . $d['wp'] . ' pt</i></p>'
             . ($d['rp'] !== 0 ? '<p><span>Point return</span><i>' . $d['rp'] . ' pt</i></p>' : '')
@@ -111,6 +112,50 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
         . '<article class="fm-pm-cell"><h4>Total Opay</h4><div class="fm-pm-body"><p><span>Jualan Opay</span><i>' . fe($rm($T['opay'])) . '</i></p><p><span>Point aksesori</span><i>' . $T['acc'] . ' pt</i></p><p><span>Komisen aksesori</span><i>RM ' . number_format($T['acc_rm'], 2) . '</i></p><p><span>Hydrogel</span><i>' . $T['hg'] . ' pcs</i></p><p><span>Komisen hydrogel</span><i>RM ' . $T['hg_rm'] . '</i></p></div></article>'
         . '<article class="fm-pm-cell"><h4>Total Return</h4><div class="fm-pm-body"><p><span>Point tambahan (refund)</span><i>' . $T['rp'] . ' pt</i></p></div></article>'
         . '<article class="fm-pm-cell"><h4>Total Servis</h4><div class="fm-pm-body"><p><span>Point servis</span><i>' . $T['pts'] . ' pt</i></p><p><span>Jualan servis</span><i>' . fe($rm($T['sale'])) . '</i></p><p><span>Komisen servis</span><i>RM ' . number_format($T['rm'], 2) . '</i></p></div></article></div>';
+    return $h;
+}
+
+/** V2.123 Butiran satu hari: ringkasan + tiket dibayar + jualan Opay (layout B). */
+function st_pointday(array $p, string $date, array $day, array $dd): string {
+    $name = (string) ($p['full_name'] ?? $p['username']);
+    $ym = substr($date, 0, 7);
+    $q = static fn (string $d, int $pg = 1): string => 'staff.php?' . http_build_query(array_filter(['view' => 'pointday', 'u' => (string) $p['username'], 'd' => $d, 'pg' => $pg > 1 ? $pg : ''], static fn ($v) => $v !== ''));
+    $prev = date('Y-m-d', strtotime($date . ' -1 day')); $next = date('Y-m-d', strtotime($date . ' +1 day'));
+    $wd = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+    $rm = static fn (int $sen): string => 'RM ' . number_format($sen / 100, 2);
+    $z = ['pts' => 0, 'rm' => 0, 'sp' => 0, 'wp' => 0, 'rp' => 0, 'sale_sen' => 0, 'acc_pts' => 0, 'acc_rm' => 0.0, 'hydro_pcs' => 0, 'hydro_rm' => 0, 'opay_n' => 0, 'opay_sen' => 0, 'done' => 0];
+    $d = $day + $z;
+    $h = '<p><a class="fm-back" href="staff.php?view=pointdetail&amp;u=' . rawurlencode((string) $p['username']) . '&amp;m=' . fe($ym) . '">&larr; Point sebulan</a></p>'
+        . '<div class="fm-section-head"><div><h2>' . fe($name) . ' · ' . (int) date('j', strtotime($date)) . ' ' . fe(date('M Y', strtotime($date))) . ' <span class="muted small">' . fe($wd[(int) date('w', strtotime($date))]) . '</span></h2><p class="muted small">' . fe((string) ($p['branch_name'] ?? '')) . '</p></div>'
+        . '<div class="fm-pm-daynav"><a class="fm-pg-i" href="' . fe($q($prev)) . '" aria-label="Hari sebelum">&laquo;</a>'
+        . ($date < date('Y-m-d') ? '<a class="fm-pg-i" href="' . fe($q($next)) . '" aria-label="Hari seterusnya">&raquo;</a>' : '<span class="fm-pg-i fm-off">&raquo;</span>') . '</div></div>'
+        . '<div class="fm-pm-kpi"><div class="fm-mini"><span>Point servis</span><b>' . $d['pts'] . '</b></div><div class="fm-mini"><span>Komisen servis</span><b>RM ' . number_format($d['rm'], 2) . '</b></div><div class="fm-mini"><span>Jualan servis</span><b>' . fe($rm($d['sale_sen'])) . '</b></div>'
+        . '<div class="fm-mini"><span>Opay · komisen</span><b>RM ' . number_format($d['acc_rm'] + $d['hydro_rm'], 2) . '</b></div></div>';
+    $rows = '';
+    $n = ($dd['page'] - 1) * 10;
+    foreach ($dd['tickets'] as $t) {
+        $n++;
+        $rows .= '<tr><td>' . $n . '</td><td>' . fe($t['no']) . '</td><td>' . fe($t['customer']) . '</td><td>' . fe($t['issue']) . '</td><td>' . fe($t['model']) . '</td><td class="fm-pm-g">' . fe($rm($t['sale_sen'])) . '</td><td><span class="fm-pill">' . $t['pt'] . ' pt</span></td><td>' . $t['wpt'] . '</td></tr>';
+    }
+    $h .= '<section class="panel fm-card fm-pm-panel"><h3>Tiket dibayar (' . $dd['total'] . ')</h3>' . ($rows !== ''
+        ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No</th><th>Tiket</th><th>Pelanggan</th><th>Kerosakan</th><th>Model</th><th>Jualan</th><th>Point</th><th>Waranti</th></tr></thead><tbody>' . $rows . '</tbody></table></div>'
+        : '<p class="muted">Tiada tiket dibayar hari ini.</p>');
+    if ($dd['pages'] > 1) {
+        $h .= '<nav class="fm-pager" aria-label="Halaman">';
+        for ($i = 1; $i <= $dd['pages']; $i++) { $h .= '<a class="fm-pg-i' . ($i === $dd['page'] ? ' is-on' : '') . '" href="' . fe($q($date, $i)) . '">' . $i . '</a> '; }
+        $h .= '</nav>';
+    }
+    $h .= '</section>';
+    $orows = '';
+    $i = 0;
+    foreach ($dd['opay'] as $o) {
+        $i++;
+        $orows .= '<tr><td>' . $i . '</td><td>' . fe($o['no']) . '</td><td>' . fe($o['customer'] !== '' ? $o['customer'] : '–') . '</td><td>' . fe($o['item']) . ($o['qty'] > 1 ? ' ×' . $o['qty'] : '') . ($o['kind'] !== '' ? ' <span class="fm-pill">' . fe($o['kind']) . '</span>' : '') . '</td><td class="fm-pm-g">' . fe($rm($o['sen'])) . '</td><td>' . ($o['komisen'] > 0 ? 'RM ' . number_format($o['komisen'], 2) : '–') . '</td></tr>';
+    }
+    $h .= '<section class="panel fm-card fm-pm-panel"><h3>Jualan Opay (' . count($dd['opay']) . ' item)</h3>' . ($orows !== ''
+        ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No</th><th>Invois</th><th>Pelanggan</th><th>Item</th><th>Jualan</th><th>Komisen</th></tr></thead><tbody>' . $orows . '</tbody></table></div>'
+          . '<p class="muted small">Aksesori ' . $d['acc_pts'] . ' pt · RM ' . number_format($d['acc_rm'], 2) . ' &nbsp;|&nbsp; Hydrogel ' . $d['hydro_pcs'] . ' pcs · RM ' . $d['hydro_rm'] . ' (RM1 bagi setiap RM10)</p>'
+        : '<p class="muted">Tiada jualan Opay hari ini.</p>') . '</section>';
     return $h;
 }
 
@@ -245,7 +290,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.122.0-point-grid"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.123.0-point-hari"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -332,6 +377,15 @@ try {
     if (st_str($_GET, 'view', 20) === 'positions') st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), $notice, ''));
     if (isset($_GET['new']) && isset($_GET['kaunter'])) st_page($actor, 'Akaun kaunter', st_counter($branches, ['branch_id' => st_str($_GET, 'branch', 9)]));
     if (isset($_GET['new'])) st_page($actor, 'Staf baru', st_new($branches));
+    if (($actor['role'] ?? '') === 'owner' && st_str($_GET, 'view', 20) === 'pointday' && isset($_GET['u'])) {
+        $pp = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
+        if ($pp === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>', 'staff_point'); }
+        $dt = st_str($_GET, 'd', 10);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $dt) !== 1 || strtotime($dt) === false || date('Y-m-d', strtotime($dt)) !== $dt || $dt > date('Y-m-d')) $dt = date('Y-m-d');
+        $pg = ctype_digit(st_str($_GET, 'pg', 5)) ? max(1, (int) $_GET['pg']) : 1;
+        $dayRow = FmStaffPoints::days($pdo, (int) $pp['id'], substr($dt, 0, 7))[$dt] ?? [];
+        st_page($actor, 'Point ' . (string) ($pp['full_name'] ?? $pp['username']) . ' ' . $dt, st_pointday($pp, $dt, $dayRow, FmStaffPoints::dayDetail($pdo, (int) $pp['id'], $dt, $pg)), 'staff_point');
+    }
     if (($actor['role'] ?? '') === 'owner' && st_str($_GET, 'view', 20) === 'pointdetail' && isset($_GET['u'])) {
         $pp = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
         if ($pp === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>', 'staff_point'); }
