@@ -1050,3 +1050,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-staff-month .fm-pg-i,.fm-pm-daynav .fm-pg-i{min-width:38px;height:38px;font-size:24px}
 @media(max-width:1400px){.fm-pm-grid{grid-template-columns:repeat(6,1fr)}}@media(max-width:1000px){.fm-pm-grid{grid-template-columns:repeat(4,1fr)}}@media(max-width:700px){.fm-pm-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.fm-pm-grid{grid-template-columns:repeat(2,1fr)}}
 .fm-pm-body p span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* V2.125.1 senarai harian (butiran hari) lebih padat */
+.fm-pm-panel .fm-list th,.fm-pm-panel .fm-list td{padding:3px 7px;font-size:12px;line-height:1.2}
+.fm-pm-panel .fm-list td:nth-child(4),.fm-pm-panel .fm-list td:nth-child(5){max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-pm-panel h3{font-size:13px;margin:0 0 5px}.fm-pm-panel .fm-pill{padding:1px 7px;font-size:11px}.fm-pm-panel .fm-pager{margin-top:6px}
+.fm-pm-panel .fm-pg-i{min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:12px}
+.fm-pm-panel p.small{margin:4px 0 0}
