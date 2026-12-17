@@ -892,17 +892,19 @@ final class FmPosPages
         $todayKl = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
         $dayAt = static fn (int $off): string => date('Y-m-d', strtotime($dateOk . ' ' . ($off >= 0 ? '+' : '') . $off . ' day'));
         $navLink = static fn (string $d): string => 'pos.php?' . fe(http_build_query(array_filter(['view' => 'sales', 'date' => $d, 'branch' => $branch > 0 ? $branch : null, 'q' => $q !== '' ? $q : null], static fn ($v): bool => $v !== null)));
-        $h .= '<div class="fm-pl-nav"><a class="btn ghost" href="' . $navLink($dayAt(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Jualan Opay ' . fe(date('d/m/Y', strtotime($dateOk))) . '</h2>'
+        $nav = '<div class="fm-pl-nav"><a class="btn ghost" href="' . $navLink($dayAt(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Jualan Opay ' . fe(date('d/m/Y', strtotime($dateOk))) . '</h2>'
             . ($dateOk < $todayKl ? '<a class="btn ghost" href="' . $navLink($dayAt(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>';
         $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
-        $h .= '<div class="fm-mini-stats fm-inv-stats fm-stats-padat">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
+        $stats = '<div class="fm-mini-stats fm-inv-stats fm-stats-padat">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
         foreach ($day['by_method'] as $m => $sen) {
-            $h .= $card(FmPos::methodLabel((string) $m), self::m($sen));
+            $stats .= $card(FmPos::methodLabel((string) $m), self::m($sen));
         }
         if ($day['refund_sen'] > 0) {
-            $h .= $card('Refund', self::m($day['refund_sen']));
+            $stats .= $card('Refund', self::m($day['refund_sen']));
         }
-        $h .= '</div>';
+        $stats .= '</div>';
+        // V2.145 kad jumlah di atas penapis; navigasi hari di bawah penapis.
+        $h = $stats . $h . $nav;
         if (!$day['rows']) {
             return $h . '<p class="muted">Tiada jualan pada tarikh ini.</p>';
         }
