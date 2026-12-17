@@ -987,12 +987,12 @@ final class FmStaffPoints
         return ($rm === 30 || $rm === 70) ? (int) $R['war_a'] : ($rm === 120 ? (int) $R['war_b'] : 0);
     }
 
-    public const LEVELS = ['lama' => 'Tech 1', 'baru' => 'Tech baru'];
+    public const LEVELS = ['lama' => 'Tahap 1', 'baru' => 'Tahap 2'];
 
     /**
      * Komisen RM satu hari ikut jumlah point hari itu (jumlah terkumpul, bukan setiap point).
-     * Tech 1: 6 point pertama wajib; 7=RM7, 8=RM15, 9=RM24, 10=RM34, kemudian +RM10 setiap point (nilai boleh diubah di Tetapan).
-     * Tech baru: 7 point pertama wajib; 8=RM7, kemudian +RM7 setiap point.
+     * Tahap 1: 6 point pertama wajib; 7=RM7, 8=RM15, 9=RM24, 10=RM34, kemudian +RM10 setiap point (nilai boleh diubah di Tetapan).
+     * Tahap 2: 7 point pertama wajib; 8=RM7, kemudian +RM7 setiap point.
      */
     public static function commission(int $dayPts, string $level, ?array $R = null): int
     {
