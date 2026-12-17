@@ -1110,3 +1110,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pl-nav a.btn.ghost:hover,.fm-pl-nav a.btn.ghost:focus-visible{background:#26230f;color:#fde047}
 .fm-pl-nav .btn.ghost.fm-off{opacity:.3;pointer-events:none}
 @media (max-width:520px){.fm-pl-nav h2{padding:8px 12px;font-size:16px}.fm-pl-nav .btn.ghost{min-width:44px;padding:4px 10px}}
+/* V2.139.1 Anak panah: latar kuning, anak panah hitam (seperti Point staf). */
+.fm-pl-nav .btn.ghost{background:#facc15;color:#111}
+.fm-pl-nav a.btn.ghost:hover,.fm-pl-nav a.btn.ghost:focus-visible{background:#fde047;color:#000}
+.fm-pl-nav .btn.ghost.fm-off{background:#facc15;opacity:.3}
