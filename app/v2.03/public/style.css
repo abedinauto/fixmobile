@@ -972,3 +972,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pointrules form{margin:0}.fm-pointrules fieldset{border:1px solid #2a2a2e;border-radius:12px;margin:12px 0;padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
 .fm-pointrules legend{padding:0 6px;color:#facc15;font-weight:700;font-size:13px}.fm-pointrules label{font-size:12px;margin:0}.fm-pointrules input{width:100%;margin-top:3px}
 .fm-pointrules .fm-pr-reset{margin-top:10px}
+
+/* V2.112 kategori tech ditetapkan di profil staf; kad hanya papar */
+.fm-staff-lvl{margin:6px 0 0;font-size:11px;font-weight:700;color:#facc15;text-transform:uppercase;letter-spacing:.4px}
