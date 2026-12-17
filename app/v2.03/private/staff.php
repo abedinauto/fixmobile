@@ -853,80 +853,163 @@ final class FmStaffPoints
 {
     private const BONUS2 = ['lift upper glass', 'ipad', 'change body', 'big ic', 'change glass', 'small shorting'];
 
-    /** Point satu tiket Complete. $sale = RM (alat + upah), $text = kerosakan + pakej, $model = model peranti. */
-    public static function ticket(float $sale, string $text, string $model): int
+    /** Nilai asal formula (sistem lama + jadual komisen). Boleh diubah owner di Tetapan > Point & komisen (fm_v2_settings 'pr:<kunci>'). */
+    public const DEFAULTS = [
+        'mid_min' => 10, 't2_min' => 200, 't3_min' => 400, 'p1' => 1, 'p2' => 2, 'p3' => 3, 'subic' => 1,
+        'big' => 2, 'short' => 2, 'short_min' => 150, 'frp' => 1, 'frp_min' => 100, 'water' => 1, 'water_old_min' => 100, 'liftwater' => 1, 'liftwater_min' => 140,
+        'ref1_max' => 199, 'ref1' => 1, 'ref2_max' => 299, 'ref2' => 2, 'ref3_max' => 599, 'ref3' => 5, 'ref4' => 3,
+        'war_a' => 1, 'war_b' => 2,
+        'lama_free' => 6, 'lama_list' => '7,15,24,34', 'lama_step' => 10, 'baru_free' => 7, 'baru_step' => 7,
+    ];
+
+    /** @return array<string,int|string> nilai semasa = asal ditimpa tetapan owner. */
+    public static function rules(?PDO $db = null): array
     {
+        $r = self::DEFAULTS;
+        if ($db !== null) {
+            try {
+                foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'pr:%'")->fetchAll() as $x) {
+                    $k = substr((string) $x['name'], 3);
+                    if (array_key_exists($k, $r)) {
+                        $r[$k] = is_int(self::DEFAULTS[$k]) ? (int) $x['value'] : (string) $x['value'];
+                    }
+                }
+            } catch (\Throwable $e) {
+                // jadual tetapan belum ada: guna nilai asal
+            }
+        }
+        return $r;
+    }
+
+    /** Sahkan input borang Tetapan. @return array{ok:bool,values:array<string,int|string>,error:string} */
+    public static function validate(array $in): array
+    {
+        $out = [];
+        foreach (self::DEFAULTS as $k => $d) {
+            $v = isset($in[$k]) && is_string($in[$k]) ? trim($in[$k]) : '';
+            if (is_int($d)) {
+                if (preg_match('/^\d{1,6}$/D', $v) !== 1) {
+                    return ['ok' => false, 'values' => [], 'error' => 'Semak nilai "' . $k . '": nombor bulat 0 hingga 999999.'];
+                }
+                $out[$k] = (int) $v;
+            } else {
+                if (preg_match('/^\d{1,6}(,\d{1,6}){0,19}$/D', $v) !== 1) {
+                    return ['ok' => false, 'values' => [], 'error' => 'Senarai komisen: nombor dipisahkan koma, contoh 7,15,24,34.'];
+                }
+                $nums = array_map('intval', explode(',', $v));
+                $sorted = $nums;
+                sort($sorted);
+                if ($sorted !== $nums) {
+                    return ['ok' => false, 'values' => [], 'error' => 'Senarai komisen mesti menaik.'];
+                }
+                $out[$k] = implode(',', $nums);
+            }
+        }
+        if (!($out['mid_min'] < $out['t2_min'] && $out['t2_min'] < $out['t3_min'])) {
+            return ['ok' => false, 'values' => [], 'error' => 'Paras jualan mesti menaik: minimum < paras 2 < paras 3.'];
+        }
+        if (!($out['ref1_max'] < $out['ref2_max'] && $out['ref2_max'] < $out['ref3_max'])) {
+            return ['ok' => false, 'values' => [], 'error' => 'Paras refund mesti menaik.'];
+        }
+        return ['ok' => true, 'values' => $out, 'error' => ''];
+    }
+
+    public static function saveRules(PDO $db, array $values): void
+    {
+        $st = $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)');
+        foreach ($values as $k => $v) {
+            $st->execute(['pr:' . $k, (string) $v]);
+        }
+    }
+
+    public static function resetRules(PDO $db): void
+    {
+        $db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'pr:%'");
+    }
+
+    /** Point satu tiket Complete. $sale = RM (alat + upah), $text = kerosakan + pakej, $model = model peranti. */
+    public static function ticket(float $sale, string $text, string $model, ?array $R = null): int
+    {
+        $R ??= self::DEFAULTS;
         $t = mb_strtolower($text);
         $has = static fn (string $k): bool => str_contains($t, $k);
         $subIc = $has('sub ic');
-        if ($sale < 10) {
+        if ($sale < $R['mid_min']) {
             return 0;
         }
-        if ($sale >= 400) {
-            return $subIc ? 1 : 3;
+        if ($sale >= $R['t3_min']) {
+            return $subIc ? (int) $R['subic'] : (int) $R['p3'];
         }
-        if ($sale >= 200) {
-            return $subIc ? 1 : 2;
+        if ($sale >= $R['t2_min']) {
+            return $subIc ? (int) $R['subic'] : (int) $R['p2'];
         }
-        $p = 1;
         $extra = 0;
         if ($has('lift upper glass water damage')) {
-            $extra = $sale >= 140 ? 1 : 0;
+            $extra = $sale >= $R['liftwater_min'] ? (int) $R['liftwater'] : 0;
         } elseif ($has('lift upper glass') || $has('ipad') || $has('change body') || $has('big ic') || $has('change glass')) {
-            $extra = 2;
+            $extra = (int) $R['big'];
         } elseif ($has('small shorting')) {
-            $extra = $sale >= 150 ? 2 : 0;
+            $extra = $sale >= $R['short_min'] ? (int) $R['short'] : 0;
         } elseif ($has('frp')) {
-            $extra = $sale >= 100 ? 1 : 0;
+            $extra = $sale >= $R['frp_min'] ? (int) $R['frp'] : 0;
         } elseif ($has('water damage')) {
             $old = preg_match('/^(ip|iphone)\s*(5|6|7|8|x|se)/i', trim($model)) === 1;
-            $extra = (!$old || $sale >= 100) ? 1 : 0;
+            $extra = (!$old || $sale >= $R['water_old_min']) ? (int) $R['water'] : 0;
         }
-        return $p + $extra;
+        return (int) $R['p1'] + $extra;
     }
 
-    /** Tolak point untuk refund (jumlah jualan negatif, RM), seperti sistem lama. */
-    public static function refund(float $refundRm): int
+    /** Tolak point untuk refund (RM), ikut paras dalam tetapan. */
+    public static function refund(float $refundRm, ?array $R = null): int
     {
-        $s = -abs($refundRm);
-        if ($s <= -1 && $s >= -199) {
-            return -1;
+        $R ??= self::DEFAULTS;
+        $s = abs($refundRm);
+        if ($s < 1) {
+            return 0;
         }
-        if ($s <= -200 && $s >= -299) {
-            return -2;
+        if ($s <= $R['ref1_max']) {
+            return -(int) $R['ref1'];
         }
-        if ($s <= -300 && $s > -600) {
-            return -5;
+        if ($s <= $R['ref2_max']) {
+            return -(int) $R['ref2'];
         }
-        return $s <= -600 ? -3 : 0;
+        if ($s <= $R['ref3_max']) {
+            return -(int) $R['ref3'];
+        }
+        return -(int) $R['ref4'];
     }
 
-    /** Waranti tambahan RM30/70 = 1 point, RM120 = 2 point. */
-    public static function warranty(int $extraSen): int
+    /** Waranti tambahan RM30/70 = war_a point, RM120 = war_b point. */
+    public static function warranty(int $extraSen, ?array $R = null): int
     {
+        $R ??= self::DEFAULTS;
         $rm = intdiv($extraSen, 100);
-        return ($rm === 30 || $rm === 70) ? 1 : ($rm === 120 ? 2 : 0);
+        return ($rm === 30 || $rm === 70) ? (int) $R['war_a'] : ($rm === 120 ? (int) $R['war_b'] : 0);
     }
 
     public const LEVELS = ['lama' => 'Tech 1', 'baru' => 'Tech baru'];
 
     /**
      * Komisen RM satu hari ikut jumlah point hari itu (jumlah terkumpul, bukan setiap point).
-     * Tech 1: 6 point pertama wajib; 7=RM7, 8=RM15, 9=RM24, 10=RM34, kemudian +RM10 setiap point.
+     * Tech 1: 6 point pertama wajib; 7=RM7, 8=RM15, 9=RM24, 10=RM34, kemudian +RM10 setiap point (nilai boleh diubah di Tetapan).
      * Tech baru: 7 point pertama wajib; 8=RM7, kemudian +RM7 setiap point.
      */
-    public static function commission(int $dayPts, string $level): int
+    public static function commission(int $dayPts, string $level, ?array $R = null): int
     {
+        $R ??= self::DEFAULTS;
         if ($level === 'baru') {
-            return $dayPts >= 8 ? 7 * ($dayPts - 7) : 0;
+            $n = $dayPts - (int) $R['baru_free'];
+            return $n >= 1 ? $n * (int) $R['baru_step'] : 0;
         }
-        return match (true) {
-            $dayPts <= 6 => 0,
-            $dayPts === 7 => 7,
-            $dayPts === 8 => 15,
-            $dayPts === 9 => 24,
-            default => 34 + 10 * ($dayPts - 10),
-        };
+        $n = $dayPts - (int) $R['lama_free'];
+        if ($n < 1) {
+            return 0;
+        }
+        $list = array_map('intval', explode(',', (string) $R['lama_list']));
+        if ($n <= count($list)) {
+            return $list[$n - 1];
+        }
+        return (int) end($list) + (int) $R['lama_step'] * ($n - count($list));
     }
 
     /** @return array<int,string> user_id => 'baru' (selain itu 'lama'), disimpan dalam fm_v2_settings 'tech_level:<id>'. */
@@ -954,6 +1037,7 @@ final class FmStaffPoints
     {
         $start = $ym . '-01 00:00:00';
         $end = date('Y-m-d H:i:s', strtotime($start . ' +1 month'));
+        $R = self::rules($db);
         $out = [];
         $days = [];
         $q = $db->prepare("SELECT r.assigned_to, DATE(r.collected_at) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
@@ -964,7 +1048,7 @@ final class FmStaffPoints
         foreach ($q->fetchAll() as $r) {
             $u = (int) $r['assigned_to'];
             $out[$u] ??= ['pts' => 0, 'done' => 0, 'neg' => 0];
-            $pt = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model']) + self::warranty((int) $r['warranty_extra_sen']);
+            $pt = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R) + self::warranty((int) $r['warranty_extra_sen'], $R);
             $out[$u]['pts'] += $pt;
             $days[$u][(string) $r['d']] = ($days[$u][(string) $r['d']] ?? 0) + $pt;
             $out[$u]['done']++;
@@ -975,7 +1059,7 @@ final class FmStaffPoints
         foreach ($q->fetchAll() as $r) {
             $u = (int) $r['assigned_to'];
             $out[$u] ??= ['pts' => 0, 'done' => 0, 'neg' => 0];
-            $pt = self::refund(((int) $r['sen']) / 100);
+            $pt = self::refund(((int) $r['sen']) / 100, $R);
             $out[$u]['pts'] += $pt;
             $days[$u][(string) $r['d']] = ($days[$u][(string) $r['d']] ?? 0) + $pt;
             $out[$u]['neg']++;
@@ -984,7 +1068,7 @@ final class FmStaffPoints
         foreach ($out as $u => &$o) {
             $o['rm'] = 0;
             foreach ($days[$u] ?? [] as $dayPts) {
-                $o['rm'] += self::commission((int) $dayPts, $lv[$u] ?? 'lama');
+                $o['rm'] += self::commission((int) $dayPts, $lv[$u] ?? 'lama', $R);
             }
         }
         unset($o);

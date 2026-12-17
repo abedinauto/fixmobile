@@ -21,4 +21,21 @@ pp('komisen Tech 1: <=6 = 0; 7=7, 8=15, 9=24, 10=34, 11=44, 12=54, 13=64', FmSta
 pp('komisen Tech baru: <=7 = 0; 8=7, 9=14 ... 14=49, 15=56', FmStaffPoints::commission(7, 'baru') === 0 && FmStaffPoints::commission(8, 'baru') === 7 && FmStaffPoints::commission(9, 'baru') === 14 && FmStaffPoints::commission(14, 'baru') === 49 && FmStaffPoints::commission(15, 'baru') === 56);
 try { $db = db(); $r = FmStaffPoints::month($db, date('Y-m')); pp('query bulanan berjalan', is_array($r));
   FmStaffPoints::setLevel($db, 999999, 'baru'); $okL = (FmStaffPoints::levels($db)[999999] ?? '') === 'baru'; FmStaffPoints::setLevel($db, 999999, 'lama'); pp('kategori tech simpan/buang', $okL && !isset(FmStaffPoints::levels($db)[999999])); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; }
+pp('validate nilai asal lulus', FmStaffPoints::validate(array_map('strval', FmStaffPoints::DEFAULTS))['ok'] === true);
+$bad = array_map('strval', FmStaffPoints::DEFAULTS); $bad['t2_min'] = '5';
+pp('validate tolak paras tidak menaik', FmStaffPoints::validate($bad)['ok'] === false);
+$bad = array_map('strval', FmStaffPoints::DEFAULTS); $bad['lama_list'] = '9,7';
+pp('validate tolak senarai tidak menaik', FmStaffPoints::validate($bad)['ok'] === false);
+$bad = array_map('strval', FmStaffPoints::DEFAULTS); $bad['p1'] = '-1';
+pp('validate tolak nilai bukan nombor', FmStaffPoints::validate($bad)['ok'] === false);
+$mod = FmStaffPoints::DEFAULTS; $mod['p1'] = 4; $mod['lama_list'] = '10,20'; $mod['lama_step'] = 5; $mod['baru_step'] = 9;
+pp('nilai tetapan mengubah point', FmStaffPoints::ticket(50, 'Bateri', 'x', $mod) === 4 && FmStaffPoints::commission(9, 'lama', $mod) === 25 && FmStaffPoints::commission(9, 'baru', $mod) === 18);
+if (isset($db)) {
+    $v = FmStaffPoints::validate(array_map('strval', $mod));
+    FmStaffPoints::saveRules($db, $v['values']);
+    $R = FmStaffPoints::rules($db);
+    pp('simpan tetapan dibaca semula', $R['p1'] === 4 && $R['lama_list'] === '10,20');
+    FmStaffPoints::resetRules($db);
+    pp('tetap semula ke nilai asal', FmStaffPoints::rules($db) === FmStaffPoints::DEFAULTS);
+}
 exit($fail === 0 ? 0 : 1);
