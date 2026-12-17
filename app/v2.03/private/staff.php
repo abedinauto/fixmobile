@@ -1040,10 +1040,11 @@ final class FmStaffPoints
         $R = self::rules($db);
         $out = [];
         $days = [];
-        $q = $db->prepare("SELECT r.assigned_to, DATE(r.collected_at) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
+        $q = $db->prepare("SELECT r.assigned_to, DATE(pay.last_paid) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
                 COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen
             FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
-            WHERE r.status = 'collected' AND r.assigned_to IS NOT NULL AND r.collected_at >= ? AND r.collected_at < ?");
+            JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = r.id
+            WHERE r.status <> 'cancelled' AND pay.paid_sen > 0 AND pay.paid_sen >= COALESCE((SELECT SUM(rp2.qty * rp2.unit_price_sen) FROM fm_v2_repair_parts rp2 WHERE rp2.repair_id = r.id), 0) + r.labour_sen + r.warranty_extra_sen AND r.assigned_to IS NOT NULL AND pay.last_paid >= ? AND pay.last_paid < ?");
         $q->execute([$start, $end]);
         foreach ($q->fetchAll() as $r) {
             $u = (int) $r['assigned_to'];
@@ -1089,10 +1090,11 @@ final class FmStaffPoints
         $day = static function (array &$o, string $d): void {
             $o[$d] ??= ['d' => $d, 'pts' => 0, 'rm' => 0, 'done' => 0, 'neg' => 0, 'tickets' => [], 'opay_n' => 0, 'opay_sen' => 0, 'acc_pts' => 0, 'acc_rm' => 0.0, 'hydro_pcs' => 0, 'hydro_rm' => 0];
         };
-        $q = $db->prepare("SELECT r.ticket_no, DATE(r.collected_at) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
+        $q = $db->prepare("SELECT r.ticket_no, DATE(pay.last_paid) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
                 COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen
             FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
-            WHERE r.status = 'collected' AND r.assigned_to = ? AND r.collected_at >= ? AND r.collected_at < ? ORDER BY r.collected_at");
+            JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = r.id
+            WHERE r.status <> 'cancelled' AND pay.paid_sen > 0 AND pay.paid_sen >= COALESCE((SELECT SUM(rp2.qty * rp2.unit_price_sen) FROM fm_v2_repair_parts rp2 WHERE rp2.repair_id = r.id), 0) + r.labour_sen + r.warranty_extra_sen AND r.assigned_to = ? AND pay.last_paid >= ? AND pay.last_paid < ? ORDER BY pay.last_paid");
         $q->execute([$userId, $start, $end]);
         foreach ($q->fetchAll() as $r) {
             $d = (string) $r['d'];

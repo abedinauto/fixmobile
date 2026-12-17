@@ -53,7 +53,7 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
     $mq = static fn (string $m): string => 'staff.php?' . http_build_query(array_filter(['view' => 'point', 'm' => $m, 'q' => $f['q'], 'branch' => $f['branch'] > 0 ? $f['branch'] : '', 'position' => $f['position']], static fn ($v) => $v !== '' && $v !== null));
     $h .= '<div class="fm-staff-month"><a class="fm-pg-i" href="' . fe($mq($prev)) . '" aria-label="Bulan sebelum">&laquo;</a><strong>' . fe(date('m/Y', strtotime($ym . '-01'))) . '</strong>'
         . ($ym < date('Y-m') ? '<a class="fm-pg-i" href="' . fe($mq($next)) . '" aria-label="Bulan seterusnya">&raquo;</a>' : '<span class="fm-pg-i fm-off">&raquo;</span>')
-        . '<span class="muted small">Point ikut tiket Diambil bulan ini (formula sistem lama); komisen dikira setiap hari ikut jumlah point hari itu dan tahap tech.</span></div>';
+        . '<span class="muted small">Point ikut tiket Invois dibayar bulan ini (tarikh bayaran; formula sistem lama); komisen dikira setiap hari ikut jumlah point hari itu dan tahap tech.</span></div>';
     $levels = FmStaffPoints::levels($GLOBALS['pdo'] ?? db());
     $h .= '<div class="fm-staff-grid">';
     foreach ($rows as $r) {
