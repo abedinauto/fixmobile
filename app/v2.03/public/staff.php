@@ -26,6 +26,7 @@ function st_rm(?int $sen): string { return $sen === null ? '' : number_format($s
 function st_branch_opts(array $branches): array { $o = []; foreach ($branches as $b) $o[(string) $b['id']] = (string) $b['name']; return $o; }
 
 function st_list(array $rows, array $f, array $branches, string $notice, array $pos, bool $cards = false, array $points = [], string $ym = ''): string {
+    if ($cards) $rows = array_values(array_filter($rows, fn ($r) => (int) $r['active'] === 1)); // Point staf: staf aktif sahaja
     $active = count(array_filter($rows, fn ($r) => (int) $r['active'] === 1));
     $tech = count(array_filter($rows, fn ($r) => $r['position'] === 'technician'));
     $allPos = $GLOBALS['st_pos_all'];
