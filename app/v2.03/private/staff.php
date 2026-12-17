@@ -1202,7 +1202,7 @@ final class FmStaffPoints
             $hydro = stripos((string) $r['name'], 'hydrogel') !== false;
             $acc = !$hydro && (string) ($r['category'] ?? '') === 'accessory' && (int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0);
             $opay[] = ['no' => (string) $r['sale_no'], 'customer' => (string) ($r['customer_name'] ?? ''), 'item' => (string) $r['name'], 'qty' => (int) $r['qty'],
-                'sen' => (int) $r['qty'] * (int) $r['unit_price_sen'], 'kind' => $hydro ? 'hydrogel' : ($acc ? 'aksesori' : ''), 'komisen' => $acc ? (int) $r['qty'] * 0.5 : 0.0];
+                'sen' => (int) $r['qty'] * (int) $r['unit_price_sen'], 'kind' => $hydro ? 'hydrogel' : ($acc ? 'aksesori' : ''), 'komisen' => $acc ? (int) $r['qty'] * 0.5 : ($hydro ? (int) $r['qty'] * (int) $r['unit_price_sen'] / 1000 : 0.0)];
         }
         return ['tickets' => $tickets, 'total' => $total, 'pages' => $pages, 'page' => $page, 'opay' => $opay];
     }
