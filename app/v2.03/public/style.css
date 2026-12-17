@@ -1114,3 +1114,12 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pl-nav .btn.ghost{background:#facc15;color:#111}
 .fm-pl-nav a.btn.ghost:hover,.fm-pl-nav a.btn.ghost:focus-visible{background:#fde047;color:#000}
 .fm-pl-nav .btn.ghost.fm-off{background:#facc15;opacity:.3}
+/* V2.140 Sejarah Stok Masuk dan Minta Stok padat (komputer): baris satu garis, teks kecil sebaris. */
+@media (min-width:900px){
+.fm-hist-tbl td,.fm-tr-list td{padding-top:3px;padding-bottom:3px;vertical-align:middle;line-height:1.25}
+.fm-hist-tbl th,.fm-tr-list th{padding-top:6px;padding-bottom:6px}
+.fm-tr-list td .small,.fm-tr-list .fm-tno+.small{display:inline;margin-left:8px}
+.fm-tr-list td:nth-child(4) .small{display:block;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-hist-tbl .fm-inv-items summary{display:inline}.fm-hist-tbl .fm-inv-items[open] summary{display:block}
+.fm-hist-tbl td:first-child,.fm-hist-tbl td:nth-child(4){white-space:nowrap}
+}
