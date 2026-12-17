@@ -1005,3 +1005,10 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media(max-width:520px){.fm-newbranch form{grid-template-columns:1fr}.fm-newbranch form label:nth-of-type(n){grid-column:1;grid-row:auto}.fm-newbranch form button[type=submit]{grid-row:auto}}
 /* V2.116.1 Edit invois: Kerosakan textarea */
 .fm-ed-form textarea{width:100%;min-height:70px;resize:vertical}
+/* V2.119 Point tech sebulan (kad harian) */
+.fm-pm-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}.fm-pm-kpi .fm-mini b{display:block;font-size:22px;color:#facc15}
+.fm-pm-day{display:grid;grid-template-columns:90px 1.4fr 1fr;gap:14px;align-items:start;background:#0c0c0e;border:1px solid #26262a;border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.fm-pm-date b{display:block;font-size:22px}.fm-pm-rm{color:#facc15;margin-left:6px}.fm-pm-opay{font-size:16px;font-weight:700;color:#4ade80}
+.fm-pm-day p{margin:4px 0 0}.fm-pm-list{margin:6px 0 0;padding:0;list-style:none;font-size:13px}.fm-pm-list li{padding:2px 0}
+@media(max-width:700px){.fm-pm-kpi{grid-template-columns:1fr 1fr}.fm-pm-day{grid-template-columns:64px 1fr}.fm-pm-day>div:last-child{grid-column:1/-1}}
+.fm-pm-kpi .fm-mini{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.fm-pm-day .fm-pill{background:#2a2410;color:#facc15}
