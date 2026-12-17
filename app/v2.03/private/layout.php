@@ -195,14 +195,22 @@ function fm_settings_page(array $u): string {
             if (!isset($byId[$id])) $err = 'Cawangan tidak sah.';
             elseif ($a === null || $t === null || mb_strlen($a) > 255 || mb_strlen($t) > 30 || ($t !== '' && !preg_match('/^[0-9+ -]{7,30}$/', $t))) { $err = 'Semak alamat (maksimum 255 aksara) dan telefon (nombor sahaja, 7-30 aksara).'; $sel = $id; }
             else { $sel = $id; try { $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?')->execute([$a === '' ? null : $a, $t === '' ? null : $t, $id]); } catch (Throwable $ex) { error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } elseif ($act === 'pointrules' || $act === 'pointreset') {
+            require_once __DIR__ . '/staff.php';
+            if ($act === 'pointreset') { try { FmStaffPoints::resetRules($db); } catch (Throwable $ex) { error_log('Fix Mobile point rules reset failed'); $err = 'Gagal menetap semula.'; } }
+            else {
+                $v = FmStaffPoints::validate(array_map(static fn ($x) => is_string($x) ? $x : '', $_POST));
+                if (!$v['ok']) $err = $v['error'];
+                else { try { FmStaffPoints::saveRules($db, $v['values']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+            }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : 'branch'), true, 303); exit; }
+        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : 'branch')), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
     $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
-    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.')) . '</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.'))) . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
     $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="cawangan">';
@@ -219,6 +227,24 @@ function fm_settings_page(array $u): string {
         . '<label>Alamat (pilihan)<textarea name="address" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri"></textarea></label>'
         . '<label>No. telefon (pilihan)<input name="phone" maxlength="30" inputmode="tel"></label>'
         . '<button type="submit">Tambah cawangan</button></form></section>';
+    if (($u['role'] ?? '') === 'owner') $h .= fm_point_rules_section();
+    return $h;
+}
+/** Tetapan > Point & komisen: owner ubah nilai formula point tiket dan jadual komisen harian. */
+function fm_point_rules_section(): string {
+    require_once __DIR__ . '/staff.php';
+    $R = FmStaffPoints::rules(db());
+    $f = static fn (string $k, string $label, string $hint = ''): string => '<label>' . e($label) . '<input name="' . e($k) . '" inputmode="numeric" maxlength="6" required value="' . e((string) $R[$k]) . '"></label>' . ($hint !== '' ? '' : '');
+    $h = '<section class="panel fm-repair fm-settings fm-pointrules"><h3>Point &amp; komisen</h3><p class="muted small">Nilai formula point tiket Complete (jualan RM = alat + upah) dan jadual komisen harian. Kad Point staf dikira semula ikut nilai di sini.</p>'
+        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="pointrules">';
+    $h .= '<fieldset><legend>Point tiket ikut jualan (RM)</legend>' . $f('mid_min', 'Jualan minimum untuk dapat point') . $f('p1', 'Point: minimum hingga bawah paras 2') . $f('t2_min', 'Paras 2 bermula (RM)') . $f('p2', 'Point paras 2') . $f('t3_min', 'Paras 3 bermula (RM)') . $f('p3', 'Point paras 3') . $f('subic', 'Point Sub IC (paras 2 dan 3)') . '</fieldset>';
+    $h .= '<fieldset><legend>Tambahan point (jualan di bawah paras 2)</legend>' . $f('big', 'Lift Upper Glass / iPad / Change body / Big IC / Change Glass') . $f('short', 'Small Shorting') . $f('short_min', 'Small Shorting: jualan minimum (RM)') . $f('frp', 'FRP Software') . $f('frp_min', 'FRP: jualan minimum (RM)') . $f('water', 'Water Damage') . $f('water_old_min', 'Water Damage iPhone lama: jualan minimum (RM)') . $f('liftwater', 'Lift Upper Glass Water Damage') . $f('liftwater_min', 'Lift Upper Glass Water Damage: jualan minimum (RM)') . '</fieldset>';
+    $h .= '<fieldset><legend>Tolak point bila refund (RM)</legend>' . $f('ref1_max', 'Refund hingga (RM)') . $f('ref1', 'Tolak point') . $f('ref2_max', 'Refund hingga (RM) tahap 2') . $f('ref2', 'Tolak point tahap 2') . $f('ref3_max', 'Refund hingga (RM) tahap 3') . $f('ref3', 'Tolak point tahap 3') . $f('ref4', 'Tolak point bagi refund lebih besar') . '</fieldset>';
+    $h .= '<fieldset><legend>Waranti tambahan</legend>' . $f('war_a', 'Point waranti RM30 / RM70') . $f('war_b', 'Point waranti RM120') . '</fieldset>';
+    $h .= '<fieldset><legend>Komisen harian Tech 1</legend>' . $f('lama_free', 'Point wajib setiap hari (tiada komisen)') . '<label>Komisen RM bagi point ke-(wajib+1), +2 ... (dipisah koma, jumlah hari itu)<input name="lama_list" maxlength="130" required value="' . e((string) $R['lama_list']) . '"></label>' . $f('lama_step', 'Selepas senarai: tambah RM setiap point') . '</fieldset>';
+    $h .= '<fieldset><legend>Komisen harian Tech baru</legend>' . $f('baru_free', 'Point wajib setiap hari (tiada komisen)') . $f('baru_step', 'RM bagi setiap point selepas wajib') . '</fieldset>';
+    $h .= '<button type="submit">Simpan point &amp; komisen</button></form>'
+        . '<form method="post" action="dashboard.php?module=settings" class="fm-pr-reset"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="pointreset"><button type="submit" class="ghost">Tetapkan semula ke nilai asal</button></form></section>';
     return $h;
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
