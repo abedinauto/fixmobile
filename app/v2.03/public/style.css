@@ -938,3 +938,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media(max-width:1100px){.fm-staff-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:760px){.fm-staff-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:480px){.fm-staff-grid{grid-template-columns:1fr}}
+
+/* V2.106 kad Point staf: point bulanan */
+.fm-staff-pts{font-size:28px;font-weight:800;color:#facc15;margin:10px 0 0;line-height:1}.fm-staff-pts small{font-size:12px;font-weight:600;color:#9a9aa0}.fm-staff-pts.is-neg{color:#ff6b6b}
+.fm-staff-month{display:flex;align-items:center;gap:8px;margin:12px 0 0}.fm-staff-month .fm-pg-i{min-width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#131315;border:1px solid #2a2a2e;color:#a8a8ad;text-decoration:none}.fm-staff-month .fm-off{opacity:.4}
