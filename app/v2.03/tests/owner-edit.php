@@ -9,7 +9,7 @@ function pc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 
 try { $db = db(); } catch (RuntimeException $e) { echo "SKIP: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
     $ids = "SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'";
-    foreach (["DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'", "DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-OE-1')", "DELETE FROM fm_v2_items WHERE sku = 'ZZ-OE-1'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_oe_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ OE%'"] as $sql) $db->exec($sql);
+    foreach (["DELETE FROM fm_v2_repair_assignments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_parts WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_payments WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repair_history WHERE repair_id IN ($ids)", "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ OE%'", "DELETE FROM fm_v2_parts WHERE item_id IN (SELECT id FROM fm_v2_items WHERE sku = 'ZZ-OE-1')", "DELETE FROM fm_v2_items WHERE sku = 'ZZ-OE-1'", "DELETE FROM fm_v2_users WHERE username LIKE 'zz_oe_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ OE%'"] as $sql) $db->exec($sql);
 };
 try {
     $clean();
@@ -60,6 +60,8 @@ try {
     pc('staf cawangan sama: tiada kos', count($pps[$id] ?? []) === 1 && !array_key_exists('cost_sen', $pps[$id][0]));
     $res = $svc->ownerEdit($owner, $id, 'all', ['reason' => 'tukar tech', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'labour' => '80.00', 'assigned_to' => (string) $staff['id']]);
     pc('tech ditukar pada tiket + log', $res['ok'] && (int) $db->query("SELECT assigned_to FROM fm_v2_repairs WHERE id = $id")->fetchColumn() === (int) $staff['id'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_repair_history WHERE repair_id = $id AND note LIKE 'Edit owner: Tech:%'")->fetchColumn() === 1);
+    $res = $svc->ownerEdit($owner, $id, 'info', ['reason' => 'pilih kerosakan', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => 'retak', 'damage' => ['LCD', 'Bateri', 'Palsu']]);
+    pc('kerosakan dari senarai + butiran', $res['ok'] && $db->query("SELECT issue FROM fm_v2_repairs WHERE id = $id")->fetchColumn() === 'LCD, Bateri — retak');
     pc('tech luar cawangan ditolak', !$svc->ownerEdit($owner, $id, 'all', ['reason' => 'x', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'labour' => '80.00', 'assigned_to' => (string) $owner['id']])['ok']);
     $bt = $svc->editBundles($owner, [$id]);
     pc('bundle ada senarai tech + tech semasa', ($bt[$id]['tech'] ?? 0) === (int) $staff['id'] && count($bt[$id]['techs'] ?? []) >= 1);

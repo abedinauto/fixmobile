@@ -881,6 +881,11 @@ final class FmRepair
                 $fields = ['customer_name' => ['Pelanggan', 100], 'customer_phone' => ['Telefon', 20], 'device_model' => ['Model', 80], 'issue' => ['Kerosakan', 500]];
                 $set = [];
                 $vals = [];
+                if (is_array($in['damage'] ?? null)) {
+                    $picked = array_values(array_intersect(self::DAMAGES, array_filter($in['damage'], 'is_string')));
+                    $detail = trim((string) ($in['issue'] ?? ''));
+                    $in['issue'] = trim(implode(', ', $picked) . ($picked && $detail !== '' ? ' — ' : '') . $detail);
+                }
                 foreach ($fields as $col => [$label, $max]) {
                     $new = trim((string) ($in[$col] ?? ''));
                     if (($new === '' && $col !== 'issue') || mb_strlen($new) > $max) {

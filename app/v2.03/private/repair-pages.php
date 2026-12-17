@@ -744,9 +744,31 @@ final class FmRepairPages
             $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
         }
         $techSel = isset($b['techs']) ? '<label>Tech<select name="assigned_to">' . $to . '</select></label>' : '';
+        // Kerosakan: pilihan daripada senarai kerosakan tiket (FmRepair::DAMAGES), diisi dari data sedia ada.
+        $cur = (string) $r['issue'];
+        $head = trim(explode(' — ', $cur, 2)[0]);
+        $detail0 = str_contains($cur, ' — ') ? trim(explode(' — ', $cur, 2)[1]) : '';
+        $on = [];
+        foreach (FmRepair::DAMAGES as $d) {
+            if (preg_match('/(^|, )' . preg_quote($d, '/') . '(,|$)/u', $head)) $on[$d] = true;
+        }
+        if (!$on && $cur !== '' && $detail0 === '') $detail0 = $cur; // teks bebas lama
+        if ($cur === '') {
+            $map = ['LCD' => 'LCD', 'BATTERY' => 'Bateri', 'BATERI' => 'Bateri', 'CHARGING' => 'Port cas', 'PORT' => 'Port cas', 'CAMERA' => 'Kamera', 'KAMERA' => 'Kamera', 'SPEAKER' => 'Speaker / mic', 'MIC' => 'Speaker / mic', 'BUTTON' => 'Butang'];
+            foreach ($b['parts'] as $p) {
+                foreach ($map as $kw => $d) {
+                    if (stripos((string) $p['name'], $kw) !== false) { $on[$d] = true; break; }
+                }
+            }
+        }
+        $chips = '';
+        foreach (FmRepair::DAMAGES as $d) {
+            $chips .= '<label class="fm-ed-chip"><input type="checkbox" name="damage[]" value="' . fe($d) . '"' . (isset($on[$d]) ? ' checked' : '') . '><span>' . fe($d) . '</span></label>';
+        }
+        $dmg = '<fieldset class="fm-ed-dmg"><legend>Kerosakan</legend><div class="fm-ed-chips">' . $chips . '</div><label>Butiran (pilihan)<input type="text" name="issue" maxlength="500" value="' . fe($detail0) . '"></label></fieldset>';
         $info = '<div class="fm-ed-col"><h4>Maklumat</h4><div class="fm-ed-grid">'
             . $inp('customer_name', 'Pelanggan', (string) $r['customer_name'], 100) . $inp('customer_phone', 'Telefon', (string) $r['customer_phone'], 20)
-            . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $inp('issue', 'Kerosakan', (string) $r['issue'], 500) . $techSel . '</div></div>';
+            . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $dmg . $techSel . '</div></div>';
         $rows = '';
         foreach ($b['parts'] as $p) {
             $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" data-qty="' . (int) $p['qty'] . '" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td></tr>';
