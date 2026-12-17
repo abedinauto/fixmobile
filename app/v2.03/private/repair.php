@@ -878,7 +878,7 @@ final class FmRepair
             $sections = $section === 'all' ? ['info', 'money'] : [$section];
             foreach ($sections as $sec) {
             if ($sec === 'info') {
-                $fields = ['customer_name' => ['Pelanggan', 100], 'customer_phone' => ['Telefon', 20], 'device_model' => ['Model', 80], 'issue' => ['Kerosakan', 500]];
+                $fields = ['customer_name' => ['Pelanggan', 100], 'customer_phone' => ['Telefon', 20], 'device_model' => ['Model', 80], 'issue' => ['Kerosakan', 2000]];
                 $set = [];
                 $vals = [];
                 if (is_array($in['damage'] ?? null)) {
