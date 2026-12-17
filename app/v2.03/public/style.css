@@ -1133,3 +1133,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-stats-padat .fm-mini{flex:0 1 auto;padding:5px 14px;border-radius:10px;gap:0}
 .fm-stats-padat .fm-mini>span{display:flex;align-items:baseline;gap:10px}
 .fm-stats-padat .fm-mini strong{font-size:17px;margin:0}
+
+/* V2.107 point special case, satu baris setiap kategori */
+.fm-pointrules fieldset.fm-sc{display:block}.fm-sc>p{margin:0 0 6px}.fm-sc-row{display:flex;align-items:center;gap:10px;padding:3px 0;border-top:1px solid #222;font-size:13px}.fm-sc-row b{width:230px;font-weight:500}.fm-sc-row input{width:58px;margin:0 2px;text-align:center}
