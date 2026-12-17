@@ -990,3 +990,10 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 @media(max-width:800px){.fm-newbranch form{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.fm-newbranch form{grid-template-columns:1fr}}
 .fm-pointrules fieldset{align-items:end}
+/* V2.113.1 alamat cawangan = textarea berbilang baris */
+.fm-newbranch form{grid-template-columns:1.1fr 2fr 1fr}
+.fm-newbranch form textarea{height:74px;resize:vertical;line-height:1.35}
+.fm-newbranch form button[type=submit]{grid-column:1/-1;justify-self:start}
+@media(max-width:800px){.fm-newbranch form{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.fm-newbranch form{grid-template-columns:1fr}}
+.fm-newbranch form{align-items:start}
