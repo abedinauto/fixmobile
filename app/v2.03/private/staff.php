@@ -850,6 +850,135 @@ final class FmClaims
     }
 }
 
+/**
+ * V2.70 Aduan staf. Staf/admin hanya nampak aduan sendiri; HANYA owner nampak semua aduan dan nama pengadu.
+ * Pertanyaan bukan-owner tidak pernah memilih nama/profil pengadu lain.
+ */
+final class FmComplaints
+{
+    public const STATUSES = ['new' => 'Baru', 'read' => 'Dibaca', 'done' => 'Selesai'];
+    public const PILL = ['new' => 'pending', 'read' => 'paid', 'done' => 'approved'];
+    public const FILE_MAX = 6291456;
+    private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'application/pdf' => 'pdf'];
+
+    public function __construct(private PDO $db) {}
+
+    public static function no(array $r): string { return 'ADU-' . str_pad((string) $r['id'], 4, '0', STR_PAD_LEFT); }
+
+    public static function dir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/complaints';
+    }
+
+    /** @return array{ok:bool,errors:array<string,string>,subject:string,message:string} */
+    public function check(array $in): array
+    {
+        $subject = mb_substr(trim((string) ($in['subject'] ?? '')), 0, 120);
+        $message = mb_substr(trim((string) ($in['message'] ?? '')), 0, 3000);
+        $e = [];
+        if (mb_strlen($subject) < 3) $e['subject'] = 'Tulis subjek (sekurang-kurangnya 3 huruf).';
+        if (mb_strlen($message) < 10) $e['message'] = 'Tulis butiran aduan (sekurang-kurangnya 10 huruf).';
+        return ['ok' => !$e, 'errors' => $e, 'subject' => $subject, 'message' => $message];
+    }
+
+    /** Simpan lampiran (jpg/png/gif/pdf, maks 6 MB) ikut jenis sebenar fail. @return array{name:?string,error:?string} */
+    public static function storeFile(?array $file): array
+    {
+        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($file === null || $err === UPLOAD_ERR_NO_FILE) return ['name' => null, 'error' => null];
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::FILE_MAX) return ['name' => null, 'error' => 'Fail terlalu besar (maks 6 MB).'];
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) return ['name' => null, 'error' => 'Muat naik gagal. Cuba lagi.'];
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        if (!isset(self::TYPES[$mime])) return ['name' => null, 'error' => 'Lampiran mesti JPG, GIF, PNG atau PDF.'];
+        if ($mime !== 'application/pdf') {
+            $info = @getimagesize($tmp);
+            if (!is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) return ['name' => null, 'error' => 'Gambar tidak sah.'];
+        }
+        $dir = self::dir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Cannot create complaint dir');
+        if (is_link($dir)) throw new RuntimeException('Unsafe complaint dir');
+        $name = bin2hex(random_bytes(16)) . '.' . self::TYPES[$mime];
+        if (!move_uploaded_file($tmp, $dir . '/' . $name)) throw new RuntimeException('Cannot store attachment');
+        chmod($dir . '/' . $name, 0600);
+        return ['name' => $name, 'error' => null];
+    }
+
+    /** @param array<string,mixed>|null $file @return array{ok:bool,id?:int,errors?:array<string,string>} */
+    public function submit(array $u, array $in, ?array $file): array
+    {
+        if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+        $c = $this->check($in);
+        $att = ['name' => null, 'error' => null];
+        if ($c['ok']) {
+            $att = self::storeFile($file);
+            if ($att['error'] !== null) $c['errors']['attachment'] = $att['error'];
+        }
+        if ($c['errors']) { if ($att['name'] !== null) @unlink(self::dir() . '/' . $att['name']); return ['ok' => false, 'errors' => $c['errors']]; }
+        $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_complaints WHERE user_id = ? AND created_at > (NOW() - INTERVAL 1 DAY)");
+        $q->execute([(int) $u['id']]);
+        if ((int) $q->fetchColumn() >= 5) { if ($att['name'] !== null) @unlink(self::dir() . '/' . $att['name']); return ['ok' => false, 'errors' => ['subject' => 'Had 5 aduan sehari dicapai. Cuba esok.']]; }
+        $this->db->prepare('INSERT INTO fm_v2_complaints (user_id, subject, message, attachment) VALUES (?,?,?,?)')->execute([(int) $u['id'], $c['subject'], $c['message'], $att['name']]);
+        return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
+    }
+
+    /**
+     * Owner: semua aduan + nama pengadu. Lain-lain: aduan sendiri sahaja, tanpa lajur nama.
+     * @return list<array<string,mixed>>
+     */
+    public function list(array $u, string $status = '', int $id = 0, string $search = ''): array
+    {
+        $owner = FmStaffRequests::canDecide($u);
+        if (!$owner && !FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+        $w = []; $p = [];
+        if (!$owner) { $w[] = 'c.user_id = ?'; $p[] = (int) $u['id']; }
+        if (isset(self::STATUSES[$status])) { $w[] = 'c.status = ?'; $p[] = $status; }
+        if ($id > 0) { $w[] = 'c.id = ?'; $p[] = $id; }
+        $search = mb_substr(trim($search), 0, 60);
+        if ($owner && $search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(c.subject LIKE ? OR u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like, $like); }
+        $cols = 'c.id, c.subject, c.message, c.attachment, c.status, c.owner_note, c.handled_at, c.created_at';
+        $sql = $owner
+            ? "SELECT {$cols}, c.user_id, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name FROM fm_v2_complaints c JOIN fm_v2_users u ON u.id = c.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id"
+            : "SELECT {$cols} FROM fm_v2_complaints c";
+        $q = $this->db->prepare($sql . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY c.id DESC LIMIT 300');
+        $q->execute($p);
+        return $q->fetchAll();
+    }
+
+    public function find(array $u, int $id): ?array { return $this->list($u, '', max(1, $id))[0] ?? null; }
+
+    /** @return array<string,int> */
+    public function stats(array $u): array
+    {
+        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->db->query("SELECT COALESCE(SUM(status='new'),0) AS new, COALESCE(SUM(status='read'),0) AS `read`, COALESCE(SUM(status='done'),0) AS done, COUNT(*) AS total FROM fm_v2_complaints")->fetch();
+        return array_map('intval', $r ?: []);
+    }
+
+    /** Fail lampiran: owner atau pemilik aduan sahaja. @return array{path:string,mime:string}|null */
+    public function file(array $u, int $id): ?array
+    {
+        $r = $this->find($u, $id);
+        $name = (string) ($r['attachment'] ?? '');
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|gif|pdf)$/', $name, $m)) return null;
+        $path = self::dir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) return null;
+        return ['path' => $path, 'mime' => array_search($m[1], self::TYPES, true) ?: 'application/octet-stream'];
+    }
+
+    /** Owner sahaja: tukar status ('read'|'done') dengan balasan pilihan. @return array{ok:bool,error?:string} */
+    public function act(array $u, int $id, string $status, string $note = ''): array
+    {
+        if (!FmStaffRequests::canDecide($u)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!in_array($status, ['read', 'done'], true)) return ['ok' => false, 'error' => 'Tindakan tidak sah.'];
+        $q = $this->db->prepare('UPDATE fm_v2_complaints SET status = ?, owner_note = COALESCE(NULLIF(?, \'\'), owner_note), handled_by = ?, handled_at = NOW() WHERE id = ?');
+        $q->execute([$status, mb_substr(trim($note), 0, 500), (int) $u['id'], $id]);
+        $ok = $this->db->prepare('SELECT COUNT(*) FROM fm_v2_complaints WHERE id = ?');
+        $ok->execute([$id]);
+        return (int) $ok->fetchColumn() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Aduan tidak dijumpai.'];
+    }
+}
+
 /** V2.106 Point juruteknik bulanan, mengikut formula sistem lama (cal_komisen_new.php). Tiada komisen RM. */
 final class FmStaffPoints
 {
