@@ -1057,12 +1057,11 @@ final class FmPosPages
             . '<label>Tarikh jualan<input type="datetime-local" name="sold_at" max="' . fe(date('Y-m-d\TH:i')) . '" value="' . fe(date('Y-m-d\TH:i', strtotime((string) $r['created_at']) ?: time())) . '"></label>'
             . '<label>Kaedah<select name="method"><option value="">(tidak ubah)</option>' . self::opts(FmPos::METHODS, (string) ($r['method'] ?? '')) . '</select></label>'
             . '<label class="fm-se-span2">Nota<input name="note" maxlength="120" value="' . fe((string) preg_replace('/ \| Edit owner .*$/s', '', (string) ($r['note'] ?? ''))) . '"></label></div>'
-            . '<div class="fm-table-wrap"><table class="fm-list fm-se-items"><thead><tr><th>Item</th><th>Qty</th><th>Harga (RM)</th><th>IMEI</th></tr></thead><tbody>';
+            . '<div class="fm-table-wrap"><table class="fm-list fm-se-items"><thead><tr><th>Item</th><th>Qty</th><th>Harga (RM)</th></tr></thead><tbody>';
         foreach ($r['items'] ?? [] as $it) {
             $iid = (int) $it['id'];
             $h .= '<tr><td>' . fe($it['name']) . ($priceOk ? '<input name="swap[' . $iid . ']" maxlength="40" placeholder="Tukar item: barcode / SKU" aria-label="' . fe('Tukar item ' . $it['name']) . '" class="fm-se-swap">' : '') . '</td>'
-                . '<td><input type="number" name="qty[' . $iid . ']" min="1" max="999" inputmode="numeric" value="' . (int) $it['qty'] . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="' . fe('Qty ' . $it['name']) . '" class="fm-se-qty"></td><td><input name="price[' . (int) $it['id'] . ']" inputmode="decimal" value="' . fe(number_format((int) $it['unit_price_sen'] / 100, 2, '.', '')) . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="Harga ' . fe($it['name']) . '"></td>'
-                . '<td><input name="imei[' . (int) $it['id'] . ']" maxlength="40" value="' . fe((string) ($it['imei'] ?? '')) . '" aria-label="IMEI ' . fe($it['name']) . '"></td></tr>';
+                . '<td><input type="number" name="qty[' . $iid . ']" min="1" max="999" inputmode="numeric" value="' . (int) $it['qty'] . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="' . fe('Qty ' . $it['name']) . '" class="fm-se-qty"></td><td><input name="price[' . (int) $it['id'] . ']" inputmode="decimal" value="' . fe(number_format((int) $it['unit_price_sen'] / 100, 2, '.', '')) . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="Harga ' . fe($it['name']) . '"></td></tr>';
         }
         return $h . '</tbody></table></div>'
             . '<div class="fm-se-foot"><label>Alasan ubahan<input name="reason" maxlength="80" required placeholder="Contoh: salah harga"></label><b class="fm-se-total">' . self::m((int) $r['total_sen']) . '</b><button type="submit">Simpan</button></div>'
