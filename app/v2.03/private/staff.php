@@ -1078,7 +1078,7 @@ final class FmStaffPoints
 
     /**
      * V2.119 Butiran sebulan seorang tech, dikumpul ikut hari: tiket Diambil (point), refund, komisen harian, jualan Opay.
-     * @return array<string,array{d:string,pts:int,rm:int,done:int,neg:int,tickets:list<array{no:string,model:string,pt:int}>,opay_n:int,opay_sen:int,acc_pts:int,acc_rm:float,hydro_pcs:int,hydro_rm:int}>
+     * @return array<string,array{d:string,pts:int,rm:int,done:int,neg:int,tickets:list<array{no:string,model:string,pt:int}>,opay_n:int,opay_sen:int,sp:int,wp:int,rp:int,sale_sen:int,acc_pts:int,acc_rm:float,hydro_pcs:int,hydro_rm:int}>
      */
     public static function days(PDO $db, int $userId, string $ym): array
     {
@@ -1088,7 +1088,7 @@ final class FmStaffPoints
         $lvl = self::levels($db)[$userId] ?? 'lama';
         $out = [];
         $day = static function (array &$o, string $d): void {
-            $o[$d] ??= ['d' => $d, 'pts' => 0, 'rm' => 0, 'done' => 0, 'neg' => 0, 'tickets' => [], 'opay_n' => 0, 'opay_sen' => 0, 'acc_pts' => 0, 'acc_rm' => 0.0, 'hydro_pcs' => 0, 'hydro_rm' => 0];
+            $o[$d] ??= ['d' => $d, 'pts' => 0, 'rm' => 0, 'done' => 0, 'neg' => 0, 'tickets' => [], 'opay_n' => 0, 'opay_sen' => 0, 'sp' => 0, 'wp' => 0, 'rp' => 0, 'sale_sen' => 0, 'acc_pts' => 0, 'acc_rm' => 0.0, 'hydro_pcs' => 0, 'hydro_rm' => 0];
         };
         $q = $db->prepare("SELECT r.ticket_no, DATE(pay.last_paid) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
                 COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen
@@ -1099,8 +1099,13 @@ final class FmStaffPoints
         foreach ($q->fetchAll() as $r) {
             $d = (string) $r['d'];
             $day($out, $d);
-            $pt = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R) + self::warranty((int) $r['warranty_extra_sen'], $R);
+            $tpt = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R);
+            $wpt = self::warranty((int) $r['warranty_extra_sen'], $R);
+            $pt = $tpt + $wpt;
             $out[$d]['pts'] += $pt;
+            $out[$d]['sp'] += $tpt;
+            $out[$d]['wp'] += $wpt;
+            $out[$d]['sale_sen'] += (int) $r['sale_sen'];
             $out[$d]['done']++;
             $out[$d]['tickets'][] = ['no' => (string) $r['ticket_no'], 'model' => (string) $r['device_model'], 'pt' => $pt];
         }
@@ -1110,7 +1115,9 @@ final class FmStaffPoints
         foreach ($q->fetchAll() as $r) {
             $d = (string) $r['d'];
             $day($out, $d);
-            $out[$d]['pts'] += self::refund(((int) $r['sen']) / 100, $R);
+            $rpt = self::refund(((int) $r['sen']) / 100, $R);
+            $out[$d]['pts'] += $rpt;
+            $out[$d]['rp'] += $rpt;
             $out[$d]['neg']++;
         }
         $q = $db->prepare("SELECT DATE(created_at) AS d, COUNT(*) AS n, COALESCE(SUM(total_sen), 0) AS sen FROM fm_v2_sales WHERE created_by = ? AND status = 'paid' AND created_at >= ? AND created_at < ? GROUP BY DATE(created_at)");
