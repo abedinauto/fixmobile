@@ -1103,3 +1103,14 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-repair table.fm-list .fm-pill,.fm-repair table.fm-list .badge{padding-top:1px;padding-bottom:1px;font-size:11px}
 .fm-pop[open]>form{top:32px}
 }
+/* V2.139 Navigasi tarikh seragam (gaya kapsul, anak panah kuning): Invois dibayar, Invois special case, Senarai tukar part, Jualan Opay. */
+.fm-pl-nav{display:flex;align-items:stretch;gap:0;width:fit-content;max-width:100%;margin:0 auto 10px;border:1px solid #2c2c31;border-radius:999px;background:#17171a;overflow:hidden}
+.fm-pl-nav h2{margin:0;padding:8px 22px;font-size:18px;display:flex;align-items:center;border-left:1px solid #2c2c31;border-right:1px solid #2c2c31}
+.fm-pl-nav .btn.ghost{display:flex;align-items:center;justify-content:center;margin:0;min-width:52px;padding:4px 16px;border:0;border-radius:0;background:transparent;color:#facc15;font-size:22px;font-weight:900;line-height:1;box-shadow:none;text-decoration:none}
+.fm-pl-nav a.btn.ghost:hover,.fm-pl-nav a.btn.ghost:focus-visible{background:#26230f;color:#fde047}
+.fm-pl-nav .btn.ghost.fm-off{opacity:.3;pointer-events:none}
+@media (max-width:520px){.fm-pl-nav h2{padding:8px 12px;font-size:16px}.fm-pl-nav .btn.ghost{min-width:44px;padding:4px 10px}}
+/* V2.139.1 Anak panah: latar kuning, anak panah hitam (seperti Point staf). */
+.fm-pl-nav .btn.ghost{background:#facc15;color:#111}
+.fm-pl-nav a.btn.ghost:hover,.fm-pl-nav a.btn.ghost:focus-visible{background:#fde047;color:#000}
+.fm-pl-nav .btn.ghost.fm-off{background:#facc15;opacity:.3}
