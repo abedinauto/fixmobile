@@ -885,7 +885,6 @@ final class FmStaffPoints
     public const DEFAULTS = [
         'mid_min' => 10, 't2_min' => 200, 't3_min' => 400, 'p1' => 1, 'p2' => 2, 'p3' => 3,
         'ref1_max' => 199, 'ref1' => 1, 'ref2_max' => 299, 'ref2' => 2, 'ref3_max' => 599, 'ref3' => 5, 'ref4' => 3,
-        'war_a' => 1, 'war_b' => 2,
         'lama_free' => 6, 'lama_list' => '7,15,24,34', 'lama_step' => 10, 'baru_free' => 7, 'baru_step' => 7,
     ];
 
@@ -1067,12 +1066,10 @@ final class FmStaffPoints
         return -(int) $R['ref4'];
     }
 
-    /** Waranti tambahan RM30/70 = war_a point, RM120 = war_b point. */
+    /** Waranti tambahan tidak lagi memberi point (dibuang dari Tetapan atas permintaan owner). */
     public static function warranty(int $extraSen, ?array $R = null): int
     {
-        $R ??= self::DEFAULTS;
-        $rm = intdiv($extraSen, 100);
-        return ($rm === 30 || $rm === 70) ? (int) $R['war_a'] : ($rm === 120 ? (int) $R['war_b'] : 0);
+        return 0;
     }
 
     public const LEVELS = ['lama' => 'Tahap 1', 'baru' => 'Tahap 2'];
