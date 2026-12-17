@@ -51,6 +51,17 @@ final class FmRepair
         };
     }
 
+    /** V2.118 Pilihan status Edit invois ikut nama status tiket: kumpulan => status sebenar yang disimpan. */
+    public const EDIT_STATUS_OPTIONS = ['received' => 'Pending', 'repairing' => 'Repair', 'ready' => 'Complete', 'rejected' => 'Reject', 'collected' => 'Delivered', 'cancelled' => 'Cancelled'];
+
+    /** Kumpulan paparan sesuatu status (Pending = received/waiting_parts, Repair = diagnosing/repairing). */
+    public static function statusGroup(string $status): string
+    {
+        return self::EDIT_STATUS_OPTIONS[$status] ?? match ($status) {
+            'waiting_parts' => 'Pending', 'diagnosing' => 'Repair', default => $status,
+        };
+    }
+
     /** Fixed SQL predicates, never interpolate request input. */
     public static function displayStatusFilter(string $group): ?string
     {
@@ -927,7 +938,7 @@ final class FmRepair
                     $this->db->prepare('UPDATE fm_v2_repairs SET ' . implode(', ', $set) . ' WHERE id = ?')->execute([...$vals, $id]);
                 }
                 $newS = trim((string) ($in['status'] ?? ''));
-                if ($newS !== '' && $newS !== (string) $r['status']) {
+                if ($newS !== '' && $newS !== (string) $r['status'] && !(isset(self::EDIT_STATUS_OPTIONS[$newS]) && self::statusGroup($newS) === self::statusGroup((string) $r['status']))) {
                     if (!isset(self::STATUSES[$newS])) {
                         $this->db->rollBack();
                         return ['ok' => false, 'error' => 'Status tidak sah.'];

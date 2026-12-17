@@ -744,8 +744,9 @@ final class FmRepairPages
             $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
         }
         $so = '';
-        foreach (FmRepair::STATUSES as $k => $label) {
-            $so .= '<option value="' . fe($k) . '"' . ($k === (string) ($r['status'] ?? 'collected') ? ' selected' : '') . '>' . fe($label) . '</option>';
+        $curG = FmRepair::statusGroup((string) ($r['status'] ?? 'collected'));
+        foreach (FmRepair::EDIT_STATUS_OPTIONS as $k => $label) {
+            $so .= '<option value="' . fe($k) . '"' . ($label === $curG ? ' selected' : '') . '>' . fe($label) . '</option>';
         }
         $statusSel = '<label>Status<select name="status">' . $so . '</select></label>';
         $techSel = isset($b['techs']) ? '<label>Tech<select name="assigned_to">' . $to . '</select></label>' : '';
