@@ -35,26 +35,32 @@ function cp_mine(array $rows): string {
     return $h . '</tbody></table></div></section>';
 }
 function cp_back(string $b): string { return preg_match('/^complaint\.php(\?[A-Za-z0-9=&_%+.\-]*)?$/', $b) ? $b : 'complaint.php'; }
-function cp_owner_table(array $rows, string $back = 'complaint.php'): string {
-    if (!$rows) return '<section class="panel fm-card"><p class="muted">Tiada aduan.</p></section>';
-    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list"><thead><tr><th>No.</th><th>Tarikh</th><th>Pengadu &#128274;</th><th>Cawangan</th><th>Subjek</th><th>Status</th></tr></thead><tbody>';
-    foreach ($rows as $r) $h .= '<tr class="fm-st-row"><td><a class="fm-tno" href="complaint.php?id=' . (int) $r['id'] . '">' . fe(FmComplaints::no($r)) . '</a></td><td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td>'
-        . '<td><strong>' . fe($r['full_name']) . '</strong></td><td>' . fe($r['branch_name'] ?? '-') . '</td><td><button type="button" class="fm-rc-btn" data-fm-open="cp-' . (int) $r['id'] . '">' . fe($r['subject']) . '</button>' . ($r['attachment'] ? ' &#128206;' : '') . '</td><td>' . cp_pill((string) $r['status']) . '</td></tr>';
-    $h .= '</tbody></table></div>';
-    foreach ($rows as $r) $h .= cp_modal($r, $back);
-    return $h;
+function cp_url(string $q, string $status, int $id = 0): string {
+    $p = array_filter(['q' => $q, 'status' => $status, 'id' => $id ?: ''], fn ($v) => $v !== '');
+    return 'complaint.php' . ($p ? '?' . http_build_query($p) : '');
 }
-/** Pop-up butiran + tindakan owner di atas senarai (tanpa buka halaman lain). */
-function cp_modal(array $r, string $back): string {
+/** Layout owner: senarai di kiri, butiran + tindakan di kanan pada halaman yang sama. */
+function cp_split(array $u, array $rows, ?array $sel, string $q, string $status): string {
+    if (!$rows) return '<section class="panel fm-card"><p class="muted">Tiada aduan.</p></section>';
+    $l = '<div class="panel fm-card fm-cp-list">';
+    foreach ($rows as $r) {
+        $on = $sel !== null && (int) $r['id'] === (int) $sel['id'];
+        $l .= '<a class="fm-cp-item' . ($on ? ' is-on' : '') . '" href="' . fe(cp_url($q, $status, (int) $r['id'])) . '"' . ($on ? ' aria-current="true"' : '') . '><span class="fm-cp-top"><strong>' . fe($r['full_name']) . '</strong><span class="muted small"> · ' . fe($r['branch_name'] ?? '-') . '</span>' . cp_pill((string) $r['status']) . '</span>'
+            . '<span class="fm-cp-sub">' . fe($r['subject']) . ($r['attachment'] ? ' &#128206;' : '') . '</span><span class="muted small">' . fe(FmComplaints::no($r)) . ' · ' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</span></a>';
+    }
+    $l .= '</div>';
+    $d = $sel === null ? '<section class="panel fm-card fm-cp-det"><p class="muted">Pilih aduan di sebelah kiri.</p></section>' : cp_panel($sel, cp_url($q, $status, (int) $sel['id']));
+    return '<div class="fm-cp-split">' . $l . $d . '</div>';
+}
+function cp_panel(array $r, string $back): string {
     $id = (int) $r['id'];
     $row = fn (string $k, string $v) => '<dt>' . fe($k) . '</dt><dd>' . $v . '</dd>';
-    $h = '<dialog class="fm-modal fm-rc-modal fm-cp-modal" id="cp-' . $id . '" aria-label="Aduan ' . fe(FmComplaints::no($r)) . '"><div class="fm-thead"><h3>' . fe(FmComplaints::no($r)) . '</h3>' . cp_pill((string) $r['status']) . '</div>'
-        . '<dl>' . $row('Pengadu', '<strong>' . fe($r['full_name']) . '</strong> · ' . fe($r['branch_name'] ?? '-')) . $row('Dihantar', fe(date('d/m/Y H:i', strtotime((string) $r['created_at'])))) . $row('Subjek', fe($r['subject'])) . $row('Butiran', nl2br(fe($r['message'])))
+    return '<section class="panel fm-card fm-cp-det"><div class="fm-thead"><h3>' . fe($r['subject']) . '</h3>' . cp_pill((string) $r['status']) . '</div>'
+        . '<dl>' . $row('No.', fe(FmComplaints::no($r))) . $row('Pengadu', '<strong>' . fe($r['full_name']) . '</strong> · ' . fe($r['branch_name'] ?? '-')) . $row('Dihantar', fe(date('d/m/Y H:i', strtotime((string) $r['created_at'])))) . $row('Butiran', nl2br(fe($r['message'])))
         . ($r['attachment'] ? $row('Lampiran', '<a class="btn ghost" href="complaint.php?file=' . $id . '" target="_blank" rel="noopener">&#128206; Buka lampiran</a>') : '') . '</dl>'
         . '<form method="post" action="complaint.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back" value="' . fe($back) . '">'
         . '<label>Balasan / catatan (pilihan, staf akan nampak)<textarea name="note" rows="3" maxlength="500">' . fe((string) ($r['owner_note'] ?? '')) . '</textarea></label>'
-        . '<div class="fm-btn-row"><button type="submit" name="do" value="read" class="ghost">Tandakan Dibaca</button><button type="submit" name="do" value="done">Tandakan Selesai</button><button type="button" class="ghost" data-fm-close>Tutup</button></div></form></dialog>';
-    return $h;
+        . '<div class="fm-btn-row"><button type="submit" name="do" value="read" class="ghost">Tandakan Dibaca</button><button type="submit" name="do" value="done">Tandakan Selesai</button></div></form></section>';
 }
 function cp_detail(array $u, array $r, string $error = ''): string {
     $owner = FmStaffRequests::canDecide($u);
@@ -121,10 +127,9 @@ try {
         exit;
     }
     $msg = $notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '';
-    if (isset($_GET['id'])) {
+    if (isset($_GET['id']) && !$owner) {
         $r = ctype_digit(cp_str($_GET, 'id', 12)) ? $svc->find($u, (int) $_GET['id']) : null;
         if ($r === null) { http_response_code(404); cp_page($u, 'Tidak dijumpai', '<p class="muted">Aduan tidak dijumpai.</p>'); }
-        if ($owner && $r['status'] === 'new') { $svc->act($u, (int) $r['id'], 'read', ''); $r = $svc->find($u, (int) $r['id']) ?? $r; }
         cp_page($u, FmComplaints::no($r), $msg . cp_detail($u, $r));
     }
     if ($owner) {
@@ -136,13 +141,18 @@ try {
             . '<div class="fm-mini fm-st-card fm-st-paid"><span><span class="muted small">Dibaca</span><strong>' . $s['read'] . '</strong></span></div>'
             . '<div class="fm-mini fm-st-card fm-st-approved"><span><span class="muted small">Selesai</span><strong>' . $s['done'] . '</strong></span></div>'
             . '<div class="fm-mini"><span><span class="muted small">Jumlah aduan</span><strong>' . $s['total'] . '</strong></span></div></div>';
-        $qs = http_build_query(array_filter(['q' => $search, 'status' => $status], fn ($v) => $v !== ''));
-        $back = 'complaint.php' . ($qs !== '' ? '?' . $qs : '');
         $so = '<option value="">Semua status</option>';
         foreach (FmComplaints::STATUSES as $k => $label) $so .= '<option value="' . $k . '"' . ($k === $status ? ' selected' : '') . '>' . fe($label) . '</option>';
         $filter = '<form class="filters fm-adv-search" method="get" action="complaint.php" data-fm-auto><input type="search" name="q" placeholder="Cari subjek / nama staf" maxlength="60" value="' . fe($search) . '"><select name="status" aria-label="Status">' . $so . '</select>'
             . ($search !== '' || $status !== '' ? '<a class="btn ghost" href="complaint.php">Reset</a>' : '') . '</form>';
-        cp_page($u, 'Senarai aduan', $msg . '<h2>Aduan staf <span class="fm-owner-tag">OWNER SAHAJA</span></h2><p class="muted small">Hanya anda nampak nama pengadu.</p>' . $cards . $filter . cp_owner_table($svc->list($u, $status, 0, $search), $back));
+        $rows = $svc->list($u, $status, 0, $search);
+        $selId = ctype_digit(cp_str($_GET, 'id', 12)) ? (int) $_GET['id'] : 0;
+        $sel = null;
+        foreach ($rows as $r) if ($selId > 0 ? (int) $r['id'] === $selId : false) $sel = $r;
+        if ($selId > 0 && $sel === null) { $sel = $svc->find($u, $selId); if ($sel !== null) array_unshift($rows, $sel); }
+        if ($sel === null && $rows && $selId === 0) $sel = $rows[0];
+        if ($sel !== null && $sel['status'] === 'new') { $svc->act($u, (int) $sel['id'], 'read', ''); $sel['status'] = 'read'; foreach ($rows as $k => $r) if ((int) $r['id'] === (int) $sel['id']) $rows[$k]['status'] = 'read'; }
+        cp_page($u, 'Senarai aduan', $msg . '<h2>Aduan staf <span class="fm-owner-tag">OWNER SAHAJA</span></h2><p class="muted small">Hanya anda nampak nama pengadu.</p>' . $cards . $filter . cp_split($u, $rows, $sel, $search, $status));
     }
     cp_page($u, 'Aduan saya', $msg . '<h2>Aduan saya</h2><div class="fm-cp-grid">' . cp_form() . cp_mine($svc->list($u)) . '</div>');
 } catch (Throwable $ex) {
