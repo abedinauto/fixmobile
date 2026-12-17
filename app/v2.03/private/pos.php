@@ -488,6 +488,22 @@ final class FmPos
                 return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
             }
             $changes = [];
+            $soldAt = trim((string) ($in['sold_at'] ?? ''));
+            $newDate = substr((string) $s['created_at'], 0, 10);
+            if ($soldAt !== '') {
+                $dtn = DateTime::createFromFormat('Y-m-d\TH:i', $soldAt);
+                if (!$dtn || $dtn->format('Y-m-d\TH:i') !== $soldAt || $dtn->getTimestamp() > time() + 60 || (int) $dtn->format('Y') < 2020) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Tarikh jualan tidak sah (format betul dan bukan tarikh masa depan).'];
+                }
+                $newAt = $dtn->format('Y-m-d H:i:00');
+                if ($newAt !== substr((string) $s['created_at'], 0, 16) . ':00' && $newAt !== (string) $s['created_at']) {
+                    $this->db->prepare('UPDATE fm_v2_sales SET created_at = ? WHERE id = ?')->execute([$newAt, $id]);
+                    $this->db->prepare("UPDATE fm_v2_sale_payments SET created_at = ? WHERE sale_id = ? AND type = 'payment'")->execute([$newAt, $id]);
+                    $changes[] = 'Tarikh';
+                    $newDate = substr($newAt, 0, 10);
+                }
+            }
             if ($name !== (string) ($s['customer_name'] ?? '')) $changes[] = 'Pelanggan';
             if ($phone !== (string) ($s['customer_phone'] ?? '')) $changes[] = 'Telefon';
             $items = $this->db->prepare('SELECT id, imei, qty, unit_price_sen, warranty_extra_sen, refunded_qty FROM fm_v2_sale_items WHERE sale_id = ?');
@@ -578,7 +594,7 @@ final class FmPos
             $newNote = mb_substr($note . ' | Edit owner ' . date('d/m H:i') . ' (' . implode(', ', $changes) . '): ' . $reason, 0, 255);
             $this->db->prepare('UPDATE fm_v2_sales SET customer_name = ?, customer_phone = ?, note = ? WHERE id = ?')->execute([$name === '' ? null : $name, $phone === '' ? null : $phone, $newNote, $id]);
             $this->db->commit();
-            return ['ok' => true, 'changes' => $changes, 'date' => substr((string) $s['created_at'], 0, 10)];
+            return ['ok' => true, 'changes' => $changes, 'date' => $newDate];
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
@@ -942,7 +958,7 @@ final class FmPosPages
         return '<a class="fm-sale-codes" href="pos.php?id=' . (int) $r['id'] . '" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Lihat butiran item">' . $label . '</a>';
     }
 
-    /** V2.132 Pop-up Edit jualan (owner), susunan padat: 2x2 medan pelanggan + jadual item (harga, IMEI). @param array<string,mixed> $r */
+    /** V2.136 Pop-up Edit jualan (owner), susunan A: 3 lajur, tarikh jualan boleh ditukar, jumlah + alasan + Simpan sebaris. @param array<string,mixed> $r */
     private static function editDialog(array $r, string $csrf): string
     {
         $id = (int) $r['id'];
@@ -951,18 +967,19 @@ final class FmPosPages
         $priceOk = (string) $r['status'] === 'paid' && !$refunded;
         $h = '<dialog class="fm-modal fm-rq-modal fm-sale-modal fm-se-modal" id="fm-se-' . $id . '" aria-labelledby="fm-se-h' . $id . '"><div class="fm-section-head"><h3 id="fm-se-h' . $id . '">Edit ' . fe($r['sale_no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
             . '<form method="post" action="pos.php" class="fm-sale-edit"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="owner_edit"><input type="hidden" name="id" value="' . $id . '">'
-            . '<div class="fm-se-grid"><label>Nama pelanggan<input name="customer_name" maxlength="100" value="' . fe((string) ($r['customer_name'] ?? '')) . '"></label>'
-            . '<label>No. telefon<input name="customer_phone" maxlength="20" inputmode="tel" value="' . fe((string) ($r['customer_phone'] ?? '')) . '"></label>'
-            . '<label>Kaedah bayaran<select name="method"><option value="">(tidak ubah)</option>' . self::opts(FmPos::METHODS, (string) ($r['method'] ?? '')) . '</select></label>'
-            . '<label>Nota<input name="note" maxlength="120" value="' . fe((string) preg_replace('/ \| Edit owner .*$/s', '', (string) ($r['note'] ?? ''))) . '"></label></div>'
+            . '<div class="fm-se-grid3"><label>Nama<input name="customer_name" maxlength="100" value="' . fe((string) ($r['customer_name'] ?? '')) . '"></label>'
+            . '<label>Telefon<input name="customer_phone" maxlength="20" inputmode="tel" value="' . fe((string) ($r['customer_phone'] ?? '')) . '"></label>'
+            . '<label>Tarikh jualan<input type="datetime-local" name="sold_at" max="' . fe(date('Y-m-d\TH:i')) . '" value="' . fe(date('Y-m-d\TH:i', strtotime((string) $r['created_at']) ?: time())) . '"></label>'
+            . '<label>Kaedah<select name="method"><option value="">(tidak ubah)</option>' . self::opts(FmPos::METHODS, (string) ($r['method'] ?? '')) . '</select></label>'
+            . '<label class="fm-se-span2">Nota<input name="note" maxlength="120" value="' . fe((string) preg_replace('/ \| Edit owner .*$/s', '', (string) ($r['note'] ?? ''))) . '"></label></div>'
             . '<div class="fm-table-wrap"><table class="fm-list fm-se-items"><thead><tr><th>Item</th><th>Qty</th><th>Harga (RM)</th><th>IMEI</th></tr></thead><tbody>';
         foreach ($r['items'] ?? [] as $it) {
             $h .= '<tr><td>' . fe($it['name']) . '</td><td>' . (int) $it['qty'] . '</td><td><input name="price[' . (int) $it['id'] . ']" inputmode="decimal" value="' . fe(number_format((int) $it['unit_price_sen'] / 100, 2, '.', '')) . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="Harga ' . fe($it['name']) . '"></td>'
                 . '<td><input name="imei[' . (int) $it['id'] . ']" maxlength="40" value="' . fe((string) ($it['imei'] ?? '')) . '" aria-label="IMEI ' . fe($it['name']) . '"></td></tr>';
         }
-        return $h . '</tbody></table></div><div class="fm-line"><span class="muted">Jumlah semasa</span><b>' . self::m((int) $r['total_sen']) . '</b></div>'
-            . '<div class="fm-se-foot"><label>Alasan ubahan<input name="reason" maxlength="80" required placeholder="Contoh: salah harga"></label><button type="submit">Simpan</button></div>'
-            . '<p class="muted small">' . ($priceOk ? 'Harga baru melaraskan jumlah dan bayaran (satu bayaran sahaja). Qty dan stok tidak berubah.' : 'Harga dikunci: jualan ada refund. Guna Return / refund.') . ' Ubahan dicatat pada nota jualan.</p></form></dialog>';
+        return $h . '</tbody></table></div>'
+            . '<div class="fm-se-foot"><label>Alasan ubahan<input name="reason" maxlength="80" required placeholder="Contoh: salah harga"></label><b class="fm-se-total">' . self::m((int) $r['total_sen']) . '</b><button type="submit">Simpan</button></div>'
+            . '<p class="muted small">' . ($priceOk ? 'Harga baru melaraskan jumlah dan bayaran (satu bayaran sahaja).' : 'Harga dikunci: jualan ada refund.') . ' Tarikh baru memindahkan jualan ke hari itu. Ubahan dicatat pada nota.</p></form></dialog>';
     }
 
     private static function saleDialog(array $user, array $r, string $csrf, bool $canRet): string
