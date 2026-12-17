@@ -996,6 +996,7 @@ final class FmRepair
                 }
                 $amt = is_array($in['amount'] ?? null) ? $in['amount'] : [];
                 $meth = is_array($in['method'] ?? null) ? $in['method'] : [];
+                $pdate = is_array($in['pdate'] ?? null) ? $in['pdate'] : [];
                 foreach ($this->payments($id) as $pm) {
                     $k = (string) $pm['id'];
                     $newM = isset($meth[$k]) && is_string($meth[$k]) ? $meth[$k] : (string) $pm['method'];
@@ -1007,6 +1008,20 @@ final class FmRepair
                     if ($newA === null || $newA <= 0) {
                         $this->db->rollBack();
                         return ['ok' => false, 'error' => 'Amaun bayaran tidak sah.'];
+                    }
+                    // V2.141 Tarikh bayaran boleh ditukar (point staf ikut tarikh bayaran terakhir); bukan masa depan.
+                    $pd = isset($pdate[$k]) && is_string($pdate[$k]) ? trim($pdate[$k]) : '';
+                    if ($pd !== '') {
+                        $dtn = \DateTime::createFromFormat('Y-m-d\TH:i', $pd);
+                        if (!$dtn || $dtn->format('Y-m-d\TH:i') !== $pd || $dtn->getTimestamp() > time() + 60 || (int) $dtn->format('Y') < 2020) {
+                            $this->db->rollBack();
+                            return ['ok' => false, 'error' => 'Tarikh bayaran tidak sah (format betul dan bukan tarikh masa depan).'];
+                        }
+                        $newAt = $dtn->format('Y-m-d H:i:00');
+                        if (substr((string) $pm['created_at'], 0, 16) !== substr($newAt, 0, 16)) {
+                            $this->db->prepare('UPDATE fm_v2_repair_payments SET created_at = ? WHERE id = ? AND repair_id = ?')->execute([$newAt, (int) $pm['id'], $id]);
+                            $log[] = 'Tarikh bayaran #' . $pm['id'] . ': ' . substr((string) $pm['created_at'], 0, 16) . ' → ' . substr($newAt, 0, 16);
+                        }
                     }
                     if ($newM !== (string) $pm['method'] || $newA !== (int) $pm['amount_sen']) {
                         $this->db->prepare('UPDATE fm_v2_repair_payments SET method = ?, amount_sen = ? WHERE id = ? AND repair_id = ?')->execute([$newM, $newA, (int) $pm['id'], $id]);

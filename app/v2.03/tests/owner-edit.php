@@ -45,6 +45,9 @@ try {
     $b = $svc->editBundles($owner, [$id]);
     pc('sejarah dalam bundle', count($b[$id]['log']) === 6);
     pc('bundle owner sahaja', isset($b[$id]) && $svc->editBundles($staff, [$id]) === []);
+    pc('tarikh bayaran masa depan ditolak', !$svc->ownerEdit($owner, $id, 'money', ['reason' => 'x', 'labour' => '80', 'pdate' => [(string) $pid => date('Y-m-d\TH:i', time() + 86400 * 3)]])['ok']);
+    $res = $svc->ownerEdit($owner, $id, 'money', ['reason' => 'tarikh salah', 'labour' => '80', 'pdate' => [(string) $pid => '2026-12-10T14:30']]);
+    pc('tarikh bayaran ditukar + direkod', $res['ok'] && $res['changed'] === 1 && substr((string) $db->query("SELECT created_at FROM fm_v2_repair_payments WHERE id = $pid")->fetchColumn(), 0, 16) === '2026-12-10 14:30');
     $html = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'edit' => $b], ['d' => date('Y-m-d')], []);
     pc('input harga tanpa RM', !str_contains(preg_replace('/^.*fm-ed-form.*?<\/dialog>/s','',$html) , 'value="RM') && str_contains($html, 'name="labour" value="80.00"'));
     pc('jumlah auto: data-fm-edtotal + data-qty + data-sign', str_contains($html, 'data-fm-edtotal') && str_contains($html, 'data-fm-ed-baki') && str_contains($html, 'data-sign="1"'));
