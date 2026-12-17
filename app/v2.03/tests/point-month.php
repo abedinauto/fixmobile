@@ -14,6 +14,7 @@ $clean = static function () use ($db): void {
     $db->exec("DELETE FROM fm_v2_sale_payments WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE customer_name LIKE 'ZZ PM%')");
     $db->exec("DELETE FROM fm_v2_sale_items WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE customer_name LIKE 'ZZ PM%')");
     $db->exec("DELETE FROM fm_v2_sales WHERE customer_name LIKE 'ZZ PM%'");
+    $db->exec("DELETE FROM fm_v2_repair_payments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ PM%')");
     $db->exec("DELETE FROM fm_v2_repair_history WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ PM%')");
     $db->exec("DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ PM%'");
     $db->exec("DELETE FROM fm_v2_users WHERE username = 'zz_pm_tech'");
@@ -27,6 +28,8 @@ try {
     $u = (int) $db->lastInsertId();
     $ym = date('Y-m');
     $db->prepare("INSERT INTO fm_v2_repairs(ticket_no,branch_id,customer_name,customer_phone,device_brand,device_model,issue,status,created_by,assigned_to,labour_sen,collected_at) VALUES ('ZZPM1',?,'ZZ PM Satu','0123456','Vivo','y17','Bateri','collected',?,?,5000,?)")->execute([$A, $u, $u, $ym . '-05 10:00:00']);
+    $rid = (int) $db->query("SELECT id FROM fm_v2_repairs WHERE ticket_no = 'ZZPM1'")->fetchColumn();
+    $db->prepare("INSERT INTO fm_v2_repair_payments(repair_id,type,method,amount_sen,created_by,created_at) VALUES (?,'payment','cash',5000,?,?)")->execute([$rid, $u, $ym . '-05 10:30:00']);
     $db->prepare("INSERT INTO fm_v2_sales(branch_id,customer_name,subtotal_sen,total_sen,status,created_by,created_at) VALUES (?,'ZZ PM Jual',8500,8500,'paid',?,?)")->execute([$A, $u, $ym . '-05 11:00:00']);
     $db->prepare("INSERT INTO fm_v2_sales(branch_id,customer_name,subtotal_sen,total_sen,status,created_by,created_at) VALUES (?,'ZZ PM Jual2',1000,1000,'refunded',?,?)")->execute([$A, $u, $ym . '-05 12:00:00']);
     $db->prepare("INSERT INTO fm_v2_items(sku,name,category,price_sen,cost_sen) VALUES ('ZZ-PM-ACC','ZZ PM Case','accessory',2000,500),('ZZ-PM-HG','ZZ PM Hydrogel','accessory',1500,300)")->execute();
@@ -45,6 +48,8 @@ try {
     pm('komisen harian 1 point = 0', $d[$k]['rm'] === 0);
     pm('aksesori: harga >= jual = 1 point/unit, kurang = 0', $d[$k]['acc_pts'] === 2 && abs($d[$k]['acc_rm'] - 1.0) < 0.001);
     pm('hydrogel: RM45 -> RM4, 3 pcs', $d[$k]['hydro_pcs'] === 3 && $d[$k]['hydro_rm'] === 4);
+    $db->exec("UPDATE fm_v2_repair_payments SET amount_sen = 4000 WHERE repair_id = $rid");
+    pm('belum dibayar penuh = tiada point', (FmStaffPoints::days($db, $u, $ym)[$k]['done'] ?? 0) === 0);
     pm('bulan lain kosong', FmStaffPoints::days($db, $u, date('Y-m', strtotime('-3 month'))) === []);
 } finally {
     $clean();
