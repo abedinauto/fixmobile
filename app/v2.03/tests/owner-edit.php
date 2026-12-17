@@ -73,6 +73,10 @@ try {
     pc('bundle ada senarai tech + tech semasa', ($bt[$id]['tech'] ?? 0) === (int) $staff['id'] && count($bt[$id]['techs'] ?? []) >= 1);
     $ph = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'pparts' => $pp, 'cost' => true], ['d' => date('Y-m-d')], []);
     pc('HTML pop-up part', str_contains($ph, 'data-fm-inv="fm-pt-' . $id . '"') && str_contains($ph, 'id="fm-pt-' . $id . '"') && str_contains($ph, 'ZZ OE Bateri') && str_contains($ph, 'Kos seunit'));
+    $db->prepare("UPDATE fm_v2_repairs SET status = 'repairing', collected_at = NULL WHERE id = ?")->execute([$id]);
+    $bh = FmRepairPages::board($owner, $svc->board($owner, false), false, 'tok', '', '', 1, '', 0, [], static fn (array $ids): array => $svc->editBundles($owner, $ids));
+    $sh = FmRepairPages::board($staff, $svc->board($staff, false), false, 'tok', '', '', 1, '', 0, [], static fn (array $ids): array => $svc->editBundles($staff, $ids));
+    pc('pop-up edit tiket (senarai): owner ada, staf tiada', str_contains($bh, 'id="fm-te-' . $id . '"') && str_contains($bh, 'data-fm-inv="fm-te-' . $id . '"') && str_contains($bh, 'name="back_view" value="board"') && !str_contains($sh, 'fm-te-'));
 } finally {
     $clean();
 }
