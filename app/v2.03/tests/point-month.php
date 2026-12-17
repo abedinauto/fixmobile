@@ -50,7 +50,7 @@ try {
     pm('hydrogel: RM45 -> RM4, 3 pcs', $d[$k]['hydro_pcs'] === 3 && $d[$k]['hydro_rm'] === 4);
     $dd = FmStaffPoints::dayDetail($db, $u, $k);
     pm('butiran hari: 1 tiket dibayar + point', $dd['total'] === 1 && $dd['tickets'][0]['no'] === 'ZZPM1' && $dd['tickets'][0]['pt'] === 1);
-    pm('butiran hari: baris Opay (aksesori ada komisen, hydrogel ditanda)', count($dd['opay']) === 3 && $dd['opay'][0]['kind'] === 'aksesori' && abs($dd['opay'][0]['komisen'] - 1.0) < 0.001 && $dd['opay'][1]['kind'] === '' && $dd['opay'][2]['kind'] === 'hydrogel');
+    pm('butiran hari: baris Opay (aksesori ada komisen, hydrogel ditanda)', count($dd['opay']) === 3 && $dd['opay'][0]['kind'] === 'point' && abs($dd['opay'][0]['komisen'] - 1.0) < 0.001 && $dd['opay'][1]['kind'] === '' && $dd['opay'][2]['kind'] === 'hydrogel');
     pm('butiran hari: tiket ada parts (barcode, waranti) + catatan', isset($dd['tickets'][0]['parts'], $dd['tickets'][0]['pnote'], $dd['tickets'][0]['paid_at']) && ($dd['tickets'][0]['parts'] === [] || array_key_exists('barcode', $dd['tickets'][0]['parts'][0]) && array_key_exists('wm', $dd['tickets'][0]['parts'][0])));
     pm('butiran hari lain kosong', FmStaffPoints::dayDetail($db, $u, $ym . '-06')['total'] === 0);
     $db->exec("UPDATE fm_v2_repair_payments SET amount_sen = 4000 WHERE repair_id = $rid");
