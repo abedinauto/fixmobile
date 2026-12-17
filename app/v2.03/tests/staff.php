@@ -44,6 +44,14 @@ check($c1['ok'] && $c1['vals']['amount_sen'] === null && $c1['vals']['minutes'] 
 check(isset($cl->check('claim', ['category' => 'ot', 'claim_date' => '2026-12-15'], $td)['errors']['category']) && isset($cl->check('claim', ['category' => '', 'claim_date' => '2026-12-15'], $td)['errors']['category']) && isset($cl->check('ot', ['claim_date' => '2026-12-15', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => ''], $td)['errors']['reason']), 'claim category rules; OT still needs reason');
 check(FmClaims::storeReceipt(null)['error'] === 'Ambil gambar resit.' && FmClaims::storeReceipt(['error' => UPLOAD_ERR_OK, 'tmp_name' => '/etc/passwd', 'size' => 10])['error'] !== null && FmClaims::storeReceipt(['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/x', 'size' => FmClaims::RECEIPT_MAX + 1])['error'] === 'Gambar terlalu besar (maks 6 MB).', 'receipt required, non-uploaded file and oversize rejected');
 // Integrasi profil staf (DB TESTING sahaja, data rekaan "zz_sp_", dibuang semula)
+// Aduan staf (V2.70), tanpa DB
+$cp = new FmComplaints(new PDO('sqlite::memory:'));
+check(FmComplaints::no(['id' => 7]) === 'ADU-0007', 'aduan numbering');
+check(!$cp->check(['subject' => 'ab', 'message' => 'pendek'])['ok'] && $cp->check(['subject' => 'Aircond rosak', 'message' => 'Aircond kaunter tidak sejuk sejak Isnin'])['ok'], 'aduan subject/message rules');
+check(FmComplaints::storeFile(null)['name'] === null && FmComplaints::storeFile(['error' => UPLOAD_ERR_NO_FILE])['error'] === null, 'aduan lampiran pilihan');
+check(FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 99999999, 'tmp_name' => '/tmp/x'])['error'] !== null && FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 10, 'tmp_name' => '/etc/passwd'])['error'] !== null, 'aduan lampiran besar/bukan upload ditolak');
+check(rejects(fn () => $cp->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $cp->stats(['role' => 'admin', 'active' => 1, 'id' => 1]), DomainException::class), 'aduan akses: tidak aktif dan stats bukan-owner ditolak');
+check(!$cp->act(['role' => 'admin', 'active' => 1, 'id' => 2], 1, 'done')['ok'] && !$cp->act(['role' => 'staff', 'active' => 1, 'id' => 2], 1, 'read')['ok'], 'aduan: hanya owner boleh tukar status');
 try { $db = db(); } catch (RuntimeException $ex) { echo "SKIP integrasi profil staf: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
     $db->exec("DELETE FROM fm_v2_claims WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");

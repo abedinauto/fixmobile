@@ -1144,3 +1144,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pointrules fieldset.fm-sc .fm-sc-row input{width:52px!important;min-width:0;height:24px;margin:0!important;padding:0 4px;text-align:center;font-size:12px;border-radius:6px}
 .fm-pointrules fieldset.fm-sc .fm-sc-custom input.fm-sc-name{width:190px!important;text-align:left}.fm-pointrules fieldset.fm-sc .fm-sc-custom input.fm-sc-kw{width:150px!important;text-align:left}
 .fm-pointrules fieldset.fm-sc .fm-sc-custom{flex-wrap:wrap}
+/* V2.70 Aduan staf */
+.fm-cp-grid{display:grid;grid-template-columns:minmax(280px,2fr) 3fr;gap:16px;align-items:start}@media(max-width:860px){.fm-cp-grid{grid-template-columns:1fr}}
+.fm-complaint textarea{width:100%;min-height:110px;resize:vertical}
+.fm-lock-note{background:#1a1500;border:1px solid #6b5600;border-radius:8px;padding:10px 12px;color:#f5d96b;font-size:13px}
+.fm-owner-tag{font-size:11px;background:#f5c518;color:#000;padding:2px 9px;border-radius:10px;font-weight:700;vertical-align:middle;margin-left:6px}
+.fm-cp-grid .fm-list{min-width:0}.fm-cp-grid .fm-list td:nth-child(3){min-width:0}
