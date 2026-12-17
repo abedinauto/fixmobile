@@ -1037,3 +1037,16 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-staff-month a.fm-pg-i:hover,.fm-pm-daynav a.fm-pg-i:hover,.fm-staff-month a.fm-pg-i:focus-visible,.fm-pm-daynav a.fm-pg-i:focus-visible{background:#fde047;color:#000;box-shadow:0 0 0 3px rgba(250,204,21,.35)}
 .fm-staff-month .fm-pg-i.fm-off,.fm-pm-daynav .fm-pg-i.fm-off{background:#facc15;opacity:.3;color:#000;cursor:default}
 .fm-staff-month strong{font-size:18px;padding:0 4px}
+/* V2.125 Point tech lebih padat: grid sebulan 8 lajur, kad kecil; butiran hari rapat; butang 38px */
+.fm-pm-grid{grid-template-columns:repeat(8,1fr);gap:6px;margin-top:8px}
+.fm-pm-cell{border-radius:9px}.fm-pm-cell h4{padding:4px 6px;font-size:12px}
+.fm-pm-body{padding:5px 7px;font-size:11px;line-height:1.25}.fm-pm-body p{margin:1px 0;gap:4px}
+.fm-pm-sec{margin:2px 0 1px;font-size:10px}.fm-pm-sec~.fm-pm-sec{margin-top:5px}
+.fm-pm-tot{gap:6px;margin-top:8px}
+.fm-pm-kpi{gap:6px;margin:8px 0}.fm-pm-kpi .fm-mini{padding:7px 10px}.fm-pm-kpi .fm-mini b{font-size:18px}
+.fm-pm-h{margin:8px 0 0;font-size:13px}
+.fm-pm-panel{padding:10px 12px;margin-top:8px}.fm-pm-panel .fm-list th,.fm-pm-panel .fm-list td{padding:4px 8px;font-size:12px}
+.fm-staff-month,.fm-pm-daynav{gap:6px}.fm-staff-month{margin:8px 0 0}
+.fm-staff-month .fm-pg-i,.fm-pm-daynav .fm-pg-i{min-width:38px;height:38px;font-size:24px}
+@media(max-width:1400px){.fm-pm-grid{grid-template-columns:repeat(6,1fr)}}@media(max-width:1000px){.fm-pm-grid{grid-template-columns:repeat(4,1fr)}}@media(max-width:700px){.fm-pm-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.fm-pm-grid{grid-template-columns:repeat(2,1fr)}}
+.fm-pm-body p span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
