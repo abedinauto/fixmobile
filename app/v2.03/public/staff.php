@@ -26,7 +26,6 @@ function st_rm(?int $sen): string { return $sen === null ? '' : number_format($s
 function st_branch_opts(array $branches): array { $o = []; foreach ($branches as $b) $o[(string) $b['id']] = (string) $b['name']; return $o; }
 
 function st_list(array $rows, array $f, array $branches, string $notice, array $pos, bool $cards = false, array $points = [], string $ym = ''): string {
-    if ($cards) $rows = array_values(array_filter($rows, fn ($r) => (int) $r['active'] === 1)); // Point staf: staf aktif sahaja
     $active = count(array_filter($rows, fn ($r) => (int) $r['active'] === 1));
     $tech = count(array_filter($rows, fn ($r) => $r['position'] === 'technician'));
     $allPos = $GLOBALS['st_pos_all'];
@@ -37,9 +36,12 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
         . '<div class="fm-mini"><span><span class="muted small">Cawangan</span><strong>' . count($branches) . '</strong></span></div></div>'
         . '<form class="filters" method="get" action="staff.php" data-fm-auto>' . ($cards ? '<input type="hidden" name="view" value="point">' : '') . '<input type="search" name="q" placeholder="Cari nama, ID atau telefon" maxlength="60" value="' . fe($f['q']) . '">'
         . st_sel('branch', st_branch_opts($branches), $f['branch'] > 0 ? (string) $f['branch'] : '', 'Semua cawangan')
-        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . '<button type="submit">Tapis</button>' . ($f['q'] !== '' || $f['branch'] > 0 || $f['position'] !== '' ? '<a class="btn ghost" href="staff.php' . ($cards ? '?view=point' : '') . '">Reset</a>' : '') . '</form>';
+        . st_sel('position', $pos, $f['position'], 'Semua jawatan') . st_sel('status', ['active' => 'Aktif sahaja', 'off' => 'Disekat sahaja', 'all' => 'Semua status'], $f['status']) . '<button type="submit">Tapis</button>' . ($f['q'] !== '' || $f['branch'] > 0 || $f['position'] !== '' || $f['status'] !== 'active' ? '<a class="btn ghost" href="staff.php' . ($cards ? '?view=point' : '') . '">Reset</a>' : '') . '</form>';
     if (!$rows) return $h . '<p class="muted">Tiada staf.</p>';
     if (!$cards) {
+    $perPage = 10; $total = count($rows); $pages = max(1, (int) ceil($total / $perPage));
+    $pg = min($pages, max(1, ctype_digit(st_str($_GET, 'p', 6)) ? (int) $_GET['p'] : 1));
+    $rows = array_slice($rows, ($pg - 1) * $perPage, $perPage);
     $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Jawatan</th><th>Telefon</th><th>Status</th><th></th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $url = 'staff.php?u=' . rawurlencode((string) $r['username']);
@@ -48,10 +50,17 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
             . '<td>' . ((int) $r['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>') . '</td>'
             . '<td><a class="btn" href="' . fe($url) . '">Buka profil</a></td></tr>';
     }
-    return $h . '</tbody></table></div>';
+    $h .= '</tbody></table></div>';
+    if ($pages > 1) {
+        $pq = static fn (int $n): string => 'staff.php?' . http_build_query(array_filter(['q' => $f['q'], 'branch' => $f['branch'] > 0 ? $f['branch'] : '', 'position' => $f['position'], 'status' => $f['status'] !== 'active' ? $f['status'] : '', 'p' => $n > 1 ? $n : ''], static fn ($v) => $v !== '' && $v !== null));
+        $h .= '<nav class="fm-pager" aria-label="Halaman">';
+        for ($i = 1; $i <= $pages; $i++) { $h .= '<a class="fm-pg-i' . ($i === $pg ? ' is-on' : '') . '" href="' . fe($pq($i)) . '">' . $i . '</a> '; }
+        $h .= '</nav>';
+    }
+    return $h;
     }
     $prev = date('Y-m', strtotime($ym . '-01 -1 month')); $next = date('Y-m', strtotime($ym . '-01 +1 month'));
-    $mq = static fn (string $m): string => 'staff.php?' . http_build_query(array_filter(['view' => 'point', 'm' => $m, 'q' => $f['q'], 'branch' => $f['branch'] > 0 ? $f['branch'] : '', 'position' => $f['position']], static fn ($v) => $v !== '' && $v !== null));
+    $mq = static fn (string $m): string => 'staff.php?' . http_build_query(array_filter(['view' => 'point', 'm' => $m, 'q' => $f['q'], 'branch' => $f['branch'] > 0 ? $f['branch'] : '', 'position' => $f['position'], 'status' => $f['status'] !== 'active' ? $f['status'] : ''], static fn ($v) => $v !== '' && $v !== null));
     $h .= '<div class="fm-staff-month"><a class="fm-pg-i" href="' . fe($mq($prev)) . '" aria-label="Bulan sebelum">&laquo;</a><strong>' . fe(date('m/Y', strtotime($ym . '-01'))) . '</strong>'
         . ($ym < date('Y-m') ? '<a class="fm-pg-i" href="' . fe($mq($next)) . '" aria-label="Bulan seterusnya">&raquo;</a>' : '<span class="fm-pg-i fm-off">&raquo;</span>')
         . '<span class="muted small">Point ikut tiket Invois dibayar bulan ini (tarikh bayaran; formula sistem lama); komisen dikira setiap hari ikut jumlah point hari itu dan tahap tech.</span></div>';
@@ -417,7 +426,7 @@ try {
         if ($tab === null) { http_response_code(404); exit; }
         st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));
     }
-    $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset($GLOBALS['st_pos_all'][st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : ''];
+    $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset($GLOBALS['st_pos_all'][st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : '', 'status' => in_array(st_str($_GET, 'status', 8), ['off', 'all'], true) ? st_str($_GET, 'status', 8) : 'active'];
     $pointView = ($actor['role'] ?? '') === 'owner' && ($_GET['view'] ?? '') === 'point';
     $ym = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', st_str($_GET, 'm', 7)) === 1 && st_str($_GET, 'm', 7) <= date('Y-m') ? st_str($_GET, 'm', 7) : date('Y-m');
     $pts = $pointView ? FmStaffPoints::month($pdo, $ym) : [];

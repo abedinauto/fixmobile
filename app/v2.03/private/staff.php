@@ -30,6 +30,8 @@ function staff_list(PDO $pdo, array $actor, array $f = []): array {
     }
     if ((int) ($f['branch'] ?? 0) > 0) { $where .= ' AND u.branch_id = ?'; $params[] = (int) $f['branch']; }
     if (($f['position'] ?? '') !== '') { $where .= ' AND p.position = ?'; $params[] = (string) $f['position']; }
+    $st = (string) ($f['status'] ?? 'active');
+    if ($st === 'active') $where .= ' AND u.active = 1'; elseif ($st === 'off') $where .= ' AND u.active = 0';
     $q = $pdo->prepare("SELECT u.id, u.username, u.role, u.active, u.branch_id, b.name AS branch_name, p.full_name, p.position, p.phone, p.email
         FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id LEFT JOIN fm_v2_staff_profiles p ON p.user_id = u.id
         WHERE {$where} ORDER BY COALESCE(p.full_name, u.username)");
