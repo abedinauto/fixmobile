@@ -799,3 +799,14 @@
     d.showModal();
   });
 })();
+
+// V2.107 kad staf: cahaya mengikut kursor (CSSOM setProperty, dibenarkan CSP). Tanpa gerakan kursor = hanya kesan CSS hover.
+(function () {
+  document.addEventListener('pointermove', function (ev) {
+    var c = ev.target && ev.target.closest ? ev.target.closest('.fm-staff-card') : null;
+    if (!c) return;
+    var r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', (ev.clientX - r.left) + 'px');
+    c.style.setProperty('--my', (ev.clientY - r.top) + 'px');
+  }, { passive: true });
+})();
