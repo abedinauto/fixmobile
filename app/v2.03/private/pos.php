@@ -506,29 +506,66 @@ final class FmPos
             }
             if ($name !== (string) ($s['customer_name'] ?? '')) $changes[] = 'Pelanggan';
             if ($phone !== (string) ($s['customer_phone'] ?? '')) $changes[] = 'Telefon';
-            $items = $this->db->prepare('SELECT id, imei, qty, unit_price_sen, warranty_extra_sen, refunded_qty FROM fm_v2_sale_items WHERE sale_id = ?');
+            $items = $this->db->prepare('SELECT id, part_id, name, imei, qty, unit_price_sen, unit_cost_sen, warranty_extra_sen, refunded_qty FROM fm_v2_sale_items WHERE sale_id = ?');
             $items->execute([$id]);
             $rows = $items->fetchAll();
             $imeis = is_array($in['imei'] ?? null) ? $in['imei'] : [];
             $prices = is_array($in['price'] ?? null) ? $in['price'] : [];
+            $qtys = is_array($in['qty'] ?? null) ? $in['qty'] : [];
+            $swaps = is_array($in['swap'] ?? null) ? $in['swap'] : [];
             $newPrice = [];
+            $newQty = [];
+            $newPart = [];
             $subtotal = 0;
             $priceChanged = false;
+            $stockChanged = false;
             foreach ($rows as $it) {
                 $iid = (int) $it['id'];
                 $p = (int) $it['unit_price_sen'];
-                if (isset($prices[$iid]) && is_string($prices[$iid]) && trim($prices[$iid]) !== '') {
-                    $pp = FmRepair::parseMoney($prices[$iid]);
-                    if ($pp === null || $pp > 5000000) {
+                $q = (int) $it['qty'];
+                $part = null;
+                if (isset($qtys[$iid]) && is_string($qtys[$iid]) && trim($qtys[$iid]) !== '') {
+                    $qv = trim($qtys[$iid]);
+                    if (!ctype_digit($qv) || (int) $qv < 1 || (int) $qv > 999) {
                         $this->db->rollBack();
-                        return ['ok' => false, 'error' => 'Harga item tidak sah.'];
+                        return ['ok' => false, 'error' => 'Qty tidak sah (1 hingga 999).'];
                     }
-                    if ($pp !== $p) { $priceChanged = true; $p = $pp; }
+                    if ((int) $qv !== $q) { $stockChanged = true; $q = (int) $qv; }
+                }
+                $code = isset($swaps[$iid]) && is_string($swaps[$iid]) ? trim($swaps[$iid]) : '';
+                if ($code !== '') {
+                    $sp = $this->db->prepare('SELECT p.id, it.name, it.price_sen, it.cost_sen FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 AND (it.barcode = ? OR it.sku = ?) LIMIT 1');
+                    $sp->execute([(int) $s['branch_id'], $code, $code]);
+                    $part = $sp->fetch();
+                    if (!$part) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Item pengganti "' . mb_substr($code, 0, 40) . '" tiada dalam cawangan jualan ini (guna barcode atau SKU).'];
+                    }
+                    if ((int) $part['id'] === (int) $it['part_id']) {
+                        $part = null;
+                    } else {
+                        $stockChanged = true;
+                    }
+                }
+                $priceIn = isset($prices[$iid]) && is_string($prices[$iid]) && trim($prices[$iid]) !== '' ? FmRepair::parseMoney($prices[$iid]) : false;
+                if ($priceIn === null || ($priceIn !== false && $priceIn > 5000000)) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'error' => 'Harga item tidak sah.'];
+                }
+                if ($part !== null) {
+                    // Tukar item: harga ikut input jika diubah, jika tidak guna harga item baharu.
+                    $p = ($priceIn !== false && $priceIn !== $p) ? $priceIn : (int) $part['price_sen'];
+                    $priceChanged = true;
+                } elseif ($priceIn !== false && $priceIn !== $p) {
+                    $priceChanged = true;
+                    $p = $priceIn;
                 }
                 $newPrice[$iid] = $p;
-                $subtotal += (int) $it['qty'] * $p + (int) $it['warranty_extra_sen'];
+                $newQty[$iid] = $q;
+                $newPart[$iid] = $part;
+                $subtotal += $q * $p + (int) $it['warranty_extra_sen'];
             }
-            if ($priceChanged) {
+            if ($priceChanged || $stockChanged) {
                 $pm0 = $this->db->prepare('SELECT id, type, method, amount_sen, tendered_sen FROM fm_v2_sale_payments WHERE sale_id = ? ORDER BY id');
                 $pm0->execute([$id]);
                 $pp0 = $pm0->fetchAll();
@@ -536,7 +573,7 @@ final class FmPos
                 foreach ($rows as $it) { if ((int) $it['refunded_qty'] > 0) $refundedAny = true; }
                 if ((string) $s['status'] !== 'paid' || $refundedAny || count($pp0) !== 1 || (string) $pp0[0]['type'] !== 'payment') {
                     $this->db->rollBack();
-                    return ['ok' => false, 'error' => 'Harga tidak boleh diubah: jualan sudah ada refund atau lebih dari satu bayaran. Guna Return / refund.'];
+                    return ['ok' => false, 'error' => 'Harga, qty atau item tidak boleh diubah: jualan sudah ada refund atau lebih dari satu bayaran. Guna Return / refund.'];
                 }
                 if ((int) $s['discount_sen'] > $subtotal) {
                     $this->db->rollBack();
@@ -547,16 +584,54 @@ final class FmPos
                     $this->db->rollBack();
                     return ['ok' => false, 'error' => 'Jumlah baru mesti lebih dari RM 0.'];
                 }
+                $mv = $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)');
+                $mvNote = 'Edit ' . (string) $s['sale_no'];
+                $deduct = function (int $partId, int $qty, string $name) use ($s): bool {
+                    $d = $this->db->prepare('UPDATE fm_v2_parts p SET p.qty = p.qty - ? WHERE p.id = ? AND p.branch_id = ? AND ' . self::AVAILABLE . ' >= ?');
+                    $d->execute([$qty, $partId, (int) $s['branch_id'], $qty]);
+                    return $d->rowCount() === 1;
+                };
                 foreach ($rows as $it) {
-                    if ($newPrice[(int) $it['id']] !== (int) $it['unit_price_sen']) {
-                        $this->db->prepare('UPDATE fm_v2_sale_items SET unit_price_sen = ? WHERE id = ?')->execute([$newPrice[(int) $it['id']], (int) $it['id']]);
+                    $iid = (int) $it['id'];
+                    $oldQ = (int) $it['qty'];
+                    $nq = $newQty[$iid];
+                    $np = $newPart[$iid];
+                    if ($np === null) {
+                        $diff = $nq - $oldQ;
+                        if ($diff > 0) {
+                            if (!$deduct((int) $it['part_id'], $diff, (string) $it['name'])) {
+                                $this->db->rollBack();
+                                return ['ok' => false, 'error' => 'Stok tidak cukup untuk tambah qty ' . $it['name'] . '.'];
+                            }
+                            $mv->execute([(int) $it['part_id'], -$diff, 'sale_edit', $mvNote, (int) $user['id']]);
+                            $changes['Qty'] = 'Qty';
+                        } elseif ($diff < 0) {
+                            $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([-$diff, (int) $it['part_id']]);
+                            $mv->execute([(int) $it['part_id'], -$diff, 'sale_edit', $mvNote, (int) $user['id']]);
+                            $changes['Qty'] = 'Qty';
+                        }
+                        $this->db->prepare('UPDATE fm_v2_sale_items SET qty = ?, unit_price_sen = ? WHERE id = ?')->execute([$nq, $newPrice[$iid], $iid]);
+                    } else {
+                        if (!$deduct((int) $np['id'], $nq, (string) $np['name'])) {
+                            $this->db->rollBack();
+                            return ['ok' => false, 'error' => 'Stok tidak cukup untuk ' . $np['name'] . ' (tukar item).'];
+                        }
+                        $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([$oldQ, (int) $it['part_id']]);
+                        $mv->execute([(int) $it['part_id'], $oldQ, 'sale_edit', $mvNote . ' (tukar item)', (int) $user['id']]);
+                        $mv->execute([(int) $np['id'], -$nq, 'sale_edit', $mvNote . ' (tukar item)', (int) $user['id']]);
+                        $this->db->prepare('UPDATE fm_v2_sale_items SET part_id = ?, name = ?, qty = ?, unit_price_sen = ?, unit_cost_sen = ? WHERE id = ?')
+                            ->execute([(int) $np['id'], mb_substr((string) $np['name'], 0, 120), $nq, $newPrice[$iid], (int) $np['cost_sen'], $iid]);
+                        $changes['Item'] = 'Item';
+                    }
+                    if ($newPrice[$iid] !== (int) $it['unit_price_sen']) {
+                        $changes['Harga'] = 'Harga';
                     }
                 }
                 $tend = $pp0[0]['tendered_sen'] === null ? null : max((int) $pp0[0]['tendered_sen'], $total);
                 if ((string) $pp0[0]['method'] !== 'cash') $tend = $pp0[0]['tendered_sen'] === null ? null : $total;
                 $this->db->prepare('UPDATE fm_v2_sale_payments SET amount_sen = ?, tendered_sen = ? WHERE id = ?')->execute([$total, $tend, (int) $pp0[0]['id']]);
                 $this->db->prepare('UPDATE fm_v2_sales SET subtotal_sen = ?, total_sen = ? WHERE id = ?')->execute([$subtotal, $total, $id]);
-                $changes[] = 'Harga';
+                if (!$changes) { $changes['Harga'] = 'Harga'; }
             }
             foreach ($rows as $it) {
                 $iid = (int) $it['id'];
@@ -591,6 +666,7 @@ final class FmPos
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Tiada perubahan untuk disimpan.'];
             }
+            $changes = array_values($changes);
             $newNote = mb_substr($note . ' | Edit owner ' . date('d/m H:i') . ' (' . implode(', ', $changes) . '): ' . $reason, 0, 255);
             $this->db->prepare('UPDATE fm_v2_sales SET customer_name = ?, customer_phone = ?, note = ? WHERE id = ?')->execute([$name === '' ? null : $name, $phone === '' ? null : $phone, $newNote, $id]);
             $this->db->commit();
@@ -983,12 +1059,14 @@ final class FmPosPages
             . '<label class="fm-se-span2">Nota<input name="note" maxlength="120" value="' . fe((string) preg_replace('/ \| Edit owner .*$/s', '', (string) ($r['note'] ?? ''))) . '"></label></div>'
             . '<div class="fm-table-wrap"><table class="fm-list fm-se-items"><thead><tr><th>Item</th><th>Qty</th><th>Harga (RM)</th><th>IMEI</th></tr></thead><tbody>';
         foreach ($r['items'] ?? [] as $it) {
-            $h .= '<tr><td>' . fe($it['name']) . '</td><td>' . (int) $it['qty'] . '</td><td><input name="price[' . (int) $it['id'] . ']" inputmode="decimal" value="' . fe(number_format((int) $it['unit_price_sen'] / 100, 2, '.', '')) . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="Harga ' . fe($it['name']) . '"></td>'
+            $iid = (int) $it['id'];
+            $h .= '<tr><td>' . fe($it['name']) . ($priceOk ? '<input name="swap[' . $iid . ']" maxlength="40" placeholder="Tukar item: barcode / SKU" aria-label="' . fe('Tukar item ' . $it['name']) . '" class="fm-se-swap">' : '') . '</td>'
+                . '<td><input type="number" name="qty[' . $iid . ']" min="1" max="999" inputmode="numeric" value="' . (int) $it['qty'] . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="' . fe('Qty ' . $it['name']) . '" class="fm-se-qty"></td><td><input name="price[' . (int) $it['id'] . ']" inputmode="decimal" value="' . fe(number_format((int) $it['unit_price_sen'] / 100, 2, '.', '')) . '"' . ($priceOk ? '' : ' readonly') . ' aria-label="Harga ' . fe($it['name']) . '"></td>'
                 . '<td><input name="imei[' . (int) $it['id'] . ']" maxlength="40" value="' . fe((string) ($it['imei'] ?? '')) . '" aria-label="IMEI ' . fe($it['name']) . '"></td></tr>';
         }
         return $h . '</tbody></table></div>'
             . '<div class="fm-se-foot"><label>Alasan ubahan<input name="reason" maxlength="80" required placeholder="Contoh: salah harga"></label><b class="fm-se-total">' . self::m((int) $r['total_sen']) . '</b><button type="submit">Simpan</button></div>'
-            . '<p class="muted small">' . ($priceOk ? 'Harga baru melaraskan jumlah dan bayaran (satu bayaran sahaja).' : 'Harga dikunci: jualan ada refund.') . ' Tarikh baru memindahkan jualan ke hari itu. Ubahan dicatat pada nota.</p></form></dialog>';
+            . '<p class="muted small">' . ($priceOk ? 'Harga, qty atau item baru melaraskan jumlah dan bayaran (satu bayaran sahaja) dan stok cawangan jualan.' : 'Harga, qty dan item dikunci: jualan ada refund.') . ' Tarikh baru memindahkan jualan ke hari itu. Ubahan dicatat pada nota.</p></form></dialog>';
     }
 
     private static function saleDialog(array $user, array $r, string $csrf, bool $canRet): string
