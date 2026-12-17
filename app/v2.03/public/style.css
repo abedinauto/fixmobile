@@ -1032,3 +1032,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pm-daynav{display:flex;gap:8px}.fm-pm-g{color:#4ade80;font-weight:700;white-space:nowrap}
 .fm-pm-panel{padding:14px;margin-top:12px}.fm-pm-panel h3{margin:0 0 8px;font-size:15px}.fm-pm-panel .fm-list th,.fm-pm-panel .fm-list td{padding:7px 9px;font-size:13px}.fm-pm-panel .fm-table-wrap{overflow-x:auto}
 .fm-pm-panel .fm-pager{display:flex;gap:6px;margin-top:10px}
+/* V2.124 butang sebelum/seterusnya (bulan + hari) point: bulat kuning, anak panah hitam, lebih besar */
+.fm-staff-month .fm-pg-i,.fm-pm-daynav .fm-pg-i{min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#facc15;color:#000;font-size:28px;font-weight:900;line-height:1;padding-bottom:3px;text-decoration:none;border:0}
+.fm-staff-month a.fm-pg-i:hover,.fm-pm-daynav a.fm-pg-i:hover,.fm-staff-month a.fm-pg-i:focus-visible,.fm-pm-daynav a.fm-pg-i:focus-visible{background:#fde047;color:#000;box-shadow:0 0 0 3px rgba(250,204,21,.35)}
+.fm-staff-month .fm-pg-i.fm-off,.fm-pm-daynav .fm-pg-i.fm-off{background:#facc15;opacity:.3;color:#000;cursor:default}
+.fm-staff-month strong{font-size:18px;padding:0 4px}
