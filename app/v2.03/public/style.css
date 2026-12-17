@@ -1065,3 +1065,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-sale-edit{display:grid;gap:10px}.fm-sale-edit label{display:grid;gap:4px;font-size:13px}.fm-sale-edit button[type=submit]{justify-self:start}
 /* V2.129.1 Pop-up Part ditukar: lebar cukup, tanpa skrol, teks dibalut */
 .fm-tp-modal{width:min(720px,96vw)}.fm-tp-modal .fm-table-wrap{overflow:visible}.fm-tp-modal .fm-list{width:100%;table-layout:auto}.fm-tp-modal .fm-list th,.fm-tp-modal .fm-list td{white-space:normal;word-break:break-word;padding:8px 10px;font-size:13px}.fm-tp-modal .fm-list th:nth-child(n+2),.fm-tp-modal .fm-list td:nth-child(n+2){white-space:nowrap;text-align:right}
+/* V2.130 Point harian: lajur Kerosakan (dari tiket), teks panjang dipotong */
+.fm-pm-panel td.fm-pm-issue{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
