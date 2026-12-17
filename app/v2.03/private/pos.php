@@ -895,7 +895,7 @@ final class FmPosPages
         $h .= '<div class="fm-pl-nav"><a class="btn ghost" href="' . $navLink($dayAt(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Jualan Opay ' . fe(date('d/m/Y', strtotime($dateOk))) . '</h2>'
             . ($dateOk < $todayKl ? '<a class="btn ghost" href="' . $navLink($dayAt(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>';
         $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
-        $h .= '<div class="fm-mini-stats fm-inv-stats">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
+        $h .= '<div class="fm-mini-stats fm-inv-stats fm-stats-padat">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
         foreach ($day['by_method'] as $m => $sen) {
             $h .= $card(FmPos::methodLabel((string) $m), self::m($sen));
         }
