@@ -80,6 +80,7 @@ expected_cashier_sql=$(printf '%s\n' "$expected_receipt_sql" "0cd5ba953a80cb57e5
 expected_itemrefund_sql=$(printf '%s\n' "$expected_cashier_sql" "669c6b477d9bbddd610616de51e592fff8cb5de82eef200b4fad464bf1a45d31  testing-sale-itemrefund.sql" | sort -k2)
 expected_bankreceipt_sql=$(printf '%s\n' "$expected_itemrefund_sql" "6cfe391cbd7884e041ebddc2a9120be049b589fd466e9952158d1789f75c2748  testing-repair-bankreceipt.sql" | sort -k2)
 expected_setup_sql=$(printf '%s\n' "$expected_bankreceipt_sql" "477e4644f7ad6c841c35cc3c9b18ed658ee3ac728691070e9160481286cec736  testing-account-setup.sql" | sort -k2)
+expected_complaints_sql=$(printf '%s\n' "$expected_setup_sql" "95581a97a9d5b49793de4e7eb69edc78be2ee0bfea53a2a8450aab0f5e04db7e  testing-complaints.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -92,7 +93,22 @@ cashier_schema=0
 itemrefund_schema=0
 bankreceipt_schema=0
 setup_schema=0
-if [[ "$actual_sql" == "$expected_setup_sql" ]]; then
+complaints_schema=0
+if [[ "$actual_sql" == "$expected_complaints_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+  purchasenote_schema=1
+  claims_schema=1
+  receipt_schema=1
+  cashier_schema=1
+  itemrefund_schema=1
+  bankreceipt_schema=1
+  setup_schema=1
+  complaints_schema=1
+elif [[ "$actual_sql" == "$expected_setup_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -264,6 +280,10 @@ fi
 # Account-setup table must already be applied manually; validate without modifying data.
 if (( setup_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT user_id, token_hash, expires_at, requested_at, done_at FROM fm_v2_account_setup LIMIT 0"); echo "ACCOUNT SETUP DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ACCOUNT SETUP DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'account setup schema not applied'
+fi
+# Complaints table must already be applied manually; validate without modifying data.
+if (( complaints_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT user_id, subject, message, attachment, status, owner_note FROM fm_v2_complaints LIMIT 0"); echo "COMPLAINTS DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"COMPLAINTS DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP
