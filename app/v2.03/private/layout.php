@@ -200,8 +200,10 @@ function fm_settings_page(array $u): string {
             if ($act === 'pointreset') { try { FmStaffPoints::resetRules($db); } catch (Throwable $ex) { error_log('Fix Mobile point rules reset failed'); $err = 'Gagal menetap semula.'; } }
             else {
                 $v = FmStaffPoints::validate(array_map(static fn ($x) => is_string($x) ? $x : '', $_POST));
+                $cu = FmStaffPoints::validateCustom($_POST);
                 if (!$v['ok']) $err = $v['error'];
-                else { try { FmStaffPoints::saveRules($db, $v['values']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+                elseif (!$cu['ok']) $err = $cu['error'];
+                else { try { FmStaffPoints::saveRules($db, $v['values']); FmStaffPoints::saveCustom($db, $cu['list']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
             }
         } else $err = 'Permintaan tidak sah.';
         if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : 'branch')), true, 303); exit; }
@@ -237,8 +239,20 @@ function fm_point_rules_section(): string {
     $f = static fn (string $k, string $label, string $hint = ''): string => '<label>' . e($label) . '<input name="' . e($k) . '" inputmode="numeric" maxlength="6" required value="' . e((string) $R[$k]) . '"></label>' . ($hint !== '' ? '' : '');
     $h = '<section class="panel fm-repair fm-settings fm-pointrules"><h3>Point &amp; komisen</h3><p class="muted small">Nilai formula point tiket Complete (jualan RM = alat + upah) dan jadual komisen harian. Kad Point staf dikira semula ikut nilai di sini.</p>'
         . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="pointrules">';
-    $h .= '<fieldset><legend>Point tiket ikut jualan (RM)</legend>' . $f('mid_min', 'Jualan minimum untuk dapat point') . $f('p1', 'Point: minimum hingga bawah paras 2') . $f('t2_min', 'Paras 2 bermula (RM)') . $f('p2', 'Point paras 2') . $f('t3_min', 'Paras 3 bermula (RM)') . $f('p3', 'Point paras 3') . $f('subic', 'Point Sub IC (paras 2 dan 3)') . '</fieldset>';
-    $h .= '<fieldset><legend>Tambahan point (jualan di bawah paras 2)</legend>' . $f('big', 'Lift Upper Glass / iPad / Change body / Big IC / Change Glass') . $f('short', 'Small Shorting') . $f('short_min', 'Small Shorting: jualan minimum (RM)') . $f('frp', 'FRP Software') . $f('frp_min', 'FRP: jualan minimum (RM)') . $f('water', 'Water Damage') . $f('water_old_min', 'Water Damage iPhone lama: jualan minimum (RM)') . $f('liftwater', 'Lift Upper Glass Water Damage') . $f('liftwater_min', 'Lift Upper Glass Water Damage: jualan minimum (RM)') . '</fieldset>';
+    $h .= '<fieldset><legend>Point tiket ikut jualan (RM)</legend>' . $f('mid_min', 'Jualan minimum untuk dapat point') . $f('p1', 'Point: minimum hingga bawah paras 2') . $f('t2_min', 'Paras 2 bermula (RM)') . $f('p2', 'Point paras 2') . $f('t3_min', 'Paras 3 bermula (RM)') . $f('p3', 'Point paras 3') . '</fieldset>';
+    $in = static fn (string $k, string $p, string $label, array $R): string => '<input name="sc_' . $k . '_' . $p . '" inputmode="numeric" maxlength="6" required aria-label="' . e($label . ' ' . $p) . '" value="' . e((string) $R['sc_' . $k . '_' . $p]) . '">';
+    $h .= '<fieldset class="fm-sc"><legend>Point special case</legend><p class="muted small">Jualan RM (alat + upah). Jika nama kerosakan/pakej sepadan, point ini dipakai menggantikan formula biasa. Jualan di bawah &quot;min&quot; = 0 point.</p>';
+    foreach (FmStaffPoints::SPECIAL as $k => [$label]) {
+        $h .= '<div class="fm-sc-row"><b>' . e($label) . '</b><span>&ge; RM' . $in($k, 'thr', $label, $R) . ' &rarr; ' . $in($k, 'hi', $label, $R) . ' pt</span><span class="muted">bawah &rarr; ' . $in($k, 'lo', $label, $R) . ' pt</span><span class="muted">min RM' . $in($k, 'min', $label, $R) . '</span></div>';
+    }
+    $cinp = static fn (string $n, string $v, string $cls = ''): string => '<input name="cu_' . $n . '[]"' . ($cls !== '' ? ' class="' . $cls . '"' : ' inputmode="numeric" maxlength="6"') . ' value="' . e($v) . '">';
+    $rows = FmStaffPoints::customList(db());
+    $rows[] = ['label' => '', 'kw' => [], 'min' => 0, 'thr' => 0, 'hi' => 0, 'lo' => 0];
+    $h .= '<p class="fm-sc-new muted small">Special case baru: isi nama dan kata kunci (dipadankan dengan nama kerosakan/pakej, dipisah koma). Kosongkan nama untuk membuang. Simpan untuk menambah baris kosong seterusnya.</p>';
+    foreach ($rows as $c) {
+        $h .= '<div class="fm-sc-row fm-sc-custom"><span>' . $cinp('label', (string) $c['label'], 'fm-sc-name') . '</span><span class="muted">kata kunci ' . $cinp('kw', implode(',', (array) $c['kw']), 'fm-sc-kw') . '</span><span>&ge; RM' . $cinp('thr', (string) $c['thr']) . ' &rarr; ' . $cinp('hi', (string) $c['hi']) . ' pt</span><span class="muted">bawah &rarr; ' . $cinp('lo', (string) $c['lo']) . ' pt</span><span class="muted">min RM' . $cinp('min', (string) $c['min']) . '</span></div>';
+    }
+    $h .= '</fieldset>';
     $h .= '<fieldset><legend>Tolak point bila refund (RM)</legend>' . $f('ref1_max', 'Refund hingga (RM)') . $f('ref1', 'Tolak point') . $f('ref2_max', 'Refund hingga (RM) tahap 2') . $f('ref2', 'Tolak point tahap 2') . $f('ref3_max', 'Refund hingga (RM) tahap 3') . $f('ref3', 'Tolak point tahap 3') . $f('ref4', 'Tolak point bagi refund lebih besar') . '</fieldset>';
     $h .= '<fieldset><legend>Waranti tambahan</legend>' . $f('war_a', 'Point waranti RM30 / RM70') . $f('war_b', 'Point waranti RM120') . '</fieldset>';
     $h .= '<fieldset><legend>Komisen harian Tahap 1</legend>' . $f('lama_free', 'Point wajib setiap hari (tiada komisen)') . '<label>Komisen RM bagi point ke-(wajib+1), +2 ... (dipisah koma, jumlah hari itu)<input name="lama_list" maxlength="130" required value="' . e((string) $R['lama_list']) . '"></label>' . $f('lama_step', 'Selepas senarai: tambah RM setiap point') . '</fieldset>';

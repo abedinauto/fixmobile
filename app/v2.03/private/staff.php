@@ -853,32 +853,115 @@ final class FmClaims
 /** V2.106 Point juruteknik bulanan, mengikut formula sistem lama (cal_komisen_new.php). Tiada komisen RM. */
 final class FmStaffPoints
 {
-    private const BONUS2 = ['lift upper glass', 'ipad', 'change body', 'big ic', 'change glass', 'small shorting'];
+    /** Special case: slug => [label, kata kunci (huruf kecil), min RM, jualan RM >=, point >=, point bawah]. Susunan = keutamaan padanan. */
+    public const SPECIAL = [
+        'liftwater' => ['Lift Upper Glass Water Damage', ['lift upper glass water damage'], 0, 140, 2, 1],
+        'lift' => ['Lift Upper Glass', ['lift upper glass'], 100, 400, 3, 2],
+        'subic' => ['Sub IC', ['sub ic'], 0, 20, 1, 0],
+        'subglass' => ['Sub Glass', ['sub glass'], 0, 0, 1, 1],
+        'ic' => ['Integrated Circuit', ['integrated circuit', 'big ic'], 0, 300, 5, 2],
+        'ipad' => ['iPad', ['ipad'], 0, 400, 3, 2],
+        'water' => ['Water Damage', ['water damage'], 0, 100, 2, 1],
+        'body' => ['Change Body iPhone', ['change body'], 0, 400, 3, 2],
+        'short' => ['Small Shorting', ['small shorting'], 0, 50, 2, 0],
+        'glass' => ['Change Glass', ['change glass'], 0, 400, 3, 2],
+        'frp' => ['FRP Software', ['frp'], 0, 100, 2, 1],
+        'upah' => ['Upah Pasang', ['upah pasang'], 0, 60, 2, 1],
+        'format' => ['Format / Forget Passcode / Gmail', ['format', 'forget passcode', 'gmail'], 0, 80, 2, 0],
+        'battery' => ['Battery Health', ['battery health'], 0, 250, 3, 0],
+    ];
+
+    /** @return array<string,int> nilai asal special case: sc_<slug>_min|thr|hi|lo. */
+    private static function scDefaults(): array
+    {
+        $o = [];
+        foreach (self::SPECIAL as $k => [, , $min, $thr, $hi, $lo]) {
+            $o["sc_{$k}_min"] = $min; $o["sc_{$k}_thr"] = $thr; $o["sc_{$k}_hi"] = $hi; $o["sc_{$k}_lo"] = $lo;
+        }
+        return $o;
+    }
 
     /** Nilai asal formula (sistem lama + jadual komisen). Boleh diubah owner di Tetapan > Point & komisen (fm_v2_settings 'pr:<kunci>'). */
     public const DEFAULTS = [
-        'mid_min' => 10, 't2_min' => 200, 't3_min' => 400, 'p1' => 1, 'p2' => 2, 'p3' => 3, 'subic' => 1,
-        'big' => 2, 'short' => 2, 'short_min' => 150, 'frp' => 1, 'frp_min' => 100, 'water' => 1, 'water_old_min' => 100, 'liftwater' => 1, 'liftwater_min' => 140,
+        'mid_min' => 10, 't2_min' => 200, 't3_min' => 400, 'p1' => 1, 'p2' => 2, 'p3' => 3,
         'ref1_max' => 199, 'ref1' => 1, 'ref2_max' => 299, 'ref2' => 2, 'ref3_max' => 599, 'ref3' => 5, 'ref4' => 3,
         'war_a' => 1, 'war_b' => 2,
         'lama_free' => 6, 'lama_list' => '7,15,24,34', 'lama_step' => 10, 'baru_free' => 7, 'baru_step' => 7,
     ];
 
+    /** @return array<string,int|string> */
+    public static function defaults(): array
+    {
+        return self::DEFAULTS + self::scDefaults();
+    }
+
+    /** Special case tambahan owner: senarai [label, kata kunci (koma), min, thr, hi, lo] dalam fm_v2_settings 'pr:custom' (JSON). */
+    public static function customList(?PDO $db): array
+    {
+        if ($db === null) {
+            return [];
+        }
+        try {
+            $st = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'pr:custom'");
+            $st->execute();
+            $j = json_decode((string) ($st->fetchColumn() ?: '[]'), true);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        return is_array($j) ? array_values(array_filter($j, 'is_array')) : [];
+    }
+
+    /** Sahkan baris special case baru dari borang (cu_label[] dll). Nama kosong = dibuang. @return array{ok:bool,list:list<array<string,mixed>>,error:string} */
+    public static function validateCustom(array $post): array
+    {
+        $out = [];
+        $labels = is_array($post['cu_label'] ?? null) ? $post['cu_label'] : [];
+        foreach ($labels as $i => $label) {
+            $label = trim((string) $label);
+            if ($label === '') {
+                continue;
+            }
+            $kw = array_values(array_filter(array_map(static fn ($w) => mb_strtolower(trim($w)), explode(',', (string) ($post['cu_kw'][$i] ?? '')))));
+            if (mb_strlen($label) > 60 || $kw === [] || mb_strlen(implode(',', $kw)) > 120) {
+                return ['ok' => false, 'list' => [], 'error' => 'Special case baru "' . mb_substr($label, 0, 30) . '": isi kata kunci (dipisah koma, maksimum 120 aksara).'];
+            }
+            $row = ['label' => $label, 'kw' => $kw];
+            foreach (['min', 'thr', 'hi', 'lo'] as $p) {
+                $v = trim((string) ($post['cu_' . $p][$i] ?? ''));
+                if (preg_match('/^\d{1,6}$/D', $v) !== 1) {
+                    return ['ok' => false, 'list' => [], 'error' => 'Special case baru "' . mb_substr($label, 0, 30) . '": nilai mesti nombor bulat.'];
+                }
+                $row[$p] = (int) $v;
+            }
+            $out[] = $row;
+        }
+        if (count($out) > 30) {
+            return ['ok' => false, 'list' => [], 'error' => 'Maksimum 30 special case tambahan.'];
+        }
+        return ['ok' => true, 'list' => $out, 'error' => ''];
+    }
+
+    public static function saveCustom(PDO $db, array $list): void
+    {
+        $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['pr:custom', json_encode($list, JSON_UNESCAPED_UNICODE)]);
+    }
+
     /** @return array<string,int|string> nilai semasa = asal ditimpa tetapan owner. */
     public static function rules(?PDO $db = null): array
     {
-        $r = self::DEFAULTS;
+        $r = self::defaults();
         if ($db !== null) {
             try {
                 foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'pr:%'")->fetchAll() as $x) {
                     $k = substr((string) $x['name'], 3);
                     if (array_key_exists($k, $r)) {
-                        $r[$k] = is_int(self::DEFAULTS[$k]) ? (int) $x['value'] : (string) $x['value'];
+                        $r[$k] = is_int($r[$k]) ? (int) $x['value'] : (string) $x['value'];
                     }
                 }
             } catch (\Throwable $e) {
                 // jadual tetapan belum ada: guna nilai asal
             }
+            $r['custom'] = self::customList($db);
         }
         return $r;
     }
@@ -887,7 +970,7 @@ final class FmStaffPoints
     public static function validate(array $in): array
     {
         $out = [];
-        foreach (self::DEFAULTS as $k => $d) {
+        foreach (self::defaults() as $k => $d) {
             $v = isset($in[$k]) && is_string($in[$k]) ? trim($in[$k]) : '';
             if (is_int($d)) {
                 if (preg_match('/^\d{1,6}$/D', $v) !== 1) {
@@ -932,33 +1015,36 @@ final class FmStaffPoints
     /** Point satu tiket Complete. $sale = RM (alat + upah), $text = kerosakan + pakej, $model = model peranti. */
     public static function ticket(float $sale, string $text, string $model, ?array $R = null): int
     {
-        $R ??= self::DEFAULTS;
+        $R ??= self::defaults();
         $t = mb_strtolower($text);
         $has = static fn (string $k): bool => str_contains($t, $k);
-        $subIc = $has('sub ic');
         if ($sale < $R['mid_min']) {
             return 0;
         }
+        foreach ((array) ($R['custom'] ?? []) as $c) {
+            foreach ((array) ($c['kw'] ?? []) as $w) {
+                if ($w !== '' && $has((string) $w)) {
+                    return $sale < (int) $c['min'] ? 0 : (int) ($sale >= (int) $c['thr'] ? $c['hi'] : $c['lo']);
+                }
+            }
+        }
+        foreach (self::SPECIAL as $k => [, $words]) {
+            foreach ($words as $w) {
+                if ($has($w)) {
+                    if ($sale < $R["sc_{$k}_min"]) {
+                        return 0;
+                    }
+                    return (int) ($sale >= $R["sc_{$k}_thr"] ? $R["sc_{$k}_hi"] : $R["sc_{$k}_lo"]);
+                }
+            }
+        }
         if ($sale >= $R['t3_min']) {
-            return $subIc ? (int) $R['subic'] : (int) $R['p3'];
+            return (int) $R['p3'];
         }
         if ($sale >= $R['t2_min']) {
-            return $subIc ? (int) $R['subic'] : (int) $R['p2'];
+            return (int) $R['p2'];
         }
-        $extra = 0;
-        if ($has('lift upper glass water damage')) {
-            $extra = $sale >= $R['liftwater_min'] ? (int) $R['liftwater'] : 0;
-        } elseif ($has('lift upper glass') || $has('ipad') || $has('change body') || $has('big ic') || $has('change glass')) {
-            $extra = (int) $R['big'];
-        } elseif ($has('small shorting')) {
-            $extra = $sale >= $R['short_min'] ? (int) $R['short'] : 0;
-        } elseif ($has('frp')) {
-            $extra = $sale >= $R['frp_min'] ? (int) $R['frp'] : 0;
-        } elseif ($has('water damage')) {
-            $old = preg_match('/^(ip|iphone)\s*(5|6|7|8|x|se)/i', trim($model)) === 1;
-            $extra = (!$old || $sale >= $R['water_old_min']) ? (int) $R['water'] : 0;
-        }
-        return (int) $R['p1'] + $extra;
+        return (int) $R['p1'];
     }
 
     /** Tolak point untuk refund (RM), ikut paras dalam tetapan. */
