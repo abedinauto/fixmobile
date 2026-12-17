@@ -847,3 +847,93 @@ final class FmClaims
         return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
     }
 }
+
+/** V2.106 Point juruteknik bulanan, mengikut formula sistem lama (cal_komisen_new.php). Tiada komisen RM. */
+final class FmStaffPoints
+{
+    private const BONUS2 = ['lift upper glass', 'ipad', 'change body', 'big ic', 'change glass', 'small shorting'];
+
+    /** Point satu tiket Complete. $sale = RM (alat + upah), $text = kerosakan + pakej, $model = model peranti. */
+    public static function ticket(float $sale, string $text, string $model): int
+    {
+        $t = mb_strtolower($text);
+        $has = static fn (string $k): bool => str_contains($t, $k);
+        $subIc = $has('sub ic');
+        if ($sale < 10) {
+            return 0;
+        }
+        if ($sale >= 400) {
+            return $subIc ? 1 : 3;
+        }
+        if ($sale >= 200) {
+            return $subIc ? 1 : 2;
+        }
+        $p = 1;
+        $extra = 0;
+        if ($has('lift upper glass water damage')) {
+            $extra = $sale >= 140 ? 1 : 0;
+        } elseif ($has('lift upper glass') || $has('ipad') || $has('change body') || $has('big ic') || $has('change glass')) {
+            $extra = 2;
+        } elseif ($has('small shorting')) {
+            $extra = $sale >= 150 ? 2 : 0;
+        } elseif ($has('frp')) {
+            $extra = $sale >= 100 ? 1 : 0;
+        } elseif ($has('water damage')) {
+            $old = preg_match('/^(ip|iphone)\s*(5|6|7|8|x|se)/i', trim($model)) === 1;
+            $extra = (!$old || $sale >= 100) ? 1 : 0;
+        }
+        return $p + $extra;
+    }
+
+    /** Tolak point untuk refund (jumlah jualan negatif, RM), seperti sistem lama. */
+    public static function refund(float $refundRm): int
+    {
+        $s = -abs($refundRm);
+        if ($s <= -1 && $s >= -199) {
+            return -1;
+        }
+        if ($s <= -200 && $s >= -299) {
+            return -2;
+        }
+        if ($s <= -300 && $s > -600) {
+            return -5;
+        }
+        return $s <= -600 ? -3 : 0;
+    }
+
+    /** Waranti tambahan RM30/70 = 1 point, RM120 = 2 point. */
+    public static function warranty(int $extraSen): int
+    {
+        $rm = intdiv($extraSen, 100);
+        return ($rm === 30 || $rm === 70) ? 1 : ($rm === 120 ? 2 : 0);
+    }
+
+    /** @return array<int,array{pts:int,done:int,neg:int}> user_id => ringkasan bulan $ym (YYYY-MM). */
+    public static function month(PDO $db, string $ym): array
+    {
+        $start = $ym . '-01 00:00:00';
+        $end = date('Y-m-d H:i:s', strtotime($start . ' +1 month'));
+        $out = [];
+        $q = $db->prepare("SELECT r.assigned_to, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
+                COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen
+            FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
+            WHERE r.status = 'collected' AND r.assigned_to IS NOT NULL AND r.collected_at >= ? AND r.collected_at < ?");
+        $q->execute([$start, $end]);
+        foreach ($q->fetchAll() as $r) {
+            $u = (int) $r['assigned_to'];
+            $out[$u] ??= ['pts' => 0, 'done' => 0, 'neg' => 0];
+            $out[$u]['pts'] += self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model']) + self::warranty((int) $r['warranty_extra_sen']);
+            $out[$u]['done']++;
+        }
+        $q = $db->prepare("SELECT r.assigned_to, SUM(p.amount_sen) AS sen FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id
+            WHERE p.type = 'refund' AND r.assigned_to IS NOT NULL AND p.created_at >= ? AND p.created_at < ? GROUP BY p.id, r.assigned_to");
+        $q->execute([$start, $end]);
+        foreach ($q->fetchAll() as $r) {
+            $u = (int) $r['assigned_to'];
+            $out[$u] ??= ['pts' => 0, 'done' => 0, 'neg' => 0];
+            $out[$u]['pts'] += self::refund(((int) $r['sen']) / 100);
+            $out[$u]['neg']++;
+        }
+        return $out;
+    }
+}
