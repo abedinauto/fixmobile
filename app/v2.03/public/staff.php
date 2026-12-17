@@ -109,9 +109,9 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
             . '<p><span>Hydrogel</span><i>' . $d['hydro_pcs'] . ' pcs</i></p><p><span>Kom. hydrogel</span><i>RM ' . $d['hydro_rm'] . '</i></p></div></article>';
     }
     $h .= '</div><div class="fm-pm-tot">'
+        . '<article class="fm-pm-cell"><h4>Total Servis</h4><div class="fm-pm-body"><p><span>Point servis</span><i>' . $T['pts'] . ' pt</i></p><p><span>Jualan servis</span><i>' . fe($rm($T['sale'])) . '</i></p><p><span>Komisen servis</span><i>RM ' . number_format($T['rm'], 2) . '</i></p></div></article>'
         . '<article class="fm-pm-cell"><h4>Total Opay</h4><div class="fm-pm-body"><p><span>Jualan Opay</span><i>' . fe($rm($T['opay'])) . '</i></p><p><span>Point aksesori</span><i>' . $T['acc'] . ' pt</i></p><p><span>Komisen aksesori</span><i>RM ' . number_format($T['acc_rm'], 2) . '</i></p><p><span>Hydrogel</span><i>' . $T['hg'] . ' pcs</i></p><p><span>Komisen hydrogel</span><i>RM ' . $T['hg_rm'] . '</i></p></div></article>'
-        . '<article class="fm-pm-cell"><h4>Total Return</h4><div class="fm-pm-body"><p><span>Point tambahan (refund)</span><i>' . $T['rp'] . ' pt</i></p></div></article>'
-        . '<article class="fm-pm-cell"><h4>Total Servis</h4><div class="fm-pm-body"><p><span>Point servis</span><i>' . $T['pts'] . ' pt</i></p><p><span>Jualan servis</span><i>' . fe($rm($T['sale'])) . '</i></p><p><span>Komisen servis</span><i>RM ' . number_format($T['rm'], 2) . '</i></p></div></article></div>';
+        . '<article class="fm-pm-cell"><h4>Total Return</h4><div class="fm-pm-body"><p><span>Point tambahan (refund)</span><i>' . $T['rp'] . ' pt</i></p></div></article></div>';
     return $h;
 }
 
