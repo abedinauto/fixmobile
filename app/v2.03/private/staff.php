@@ -1074,4 +1074,75 @@ final class FmStaffPoints
         unset($o);
         return $out;
     }
+
+    /**
+     * V2.119 Butiran sebulan seorang tech, dikumpul ikut hari: tiket Diambil (point), refund, komisen harian, jualan Opay.
+     * @return array<string,array{d:string,pts:int,rm:int,done:int,neg:int,tickets:list<array{no:string,model:string,pt:int}>,opay_n:int,opay_sen:int,acc_pts:int,acc_rm:float,hydro_pcs:int,hydro_rm:int}>
+     */
+    public static function days(PDO $db, int $userId, string $ym): array
+    {
+        $start = $ym . '-01 00:00:00';
+        $end = date('Y-m-d H:i:s', strtotime($start . ' +1 month'));
+        $R = self::rules($db);
+        $lvl = self::levels($db)[$userId] ?? 'lama';
+        $out = [];
+        $day = static function (array &$o, string $d): void {
+            $o[$d] ??= ['d' => $d, 'pts' => 0, 'rm' => 0, 'done' => 0, 'neg' => 0, 'tickets' => [], 'opay_n' => 0, 'opay_sen' => 0, 'acc_pts' => 0, 'acc_rm' => 0.0, 'hydro_pcs' => 0, 'hydro_rm' => 0];
+        };
+        $q = $db->prepare("SELECT r.ticket_no, DATE(r.collected_at) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
+                COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen
+            FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
+            WHERE r.status = 'collected' AND r.assigned_to = ? AND r.collected_at >= ? AND r.collected_at < ? ORDER BY r.collected_at");
+        $q->execute([$userId, $start, $end]);
+        foreach ($q->fetchAll() as $r) {
+            $d = (string) $r['d'];
+            $day($out, $d);
+            $pt = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R) + self::warranty((int) $r['warranty_extra_sen'], $R);
+            $out[$d]['pts'] += $pt;
+            $out[$d]['done']++;
+            $out[$d]['tickets'][] = ['no' => (string) $r['ticket_no'], 'model' => (string) $r['device_model'], 'pt' => $pt];
+        }
+        $q = $db->prepare("SELECT DATE(p.created_at) AS d, SUM(p.amount_sen) AS sen FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id
+            WHERE p.type = 'refund' AND r.assigned_to = ? AND p.created_at >= ? AND p.created_at < ? GROUP BY p.id, DATE(p.created_at)");
+        $q->execute([$userId, $start, $end]);
+        foreach ($q->fetchAll() as $r) {
+            $d = (string) $r['d'];
+            $day($out, $d);
+            $out[$d]['pts'] += self::refund(((int) $r['sen']) / 100, $R);
+            $out[$d]['neg']++;
+        }
+        $q = $db->prepare("SELECT DATE(created_at) AS d, COUNT(*) AS n, COALESCE(SUM(total_sen), 0) AS sen FROM fm_v2_sales WHERE created_by = ? AND status = 'paid' AND created_at >= ? AND created_at < ? GROUP BY DATE(created_at)");
+        $q->execute([$userId, $start, $end]);
+        foreach ($q->fetchAll() as $r) {
+            $d = (string) $r['d'];
+            $day($out, $d);
+            $out[$d]['opay_n'] = (int) $r['n'];
+            $out[$d]['opay_sen'] = (int) $r['sen'];
+        }
+        // Opay: aksesori = 1 point setiap unit dijual pada harga >= harga jual item (kurang = 0); komisen RM0.50/point.
+        // Hydrogel (nama mengandungi "hydrogel") = RM1 bagi setiap RM10 jualan hari itu.
+        $q = $db->prepare("SELECT DATE(s.created_at) AS d, si.qty, si.unit_price_sen, si.name, it.price_sen AS list_sen, it.category
+            FROM fm_v2_sale_items si JOIN fm_v2_sales s ON s.id = si.sale_id LEFT JOIN fm_v2_parts p ON p.id = si.part_id LEFT JOIN fm_v2_items it ON it.id = p.item_id
+            WHERE s.created_by = ? AND s.status = 'paid' AND s.created_at >= ? AND s.created_at < ?");
+        $q->execute([$userId, $start, $end]);
+        $hydroSen = [];
+        foreach ($q->fetchAll() as $r) {
+            $d = (string) $r['d'];
+            $day($out, $d);
+            if (stripos((string) $r['name'], 'hydrogel') !== false) {
+                $out[$d]['hydro_pcs'] += (int) $r['qty'];
+                $hydroSen[$d] = ($hydroSen[$d] ?? 0) + (int) $r['qty'] * (int) $r['unit_price_sen'];
+            } elseif ((string) ($r['category'] ?? '') === 'accessory' && (int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0)) {
+                $out[$d]['acc_pts'] += (int) $r['qty'];
+            }
+        }
+        foreach ($out as $d => &$o) {
+            $o['rm'] = self::commission((int) $o['pts'], $lvl, $R);
+            $o['acc_rm'] = $o['acc_pts'] * 0.5;
+            $o['hydro_rm'] = intdiv((int) ($hydroSen[$d] ?? 0), 1000);
+        }
+        unset($o);
+        krsort($out);
+        return $out;
+    }
 }
