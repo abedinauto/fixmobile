@@ -61,7 +61,7 @@ base=app/v2.03
 expected_public=$(printf '%s\n' "${public[@]}" | sort)
 actual_public=$(git ls-tree -r --name-only "$release" "$base/public/" | sed "s|^$base/public/||" | sort)
 [[ "$actual_public" == "$expected_public" ]] || stop 'public file set changed; review runner'
-expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php | sort)
+expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php | sort)
 actual_private=$(git ls-tree -r --name-only "$release" "$base/private/" | sed "s|^$base/private/||" | sort)
 [[ "$actual_private" == "$expected_private" ]] || stop 'private file set changed; review runner'
 # SQL is never run by this runner. Only these reviewed files (applied manually) are accepted.
