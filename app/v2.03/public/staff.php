@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.109.0-kad-a-penuh"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.109.0-kad-a-penuh"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.110.0-komisen"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.110.0-komisen"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -53,7 +53,8 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
     $mq = static fn (string $m): string => 'staff.php?' . http_build_query(array_filter(['view' => 'point', 'm' => $m, 'q' => $f['q'], 'branch' => $f['branch'] > 0 ? $f['branch'] : '', 'position' => $f['position']], static fn ($v) => $v !== '' && $v !== null));
     $h .= '<div class="fm-staff-month"><a class="fm-pg-i" href="' . fe($mq($prev)) . '" aria-label="Bulan sebelum">&laquo;</a><strong>' . fe(date('m/Y', strtotime($ym . '-01'))) . '</strong>'
         . ($ym < date('Y-m') ? '<a class="fm-pg-i" href="' . fe($mq($next)) . '" aria-label="Bulan seterusnya">&raquo;</a>' : '<span class="fm-pg-i fm-off">&raquo;</span>')
-        . '<span class="muted small">Point juruteknik ikut tiket Diambil bulan ini (formula sistem lama); refund menolak point.</span></div>';
+        . '<span class="muted small">Point ikut tiket Diambil bulan ini (formula sistem lama); komisen dikira setiap hari ikut jumlah point hari itu dan kategori tech.</span></div>';
+    $levels = FmStaffPoints::levels($GLOBALS['pdo'] ?? db());
     $h .= '<div class="fm-staff-grid">';
     foreach ($rows as $r) {
         $url = 'staff.php?u=' . rawurlencode((string) $r['username']);
@@ -61,11 +62,14 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
         $ini = '';
         foreach (array_slice(preg_split('/\s+/u', trim($name)) ?: [], 0, 2) as $w) { $ini .= mb_strtoupper(mb_substr($w, 0, 1)); }
         $on = (int) $r['active'] === 1;
-        $pt = $points[(int) $r['id']] ?? ['pts' => 0, 'done' => 0, 'neg' => 0];
+        $pt = $points[(int) $r['id']] ?? ['pts' => 0, 'done' => 0, 'neg' => 0, 'rm' => 0];
         $h .= '<article class="fm-staff-card' . ($on ? '' : ' is-off') . '"><div class="fm-staff-top"><span class="fm-staff-av">' . fe($ini !== '' ? $ini : '?') . '</span>'
             . '<div><h3><a href="' . fe($url) . '">' . fe($name) . '</a></h3><p class="fm-staff-sub">' . fe($r['branch_name'] ?? 'Tiada cawangan') . ($on ? '' : ' · Disekat') . '</p></div></div>'
             . '<div class="fm-staff-pts' . ($pt['pts'] < 0 ? ' is-neg' : '') . '">' . $pt['pts'] . ' <small>point</small></div>'
-            . '<p class="fm-staff-sub">' . $pt['done'] . ' tiket siap' . ($pt['neg'] > 0 ? ' · ' . $pt['neg'] . ' refund' : '') . '</p></article>';
+            . '<div class="fm-staff-rm">RM ' . number_format((int) ($pt['rm'] ?? 0), 2) . ' <small>komisen</small></div>'
+            . '<p class="fm-staff-sub">' . $pt['done'] . ' tiket siap' . ($pt['neg'] > 0 ? ' · ' . $pt['neg'] . ' refund' : '') . '</p>'
+            . '<form class="fm-staff-lv" method="post" action="staff.php" data-fm-auto><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="techlevel"><input type="hidden" name="username" value="' . fe((string) $r['username']) . '"><input type="hidden" name="m" value="' . fe($ym) . '">'
+            . '<select name="level" aria-label="Kategori tech">' . implode('', array_map(static fn ($k, $v) => '<option value="' . $k . '"' . (($levels[(int) $r['id']] ?? 'lama') === $k ? ' selected' : '') . '>' . fe($v) . '</option>', array_keys(FmStaffPoints::LEVELS), FmStaffPoints::LEVELS)) . '</select></form></article>';
     }
     return $h . '</div>';
 }
@@ -195,7 +199,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.109.0-kad-a-penuh"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.110.0-komisen"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -249,6 +253,15 @@ try {
             if (!$res['ok']) { http_response_code(422); st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), '', $res['error'])); }
             $_SESSION['staff_notice'] = 'Jawatan disimpan.';
             redirect('staff.php?view=positions');
+        }
+        if ($do === 'techlevel' && ($actor['role'] ?? '') === 'owner') {
+            $tu = st_str($_POST, 'username', 64);
+            $tp = $tu !== '' ? $svc->find($actor, strtolower($tu)) : null;
+            if ($tp !== null && isset(FmStaffPoints::LEVELS[st_str($_POST, 'level', 6)])) {
+                FmStaffPoints::setLevel($pdo, (int) $tp['id'], st_str($_POST, 'level', 6));
+            }
+            $bm = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', st_str($_POST, 'm', 7)) === 1 ? st_str($_POST, 'm', 7) : date('Y-m');
+            redirect('staff.php?view=point&m=' . $bm);
         }
         $username = st_str($_POST, 'username', 64);
         $p = $username !== '' ? $svc->find($actor, strtolower($username)) : null;
