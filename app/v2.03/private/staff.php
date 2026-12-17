@@ -1181,7 +1181,7 @@ final class FmStaffPoints
         foreach ($q->fetchAll() as $r) {
             $tp = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R);
             $tickets[(int) $r['id']] = ['id' => (int) $r['id'], 'no' => (string) $r['ticket_no'], 'customer' => (string) $r['customer_name'], 'phone' => (string) $r['customer_phone'], 'brand' => (string) $r['device_brand'],
-                'issue' => (string) $r['issue'], 'model' => (string) $r['device_model'], 'status' => (string) $r['status'], 'labour_sen' => (int) $r['labour_sen'], 'at' => (string) $r['created_at'], 'paid_at' => (string) $r['paid_at'], 'cnote' => (string) ($r['customer_note'] ?? ''), 'pnote' => (string) ($r['pay_note'] ?? ''), 'pkg' => (string) ($r['pkg'] ?? ''),
+                'issue' => (string) $r['issue'], 'fault' => trim((string) ($r['pkg'] ?? '') !== '' ? ((string) $r['pkg'] . ((string) $r['issue'] !== '' ? ' · ' . (string) $r['issue'] : '')) : (string) $r['issue']), 'model' => (string) $r['device_model'], 'status' => (string) $r['status'], 'labour_sen' => (int) $r['labour_sen'], 'at' => (string) $r['created_at'], 'paid_at' => (string) $r['paid_at'], 'cnote' => (string) ($r['customer_note'] ?? ''), 'pnote' => (string) ($r['pay_note'] ?? ''), 'pkg' => (string) ($r['pkg'] ?? ''),
                 'sale_sen' => (int) $r['sale_sen'], 'pt' => $tp, 'wpt' => self::warranty((int) $r['warranty_extra_sen'], $R), 'parts' => []];
         }
         if ($tickets) {
