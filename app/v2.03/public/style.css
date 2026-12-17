@@ -1026,3 +1026,9 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pm-sec{display:block;margin:4px 0 2px;text-align:center;font-size:11px;letter-spacing:.1em;color:#facc15}.fm-pm-sec~.fm-pm-sec{margin-top:10px}
 .fm-pm-cell.is-empty{opacity:.55}
 @media(max-width:1100px){.fm-pm-grid{grid-template-columns:repeat(4,1fr)}}@media(max-width:800px){.fm-pm-grid{grid-template-columns:repeat(3,1fr)}.fm-pm-tot{grid-template-columns:1fr}}@media(max-width:520px){.fm-pm-grid{grid-template-columns:repeat(2,1fr)}}
+/* V2.123 Butiran hari point tech (layout B) */
+.fm-pm-link{position:relative}.fm-pm-link h4 a{color:inherit;text-decoration:none}.fm-pm-link h4 a::after{content:"";position:absolute;inset:0;z-index:1}
+.fm-pm-link:hover,.fm-pm-link:focus-within{border-color:rgba(250,204,21,.7);box-shadow:0 0 0 1px rgba(250,204,21,.25)}
+.fm-pm-daynav{display:flex;gap:8px}.fm-pm-g{color:#4ade80;font-weight:700;white-space:nowrap}
+.fm-pm-panel{padding:14px;margin-top:12px}.fm-pm-panel h3{margin:0 0 8px;font-size:15px}.fm-pm-panel .fm-list th,.fm-pm-panel .fm-list td{padding:7px 9px;font-size:13px}.fm-pm-panel .fm-table-wrap{overflow-x:auto}
+.fm-pm-panel .fm-pager{display:flex;gap:6px;margin-top:10px}

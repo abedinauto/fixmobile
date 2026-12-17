@@ -1154,4 +1154,46 @@ final class FmStaffPoints
         krsort($out);
         return $out;
     }
+
+    /**
+     * V2.123 Butiran satu hari seorang tech: tiket Invois dibayar (10 setiap halaman) + jualan Opay hari itu.
+     * @return array{tickets:list<array<string,mixed>>,total:int,pages:int,page:int,opay:list<array<string,mixed>>}
+     */
+    public static function dayDetail(PDO $db, int $userId, string $date, int $page = 1, int $per = 10): array
+    {
+        $start = $date . ' 00:00:00';
+        $end = date('Y-m-d H:i:s', strtotime($start . ' +1 day'));
+        $R = self::rules($db);
+        $from = "FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
+            JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = r.id
+            WHERE r.status <> 'cancelled' AND pay.paid_sen > 0 AND pay.paid_sen >= COALESCE((SELECT SUM(rp2.qty * rp2.unit_price_sen) FROM fm_v2_repair_parts rp2 WHERE rp2.repair_id = r.id), 0) + r.labour_sen + r.warranty_extra_sen
+            AND r.assigned_to = ? AND pay.last_paid >= ? AND pay.last_paid < ?";
+        $c = $db->prepare('SELECT COUNT(*) ' . $from);
+        $c->execute([$userId, $start, $end]);
+        $total = (int) $c->fetchColumn();
+        $pages = max(1, (int) ceil($total / $per));
+        $page = max(1, min($page, $pages));
+        $q = $db->prepare("SELECT r.ticket_no, r.customer_name, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen, pay.last_paid,
+                COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen {$from}
+            ORDER BY pay.last_paid, r.id LIMIT " . (int) $per . ' OFFSET ' . (($page - 1) * (int) $per));
+        $q->execute([$userId, $start, $end]);
+        $tickets = [];
+        foreach ($q->fetchAll() as $r) {
+            $tp = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R);
+            $tickets[] = ['no' => (string) $r['ticket_no'], 'customer' => (string) $r['customer_name'], 'issue' => (string) $r['issue'], 'model' => (string) $r['device_model'],
+                'sale_sen' => (int) $r['sale_sen'], 'pt' => $tp, 'wpt' => self::warranty((int) $r['warranty_extra_sen'], $R)];
+        }
+        $q = $db->prepare("SELECT s.sale_no, s.customer_name, si.name, si.qty, si.unit_price_sen, it.price_sen AS list_sen, it.category
+            FROM fm_v2_sales s JOIN fm_v2_sale_items si ON si.sale_id = s.id LEFT JOIN fm_v2_parts p ON p.id = si.part_id LEFT JOIN fm_v2_items it ON it.id = p.item_id
+            WHERE s.created_by = ? AND s.status = 'paid' AND s.created_at >= ? AND s.created_at < ? ORDER BY s.id, si.id");
+        $q->execute([$userId, $start, $end]);
+        $opay = [];
+        foreach ($q->fetchAll() as $r) {
+            $hydro = stripos((string) $r['name'], 'hydrogel') !== false;
+            $acc = !$hydro && (string) ($r['category'] ?? '') === 'accessory' && (int) $r['unit_price_sen'] >= (int) ($r['list_sen'] ?? 0);
+            $opay[] = ['no' => (string) $r['sale_no'], 'customer' => (string) ($r['customer_name'] ?? ''), 'item' => (string) $r['name'], 'qty' => (int) $r['qty'],
+                'sen' => (int) $r['qty'] * (int) $r['unit_price_sen'], 'kind' => $hydro ? 'hydrogel' : ($acc ? 'aksesori' : ''), 'komisen' => $acc ? (int) $r['qty'] * 0.5 : 0.0];
+        }
+        return ['tickets' => $tickets, 'total' => $total, 'pages' => $pages, 'page' => $page, 'opay' => $opay];
+    }
 }
