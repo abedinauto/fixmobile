@@ -1092,3 +1092,14 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-se-modal .fm-sale-edit{gap:8px}.fm-se-modal input,.fm-se-modal select{padding:7px 9px;font-size:13px}.fm-se-modal label{font-size:11px}
 .fm-se-foot{display:flex;gap:10px;align-items:end}.fm-se-foot label{flex:1}.fm-se-total{color:#facc15;white-space:nowrap;padding-bottom:9px}
 @media (max-width:550px){.fm-se-grid3{grid-template-columns:1fr}.fm-se-span2{grid-column:auto}}
+/* V2.137 Semua jadual seragam padat (komputer): tinggi baris, saiz tulisan dan butang tindakan sama di setiap skrin. Mudah alih kekal susunan kad. */
+@media (min-width:900px){
+.fm-repair table.fm-list,table.fm-list,.fm-tx table,.fm-pd-table{font-size:13px;line-height:1.3}
+.fm-repair table.fm-list th,table.fm-list th,.fm-tx th,.fm-pd-table th{padding-top:6px;padding-bottom:6px;font-size:11px}
+.fm-repair table.fm-list td,table.fm-list td,.fm-tx td,.fm-pd-table td{padding-top:4px;padding-bottom:4px}
+.fm-repair table.fm-list td .btn,.fm-repair table.fm-list td button,table.fm-list td .btn{padding-top:4px;padding-bottom:4px;font-size:12px;line-height:1.2}
+.fm-repair table.fm-list .fm-act{width:28px;height:28px;border-radius:8px;font-size:13px}
+.fm-repair table.fm-list .fm-acts{grid-template-columns:repeat(3,28px);gap:4px}
+.fm-repair table.fm-list .fm-pill,.fm-repair table.fm-list .badge{padding-top:1px;padding-bottom:1px;font-size:11px}
+.fm-pop[open]>form{top:32px}
+}
