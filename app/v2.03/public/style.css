@@ -1059,3 +1059,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.127 Point harian: no. tiket / model = butang pautan, pop-up butiran */
 .fm-linkbtn{background:none;border:0;padding:0;margin:0;width:auto;color:#facc15;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .fm-pm-dl{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:0;font-size:13px}.fm-pm-dl dt{color:#9a9aa2}.fm-pm-dl dd{margin:0;word-break:break-word}
+/* V2.128 Opay: baris jualan yang ada refund = seluruh baris merah gelap */
+.fm-list tbody tr.is-refund,.fm-list tbody tr.is-refund:nth-child(even){background:#3a1417}.fm-list tbody tr.is-refund:hover{background:#4a1a1e}.fm-list tbody tr.is-refund td{color:#ffd9d9;border-bottom-color:#5a2226}.fm-list tbody tr.is-refund td:first-child{box-shadow:inset 3px 0 0 #dc2626}
