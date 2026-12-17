@@ -27,11 +27,11 @@ if crontab -l 2>/dev/null | grep -Fq 'fixmobile-deploy/sync.sh'; then stop 'old 
 # access control; the hostname restriction below and the unauthenticated access check stay mandatory.
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php style.css fm.js)
-entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php)
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php setup.php style.css fm.js)
+entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php setup.php)
 # repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2), pos.php (V2.17) and claim.php (V2.60) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == setup.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -79,6 +79,7 @@ expected_receipt_sql=$(printf '%s\n' "$expected_claims_sql" "0d95c93b1795bfc2c57
 expected_cashier_sql=$(printf '%s\n' "$expected_receipt_sql" "0cd5ba953a80cb57e561b4ff2a5731251ed8211e5bd771b03a55ffab0aa48c13  testing-sale-cashier.sql" | sort -k2)
 expected_itemrefund_sql=$(printf '%s\n' "$expected_cashier_sql" "669c6b477d9bbddd610616de51e592fff8cb5de82eef200b4fad464bf1a45d31  testing-sale-itemrefund.sql" | sort -k2)
 expected_bankreceipt_sql=$(printf '%s\n' "$expected_itemrefund_sql" "6cfe391cbd7884e041ebddc2a9120be049b589fd466e9952158d1789f75c2748  testing-repair-bankreceipt.sql" | sort -k2)
+expected_setup_sql=$(printf '%s\n' "$expected_bankreceipt_sql" "477e4644f7ad6c841c35cc3c9b18ed658ee3ac728691070e9160481286cec736  testing-account-setup.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -90,7 +91,21 @@ receipt_schema=0
 cashier_schema=0
 itemrefund_schema=0
 bankreceipt_schema=0
-if [[ "$actual_sql" == "$expected_bankreceipt_sql" ]]; then
+setup_schema=0
+if [[ "$actual_sql" == "$expected_setup_sql" ]]; then
+  intake_schema=1
+  supplier_schema=1
+  partwarranty_schema=1
+  branchprofile_schema=1
+  purchasecost_schema=1
+  purchasenote_schema=1
+  claims_schema=1
+  receipt_schema=1
+  cashier_schema=1
+  itemrefund_schema=1
+  bankreceipt_schema=1
+  setup_schema=1
+elif [[ "$actual_sql" == "$expected_bankreceipt_sql" ]]; then
   intake_schema=1
   supplier_schema=1
   partwarranty_schema=1
@@ -190,7 +205,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/setup.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -199,7 +214,7 @@ for f in "${files[@]}"; do
   [[ -s "$work/app/$f" ]] || stop "empty release file $f"
   if [[ "$f" == *.php ]]; then "$php" -l "$work/app/$f" >/dev/null; fi
 done
-for f in unit staff navigation repair inventory pos; do "$php" "$work/app/tests/$f.php"; done
+for f in unit staff navigation repair inventory pos setup; do "$php" "$work/app/tests/$f.php"; done
 # Read-only DB preflight using current local secrets; never copy them into release.
 "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id FROM fm_v2_users LIMIT 0"); $p->query("SELECT bucket FROM fm_v2_login_limits LIMIT 0"); $p->query("SELECT branch_id FROM fm_v2_users LIMIT 0"); foreach (["fm_v2_branches","fm_v2_repairs","fm_v2_repair_history","fm_v2_parts","fm_v2_part_movements","fm_v2_repair_parts","fm_v2_repair_payments","fm_v2_service_packages","fm_v2_passcode_views","fm_v2_transfers","fm_v2_transfer_items","fm_v2_staff_profiles","fm_v2_positions","fm_v2_staff_requests","fm_v2_repair_assignments","fm_v2_sales","fm_v2_sale_items","fm_v2_sale_payments","fm_v2_items"] as $t) $p->query("SELECT 1 FROM $t LIMIT 0"); $p->query("SELECT package_id, assigned_to, due_at, customer_note, tech_notes, passcode_type, passcode_enc FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT deducted FROM fm_v2_repair_parts LIMIT 0"); $p->query("SELECT kind, parent_id, warranty_days, warranty_extra_days, warranty_extra_sen, collected_at FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT item_id, min_qty, defect_qty FROM fm_v2_parts LIMIT 0"); $p->query("SELECT sku, barcode, name, category, cost_sen, price_sen, brand, colour, point, pointshop, warranty_months, promo_sen, image, active FROM fm_v2_items LIMIT 0"); $p->query("SELECT postcode, state, appointed_date, allowance_sen, attendance_allowance_sen FROM fm_v2_staff_profiles LIMIT 0"); echo "DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 # The new schema is checked read-only; never import or alter it from the runner.
@@ -245,6 +260,10 @@ fi
 # Repair bank_receipt column must already be applied manually; validate without modifying data.
 if (( bankreceipt_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT bank_receipt FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT bank_receipt FROM fm_v2_sales LIMIT 0"); echo "BANK RECEIPT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"BANK RECEIPT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'bank receipt schema missing; import testing-repair-bankreceipt.sql manually'
+fi
+# Account-setup table must already be applied manually; validate without modifying data.
+if (( setup_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT user_id, token_hash, expires_at, requested_at, done_at FROM fm_v2_account_setup LIMIT 0"); echo "ACCOUNT SETUP DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ACCOUNT SETUP DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'account setup schema not applied'
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP
