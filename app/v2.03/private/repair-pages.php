@@ -743,11 +743,16 @@ final class FmRepairPages
         foreach ($b['techs'] ?? [] as $t) {
             $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
         }
+        $so = '';
+        foreach (FmRepair::STATUSES as $k => $label) {
+            $so .= '<option value="' . fe($k) . '"' . ($k === (string) ($r['status'] ?? 'collected') ? ' selected' : '') . '>' . fe($label) . '</option>';
+        }
+        $statusSel = '<label>Status<select name="status">' . $so . '</select></label>';
         $techSel = isset($b['techs']) ? '<label>Tech<select name="assigned_to">' . $to . '</select></label>' : '';
         $dmg = '<label>Kerosakan<textarea name="issue" rows="3" maxlength="2000">' . fe((string) $r['issue']) . '</textarea></label>';
         $info = '<div class="fm-ed-col"><h4>Maklumat</h4><div class="fm-ed-grid">'
             . $inp('customer_name', 'Pelanggan', (string) $r['customer_name'], 100) . $inp('customer_phone', 'Telefon', (string) $r['customer_phone'], 20)
-            . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $dmg . $techSel . '</div></div>';
+            . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $dmg . $techSel . $statusSel . '</div></div>';
         $rows = '';
         foreach ($b['parts'] as $p) {
             $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" data-qty="' . (int) $p['qty'] . '" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td></tr>';
