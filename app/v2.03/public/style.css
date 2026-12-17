@@ -975,3 +975,18 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 
 /* V2.112 kategori tech ditetapkan di profil staf; kad hanya papar */
 .fm-staff-lvl{margin:6px 0 0;font-size:11px;font-weight:700;color:#facc15;text-transform:uppercase;letter-spacing:.4px}
+/* V2.113 Tetapan lebih padat: Tambah cawangan satu baris, Point & komisen medan kecil banyak lajur */
+.fm-settings.fm-newbranch,.fm-settings.fm-pointrules{max-width:1000px;padding:12px 16px;margin-top:12px}
+.fm-newbranch>h3,.fm-pointrules>h3{margin:0 0 2px;font-size:15px}.fm-newbranch>p.muted,.fm-pointrules>p.muted{margin:0 0 8px;font-size:12px}
+.fm-newbranch form{display:grid;grid-template-columns:1.2fr 1.8fr 1fr auto;gap:10px;align-items:end}
+.fm-newbranch form label{margin:0;font-size:12px}.fm-newbranch form input,.fm-newbranch form textarea{margin-top:3px;padding:6px 10px;height:36px;min-height:0;resize:none;font-size:13px}
+.fm-newbranch form button[type=submit]{height:36px;padding:0 16px;margin:0;min-width:0;white-space:nowrap}
+.fm-pointrules fieldset{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px;margin:8px 0;padding:6px 10px 8px}
+.fm-pointrules legend{font-size:12px}.fm-pointrules label{font-size:11px;line-height:1.25}
+.fm-pointrules input{margin-top:2px;padding:4px 8px;height:30px;min-height:0;font-size:12px;border-radius:8px}
+.fm-pointrules button[type=submit]{height:34px;padding:0 16px;margin:2px 8px 0 0;min-width:0}
+.fm-pointrules .fm-pr-reset{display:inline-block;margin:0}
+.fm-pointrules>form{display:inline}
+@media(max-width:800px){.fm-newbranch form{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.fm-newbranch form{grid-template-columns:1fr}}
+.fm-pointrules fieldset{align-items:end}
