@@ -1071,7 +1071,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-tp-modal .fm-pm-dl{grid-template-columns:150px 1fr;margin-bottom:12px}.fm-tp-modal .fm-pm-dl dt{text-transform:uppercase;font-weight:700;font-size:12px}.fm-tp-modal td.fm-pm-bc{font-weight:700}
 /* V2.132 Edit jualan Opay: susunan padat */
 .fm-se-modal{width:min(640px,96vw)}.fm-se-modal .fm-sale-edit{gap:8px}.fm-se-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.fm-se-modal label{font-size:12px;gap:3px}.fm-se-modal input,.fm-se-modal select{padding:8px 10px;font-size:13px}
-.fm-se-items th,.fm-se-items td{padding:5px 6px;font-size:13px;white-space:normal}.fm-se-items td input{width:100%}.fm-se-items td:nth-child(2){width:44px;text-align:center}.fm-se-items td:nth-child(3){width:96px}
+.fm-se-items th,.fm-se-items td{padding:5px 6px;font-size:13px;white-space:normal}.fm-se-items td input{width:100%}.fm-se-items td:nth-child(2){width:64px}.fm-se-items td:nth-child(2) input{text-align:center}.fm-se-swap{margin-top:4px;font-size:12px}.fm-se-items td:nth-child(3){width:96px}
 .fm-se-foot{display:flex;gap:10px;align-items:end}.fm-se-foot label{flex:1}.fm-se-foot button{width:auto;margin:0;padding:10px 22px}
 @media (max-width:550px){.fm-se-grid{grid-template-columns:1fr}}
 /* V2.133 Pop-up tiket point harian: dua lajur maklumat, jadual part muat tanpa skrol */
