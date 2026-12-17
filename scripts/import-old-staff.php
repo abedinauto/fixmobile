@@ -62,7 +62,12 @@ function clean(?string $v): string { return trim(preg_replace('/\s+/u', ' ', (st
 
 function slug(string $s): string { $s = strtolower((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s)); return preg_replace('/[^a-z0-9]+/', '', $s); }
 
-if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== __FILE__) return; // dimuat untuk ujian sahaja
+if (defined('FM_IMPORT_TEST')) return; // dimuat untuk ujian sahaja
+
+ini_set('display_errors', 'stderr');
+error_reporting(E_ALL);
+set_exception_handler(static function (Throwable $e): void { fwrite(STDERR, 'STOP: ' . get_class($e) . ': ' . $e->getMessage() . "\n"); exit(1); });
+echo "Mula: skrip import staf lama\n";
 
 if ($argc < 3) { fwrite(STDERR, "Guna: php scripts/import-old-staff.php <fail.sql> <runtime-dir> [--apply]\n"); exit(2); }
 $apply = in_array('--apply', $argv, true);
