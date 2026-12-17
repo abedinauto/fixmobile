@@ -1123,3 +1123,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-hist-tbl .fm-inv-items summary{display:inline}.fm-hist-tbl .fm-inv-items[open] summary{display:block}
 .fm-hist-tbl td:first-child,.fm-hist-tbl td:nth-child(4){white-space:nowrap}
 }
+/* V2.141 Edit invois: tarikh dibayar boleh diubah (datetime-local dalam jadual bayaran). */
+.fm-ed-modal .fm-ed-tbl input.fm-ed-pdate{width:100%;min-width:150px;font-size:12px;padding:3px 6px}

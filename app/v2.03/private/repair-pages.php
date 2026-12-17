@@ -826,11 +826,11 @@ final class FmRepairPages
                 $opts .= '<option value="' . fe((string) $k) . '"' . ((string) $k === (string) $pm['method'] ? ' selected' : '') . '>' . fe($label) . '</option>';
             }
             $refund = $pm['type'] === 'refund';
-            $prow .= '<tr><td>' . fe(date('d/m H:i', strtotime((string) $pm['created_at']) ?: 0)) . ($refund ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td><select name="method[' . (int) $pm['id'] . ']" aria-label="Mod bayaran">' . $opts . '</select></td><td><input type="text" inputmode="decimal" name="amount[' . (int) $pm['id'] . ']" data-sign="' . ($refund ? '-1' : '1') . '" value="' . number_format((int) $pm['amount_sen'] / 100, 2, '.', '') . '" aria-label="Amaun"></td></tr>';
+            $prow .= '<tr><td><input type="datetime-local" class="fm-ed-pdate" name="pdate[' . (int) $pm['id'] . ']" max="' . fe(date('Y-m-d\TH:i')) . '" value="' . fe(date('Y-m-d\TH:i', strtotime((string) $pm['created_at']) ?: time())) . '" aria-label="Tarikh dibayar">' . ($refund ? ' <span class="fm-pill fm-bad">Refund</span>' : '') . '</td><td><select name="method[' . (int) $pm['id'] . ']" aria-label="Mod bayaran">' . $opts . '</select></td><td><input type="text" inputmode="decimal" name="amount[' . (int) $pm['id'] . ']" data-sign="' . ($refund ? '-1' : '1') . '" value="' . number_format((int) $pm['amount_sen'] / 100, 2, '.', '') . '" aria-label="Amaun"></td></tr>';
         }
         $money = '<div class="fm-ed-col"><h4>Harga &amp; bayaran</h4>'
             . '<label>Upah / harga repair (RM)<input type="text" inputmode="decimal" name="labour" value="' . number_format((int) $r['labour_sen'] / 100, 2, '.', '') . '" required></label>'
-            . $items . '<table class="fm-list fm-ed-tbl"><thead><tr><th>Bayaran</th><th>Mod</th><th>Amaun (RM)</th></tr></thead><tbody>' . $prow . '</tbody></table>'
+            . $items . '<table class="fm-list fm-ed-tbl"><thead><tr><th>Tarikh dibayar</th><th>Mod</th><th>Amaun (RM)</th></tr></thead><tbody>' . $prow . '</tbody></table>'
             . '<p class="muted small">Jumlah dan baki dikira semula; jika tidak sama dengan bayaran, invois keluar daripada senarai dibayar.</p></div>';
         $partsSen = 0;
         foreach ($b['parts'] as $p) {
