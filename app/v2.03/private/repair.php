@@ -926,6 +926,37 @@ final class FmRepair
                 if ($set) {
                     $this->db->prepare('UPDATE fm_v2_repairs SET ' . implode(', ', $set) . ' WHERE id = ?')->execute([...$vals, $id]);
                 }
+                $newS = trim((string) ($in['status'] ?? ''));
+                if ($newS !== '' && $newS !== (string) $r['status']) {
+                    if (!isset(self::STATUSES[$newS])) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Status tidak sah.'];
+                    }
+                    $this->db->prepare('UPDATE fm_v2_repairs SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')->execute([$newS, $id]);
+                    if ($newS === 'ready') {
+                        $short = $this->deductReserved($id, $uid);
+                        if ($short !== null) {
+                            $this->db->rollBack();
+                            return ['ok' => false, 'error' => 'Stok tidak mencukupi untuk ' . $short . '.'];
+                        }
+                    }
+                    if ($newS === 'collected') {
+                        $this->db->prepare('UPDATE fm_v2_repairs SET collected_at = COALESCE(collected_at, CURRENT_TIMESTAMP) WHERE id = ?')->execute([$id]);
+                    }
+                    if ($newS === 'rejected') {
+                        foreach ($this->parts($id) as $rp) {
+                            if ((int) $rp['deducted'] === 0) $this->returnPart($rp, $uid);
+                        }
+                    }
+                    if ($newS === 'cancelled') {
+                        foreach ($this->parts($id) as $rp) $this->returnPart($rp, $uid);
+                    }
+                    if (in_array($newS, self::FINAL, true)) {
+                        $this->db->prepare('UPDATE fm_v2_repairs SET passcode_enc = NULL WHERE id = ?')->execute([$id]);
+                    }
+                    $statusChange = [(string) $r['status'], $newS];
+                    $log[] = 'Status: ' . self::STATUSES[(string) $r['status']] . ' → ' . self::STATUSES[$newS];
+                }
             } elseif ($sec === 'money') {
                 $labour = self::parseMoney((string) ($in['labour'] ?? ''));
                 if ($labour === null || $labour < 0) {
@@ -982,7 +1013,8 @@ final class FmRepair
             }
             }
             foreach ($log as $line) {
-                $this->logStatus($id, $r['status'], $r['status'], mb_substr('Edit owner: ' . $line . ' (' . $reason . ')', 0, 500), $uid);
+                $isSt = str_starts_with($line, 'Status:') && isset($statusChange);
+                $this->logStatus($id, $isSt ? $statusChange[0] : $r['status'], $isSt ? $statusChange[1] : $r['status'], mb_substr('Edit owner: ' . $line . ' (' . $reason . ')', 0, 500), $uid);
             }
             $this->db->prepare('UPDATE fm_v2_repairs SET updated_at = NOW() WHERE id = ?')->execute([$id]);
             $this->db->commit();
