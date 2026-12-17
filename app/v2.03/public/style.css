@@ -1125,3 +1125,11 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 }
 /* V2.141 Edit invois: tarikh dibayar boleh diubah (datetime-local dalam jadual bayaran). */
 .fm-ed-modal .fm-ed-tbl input.fm-ed-pdate{width:100%;min-width:150px;font-size:12px;padding:3px 6px}
+/* V2.144 Kad statistik padat: Invois dibayar (Jumlah dibayar / Bilangan invois) dan Jualan Opay; label + nilai sebaris. */
+.fm-paid-sum{grid-template-columns:repeat(auto-fit,minmax(150px,max-content));gap:8px;margin:0 0 8px}
+.fm-paid-sum>div{display:flex;align-items:baseline;gap:10px;padding:5px 14px;border-radius:10px}
+.fm-paid-sum b{font-size:17px}
+.fm-stats-padat{display:flex!important;flex-wrap:wrap;gap:8px!important;margin:0 0 8px!important}
+.fm-stats-padat .fm-mini{flex:0 1 auto;padding:5px 14px;border-radius:10px;gap:0}
+.fm-stats-padat .fm-mini>span{display:flex;align-items:baseline;gap:10px}
+.fm-stats-padat .fm-mini strong{font-size:17px;margin:0}
