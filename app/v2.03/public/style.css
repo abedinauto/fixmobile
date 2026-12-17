@@ -1137,3 +1137,10 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 /* V2.107 point special case, satu baris setiap kategori */
 .fm-pointrules fieldset.fm-sc{display:block}.fm-sc>p{margin:0 0 6px}.fm-sc-row{display:flex;align-items:center;gap:10px;padding:3px 0;border-top:1px solid #222;font-size:13px}.fm-sc-row b{width:230px;font-weight:500}.fm-sc-row input{width:58px;margin:0 2px;text-align:center}
 .fm-sc-new{margin:8px 0 4px!important}.fm-sc-custom input.fm-sc-name{width:210px;text-align:left}.fm-sc-custom input.fm-sc-kw{width:170px;text-align:left}.fm-sc-custom{flex-wrap:wrap}
+/* V2.147 special case: satu baris padat, input kecil */
+.fm-pointrules fieldset.fm-sc .fm-sc-row{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 12px;padding:2px 0;white-space:nowrap;font-size:12px}
+.fm-pointrules fieldset.fm-sc .fm-sc-row b{flex:0 0 230px;width:230px;white-space:normal;line-height:1.2}
+.fm-pointrules fieldset.fm-sc .fm-sc-row>span{display:inline-flex;align-items:center;gap:4px;margin:0;white-space:nowrap}
+.fm-pointrules fieldset.fm-sc .fm-sc-row input{width:52px!important;min-width:0;height:24px;margin:0!important;padding:0 4px;text-align:center;font-size:12px;border-radius:6px}
+.fm-pointrules fieldset.fm-sc .fm-sc-custom input.fm-sc-name{width:190px!important;text-align:left}.fm-pointrules fieldset.fm-sc .fm-sc-custom input.fm-sc-kw{width:150px!important;text-align:left}
+.fm-pointrules fieldset.fm-sc .fm-sc-custom{flex-wrap:wrap}
