@@ -1067,3 +1067,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-tp-modal{width:min(720px,96vw)}.fm-tp-modal .fm-table-wrap{overflow:visible}.fm-tp-modal .fm-list{width:100%;table-layout:auto}.fm-tp-modal .fm-list th,.fm-tp-modal .fm-list td{white-space:normal;word-break:break-word;padding:8px 10px;font-size:13px}.fm-tp-modal .fm-list th:nth-child(n+2),.fm-tp-modal .fm-list td:nth-child(n+2){white-space:nowrap;text-align:right}
 /* V2.130 Point harian: lajur Kerosakan (dari tiket), teks panjang dipotong */
 .fm-pm-panel td.fm-pm-issue{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* V2.131 Point harian: satu pop-up tiket (gaya sistem lama) */
+.fm-tp-modal .fm-pm-dl{grid-template-columns:150px 1fr;margin-bottom:12px}.fm-tp-modal .fm-pm-dl dt{text-transform:uppercase;font-weight:700;font-size:12px}.fm-tp-modal td.fm-pm-bc{font-weight:700}
