@@ -887,6 +887,13 @@ final class FmPosPages
             $h .= '</select></label>';
         }
         $h .= '<label class="grow fm-paid-q">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label>' . ($q !== '' || $date !== date('Y-m-d') || (FmRepair::isAdmin($user) && $branch > 0) ? '<a class="btn ghost" href="pos.php?view=sales">Reset</a>' : '') . '</form>';
+        // V2.139 Navigasi hari seperti Invois dibayar: ← Jualan Opay DD/MM/YYYY →; tiada hari akan datang.
+        $dateOk = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1 && strtotime($date) !== false ? $date : date('Y-m-d');
+        $todayKl = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
+        $dayAt = static fn (int $off): string => date('Y-m-d', strtotime($dateOk . ' ' . ($off >= 0 ? '+' : '') . $off . ' day'));
+        $navLink = static fn (string $d): string => 'pos.php?' . fe(http_build_query(array_filter(['view' => 'sales', 'date' => $d, 'branch' => $branch > 0 ? $branch : null, 'q' => $q !== '' ? $q : null], static fn ($v): bool => $v !== null)));
+        $h .= '<div class="fm-pl-nav"><a class="btn ghost" href="' . $navLink($dayAt(-1)) . '" aria-label="Hari sebelum">&larr;</a><h2>Jualan Opay ' . fe(date('d/m/Y', strtotime($dateOk))) . '</h2>'
+            . ($dateOk < $todayKl ? '<a class="btn ghost" href="' . $navLink($dayAt(1)) . '" aria-label="Hari selepas">&rarr;</a>' : '<span class="btn ghost fm-off" aria-hidden="true">&rarr;</span>') . '</div>';
         $card = static fn (string $label, string $value): string => '<div class="fm-mini"><span><span class="muted small">' . fe($label) . '</span><strong>' . $value . '</strong></span></div>';
         $h .= '<div class="fm-mini-stats fm-inv-stats">' . $card('Jualan bersih', self::m($day['total_sen'])) . $card('Bil. resit', (string) (int) $day['count']);
         foreach ($day['by_method'] as $m => $sen) {
