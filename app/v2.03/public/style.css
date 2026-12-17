@@ -1056,3 +1056,6 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pm-panel h3{font-size:13px;margin:0 0 5px}.fm-pm-panel .fm-pill{padding:1px 7px;font-size:11px}.fm-pm-panel .fm-pager{margin-top:6px}
 .fm-pm-panel .fm-pg-i{min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:12px}
 .fm-pm-panel p.small{margin:4px 0 0}
+/* V2.127 Point harian: no. tiket / model = butang pautan, pop-up butiran */
+.fm-linkbtn{background:none;border:0;padding:0;margin:0;width:auto;color:#facc15;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.fm-pm-dl{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:0;font-size:13px}.fm-pm-dl dt{color:#9a9aa2}.fm-pm-dl dd{margin:0;word-break:break-word}
