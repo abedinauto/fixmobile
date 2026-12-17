@@ -908,13 +908,55 @@ final class FmStaffPoints
         return ($rm === 30 || $rm === 70) ? 1 : ($rm === 120 ? 2 : 0);
     }
 
-    /** @return array<int,array{pts:int,done:int,neg:int}> user_id => ringkasan bulan $ym (YYYY-MM). */
+    public const LEVELS = ['lama' => 'Tech 1', 'baru' => 'Tech baru'];
+
+    /**
+     * Komisen RM satu hari ikut jumlah point hari itu (jumlah terkumpul, bukan setiap point).
+     * Tech 1: 6 point pertama wajib; 7=RM7, 8=RM15, 9=RM24, 10=RM34, kemudian +RM10 setiap point.
+     * Tech baru: 7 point pertama wajib; 8=RM7, kemudian +RM7 setiap point.
+     */
+    public static function commission(int $dayPts, string $level): int
+    {
+        if ($level === 'baru') {
+            return $dayPts >= 8 ? 7 * ($dayPts - 7) : 0;
+        }
+        return match (true) {
+            $dayPts <= 6 => 0,
+            $dayPts === 7 => 7,
+            $dayPts === 8 => 15,
+            $dayPts === 9 => 24,
+            default => 34 + 10 * ($dayPts - 10),
+        };
+    }
+
+    /** @return array<int,string> user_id => 'baru' (selain itu 'lama'), disimpan dalam fm_v2_settings 'tech_level:<id>'. */
+    public static function levels(PDO $db): array
+    {
+        $o = [];
+        foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'tech\\_level:%'")->fetchAll() as $r) {
+            $o[(int) substr((string) $r['name'], 11)] = $r['value'] === 'baru' ? 'baru' : 'lama';
+        }
+        return $o;
+    }
+
+    public static function setLevel(PDO $db, int $userId, string $level): void
+    {
+        $name = 'tech_level:' . $userId;
+        if ($level === 'baru') {
+            $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute([$name, 'baru']);
+        } else {
+            $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$name]);
+        }
+    }
+
+    /** @return array<int,array{pts:int,done:int,neg:int,rm:int}> user_id => ringkasan bulan $ym (YYYY-MM). */
     public static function month(PDO $db, string $ym): array
     {
         $start = $ym . '-01 00:00:00';
         $end = date('Y-m-d H:i:s', strtotime($start . ' +1 month'));
         $out = [];
-        $q = $db->prepare("SELECT r.assigned_to, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
+        $days = [];
+        $q = $db->prepare("SELECT r.assigned_to, DATE(r.collected_at) AS d, r.device_model, r.issue, sp.name AS pkg, r.warranty_extra_sen,
                 COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) + r.labour_sen AS sale_sen
             FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
             WHERE r.status = 'collected' AND r.assigned_to IS NOT NULL AND r.collected_at >= ? AND r.collected_at < ?");
@@ -922,18 +964,30 @@ final class FmStaffPoints
         foreach ($q->fetchAll() as $r) {
             $u = (int) $r['assigned_to'];
             $out[$u] ??= ['pts' => 0, 'done' => 0, 'neg' => 0];
-            $out[$u]['pts'] += self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model']) + self::warranty((int) $r['warranty_extra_sen']);
+            $pt = self::ticket(((int) $r['sale_sen']) / 100, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model']) + self::warranty((int) $r['warranty_extra_sen']);
+            $out[$u]['pts'] += $pt;
+            $days[$u][(string) $r['d']] = ($days[$u][(string) $r['d']] ?? 0) + $pt;
             $out[$u]['done']++;
         }
-        $q = $db->prepare("SELECT r.assigned_to, SUM(p.amount_sen) AS sen FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id
-            WHERE p.type = 'refund' AND r.assigned_to IS NOT NULL AND p.created_at >= ? AND p.created_at < ? GROUP BY p.id, r.assigned_to");
+        $q = $db->prepare("SELECT r.assigned_to, DATE(p.created_at) AS d, SUM(p.amount_sen) AS sen FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id
+            WHERE p.type = 'refund' AND r.assigned_to IS NOT NULL AND p.created_at >= ? AND p.created_at < ? GROUP BY p.id, r.assigned_to, DATE(p.created_at)");
         $q->execute([$start, $end]);
         foreach ($q->fetchAll() as $r) {
             $u = (int) $r['assigned_to'];
             $out[$u] ??= ['pts' => 0, 'done' => 0, 'neg' => 0];
-            $out[$u]['pts'] += self::refund(((int) $r['sen']) / 100);
+            $pt = self::refund(((int) $r['sen']) / 100);
+            $out[$u]['pts'] += $pt;
+            $days[$u][(string) $r['d']] = ($days[$u][(string) $r['d']] ?? 0) + $pt;
             $out[$u]['neg']++;
         }
+        $lv = self::levels($db);
+        foreach ($out as $u => &$o) {
+            $o['rm'] = 0;
+            foreach ($days[$u] ?? [] as $dayPts) {
+                $o['rm'] += self::commission((int) $dayPts, $lv[$u] ?? 'lama');
+            }
+        }
+        unset($o);
         return $out;
     }
 }
