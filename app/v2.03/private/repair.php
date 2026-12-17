@@ -839,7 +839,13 @@ final class FmRepair
         foreach ($ids as $id) {
             $st = $this->db->prepare("SELECT h.note, h.changed_at, u.username FROM fm_v2_repair_history h JOIN fm_v2_users u ON u.id = h.changed_by WHERE h.repair_id = ? AND h.note LIKE 'Edit owner:%' ORDER BY h.id DESC LIMIT 30");
             $st->execute([(int) $id]);
-            $out[(int) $id] = ['parts' => $this->parts((int) $id), 'payments' => $this->payments((int) $id), 'log' => $st->fetchAll()];
+            $log = $st->fetchAll();
+            $rt = $this->db->prepare('SELECT branch_id, assigned_to FROM fm_v2_repairs WHERE id = ?');
+            $rt->execute([(int) $id]);
+            $rr = $rt->fetch() ?: ['branch_id' => 0, 'assigned_to' => null];
+            $tt = $this->db->prepare("SELECT id, username FROM fm_v2_users WHERE branch_id = ? AND active = 1 AND role IN ('staff','admin') ORDER BY username");
+            $tt->execute([(int) $rr['branch_id']]);
+            $out[(int) $id] = ['parts' => $this->parts((int) $id), 'payments' => $this->payments((int) $id), 'log' => $log, 'tech' => $rr['assigned_to'] !== null ? (int) $rr['assigned_to'] : null, 'techs' => $tt->fetchAll()];
         }
         return $out;
     }
@@ -889,6 +895,27 @@ final class FmRepair
                         $set[] = $col . ' = ?';
                         $vals[] = $new;
                         $log[] = $label . ': ' . mb_substr((string) $r[$col], 0, 60) . ' → ' . mb_substr($new, 0, 60);
+                    }
+                }
+                if (array_key_exists('assigned_to', $in)) {
+                    $newT = trim((string) $in['assigned_to']) === '' ? null : (int) $in['assigned_to'];
+                    $oldT = $r['assigned_to'] !== null ? (int) $r['assigned_to'] : null;
+                    if ($newT !== $oldT) {
+                        if ($newT !== null && !$this->isTechnician($newT, (int) $r['branch_id'])) {
+                            $this->db->rollBack();
+                            return ['ok' => false, 'error' => 'Tech tidak sah untuk cawangan ini.'];
+                        }
+                        $names = [];
+                        foreach ([$oldT, $newT] as $x) {
+                            if ($x === null) { $names[] = 'Tiada'; continue; }
+                            $q = $this->db->prepare('SELECT username FROM fm_v2_users WHERE id = ?');
+                            $q->execute([$x]);
+                            $names[] = (string) ($q->fetchColumn() ?: $x);
+                        }
+                        $set[] = 'assigned_to = ?';
+                        $vals[] = $newT;
+                        $log[] = 'Tech: ' . $names[0] . ' → ' . $names[1];
+                        $this->db->prepare('INSERT INTO fm_v2_repair_assignments (repair_id, from_user, to_user, reason, changed_by) VALUES (?, ?, ?, ?, ?)')->execute([$id, $oldT, $newT, mb_substr($reason, 0, 255), $uid]);
                     }
                 }
                 if ($set) {
