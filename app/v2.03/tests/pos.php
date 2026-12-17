@@ -199,6 +199,12 @@ check('Bank Receipt jualan: gambar kecil dipapar', str_contains($rowBy($bh2, $no
 $eo = $pos->ownerEdit($owner, (int) $sbc['id'], ['customer_name' => 'ZZ Ali', 'customer_phone' => '0123456789', 'note' => 'nota', 'reason' => 'salah nama', 'method' => 'cash']);
 check('owner edit jualan: pelanggan + kaedah disimpan, jejak pada nota', $eo['ok'] && (string) $db->query('SELECT customer_name FROM fm_v2_sales WHERE id = ' . (int) $sbc['id'])->fetchColumn() === 'ZZ Ali' && str_contains((string) $db->query('SELECT note FROM fm_v2_sales WHERE id = ' . (int) $sbc['id'])->fetchColumn(), 'Edit owner') && (string) $db->query("SELECT method FROM fm_v2_sale_payments WHERE sale_id = " . (int) $sbc['id'] . " AND type = 'payment'")->fetchColumn() === 'cash');
 check('owner edit jualan: admin ditolak, tanpa alasan ditolak', !$pos->ownerEdit($adm, (int) $sbc['id'], ['reason' => 'x'])['ok'] && !$pos->ownerEdit($owner, (int) $sbc['id'], ['customer_name' => 'Q'])['ok']);
+$sit = $db->query('SELECT id FROM fm_v2_sale_items WHERE sale_id = ' . (int) $sbc['id'] . ' ORDER BY id LIMIT 1')->fetchColumn();
+$ep = $pos->ownerEdit($owner, (int) $sbc['id'], ['customer_name' => 'ZZ Ali', 'customer_phone' => '0123456789', 'note' => 'nota', 'reason' => 'salah harga', 'price' => [(int) $sit => '12.50']]);
+$sq = $db->query('SELECT subtotal_sen, total_sen FROM fm_v2_sales WHERE id = ' . (int) $sbc['id'])->fetch();
+$pq = $db->query("SELECT amount_sen FROM fm_v2_sale_payments WHERE sale_id = " . (int) $sbc['id'] . " AND type = 'payment'")->fetchColumn();
+check('owner edit harga: item, jumlah jualan dan bayaran dilaraskan', $ep['ok'] && (int) $db->query('SELECT unit_price_sen FROM fm_v2_sale_items WHERE id = ' . (int) $sit)->fetchColumn() === 1250 && (int) $sq['total_sen'] === (int) $sq['subtotal_sen'] - (int) $db->query('SELECT discount_sen FROM fm_v2_sales WHERE id = ' . (int) $sbc['id'])->fetchColumn() && (int) $pq === (int) $sq['total_sen']);
+check('owner edit harga: harga tidak sah ditolak', !$pos->ownerEdit($owner, (int) $sbc['id'], ['reason' => 'x', 'price' => [(int) $sit => 'abc']])['ok']);
 $bf = $pos->bankReceiptFile($adm, (int) $sbc['id']);
 check('Bank Receipt jualan: fail dibaca, bukan di public; staf cawangan lain tidak boleh (IDOR)', $bf !== null && $bf['mime'] === 'image/png' && !str_contains($bf['path'], '/public/') && $pos->bankReceiptFile($b, (int) $sbc['id']) === null && !$pos->setBankReceipt($b, (int) $sbc['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);
 @unlink($bdir . '/' . $bfn);
