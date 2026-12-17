@@ -259,10 +259,10 @@ final class FmRepairPages
 
     public const BOARD_PER_PAGE = 10;
 
-    public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = '', string $date = '', int $page = 1, string $q = '', int $branch = 0, array $branches = [], callable|array $edit = []): string
+    public static function board(array $user, array $rows, bool $mine, string $csrf, string $group = '', string $date = '', int $page = 1, string $q = '', int $branch = 0, array $branches = [], callable|array $edit = [], bool $all = false): string
     {
-        $back = $mine ? 'mine' : 'board';
-        $view = $mine ? 'mine' : 'board';
+        $back = $all ? 'all' : ($mine ? 'mine' : 'board');
+        $view = $all ? 'all' : ($mine ? 'mine' : 'board');
         // V2.64 Penapis tarikh diterima (d=YYYY-MM-DD, kosong = semua) dikenakan sebelum kiraan/penapis status.
         $date = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $dm) && checkdate((int) $dm[2], (int) $dm[3], (int) $dm[1]) ? $date : '';
         if ($date !== '') {
@@ -271,11 +271,11 @@ final class FmRepairPages
         $q = trim(mb_substr($q, 0, 60));
         $extra = ($date !== '' ? ['d' => $date] : []) + ($q !== '' ? ['q' => $q] : []) + ($branch > 0 ? ['branch' => (string) $branch] : []);
         $base = 'repair.php?view=' . $view . ($extra ? '&' . http_build_query($extra) : '');
-        $html = '<div class="row"><h2>' . ($mine ? 'Tiket saya' : 'Tiket aktif') . '</h2>'
+        $html = '<div class="row"><h2>' . ($all ? 'Semua tiket' : ($mine ? 'Tiket saya' : 'Tiket aktif')) . '</h2>'
             . (fm_can($user, 'repair.create') ? '<a class="btn" href="repair.php?view=new">+ Invois</a>' : '') . '</div>';
         // V2.58 Penapis kumpulan status dengan bilangan, berwarna ikut lencana status. Semua/status/Lewat = tiket aktif sahaja;
         // Refund = mana-mana tiket (termasuk sudah diambil/dibatalkan) yang ada rekod refund.
-        $activeRows = array_values(array_filter($rows, static fn (array $r): bool => !in_array($r['status'], FmRepair::FINAL, true)));
+        $activeRows = $all ? $rows : array_values(array_filter($rows, static fn (array $r): bool => !in_array($r['status'], FmRepair::FINAL, true)));
         $refundRows = array_values(array_filter($rows, static fn (array $r): bool => !empty($r['has_refund'])));
         $html .= '<nav class="fm-filter" aria-label="Tapis status"><a href="' . fe($base) . '"' . ($group === '' ? ' class="is-on"' : '') . '>Semua <span>' . count($activeRows) . '</span></a>';
         $late = count(array_filter($activeRows, static fn (array $r): bool => !empty($r['late'])));

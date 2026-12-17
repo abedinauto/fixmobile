@@ -56,7 +56,7 @@ function repair_picker(array $u, FmRepair $svc, int $id, string $layout, string 
 }
 function repair_status_return(int $id, string $back, string $g, string $search): string {
     if ($back === 'detail') return 'repair.php?id=' . $id;
-    $params = $back === 'all' ? ['view'=>'all','status'=>$g,'q'=>$search] : ['view'=>$back === 'mine' ? 'mine' : 'board','g'=>$g];
+    $params = $back === 'all' ? ['view'=>'all','g'=>$g,'q'=>$search] : ['view'=>$back === 'mine' ? 'mine' : 'board','g'=>$g];
     return 'repair.php?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 }
 function repair_status(array $u, FmRepair $svc, int $id, string $back = 'board', string $g = '', string $error = '', array $old = [], string $search = ''): never {
@@ -271,10 +271,8 @@ try {
     }
     if ($view === 'packages') repair_page($u, 'Pakej servis', FmRepairPages::packages($u, $svc->packages(fm_can($u, 'packages.manage')), csrf()), 'packages');
     if ($view === 'all') {
-        $status = get_str('status', 20) ?: null;
-        $q = get_str('q');
-        $allRows = $svc->list($u, $status, $q);
-        repair_page($u, 'Semua tiket', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::list($allRows, $status, $q, $u, csrf(), $svc->editBundles($u, array_map(static fn ($x) => (int) $x['id'], $allRows))), 'all');
+        // V2.138 Semua tiket = papan yang sama seperti Tiket aktif (semua status).
+        repair_page($u, 'Semua tiket', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, false, get_str('q'), (int) get_str('branch', 6), true), false, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $svc->branches($u), static fn (array $ids): array => $svc->editBundles($u, $ids), true), 'all');
     }
     $mine = $view === 'mine';
     repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, $mine, get_str('q'), (int) get_str('branch', 6)), $mine, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $svc->branches($u), static fn (array $ids): array => $svc->editBundles($u, $ids)), $mine ? 'mine' : 'board');
