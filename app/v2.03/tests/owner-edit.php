@@ -63,6 +63,10 @@ try {
     $res = $svc->ownerEdit($owner, $id, 'info', ['reason' => 'tukar status', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'status' => 'collected']);
     $sr = $db->query("SELECT status, collected_at FROM fm_v2_repairs WHERE id = $id")->fetch();
     pc('status ditukar ke Sudah diambil + collected_at + log', $res['ok'] && $sr['status'] === 'collected' && $sr['collected_at'] !== null && (int) $db->query("SELECT COUNT(*) FROM fm_v2_repair_history WHERE repair_id = $id AND note LIKE 'Edit owner: Status:%' AND to_status = 'collected'")->fetchColumn() === 1);
+    $db->prepare("UPDATE fm_v2_repairs SET status = 'diagnosing' WHERE id = ?")->execute([$id]);
+    $svc->ownerEdit($owner, $id, 'info', ['reason' => 'x', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'status' => 'repairing']);
+    pc('kumpulan sama (Repair) tidak tukar status sebenar', $db->query("SELECT status FROM fm_v2_repairs WHERE id = $id")->fetchColumn() === 'diagnosing');
+    $db->prepare("UPDATE fm_v2_repairs SET status = 'collected' WHERE id = ?")->execute([$id]);
     pc('status tidak sah ditolak', !$svc->ownerEdit($owner, $id, 'info', ['reason' => 'x', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'status' => 'zzz'])['ok']);
     pc('tech luar cawangan ditolak', !$svc->ownerEdit($owner, $id, 'all', ['reason' => 'x', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'labour' => '80.00', 'assigned_to' => (string) $owner['id']])['ok']);
     $bt = $svc->editBundles($owner, [$id]);
