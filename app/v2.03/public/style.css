@@ -1012,3 +1012,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-pm-day p{margin:4px 0 0}.fm-pm-list{margin:6px 0 0;padding:0;list-style:none;font-size:13px}.fm-pm-list li{padding:2px 0}
 @media(max-width:700px){.fm-pm-kpi{grid-template-columns:1fr 1fr}.fm-pm-day{grid-template-columns:64px 1fr}.fm-pm-day>div:last-child{grid-column:1/-1}}
 .fm-pm-kpi .fm-mini{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.fm-pm-day .fm-pill{background:#2a2410;color:#facc15}
+/* V2.119.2 tab Servis / Opay pada Point tech sebulan */
+.fm-pm-tabs{display:flex;gap:8px;margin:12px 0}.fm-pm-tabs a{padding:7px 18px;border:1px solid #2a2a2e;border-radius:999px;color:#ddd;text-decoration:none;font-weight:600}
+.fm-pm-tabs a.is-on{background:#facc15;color:#111;border-color:#facc15}
+.fm-pm-day.fm-pm-one{grid-template-columns:90px 1.4fr 1fr}.fm-pm-day.fm-pm-one>div:nth-child(3){text-align:left}
