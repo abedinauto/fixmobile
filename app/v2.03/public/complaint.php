@@ -25,7 +25,6 @@ function cp_form(array $old = [], array $errors = []): string {
         . '<label>Subjek<input name="subject" maxlength="120" required value="' . fe((string) $v['subject']) . '">' . cp_err($errors, 'subject') . '</label>'
         . '<label>Butiran aduan<textarea name="message" rows="5" maxlength="3000" required>' . fe((string) $v['message']) . '</textarea>' . cp_err($errors, 'message') . '</label>'
         . '<label>&#128206; Lampiran (pilihan)<input type="file" name="attachment" accept=".jpg,.jpeg,.png,.gif,.pdf,image/*,application/pdf">' . cp_err($errors, 'attachment') . '<span class="muted small">JPG, GIF, PNG atau PDF, maks 6 MB.</span></label>'
-        . '<p class="fm-lock-note">&#128274; Nama anda hanya dilihat oleh Owner. Admin dan pengurus tidak nampak siapa yang hantar.</p>'
         . '<button type="submit" class="fm-big-btn">Hantar aduan</button></form>';
 }
 function cp_mine(array $rows): string {
@@ -79,7 +78,7 @@ try {
             $file = is_array($file) && is_int($file['error'] ?? null) && is_string($file['tmp_name'] ?? null) ? $file : null;
             $res = $svc->submit($u, $in, $file);
             if (!$res['ok']) { http_response_code(422); cp_page($u, 'Aduan baru', '<div class="fm-cp-grid">' . cp_form($in, $res['errors']) . cp_mine($svc->list($u)) . '</div>'); }
-            $_SESSION['complaint_notice'] = 'Aduan dihantar. Hanya Owner dapat melihat nama anda.';
+            $_SESSION['complaint_notice'] = 'Aduan dihantar.';
             redirect('complaint.php');
         }
         $id = ctype_digit(cp_str($_POST, 'id', 12)) ? (int) $_POST['id'] : 0;
