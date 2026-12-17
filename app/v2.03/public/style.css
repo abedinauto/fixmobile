@@ -955,3 +955,11 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-mini:hover,.fm-kpi:hover{transform:translateY(-2px);border-color:rgba(250,204,21,.7);box-shadow:0 8px 22px rgba(0,0,0,.5)}
 .fm-mini:hover::before,.fm-kpi:hover::before{opacity:1}
 @media(prefers-reduced-motion:reduce){.fm-mini,.fm-kpi,.fm-mini::before,.fm-kpi::before{transition:none}.fm-mini:hover,.fm-kpi:hover{transform:none}}
+
+/* V2.109 kad Point staf = susunan mockup A (avatar kecil kiri atas, nama + cawangan, point besar); susunan lama dibuang; seluruh kad boleh diklik */
+.fm-staff-card{text-align:left;padding:14px}
+.fm-staff-top{display:flex;align-items:center;gap:10px}
+.fm-staff-card .fm-staff-av{width:40px;height:40px;margin:0;border-radius:12px;font-size:16px;flex:0 0 40px}
+.fm-staff-card h3{font-size:15px}.fm-staff-card h3 a::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit}
+.fm-staff-card .fm-staff-pts{margin-top:12px}
+.fm-staff-card .fm-staff-sub{margin-top:4px}
