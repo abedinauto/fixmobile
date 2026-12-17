@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.130.0-kerosakan-lajur"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.130.0-kerosakan-lajur"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.131.0-tiket-satu-popup"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.131.0-tiket-satu-popup"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -137,19 +137,20 @@ function st_pointday(array $p, string $date, array $day, array $dd): string {
     foreach ($dd['tickets'] as $t) {
         $n++;
         $id = (int) $t['id'];
-        $rows .= '<tr><td>' . $n . '</td><td><button type="button" class="fm-linkbtn" data-fm-dlg="fm-tk-' . $id . '">' . fe($t['no']) . '</button></td><td>' . fe($t['customer']) . '</td><td class="fm-pm-issue">' . fe($t['issue']) . '</td><td><button type="button" class="fm-linkbtn" data-fm-dlg="fm-tp-' . $id . '">' . fe($t['model']) . '</button></td><td class="fm-pm-g">' . fe($rm($t['sale_sen'])) . '</td><td><span class="fm-pill">' . $t['pt'] . ' pt</span></td></tr>';
+        $rows .= '<tr><td>' . $n . '</td><td><button type="button" class="fm-linkbtn" data-fm-dlg="fm-tk-' . $id . '">' . fe($t['no']) . '</button></td><td>' . fe($t['customer']) . '</td><td class="fm-pm-issue">' . fe($t['issue']) . '</td><td>' . fe($t['model']) . '</td><td class="fm-pm-g">' . fe($rm($t['sale_sen'])) . '</td><td><span class="fm-pill">' . $t['pt'] . ' pt</span></td></tr>';
         $st = FmRepair::STATUSES[$t['status']] ?? $t['status'];
-        $dlg .= '<dialog class="fm-modal fm-rq-modal" id="fm-tk-' . $id . '" aria-label="Butiran tiket ' . fe($t['no']) . '"><div class="fm-section-head"><h3>' . fe($t['no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
-            . '<dl class="fm-pm-dl"><dt>Pelanggan</dt><dd>' . fe($t['customer']) . '</dd><dt>Telefon</dt><dd>' . fe($t['phone']) . '</dd><dt>Peranti</dt><dd>' . fe(trim($t['brand'] . ' ' . $t['model'])) . '</dd><dt>Kerosakan</dt><dd>' . fe($t['issue']) . '</dd>'
-            . ($t['pkg'] !== '' ? '<dt>Pakej</dt><dd>' . fe($t['pkg']) . '</dd>' : '') . '<dt>Status</dt><dd>' . fe($st) . '</dd><dt>Diterima</dt><dd>' . fe(substr($t['at'], 0, 16)) . '</dd><dt>Jualan</dt><dd>' . fe($rm($t['sale_sen'])) . '</dd><dt>Point</dt><dd>' . $t['pt'] . ' pt</dd></dl></dialog>';
-        $pr = ''; $tc = 0; $tp = 0;
+        $dt = static fn (string $v, string $part): string => $v === '' ? '–' : ($part === 't' ? substr($v, 11, 8) : date('d/m/Y', strtotime($v)));
+        $pr = '';
         foreach ($t['parts'] as $x) {
-            $tc += $x['cost_sen'] * $x['qty']; $tp += $x['price_sen'] * $x['qty'];
-            $pr .= '<tr><td>' . fe($x['name']) . '</td><td>' . $x['qty'] . '</td><td>' . fe($rm($x['cost_sen'])) . '</td><td>' . fe($rm($x['price_sen'])) . '</td></tr>';
+            $wl = $x['wm'] > 0 ? (FmRepair::LINE_WARRANTY[$x['wm']] ?? $x['wm'] . ' bulan') : 'Tiada';
+            $pr .= '<tr><td>' . fe($x['name']) . ($x['qty'] > 1 ? ' ×' . $x['qty'] : '') . '</td><td class="fm-pm-bc">' . fe($x['barcode'] !== '' ? $x['barcode'] : '–') . '</td><td>' . fe(number_format($x['price_sen'] / 100, 2)) . '</td><td>' . fe($wl) . '</td></tr>';
         }
-        $dlg .= '<dialog class="fm-modal fm-rq-modal fm-tp-modal" id="fm-tp-' . $id . '" aria-label="Part ditukar ' . fe($t['no']) . '"><div class="fm-section-head"><h3>' . fe($t['model']) . ' · ' . fe($t['no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
-            . ($pr !== '' ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Part ditukar</th><th>Qty</th><th>Kos</th><th>Harga jual</th></tr></thead><tbody>' . $pr . '<tr><td><b>Jumlah</b></td><td></td><td><b>' . fe($rm($tc)) . '</b></td><td><b>' . fe($rm($tp)) . '</b></td></tr></tbody></table></div><p class="muted small">Harga jual = harga pada tiket ini. Kos = kos item dalam stor.</p>' : '<p class="muted">Tiada part ditukar pada tiket ini.</p>')
-            . ($t['labour_sen'] > 0 ? '<p class="small">Upah: ' . fe($rm($t['labour_sen'])) . '</p>' : '') . '</dialog>';
+        $dlg .= '<dialog class="fm-modal fm-rq-modal fm-tp-modal" id="fm-tk-' . $id . '" aria-label="Butiran tiket ' . fe($t['no']) . '"><div class="fm-section-head"><h3>TIKET ' . fe($t['no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
+            . '<dl class="fm-pm-dl"><dt>Masa invois</dt><dd>' . fe($dt($t['at'], 't')) . '</dd><dt>Tarikh invois</dt><dd>' . fe($dt($t['at'], 'd')) . '</dd><dt>Masa bayaran</dt><dd>' . fe($dt($t['paid_at'], 't')) . '</dd><dt>Tarikh bayaran</dt><dd>' . fe($dt($t['paid_at'], 'd')) . '</dd>'
+            . '<dt>Catatan bayaran</dt><dd>' . fe($t['pnote'] !== '' ? $t['pnote'] : '–') . '</dd><dt>Status</dt><dd>' . fe($st) . '</dd><dt>Kerosakan</dt><dd>' . fe($t['issue']) . '</dd><dt>Catatan invois</dt><dd>' . fe($t['cnote'] !== '' ? $t['cnote'] : '–') . '</dd>'
+            . '<dt>Pelanggan</dt><dd>' . fe($t['customer']) . '</dd><dt>Telefon</dt><dd>' . fe($t['phone']) . '</dd><dt>Model</dt><dd>' . fe(trim($t['brand'] . ' ' . $t['model'])) . '</dd></dl>'
+            . ($pr !== '' ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Item</th><th>Barcode</th><th>Harga (RM)</th><th>Waranti</th></tr></thead><tbody>' . $pr . '</tbody></table></div>' : '<p class="muted">Tiada part ditukar pada tiket ini.</p>')
+            . ($t['labour_sen'] > 0 ? '<p class="small">Upah: ' . fe($rm($t['labour_sen'])) . ' · Jualan: ' . fe($rm($t['sale_sen'])) . '</p>' : '') . '</dialog>';
     }
     $h .= '<section class="panel fm-card fm-pm-panel"><h3>Tiket dibayar (' . $dd['total'] . ')</h3>' . ($rows !== ''
         ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No</th><th>Tiket</th><th>Pelanggan</th><th>Kerosakan</th><th>Model</th><th>Jualan</th><th>Point</th></tr></thead><tbody>' . $rows . '</tbody></table></div>'
@@ -304,7 +305,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.130.0-kerosakan-lajur"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.131.0-tiket-satu-popup"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
