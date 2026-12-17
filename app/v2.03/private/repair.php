@@ -1804,7 +1804,7 @@ final class FmRepair
      * Tiket aktif untuk papan (bukan collected/cancelled). $mine = hanya tiket juruteknik ini.
      * @return list<array<string,mixed>>
      */
-    public function board(array $user, bool $mine, string $q = '', int $branch = 0): array
+    public function board(array $user, bool $mine, string $q = '', int $branch = 0, bool $all = false): array
     {
         fm_require($user, 'repair.view');
         [$where, $params] = $this->scope($user);
@@ -1816,13 +1816,17 @@ final class FmRepair
         $q = trim(mb_substr($q, 0, 60));
         if ($q !== '') {
             $like = '%' . addcslashes($q, '\\%_') . '%';
-            $where .= ' AND (r.ticket_no LIKE ? OR r.customer_name LIKE ? OR r.customer_phone LIKE ?)';
+            $where .= ' AND (r.ticket_no LIKE ? OR r.customer_name LIKE ? OR r.customer_phone LIKE ?' . ($all ? ' OR r.serial_imei LIKE ?' : '') . ')';
             array_push($params, $like, $like, $like);
+            if ($all) $params[] = $like;
         }
         if ($branch > 0) {
             $where .= ' AND r.branch_id = ?';
             $params[] = $branch;
         }
+        // V2.138 Semua tiket guna papan yang sama: semua status, terkini dahulu.
+        $stSql = $all ? '1 = 1' : "r.status NOT IN ('collected','cancelled') OR EXISTS (SELECT 1 FROM fm_v2_repair_payments rf2 WHERE rf2.repair_id = r.id AND rf2.type = 'refund')";
+        $orderSql = $all ? 'r.id DESC' : "r.status IN ('collected','cancelled'), r.due_at IS NULL, r.due_at, r.id";
         $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
                 COALESCE((SELECT SUM(rp.qty) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS part_qty,
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
@@ -1834,8 +1838,8 @@ final class FmRepair
                      >= COALESCE((SELECT SUM(rp3.qty * rp3.unit_price_sen) FROM fm_v2_repair_parts rp3 WHERE rp3.repair_id = r.id), 0) + r.labour_sen + r.warranty_extra_sen) AS fully_paid
             FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
             LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to
-            WHERE (r.status NOT IN ('collected','cancelled') OR EXISTS (SELECT 1 FROM fm_v2_repair_payments rf2 WHERE rf2.repair_id = r.id AND rf2.type = 'refund')) AND {$where}
-            ORDER BY r.status IN ('collected','cancelled'), r.due_at IS NULL, r.due_at, r.id LIMIT 300");
+            WHERE ({$stSql}) AND {$where}
+            ORDER BY {$orderSql} LIMIT 300");
         $st->execute($params);
         return $st->fetchAll();
     }
