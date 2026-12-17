@@ -58,6 +58,11 @@ try {
     pc('part ditukar + kos (owner)', count($pp[$id] ?? []) === 1 && (int) $pp[$id][0]['cost_sen'] === 2000 && (int) $pp[$id][0]['unit_price_sen'] === 5000);
     $pps = $svc->partsByRepair($staff, [$id]);
     pc('staf cawangan sama: tiada kos', count($pps[$id] ?? []) === 1 && !array_key_exists('cost_sen', $pps[$id][0]));
+    $res = $svc->ownerEdit($owner, $id, 'all', ['reason' => 'tukar tech', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'labour' => '80.00', 'assigned_to' => (string) $staff['id']]);
+    pc('tech ditukar pada tiket + log', $res['ok'] && (int) $db->query("SELECT assigned_to FROM fm_v2_repairs WHERE id = $id")->fetchColumn() === (int) $staff['id'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_repair_history WHERE repair_id = $id AND note LIKE 'Edit owner: Tech:%'")->fetchColumn() === 1);
+    pc('tech luar cawangan ditolak', !$svc->ownerEdit($owner, $id, 'all', ['reason' => 'x', 'customer_name' => 'ZZ OE Tiga', 'customer_phone' => '0123450000', 'device_model' => 'y17', 'issue' => '', 'labour' => '80.00', 'assigned_to' => (string) $owner['id']])['ok']);
+    $bt = $svc->editBundles($owner, [$id]);
+    pc('bundle ada senarai tech + tech semasa', ($bt[$id]['tech'] ?? 0) === (int) $staff['id'] && count($bt[$id]['techs'] ?? []) >= 1);
     $ph = FmRepairPages::paidList(['rows' => [['id' => $id, 'ticket_no' => 'T1', 'last_paid' => date('Y-m-d H:i:s'), 'customer_name' => 'ZZ OE Dua', 'customer_phone' => '0123', 'device_brand' => 'Vivo', 'device_model' => 'y17', 'issue' => 'bateri', 'labour_sen' => 8000, 'methods' => 'card', 'branch_name' => 'X', 'staff' => 'o', 'status' => 'collected', 'kind' => '']], 'total' => 1, 'sum_sen' => 8000, 'page' => 1, 'pages' => 1, 'pparts' => $pp, 'cost' => true], ['d' => date('Y-m-d')], []);
     pc('HTML pop-up part', str_contains($ph, 'data-fm-inv="fm-pt-' . $id . '"') && str_contains($ph, 'id="fm-pt-' . $id . '"') && str_contains($ph, 'ZZ OE Bateri') && str_contains($ph, 'Kos seunit'));
 } finally {

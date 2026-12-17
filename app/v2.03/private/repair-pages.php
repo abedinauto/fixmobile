@@ -739,9 +739,14 @@ final class FmRepairPages
         $id = (int) $r['id'];
         $hid = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="owner_edit"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back_view" value="' . fe($view) . '"><input type="hidden" name="back_d" value="' . fe($date) . '">';
         $inp = static fn (string $n, string $label, string $val, int $max): string => '<label>' . $label . '<input type="text" name="' . $n . '" maxlength="' . $max . '" value="' . fe($val) . '" required></label>';
+        $to = '<option value=""' . (($b['tech'] ?? null) === null ? ' selected' : '') . '>Tiada</option>';
+        foreach ($b['techs'] ?? [] as $t) {
+            $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
+        }
+        $techSel = isset($b['techs']) ? '<label>Tech<select name="assigned_to">' . $to . '</select></label>' : '';
         $info = '<div class="fm-ed-col"><h4>Maklumat</h4><div class="fm-ed-grid">'
             . $inp('customer_name', 'Pelanggan', (string) $r['customer_name'], 100) . $inp('customer_phone', 'Telefon', (string) $r['customer_phone'], 20)
-            . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $inp('issue', 'Kerosakan', (string) $r['issue'], 500) . '</div></div>';
+            . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $inp('issue', 'Kerosakan', (string) $r['issue'], 500) . $techSel . '</div></div>';
         $rows = '';
         foreach ($b['parts'] as $p) {
             $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" data-qty="' . (int) $p['qty'] . '" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td></tr>';
