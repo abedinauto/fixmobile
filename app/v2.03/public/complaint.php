@@ -12,7 +12,7 @@ function cp_str(array $src, string $k, int $max = 60): string { return is_string
 function cp_err(array $e, string $k): string { return isset($e[$k]) ? '<span class="error">' . fe($e[$k]) . '</span>' : ''; }
 function cp_pill(string $st): string { return '<span class="fm-pill fm-st fm-st-' . fe(FmComplaints::PILL[$st] ?? 'cancelled') . '">' . fe(FmComplaints::STATUSES[$st] ?? $st) . '</span>'; }
 function cp_page(array $u, string $title, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.70.0-aduan"><script src="fm.js?v=2.63-claim-fit" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.70.1-aduan"><script src="fm.js?v=2.63-claim-fit" defer></script></head><body>
 <?php fm_shell_start($u, 'complaint', 'Aduan staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-complaint"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -38,7 +38,7 @@ function cp_back(string $b): string { return preg_match('/^complaint\.php(\?[A-Z
 function cp_owner_table(array $rows, string $back = 'complaint.php'): string {
     if (!$rows) return '<section class="panel fm-card"><p class="muted">Tiada aduan.</p></section>';
     $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list"><thead><tr><th>No.</th><th>Tarikh</th><th>Pengadu &#128274;</th><th>Cawangan</th><th>Subjek</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
-    foreach ($rows as $r) $h .= '<tr class="fm-st-row"><td><a class="fm-tno" href="complaint.php?id=' . (int) $r['id'] . '">' . fe(FmComplaints::no($r)) . '</a></td><td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td>'
+    foreach ($rows as $r) $h .= '<tr class="fm-st-row"><td><button type="button" class="fm-cp-no" data-fm-open="cp-' . (int) $r['id'] . '">' . fe(FmComplaints::no($r)) . '</button></td><td>' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))) . '</td>'
         . '<td><strong>' . fe($r['full_name']) . '</strong></td><td>' . fe($r['branch_name'] ?? '-') . '</td><td><button type="button" class="fm-rc-btn" data-fm-open="cp-' . (int) $r['id'] . '">' . fe($r['subject']) . '</button>' . ($r['attachment'] ? ' &#128206;' : '') . '</td><td>' . cp_pill((string) $r['status']) . '</td><td><button type="button" class="btn" data-fm-open="cp-' . (int) $r['id'] . '">Tindakan</button></td></tr>';
     $h .= '</tbody></table></div>';
     foreach ($rows as $r) $h .= cp_modal($r, $back);
