@@ -844,3 +844,22 @@
     sync();
   });
 })();
+
+// V2.151 Cuti staf: jumlah hari dikira dari tarikh mula/akhir. Pelayan tetap kira semula semasa hantar.
+(function () {
+  var s = document.querySelector('[data-lv="start"]');
+  var e = document.querySelector('[data-lv="end"]');
+  var o = document.querySelector('[data-lv="out"]');
+  if (!s || !e || !o) return;
+  function parse(v) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; }
+  function upd() {
+    var a = parse(s.value), b = parse(e.value);
+    if (a === null || b === null) { o.value = ''; return; }
+    var d = Math.round((b - a) / 86400000) + 1;
+    o.value = d < 1 ? 'Tarikh akhir tidak sah' : d + (d === 1 ? ' hari' : ' hari');
+    if (d >= 1 && s.value && !e.min) e.min = s.value;
+  }
+  s.addEventListener('change', function () { if (s.value) e.min = s.value; upd(); });
+  e.addEventListener('change', upd);
+  upd();
+})();
