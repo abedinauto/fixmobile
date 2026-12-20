@@ -27,6 +27,17 @@ final class FmRepairPages
         return '<input type="hidden" name="csrf" value="' . fe($csrf) . '">';
     }
 
+    /** Label technician dalam dropdown: nama + tiket aktif + point/had. */
+    private static function techLabel(array $t): string
+    {
+        $cap = (int) ($t['cap'] ?? 0);
+        $o = (string) $t['username'] . ' (' . (int) $t['open_count'] . ' tiket aktif';
+        if ($cap > 0) {
+            $o .= ', ' . (int) $t['points'] . '/' . $cap . ' point' . (!empty($t['full']) ? ', PENUH' : '');
+        }
+        return $o . ')';
+    }
+
     private static function m(int $sen): string
     {
         return fe(FmRepair::formatMoney($sen));
@@ -448,12 +459,18 @@ final class FmRepairPages
             . '</section>';
 
         // Lajur kanan: juruteknik, masa, kos, deposit.
-        $tech = ['' => 'Belum assign'];
+        $techOpts = '<option value="">Belum assign</option>';
+        $anyFull = false;
         foreach ($d['techs'] as $t) {
-            $tech[(string) $t['id']] = $t['username'] . ' (' . (int) $t['open_count'] . ' tiket aktif)';
+            $cur = (string) ($old['assigned_to'] ?? '') === (string) $t['id'];
+            $anyFull = $anyFull || !empty($t['full']);
+            $techOpts .= '<option value="' . (int) $t['id'] . '"' . ($cur ? ' selected' : '') . (!empty($t['full']) && !$cur ? ' disabled data-full="1"' : '') . '>' . fe(self::techLabel($t)) . '</option>';
         }
+        $capBox = ($anyFull && in_array($user['role'] ?? '', ['owner', 'admin'], true))
+            ? '<details class="small"><summary>Technician penuh? Langkau had</summary><label class="chk"><input type="checkbox" name="cap_override" value="1"' . (($old['cap_override'] ?? '') === '1' ? ' checked' : '') . '> Langkau had point</label><label>Sebab<input name="cap_reason" maxlength="200" value="' . $val('cap_reason') . '"></label><p class="muted small">Nama technician yang penuh dikunci. Tandakan langkau, isi sebab, dan pilih semula namanya (owner/admin sahaja).</p></details>'
+            : '';
         $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Kerja &amp; bayaran</h3></div>'
-            . '<label>Juruteknik' . $sel('assigned_to', $tech, (string) ($old['assigned_to'] ?? '')) . $err('assigned_to') . '</label>'
+            . '<label>Juruteknik<select name="assigned_to">' . $techOpts . '</select>' . $err('assigned_to') . '</label>' . $capBox
             . '<label>Anggaran masa repair' . $sel('due', FmRepair::DUE, (string) ($old['due'] ?? 'pkg')) . $err('due') . '</label>'
             . $field('estimate', 'Anggaran kos (RM)', 'inputmode="decimal" placeholder="Kosong = harga pakej"')
             . '<div class="fm-2">' . $field('deposit', 'Deposit (RM)', 'inputmode="decimal" placeholder="0.00"')
@@ -1288,14 +1305,19 @@ final class FmRepairPages
 
         if ($open && fm_can($user, 'repair.assign')) {
             $o = '<option value="">Belum assign</option>';
+            $anyFull = false;
             foreach ($d['techs'] as $t) {
                 if ((int) $t['branch_id'] !== (int) $r['branch_id']) {
                     continue;
                 }
-                $o .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($r['assigned_to'] ?? 0) ? ' selected' : '') . '>' . fe($t['username'] . ' (' . $t['open_count'] . ' aktif)') . '</option>';
+                $isCur = (int) $t['id'] === (int) ($r['assigned_to'] ?? 0);
+                $anyFull = $anyFull || (!empty($t['full']) && !$isCur);
+                $o .= '<option value="' . (int) $t['id'] . '"' . ($isCur ? ' selected' : '') . (!empty($t['full']) && !$isCur ? ' disabled data-full="1"' : '') . '>' . fe(self::techLabel($t)) . '</option>';
             }
             $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Juruteknik</h3></div><form method="post" action="repair.php" class="inline">' . self::act('assign', $id) . self::hidden($csrf)
-                . '<label class="grow">Assign kepada<select name="assigned_to">' . $o . '</select></label><label class="grow">Sebab tukar (pilihan)<input name="reason" maxlength="255"></label><button type="submit" class="ghost">Tukar</button></form>';
+                . '<label class="grow">Assign kepada<select name="assigned_to">' . $o . '</select></label><label class="grow">Sebab tukar (pilihan)<input name="reason" maxlength="255"></label>'
+                . ($anyFull ? '<label class="chk"><input type="checkbox" name="cap_override" value="1"> Langkau had point (sebab wajib)</label>' : '')
+                . '<button type="submit" class="ghost">Tukar</button></form>';
             $html .= self::assignLog($d['assignments'] ?? []) . '</section>';
         } elseif (!empty($d['assignments'])) {
             $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Juruteknik</h3></div>' . self::assignLog($d['assignments']) . '</section>';

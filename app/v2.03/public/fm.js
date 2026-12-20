@@ -826,3 +826,21 @@
   tick();
   setInterval(tick, 1000);
 })();
+
+// V2.140 had point technician: "Langkau had point" membuka nama technician yang penuh dalam dropdown (owner/admin sahaja).
+(function () {
+  var boxes = document.querySelectorAll('input[name="cap_override"]');
+  Array.prototype.forEach.call(boxes, function (box) {
+    var form = box.form;
+    if (!form) return;
+    var sel = form.querySelector('select[name="assigned_to"]');
+    if (!sel) return;
+    function sync() {
+      Array.prototype.forEach.call(sel.options, function (o) {
+        if (o.getAttribute('data-full') === '1') o.disabled = !box.checked;
+      });
+    }
+    box.addEventListener('change', sync);
+    sync();
+  });
+})();
