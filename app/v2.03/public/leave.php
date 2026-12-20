@@ -24,12 +24,12 @@ function lv_back(string $b): string { return preg_match('/^leave\.php(\?[A-Za-z0
 function lv_table(array $rows, bool $owner, string $back = 'leave.php'): string {
     if (!$rows) return '<p class="muted">Tiada permohonan.</p>';
     // Staf: jadual padat (tarikh jadi pautan butiran) supaya muat dalam kad sebelah borang.
-    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list' . ($owner ? '' : ' fm-leave-mini') . '"><thead><tr>' . ($owner ? '<th>No.</th><th>Staf</th>' : '') . ($owner ? '<th>Tarikh</th><th>Kategori</th>' : '<th>Tarikh &amp; kategori</th>') . '<th>Hari</th>' . ($owner ? '<th>Dimohon</th><th>Sebab</th>' : '') . '<th>Status</th>' . ($owner ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
+    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list' . ($owner ? '' : ' fm-leave-mini') . '"><thead><tr>' . ($owner ? '<th>No.</th><th>Dimohon</th><th>Staf</th>' : '') . ($owner ? '<th>Tarikh</th><th>Kategori</th>' : '<th>Tarikh &amp; kategori</th>') . '<th>Hari</th>' . ($owner ? '<th>Sebab</th>' : '') . '<th>Status</th>' . ($owner ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
     foreach ($rows as $r) {
         $link = '<a class="fm-tno" href="leave.php?id=' . (int) $r['id'] . '">';
         $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '">'
-            . ($owner ? '<td>' . $link . fe(FmLeaves::no($r)) . '</a></td><td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td><td>' . fe(lv_range($r)) . '</td>' : '<td>' . $link . fe(lv_range($r)) . '</a><span class="muted small">' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</span></td>')
-            . ($owner ? '<td>' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</td>' : '') . '<td>' . (int) $r['days'] . '</td>' . ($owner ? '<td class="fm-lv-when">' . fe(date('d/m/Y', strtotime((string) $r['created_at']))) . '<span class="muted small">' . fe(date('H:i', strtotime((string) $r['created_at']))) . '</span></td><td class="fm-lv-why">' . fe((string) $r['reason']) . '</td>' : '') . '<td>' . lv_pill((string) $r['status']) . '</td>'
+            . ($owner ? '<td>' . $link . fe(FmLeaves::no($r)) . '</a></td>' . '<td class="fm-lv-when">' . fe(date('d/m/Y', strtotime((string) $r['created_at']))) . '<span class="muted small">' . fe(date('H:i', strtotime((string) $r['created_at']))) . '</span></td>' . '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td><td>' . fe(lv_range($r)) . '</td>' : '<td>' . $link . fe(lv_range($r)) . '</a><span class="muted small">' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</span></td>')
+            . ($owner ? '<td>' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</td>' : '') . '<td>' . (int) $r['days'] . '</td>' . ($owner ? '<td class="fm-lv-why">' . fe((string) $r['reason']) . '</td>' : '') . '<td>' . lv_pill((string) $r['status']) . '</td>'
             . ($owner ? '<td>' . lv_actions($r) . '</td>' : '') . '</tr>';
     }
     $h .= '</tbody></table></div>';
