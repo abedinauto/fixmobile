@@ -1172,10 +1172,12 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-rc-modal form{margin:10px 0 0}.fm-rc-modal .fm-btn-row{margin-top:10px}.fm-rc-del{margin-top:12px;border-top:1px solid #2c2c31;padding-top:10px}.fm-rc-del summary{cursor:pointer;color:#ff7a7a;font-size:13px}
 .fm-rc-modal .fm-rc-img{max-height:42vh}
 
-/* V2.143 Had point technician: jadual padat seperti jadual formula point */
-.fm-cap-tbl{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:.8rem}
-.fm-cap-tbl th,.fm-cap-tbl td{padding:4px 8px;border-bottom:1px solid #2a2a2e;vertical-align:top;text-align:left}
-.fm-cap-tbl thead th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;opacity:.7}
-.fm-cap-tbl tbody th{white-space:nowrap;width:1%;text-transform:uppercase}
-.fm-techcap .fm-cap-item{display:inline-flex;align-items:center;gap:4px;margin:2px 12px 2px 0;font-size:.78rem;width:auto}
-.fm-techcap .fm-cap-item input{width:3.2em;height:22px;min-height:0;padding:0 3px;font-size:.78rem;text-align:center;border-radius:4px;margin:0}
+/* V2.144 Had point technician: jadual seperti sistem lama */
+.fm-cap-tbl{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:.82rem}
+.fm-cap-tbl th,.fm-cap-tbl td{padding:4px 8px;border-bottom:1px solid #2a2a2e;text-align:left}
+.fm-cap-tbl thead th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;opacity:.75}
+.fm-cap-tbl .num{text-align:center}
+.fm-cap-tbl td:first-child{width:2.5em;opacity:.7}
+.fm-cap-tbl td.fm-cap-hot{color:#ff5a5f;font-weight:700}
+.fm-techcap .fm-cap-tbl td input{width:4em;height:24px;min-height:0;padding:0 4px;font-size:.82rem;text-align:center;border-radius:4px;margin:0}
+.fm-techcap .fm-cap-filter{margin:6px 0}.fm-techcap .fm-cap-filter label{display:flex;align-items:center;gap:8px;margin:0}.fm-techcap .fm-cap-filter select{width:auto;min-width:180px}
