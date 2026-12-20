@@ -206,6 +206,7 @@ function fm_settings_page(array $u): string {
                 else { try { FmStaffPoints::saveRules($db, $v['values']); FmStaffPoints::saveCustom($db, $cu['list']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
             }
         } elseif ($act === 'techcap' && ($u['role'] ?? '') === 'owner') {
+            require_once __DIR__ . '/repair.php';
             $ids = array_map('intval', $db->query("SELECT id FROM fm_v2_users WHERE role IN ('staff','admin') AND active = 1")->fetchAll(PDO::FETCH_COLUMN));
             $in = is_array($_POST['cap'] ?? null) ? $_POST['cap'] : [];
             foreach ($in as $k => $v) { if (!in_array((int) $k, $ids, true) || !is_string($v) || !preg_match('/^\d{0,4}$/D', trim($v))) { $err = 'Had point: nombor bulat 0 hingga 9999 (kosong = tiada had).'; break; } }
@@ -239,6 +240,7 @@ function fm_settings_page(array $u): string {
 }
 /** Tetapan > Had point technician: jumlah point tiket aktif maksimum setiap technician. Penuh = dikunci di dropdown tiket. */
 function fm_tech_cap_section(): string {
+    require_once __DIR__ . '/repair.php';
     $db = db(); $caps = FmRepair::techCaps($db);
     $rows = $db->query("SELECT u.id, u.username, b.name AS branch FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1 ORDER BY b.name, u.username")->fetchAll();
     $h = '<section class="panel fm-repair fm-settings fm-techcap"><h3>Had point technician</h3><p class="muted small">Jumlah maksimum point tiket aktif (belum siap) bagi setiap technician, dikira guna formula point di bawah. Bila penuh, namanya dikunci dalam dropdown tiket (owner/admin boleh langkau dengan sebab). Kosong = tiada had.</p>'
