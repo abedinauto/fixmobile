@@ -883,6 +883,147 @@ final class FmClaims
 }
 
 /**
+ * V2.151 Cuti staf. Staf/admin mohon untuk diri sendiri (nama & telefon auto dari profil);
+ * owner lulus/tolak/padam. Jumlah hari = hari kalendar termasuk tarikh mula & akhir.
+ * Kelayakan cuti (baki) belum disimpan: halaman hanya tunjuk hari yang sudah digunakan.
+ */
+final class FmLeaves
+{
+    public const CATS = ['sakit' => 'Cuti Sakit', 'tahunan' => 'Cuti Tahunan', 'tanpa' => 'Cuti Tanpa Sebab', 'lain' => 'Cuti Lain Lain', 'khas' => 'Cuti Khas', 'warded' => 'Cuti Warded', 'bersalin' => 'Cuti Bersalin', 'ganti' => 'Cuti Ganti'];
+    public const MAX_DAYS = 60;
+
+    public function __construct(private PDO $db) {}
+
+    public static function no(array $r): string
+    {
+        return 'CUT-' . str_pad((string) $r['id'], 4, '0', STR_PAD_LEFT);
+    }
+
+    /** Hari kalendar termasuk kedua-dua hujung, atau null jika tarikh tidak sah / akhir sebelum mula. */
+    public static function days(string $start, string $end): ?int
+    {
+        $a = DateTimeImmutable::createFromFormat('!Y-m-d', $start);
+        $b = DateTimeImmutable::createFromFormat('!Y-m-d', $end);
+        if (!$a || !$b || $a->format('Y-m-d') !== $start || $b->format('Y-m-d') !== $end || $b < $a) return null;
+        return (int) $a->diff($b)->days + 1;
+    }
+
+    /** @return array{ok:bool,errors:array<string,string>,vals:array<string,mixed>} */
+    public function check(array $in, ?DateTimeImmutable $today = null): array
+    {
+        $today ??= new DateTimeImmutable('today');
+        $s = static fn (string $k, int $max) => is_string($in[$k] ?? null) ? mb_substr(trim($in[$k]), 0, $max + 1) : '';
+        $errors = [];
+        $v = ['category' => '', 'start_date' => null, 'end_date' => null, 'days' => 0, 'reason' => ''];
+        $c = $s('category', 10);
+        if (!isset(self::CATS[$c])) $errors['category'] = 'Pilih kategori cuti.'; else $v['category'] = $c;
+        $d = self::days($s('start_date', 10), $s('end_date', 10));
+        if ($d === null) $errors['end_date'] = 'Tarikh mula & akhir perlu sah, tarikh akhir tidak sebelum tarikh mula.';
+        elseif ($d > self::MAX_DAYS) $errors['end_date'] = 'Maksimum ' . self::MAX_DAYS . ' hari satu permohonan.';
+        elseif ($s('start_date', 10) < $today->modify('-30 days')->format('Y-m-d')) $errors['start_date'] = 'Tarikh mula terlalu lama (maksimum 30 hari lepas).';
+        elseif ($s('end_date', 10) > $today->modify('+365 days')->format('Y-m-d')) $errors['end_date'] = 'Tarikh terlalu jauh (maksimum setahun).';
+        else { $v['start_date'] = $s('start_date', 10); $v['end_date'] = $s('end_date', 10); $v['days'] = $d; }
+        $reason = $s('reason', 255);
+        if ($reason === '') $errors['reason'] = 'Nyatakan sebab cuti.';
+        elseif (mb_strlen($reason) > 255) $errors['reason'] = 'Sebab terlalu panjang (maksimum 255 aksara).';
+        $v['reason'] = $reason;
+        return ['ok' => !$errors, 'errors' => $errors, 'vals' => $v];
+    }
+
+    /** @return array{ok:true,id:int}|array{ok:false,errors:array<string,string>} */
+    public function submit(array $u, array $in): array
+    {
+        if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+        $c = $this->check($in);
+        if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors']];
+        $v = $c['vals'];
+        $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_leaves WHERE user_id = ? AND status = 'pending'");
+        $q->execute([(int) $u['id']]);
+        if ((int) $q->fetchColumn() >= 10) return ['ok' => false, 'errors' => ['reason' => 'Terlalu banyak permohonan menunggu. Tunggu keputusan owner dahulu.']];
+        $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_leaves WHERE user_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?");
+        $q->execute([(int) $u['id'], $v['end_date'], $v['start_date']]);
+        if ((int) $q->fetchColumn() > 0) return ['ok' => false, 'errors' => ['start_date' => 'Tarikh ini bertindih dengan permohonan cuti lain yang masih aktif.']];
+        $this->db->prepare('INSERT INTO fm_v2_leaves (user_id, category, start_date, end_date, days, reason) VALUES (?,?,?,?,?,?)')
+            ->execute([(int) $u['id'], $v['category'], $v['start_date'], $v['end_date'], $v['days'], $v['reason']]);
+        return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
+    }
+
+    /** Owner: semua; staf/admin: sendiri sahaja. @return list<array<string,mixed>> */
+    public function list(array $u, string $status = '', int $id = 0, string $search = '', string $month = ''): array
+    {
+        $w = []; $p = [];
+        if (!FmStaffRequests::canDecide($u)) {
+            if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+            $w[] = 'l.user_id = ?'; $p[] = (int) $u['id'];
+            $w[] = "l.status <> 'deleted'";
+        } elseif ($id <= 0 && $status !== 'deleted') $w[] = "l.status <> 'deleted'";
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like); }
+        if (isset(FmStaffRequests::STATUSES[$status])) { $w[] = 'l.status = ?'; $p[] = $status; }
+        if ($id > 0) { $w[] = 'l.id = ?'; $p[] = $id; }
+        if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $month)) { $w[] = 'l.start_date < ? AND l.end_date >= ?'; $p[] = date('Y-m-d', strtotime($month . '-01 +1 month')); $p[] = $month . '-01'; }
+        $q = $this->db->prepare('SELECT l.id, l.user_id, l.category, l.start_date, l.end_date, l.days, l.reason, l.status, l.decision_note, l.created_at, l.decided_at,
+                u.username, COALESCE(sp.full_name, u.username) AS full_name, sp.phone, b.name AS branch_name
+            FROM fm_v2_leaves l JOIN fm_v2_users u ON u.id = l.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id'
+            . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY l.id DESC LIMIT 300');
+        $q->execute($p);
+        return $q->fetchAll();
+    }
+
+    public function find(array $u, int $id): ?array
+    {
+        return $this->list($u, '', max(1, $id))[0] ?? null;
+    }
+
+    /** Hari cuti diluluskan tahun ini (untuk staf sendiri) mengikut kategori, dan bilangan menunggu. @return array{used:array<string,int>,pending:int} */
+    public function summary(array $u, ?int $year = null): array
+    {
+        $y = $year ?? (int) date('Y');
+        $q = $this->db->prepare("SELECT category, status, SUM(days) AS d, COUNT(*) AS n FROM fm_v2_leaves WHERE user_id = ? AND start_date >= ? AND start_date < ? AND status IN ('pending','approved') GROUP BY category, status");
+        $q->execute([(int) $u['id'], $y . '-01-01', ($y + 1) . '-01-01']);
+        $used = []; $pending = 0;
+        foreach ($q->fetchAll() as $r) {
+            if ($r['status'] === 'approved') $used[(string) $r['category']] = (int) $r['d'];
+            else $pending += (int) $r['n'];
+        }
+        return ['used' => $used, 'pending' => $pending];
+    }
+
+    /** @return array<string,int> */
+    public function stats(array $u): array
+    {
+        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->db->query("SELECT COALESCE(SUM(status='pending'),0) AS pending, COALESCE(SUM(status='approved' AND start_date <= CURDATE() AND end_date >= CURDATE()),0) AS today,
+            COALESCE(SUM(status='approved' AND start_date > CURDATE()),0) AS upcoming FROM fm_v2_leaves")->fetch();
+        return array_map('intval', $r ?: []);
+    }
+
+    /**
+     * Owner: approve | reject (sebab wajib) | delete. Staf: cancel (sendiri, menunggu).
+     * @return array{ok:bool,error?:string}
+     */
+    public function act(array $u, int $id, string $action, string $note = ''): array
+    {
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
+        $note = mb_substr(trim($note), 0, 255);
+        $owner = FmStaffRequests::canDecide($u);
+        [$from, $sql, $params] = match (true) {
+            $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
+            $action === 'approve' && $owner => ['pending', "status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'delete' && $owner && in_array($r['status'], ['pending', 'approved', 'rejected', 'cancelled'], true) => [(string) $r['status'], "status = 'deleted', decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255)", ['Dipadam oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i') . ($note !== '' ? ': ' . $note : '')]],
+            default => [null, '', []],
+        };
+        if ($from === null) return ['ok' => false, 'error' => 'Tindakan tidak dibenarkan.'];
+        if ($action === 'reject' && $note === '') return ['ok' => false, 'error' => 'Nyatakan sebab tolak.'];
+        $q = $this->db->prepare("UPDATE fm_v2_leaves SET {$sql} WHERE id = ? AND status = ?");
+        $q->execute([...$params, $id, $from]);
+        return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
+    }
+}
+
+/**
  * V2.70 Aduan staf. Staf/admin hanya nampak aduan sendiri; HANYA owner nampak semua aduan dan nama pengadu.
  * Pertanyaan bukan-owner tidak pernah memilih nama/profil pengadu lain.
  */

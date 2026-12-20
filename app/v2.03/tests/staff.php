@@ -66,6 +66,16 @@ check(FmComplaints::storeFile(null)['name'] === null && FmComplaints::storeFile(
 check(FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 99999999, 'tmp_name' => '/tmp/x'])['error'] !== null && FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 10, 'tmp_name' => '/etc/passwd'])['error'] !== null, 'aduan lampiran besar/bukan upload ditolak');
 check(rejects(fn () => $cp->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $cp->stats(['role' => 'admin', 'active' => 1, 'id' => 1]), DomainException::class), 'aduan akses: tidak aktif dan stats bukan-owner ditolak');
 check(!$cp->act(['role' => 'admin', 'active' => 1, 'id' => 2], 1, 'done')['ok'] && !$cp->act(['role' => 'staff', 'active' => 1, 'id' => 2], 1, 'read')['ok'], 'aduan: hanya owner boleh tukar status');
+// Cuti staf (V2.151), tanpa DB
+$lv = new FmLeaves(new PDO('sqlite::memory:'));
+$td = new DateTimeImmutable('2026-12-20');
+check(FmLeaves::no(['id' => 7]) === 'CUT-0007' && count(FmLeaves::CATS) === 8, 'cuti: numbering + 8 kategori');
+check(FmLeaves::days('2026-12-22', '2026-12-24') === 3 && FmLeaves::days('2026-12-22', '2026-12-22') === 1 && FmLeaves::days('2026-12-24', '2026-12-22') === null && FmLeaves::days('2026-02-30', '2026-03-02') === null && FmLeaves::days('x', 'y') === null, 'cuti: hari kalendar termasuk hujung');
+$ok = $lv->check(['category' => 'sakit', 'start_date' => '2026-12-22', 'end_date' => '2026-12-24', 'reason' => 'Demam'], $td);
+check($ok['ok'] && $ok['vals']['days'] === 3, 'cuti: input sah');
+check(!$lv->check(['category' => 'xx', 'start_date' => '2026-12-22', 'end_date' => '2026-12-24', 'reason' => 'a'], $td)['ok'] && !$lv->check(['category' => 'sakit', 'start_date' => '2026-12-22', 'end_date' => '2026-12-24', 'reason' => ' '], $td)['ok'], 'cuti: kategori/sebab wajib');
+check(!$lv->check(['category' => 'sakit', 'start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'reason' => 'a'], $td)['ok'] && !$lv->check(['category' => 'tahunan', 'start_date' => '2026-12-22', 'end_date' => '2027-03-01', 'reason' => 'a'], $td)['ok'] && !$lv->check(['category' => 'tahunan', 'start_date' => '2028-01-01', 'end_date' => '2028-01-02', 'reason' => 'a'], $td)['ok'], 'cuti: terlalu lama / melebihi had / terlalu jauh ditolak');
+check(rejects(fn () => $lv->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $lv->stats(['role' => 'staff', 'active' => 1, 'id' => 1]), DomainException::class) && rejects(fn () => $lv->submit(['role' => 'owner', 'active' => 1, 'id' => 1], []), DomainException::class), 'cuti: akses dihadkan');
 // Nama pertama / nama akhir (V2.148), tanpa DB
 $sn = new ReflectionMethod(FmStaffProfiles::class, 'splitName'); $sn->setAccessible(true); $spn = new FmStaffProfiles($pdo);
 $nv = []; $ne = []; $used = $sn->invokeArgs($spn, [&$nv, ['first_name' => ' ABDUL  AZIM ', 'last_name' => 'YUSOFF'], &$ne]);

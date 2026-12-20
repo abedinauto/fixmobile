@@ -1190,3 +1190,10 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 /* V2.150 SOP dan Terma & Syarat */
 .fm-policy-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin-top:.5rem}
 .fm-complaint .fm-policy + form textarea{min-height:280px}
+
+/* V2.151 Cuti staf: borang di kiri, ringkasan + senarai di kanan */
+.fm-leave-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+.fm-leave textarea{width:100%}.fm-leave label input[readonly]{opacity:.7}
+@media(max-width:900px){.fm-leave-grid{grid-template-columns:1fr}}
+.fm-leave-mini th,.fm-leave-mini td{padding-left:8px;padding-right:8px}.fm-leave-mini td:last-child{white-space:nowrap}.fm-leave .fm-table-wrap{overflow-x:auto}
+.fm-leave table.fm-leave-mini.fm-list{min-width:0;width:100%}.fm-leave .fm-adv-wrap{overflow-x:auto}
