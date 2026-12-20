@@ -244,7 +244,7 @@ function fm_tech_cap_section(): string {
     $db = db(); $caps = FmRepair::techCaps($db);
     $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
     $f = (int) ($_GET['capb'] ?? 0);
-    $q = "SELECT u.id, u.username, b.name AS branch FROM fm_v2_users u JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id AND sp.position = 'technician' LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1" . ($f > 0 ? ' AND u.branch_id = ' . $f : '') . ' ORDER BY b.name, u.username';
+    $q = "SELECT u.id, u.username, COALESCE(NULLIF(sp.first_name, ''), u.username) AS dname, b.name AS branch FROM fm_v2_users u JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id AND sp.position = 'technician' LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1" . ($f > 0 ? ' AND u.branch_id = ' . $f : '') . ' ORDER BY b.name, u.username';
     $rows = $db->query($q)->fetchAll();
     $pts = (new FmRepair($db))->activePoints(array_map(static fn ($r) => (int) $r['id'], $rows));
     $opt = '<option value="0">Semua cawangan</option>';
@@ -258,7 +258,7 @@ function fm_tech_cap_section(): string {
     foreach ($rows as $r) {
         $id = (int) $r['id']; $cap = $caps[$id] ?? 0; $p = $pts[$id] ?? 0;
         $hot = $cap > 0 && $p * 100 >= $cap * 60;
-        $h .= '<tr><td>' . ++$n . '</td><td>' . e((string) $r['username']) . '</td><td>' . e((string) ($r['branch'] ?? '')) . '</td><td class="num"><input name="cap[' . $id . ']" inputmode="numeric" maxlength="4" aria-label="Had point ' . e((string) $r['username']) . '" value="' . ($cap > 0 ? $cap : '') . '"></td><td class="num' . ($hot ? ' fm-cap-hot' : '') . '">' . $p . '</td></tr>';
+        $h .= '<tr><td>' . ++$n . '</td><td>' . e((string) $r['dname']) . '</td><td>' . e((string) ($r['branch'] ?? '')) . '</td><td class="num"><input name="cap[' . $id . ']" inputmode="numeric" maxlength="4" aria-label="Had point ' . e((string) $r['dname']) . '" value="' . ($cap > 0 ? $cap : '') . '"></td><td class="num' . ($hot ? ' fm-cap-hot' : '') . '">' . $p . '</td></tr>';
     }
     return $h . '</tbody></table><button type="submit">Simpan had point</button></form></section>';
 }

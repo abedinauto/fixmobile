@@ -1326,14 +1326,30 @@ final class FmRepair
             // jadual profil belum ada: semua dianggap technician
             $techIds = array_map(static fn ($r) => (int) $r['id'], $rows);
         }
+        $first = [];
+        try {
+            foreach ($this->db->query("SELECT user_id, first_name FROM fm_v2_staff_profiles WHERE first_name IS NOT NULL AND first_name <> ''")->fetchAll() as $f) {
+                $first[(int) $f['user_id']] = (string) $f['first_name'];
+            }
+        } catch (\Throwable $e) {
+            // lajur first_name belum ada: guna username
+        }
+        $count = [];
+        foreach ($rows as $r) {
+            $k = mb_strtolower($first[(int) $r['id']] ?? (string) $r['username']);
+            $count[$k] = ($count[$k] ?? 0) + 1;
+        }
         foreach ($rows as &$r) {
             $id = (int) $r['id'];
+            $dn = $first[$id] ?? (string) $r['username'];
+            $r['display_name'] = ($count[mb_strtolower($dn)] ?? 0) > 1 ? $dn . ' (' . $r['username'] . ')' : $dn;
             $r['is_tech'] = in_array($id, $techIds, true);
             $r['cap'] = $caps[$id] ?? 0;
             $r['points'] = $pts[$id] ?? 0;
             $r['full'] = $r['cap'] > 0 && $r['points'] >= $r['cap'];
         }
         unset($r);
+        usort($rows, static fn ($a, $b) => strcasecmp((string) $a['display_name'], (string) $b['display_name']));
         return $rows;
     }
 
