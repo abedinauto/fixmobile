@@ -71,16 +71,16 @@ function lv_quota_table(array $rows, int $year, int $branchId = 0): string {
             . $cell($b['sakit']) . $cell($b['lain']) . $cell($b['khas']) . $cell($b['ganti']) . $cell($b['warded']) . $cell($b['bersalin']) . '</tr>';
     }
     $h .= '</tbody></table></div>';
-    $labels = ['tahunan' => 'Tahunan diterima', 'sakit' => 'Sakit', 'lain' => 'Lain Lain', 'khas' => 'Khas', 'ganti' => 'Ganti', 'warded' => 'Warded', 'bersalin' => 'Bersalin'];
+    $labels = ['tahunan' => 'Tahunan', 'sakit' => 'Sakit', 'lain' => 'Lain Lain', 'khas' => 'Khas', 'ganti' => 'Ganti', 'warded' => 'Warded', 'bersalin' => 'Bersalin'];
     foreach ($rows as $r) {
         $id = (int) $r['id'];
         $h .= '<dialog class="fm-modal fm-lv-modal" id="lq-' . $id . '" aria-label="Kelayakan cuti ' . fe($r['full_name']) . '"><div class="fm-thead"><h3>' . fe($r['full_name']) . '</h3><span class="muted">Kelayakan cuti ' . $year . '</span></div>'
-            . '<form method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="quota"><input type="hidden" name="user_id" value="' . $id . '"><input type="hidden" name="year" value="' . $year . '"><input type="hidden" name="branch" value="' . $branchId . '"><div class="fm-form-grid">';
+            . '<form method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="quota"><input type="hidden" name="user_id" value="' . $id . '"><input type="hidden" name="year" value="' . $year . '"><input type="hidden" name="branch" value="' . $branchId . '"><table class="fm-list fm-lv-edit"><thead><tr><th>Kategori</th><th>Kelayakan (hari)</th><th>Digunakan</th><th>Baki</th></tr></thead><tbody>';
         foreach ($labels as $c => $label) {
-            $used = '<span class="muted small">Digunakan: ' . (int) ($r['used'][$c] ?? 0) . ' hari</span>';
-            $h .= '<label>' . fe($label) . '<input name="q_' . $c . '" type="number" min="0" max="' . FmLeaves::MAX_QUOTA . '" step="1" inputmode="numeric" value="' . (int) ($r['quota'][$c] ?? 0) . '">' . $used . '</label>';
+            $bal = (int) $r['balance'][$c];
+            $h .= '<tr><td>' . fe($label) . '</td><td><input name="q_' . $c . '" type="number" min="0" max="' . FmLeaves::MAX_QUOTA . '" step="1" inputmode="numeric" value="' . (int) ($r['quota'][$c] ?? 0) . '" aria-label="' . fe($label) . '"></td><td>' . (int) ($r['used'][$c] ?? 0) . '</td><td class="' . ($bal < 0 ? 'fm-lv-neg' : '') . '">' . $bal . '</td></tr>';
         }
-        $h .= '</div><div class="fm-btn-row"><button type="submit">Simpan</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form></dialog>';
+        $h .= '</tbody></table><div class="fm-btn-row"><button type="submit">Simpan</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form></dialog>';
     }
     return $h;
 }
