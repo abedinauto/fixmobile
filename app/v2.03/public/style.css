@@ -1157,3 +1157,5 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-cp-det dl{margin:12px 0}.fm-cp-det textarea{width:100%;min-height:90px}.fm-cp-det .fm-thead{display:flex;gap:10px;align-items:center}
 .fm-cp-modal dl{margin:12px 0}.fm-cp-modal textarea{width:100%;min-height:90px}.fm-cp-modal .fm-thead{display:flex;gap:10px;align-items:center}
 .fm-cp-no{background:none;border:0;padding:0;margin:0;width:auto;box-shadow:none;color:#f5c518;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
+
+.fm-cd{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--yellow)}
