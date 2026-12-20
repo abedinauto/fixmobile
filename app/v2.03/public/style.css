@@ -1159,3 +1159,7 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-cp-no{background:none;border:0;padding:0;margin:0;width:auto;box-shadow:none;color:#f5c518;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
 
 .fm-cd{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--yellow)}
+/* V2.70 Aduan owner: Tindakan sebagai panel sisi kanan (layout D) */
+dialog.fm-cp-modal{margin:0 0 0 auto;inset-block:0;height:100vh;max-height:100vh;width:min(420px,100vw);border-radius:16px 0 0 16px;border-right:0;animation:fm-cp-in .18s ease-out}
+dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
+@keyframes fm-cp-in{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
