@@ -1319,8 +1319,16 @@ final class FmRepair
         $rows = $st->fetchAll();
         $caps = self::techCaps($this->db);
         $pts = $this->activePoints(array_map(static fn ($r) => (int) $r['id'], $rows));
+        $techIds = [];
+        try {
+            $techIds = array_map('intval', $this->db->query("SELECT user_id FROM fm_v2_staff_profiles WHERE position = 'technician'")->fetchAll(PDO::FETCH_COLUMN));
+        } catch (\Throwable $e) {
+            // jadual profil belum ada: semua dianggap technician
+            $techIds = array_map(static fn ($r) => (int) $r['id'], $rows);
+        }
         foreach ($rows as &$r) {
             $id = (int) $r['id'];
+            $r['is_tech'] = in_array($id, $techIds, true);
             $r['cap'] = $caps[$id] ?? 0;
             $r['points'] = $pts[$id] ?? 0;
             $r['full'] = $r['cap'] > 0 && $r['points'] >= $r['cap'];
