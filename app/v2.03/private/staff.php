@@ -978,7 +978,7 @@ final class FmLeaves
         return $this->list($u, '', max(1, $id))[0] ?? null;
     }
 
-    /** Kelayakan satu staf untuk satu tahun: kategori => hari, termasuk 'carry' (tahunan dibawa dari tahun lepas). @return array<string,int> */
+    /** Kelayakan satu staf untuk satu tahun: kategori => hari. @return array<string,int> */
     public function quota(int $userId, int $year): array
     {
         $q = $this->db->prepare('SELECT category, days FROM fm_v2_leave_quota WHERE user_id = ? AND year = ?');
@@ -988,11 +988,11 @@ final class FmLeaves
         return $o;
     }
 
-    /** Baki = kelayakan (tahunan + carry) - hari diluluskan; boleh negatif. @return array<string,int> */
+    /** Baki = kelayakan - hari diluluskan; boleh negatif. @return array<string,int> */
     public static function balance(array $quota, array $used): array
     {
         $b = [];
-        foreach (self::QUOTA_CATS as $c) $b[$c] = ($quota[$c] ?? 0) + ($c === 'tahunan' ? ($quota['carry'] ?? 0) : 0) - ($used[$c] ?? 0);
+        foreach (self::QUOTA_CATS as $c) $b[$c] = ($quota[$c] ?? 0) - ($used[$c] ?? 0);
         return $b;
     }
 
@@ -1025,7 +1025,7 @@ final class FmLeaves
         return $rows;
     }
 
-    /** Owner tetapkan kelayakan satu staf. $vals: kategori|'carry' => hari. @return array{ok:bool,error?:string} */
+    /** Owner tetapkan kelayakan satu staf. $vals: kategori => hari. @return array{ok:bool,error?:string} */
     public function setQuota(array $u, int $userId, int $year, array $vals): array
     {
         if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
@@ -1035,7 +1035,7 @@ final class FmLeaves
         $q->execute([$userId]);
         if ((int) $q->fetchColumn() !== 1) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $clean = [];
-        foreach ([...self::QUOTA_CATS, 'carry'] as $c) {
+        foreach (self::QUOTA_CATS as $c) {
             $v = is_string($vals[$c] ?? null) ? trim($vals[$c]) : '';
             if ($v === '') $v = '0';
             if (!ctype_digit($v) || strlen($v) > 3 || (int) $v > self::MAX_QUOTA) return ['ok' => false, 'error' => 'Hari mesti nombor bulat 0 hingga ' . self::MAX_QUOTA . '.'];
