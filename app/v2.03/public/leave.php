@@ -15,7 +15,7 @@ function lv_date(string $d): string { return date('d/m/Y', strtotime($d)); }
 function lv_range(array $r): string { return $r['start_date'] === $r['end_date'] ? lv_date((string) $r['start_date']) : lv_date((string) $r['start_date']) . ' - ' . lv_date((string) $r['end_date']); }
 function lv_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
-    $tabs = $owner ? ['pending' => ['leave.php', 'Menunggu'], 'approved' => ['leave.php?status=approved', 'Diluluskan'], 'all' => ['leave.php?status=all', 'Semua']] : [];
+    $tabs = $owner ? ['pending' => ['leave.php', 'Menunggu'], 'approved' => ['leave.php?status=approved', 'Diluluskan'], 'all' => ['leave.php?status=all', 'Semua'], 'quota' => ['leave.php?view=quota', 'Baki cuti staf']] : [];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.151-cuti"><script src="fm.js?v=2.151-cuti" defer></script></head><body>
 <?php fm_shell_start($u, 'leave', 'Cuti staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-leave"><?php if ($tabs): ?><nav class="fm-rtabs" aria-label="Cuti staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
@@ -50,12 +50,39 @@ function lv_form(array $me, array $old = [], array $errors = []): string {
         . '<button type="submit" name="do" value="submit" class="fm-big-btn">Hantar permohonan</button></form>';
 }
 function lv_summary(array $s): string {
-    $year = date('Y');
-    $c = static fn (string $label, string $val, string $cls = '') => '<div class="fm-mini ' . $cls . '"><span><span class="muted small">' . fe($label) . '</span><strong>' . $val . '</strong></span></div>';
-    return '<section class="panel fm-card"><h3>Cuti digunakan ' . fe($year) . '</h3><div class="fm-mini-stats fm-inv-stats">'
-        . $c('Tahunan', (int) ($s['used']['tahunan'] ?? 0) . ' hari') . $c('Sakit', (int) ($s['used']['sakit'] ?? 0) . ' hari')
-        . $c('Lain-lain', (int) (array_sum($s['used']) - ($s['used']['tahunan'] ?? 0) - ($s['used']['sakit'] ?? 0)) . ' hari') . $c('Menunggu', (string) (int) $s['pending'], 'fm-st-card fm-st-pending')
-        . '</div></section>';
+    $bal = FmLeaves::balance($s['quota'], $s['used']);
+    $rows = '';
+    foreach (FmLeaves::QUOTA_CATS as $c) {
+        $q = ($s['quota'][$c] ?? 0) + ($c === 'tahunan' ? ($s['quota']['carry'] ?? 0) : 0);
+        $rows .= '<tr><td>' . fe(FmLeaves::CATS[$c]) . '</td><td>' . $q . '</td><td>' . (int) ($s['used'][$c] ?? 0) . '</td><td class="' . ($bal[$c] < 0 ? 'fm-lv-neg' : 'fm-lv-pos') . '"><strong>' . $bal[$c] . '</strong></td></tr>';
+    }
+    return '<section class="panel fm-card"><h3>Baki cuti ' . fe(date('Y')) . '</h3><table class="fm-list fm-leave-mini"><thead><tr><th>Kategori</th><th>Kelayakan</th><th>Digunakan</th><th>Baki</th></tr></thead><tbody>' . $rows . '</tbody></table>'
+        . '<p class="muted small">Kelayakan ditetapkan owner. Cuti Tahunan termasuk baki dibawa dari tahun lepas.' . ((int) $s['pending'] > 0 ? ' Permohonan menunggu: ' . (int) $s['pending'] . '.' : '') . '</p></section>';
+}
+/** Jadual baki cuti semua staf (owner); nama membuka pop-up tukar kelayakan. */
+function lv_quota_table(array $rows, int $year): string {
+    if (!$rows) return '<p class="muted">Tiada staf.</p>';
+    $cell = static fn (int $n) => '<td class="' . ($n < 0 ? 'fm-lv-neg' : '') . '">' . $n . '</td>';
+    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-lv-quota"><thead><tr><th>Nama penuh</th><th>Tahunan</th><th>Tahunan diterima (' . $year . ')</th><th>Baki terkumpul</th><th>Sakit</th><th>Lain Lain</th><th>Khas</th><th>Ganti</th><th>Warded</th><th>Bersalin</th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $b = $r['balance']; $q = $r['quota'];
+        $h .= '<tr><td><button type="button" class="fm-lv-name" data-fm-open="lq-' . (int) $r['id'] . '">' . fe($r['full_name']) . '</button><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>'
+            . $cell($b['tahunan']) . '<td>' . (int) ($q['tahunan'] ?? 0) . '</td><td>' . (int) ($q['carry'] ?? 0) . '</td>'
+            . $cell($b['sakit']) . $cell($b['lain']) . $cell($b['khas']) . $cell($b['ganti']) . $cell($b['warded']) . $cell($b['bersalin']) . '</tr>';
+    }
+    $h .= '</tbody></table></div>';
+    $labels = ['tahunan' => 'Tahunan diterima', 'carry' => 'Baki terkumpul (dibawa dari tahun lepas)', 'sakit' => 'Sakit', 'lain' => 'Lain Lain', 'khas' => 'Khas', 'ganti' => 'Ganti', 'warded' => 'Warded', 'bersalin' => 'Bersalin'];
+    foreach ($rows as $r) {
+        $id = (int) $r['id'];
+        $h .= '<dialog class="fm-modal fm-lv-modal" id="lq-' . $id . '" aria-label="Kelayakan cuti ' . fe($r['full_name']) . '"><div class="fm-thead"><h3>' . fe($r['full_name']) . '</h3><span class="muted">Kelayakan cuti ' . $year . '</span></div>'
+            . '<form method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="quota"><input type="hidden" name="user_id" value="' . $id . '"><input type="hidden" name="year" value="' . $year . '"><div class="fm-form-grid">';
+        foreach ($labels as $c => $label) {
+            $used = $c === 'carry' ? '' : '<span class="muted small">Digunakan: ' . (int) ($r['used'][$c] ?? 0) . ' hari</span>';
+            $h .= '<label>' . fe($label) . '<input name="q_' . $c . '" type="number" min="0" max="' . FmLeaves::MAX_QUOTA . '" step="1" inputmode="numeric" value="' . (int) ($r['quota'][$c] ?? 0) . '">' . $used . '</label>';
+        }
+        $h .= '</div><div class="fm-btn-row"><button type="submit">Simpan</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form></dialog>';
+    }
+    return $h;
 }
 function lv_detail(array $u, array $r, string $error = ''): string {
     $owner = FmStaffRequests::canDecide($u);
@@ -102,6 +129,16 @@ try {
             $_SESSION['leave_notice'] = 'Permohonan cuti dihantar. Owner akan semak.';
             redirect('leave.php?id=' . $res['id']);
         }
+        if ($do === 'quota') {
+            if (!$owner) fail_page(403);
+            $yr = ctype_digit(lv_str($_POST, 'year', 4)) ? (int) $_POST['year'] : 0;
+            $uid = ctype_digit(lv_str($_POST, 'user_id', 12)) ? (int) $_POST['user_id'] : 0;
+            $vals = [];
+            foreach ([...FmLeaves::QUOTA_CATS, 'carry'] as $c) $vals[$c] = $in['q_' . $c] ?? '';
+            $res = $svc->setQuota($u, $uid, $yr, $vals);
+            $_SESSION['leave_notice'] = $res['ok'] ? 'Kelayakan cuti disimpan.' : (string) $res['error'];
+            redirect('leave.php?view=quota&year=' . $yr);
+        }
         $id = ctype_digit(lv_str($_POST, 'id', 12)) ? (int) $_POST['id'] : 0;
         $res = $svc->act($u, $id, $do, lv_str($_POST, 'note', 255));
         if (!$res['ok']) {
@@ -119,6 +156,15 @@ try {
         $r = ctype_digit(lv_str($_GET, 'id', 12)) ? $svc->find($u, (int) $_GET['id']) : null;
         if ($r === null) { http_response_code(404); lv_page($u, 'Tidak dijumpai', '<p class="muted">Permohonan tidak dijumpai.</p>', ''); }
         lv_page($u, FmLeaves::no($r), $msg . lv_detail($u, $r), '');
+    }
+    if ($owner && lv_str($_GET, 'view', 5) === 'quota') {
+        $cur = (int) date('Y');
+        $year = ctype_digit(lv_str($_GET, 'year', 4)) && abs((int) $_GET['year'] - $cur) <= 1 ? (int) $_GET['year'] : $cur;
+        $search = lv_str($_GET, 'q', 60);
+        $yo = '';
+        foreach ([$cur - 1, $cur, $cur + 1] as $y) $yo .= '<option value="' . $y . '"' . ($y === $year ? ' selected' : '') . '>' . $y . '</option>';
+        $filter = '<form class="filters fm-adv-search" method="get" action="leave.php" data-fm-auto><input type="hidden" name="view" value="quota"><input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="year" aria-label="Tahun">' . $yo . '</select><button type="submit">Tapis</button></form>';
+        lv_page($u, 'Baki cuti staf', $msg . '<h2>Baki cuti staf</h2><p class="muted small">Klik nama staf untuk menukar kelayakan cuti. Baki = kelayakan - cuti diluluskan (boleh negatif).</p>' . $filter . lv_quota_table($svc->balances($u, $year, $search), $year), 'quota');
     }
     if ($owner) {
         $st = lv_str($_GET, 'status', 10);

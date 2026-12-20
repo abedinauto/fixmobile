@@ -82,7 +82,7 @@ expected_bankreceipt_sql=$(printf '%s\n' "$expected_itemrefund_sql" "6cfe391cbd7
 expected_setup_sql=$(printf '%s\n' "$expected_bankreceipt_sql" "477e4644f7ad6c841c35cc3c9b18ed658ee3ac728691070e9160481286cec736  testing-account-setup.sql" | sort -k2)
 expected_complaints_sql=$(printf '%s\n' "$expected_setup_sql" "95581a97a9d5b49793de4e7eb69edc78be2ee0bfea53a2a8450aab0f5e04db7e  testing-complaints.sql" | sort -k2)
 expected_names_sql=$(printf '%s\n' "$expected_complaints_sql" "13d160e66f7a601d6436a6854943bbe363250fc6ca1eb223c8ed2e58b9377c5f  testing-staff-names.sql" | sort -k2)
-expected_leaves_sql=$(printf '%s\n' "$expected_names_sql" "3957fa2bd988f9fa49d8ed3368e94c392e81deaad523fb90d0f46b58fe08d3c8  testing-leaves.sql" | sort -k2)
+expected_leaves_sql=$(printf '%s\n' "$expected_names_sql" "851a06fdd6a0e81953e5241b65c6ee4b39d95a4909f9bf8707ff0104cdee4fcd  testing-leaves.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -326,7 +326,7 @@ if (( complaints_schema )); then
 fi
 # Leave table must already be applied manually; validate without modifying data.
 if (( leaves_schema )); then
-  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,category,start_date,end_date,days,reason,status,decided_by,decided_at,decision_note,created_at FROM fm_v2_leaves LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_leaves\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); echo "LEAVES DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"LEAVES DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,category,start_date,end_date,days,reason,status,decided_by,decided_at,decision_note,created_at FROM fm_v2_leaves LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_leaves\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); $p->query("SELECT user_id,year,category,days,updated_by,updated_at FROM fm_v2_leave_quota LIMIT 0"); echo "LEAVES DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"LEAVES DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

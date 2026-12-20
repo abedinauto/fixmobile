@@ -891,6 +891,9 @@ final class FmLeaves
 {
     public const CATS = ['sakit' => 'Cuti Sakit', 'tahunan' => 'Cuti Tahunan', 'tanpa' => 'Cuti Tanpa Sebab', 'lain' => 'Cuti Lain Lain', 'khas' => 'Cuti Khas', 'warded' => 'Cuti Warded', 'bersalin' => 'Cuti Bersalin', 'ganti' => 'Cuti Ganti'];
     public const MAX_DAYS = 60;
+    /** Kategori yang ada kelayakan (Cuti Tanpa Sebab tiada kelayakan). */
+    public const QUOTA_CATS = ['tahunan', 'sakit', 'lain', 'khas', 'ganti', 'warded', 'bersalin'];
+    public const MAX_QUOTA = 365;
 
     public function __construct(private PDO $db) {}
 
@@ -975,7 +978,77 @@ final class FmLeaves
         return $this->list($u, '', max(1, $id))[0] ?? null;
     }
 
-    /** Hari cuti diluluskan tahun ini (untuk staf sendiri) mengikut kategori, dan bilangan menunggu. @return array{used:array<string,int>,pending:int} */
+    /** Kelayakan satu staf untuk satu tahun: kategori => hari, termasuk 'carry' (tahunan dibawa dari tahun lepas). @return array<string,int> */
+    public function quota(int $userId, int $year): array
+    {
+        $q = $this->db->prepare('SELECT category, days FROM fm_v2_leave_quota WHERE user_id = ? AND year = ?');
+        $q->execute([$userId, $year]);
+        $o = [];
+        foreach ($q->fetchAll() as $r) $o[(string) $r['category']] = (int) $r['days'];
+        return $o;
+    }
+
+    /** Baki = kelayakan (tahunan + carry) - hari diluluskan; boleh negatif. @return array<string,int> */
+    public static function balance(array $quota, array $used): array
+    {
+        $b = [];
+        foreach (self::QUOTA_CATS as $c) $b[$c] = ($quota[$c] ?? 0) + ($c === 'tahunan' ? ($quota['carry'] ?? 0) : 0) - ($used[$c] ?? 0);
+        return $b;
+    }
+
+    /**
+     * Owner: semua staf/admin aktif dengan kelayakan, hari digunakan dan baki untuk tahun itu.
+     * @return list<array<string,mixed>>
+     */
+    public function balances(array $u, int $year, string $search = ''): array
+    {
+        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $w = ["u.role IN ('staff','admin')", 'u.active = 1']; $p = [];
+        $search = mb_substr(trim($search), 0, 60);
+        if ($search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like); }
+        $q = $this->db->prepare('SELECT u.id, u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name FROM fm_v2_users u
+            LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE ' . implode(' AND ', $w) . ' ORDER BY full_name LIMIT 300');
+        $q->execute($p);
+        $rows = $q->fetchAll();
+        $quota = []; $used = [];
+        $qq = $this->db->prepare('SELECT user_id, category, days FROM fm_v2_leave_quota WHERE year = ?');
+        $qq->execute([$year]);
+        foreach ($qq->fetchAll() as $r) $quota[(int) $r['user_id']][(string) $r['category']] = (int) $r['days'];
+        $uq = $this->db->prepare("SELECT user_id, category, SUM(days) AS d FROM fm_v2_leaves WHERE status = 'approved' AND start_date >= ? AND start_date < ? GROUP BY user_id, category");
+        $uq->execute([$year . '-01-01', ($year + 1) . '-01-01']);
+        foreach ($uq->fetchAll() as $r) $used[(int) $r['user_id']][(string) $r['category']] = (int) $r['d'];
+        foreach ($rows as &$r) {
+            $r['quota'] = $quota[(int) $r['id']] ?? [];
+            $r['used'] = $used[(int) $r['id']] ?? [];
+            $r['balance'] = self::balance($r['quota'], $r['used']);
+        }
+        return $rows;
+    }
+
+    /** Owner tetapkan kelayakan satu staf. $vals: kategori|'carry' => hari. @return array{ok:bool,error?:string} */
+    public function setQuota(array $u, int $userId, int $year, array $vals): array
+    {
+        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $cur = (int) date('Y');
+        if ($year < $cur - 1 || $year > $cur + 1) return ['ok' => false, 'error' => 'Tahun tidak sah.'];
+        $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_users WHERE id = ? AND role IN ('staff','admin') AND active = 1");
+        $q->execute([$userId]);
+        if ((int) $q->fetchColumn() !== 1) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
+        $clean = [];
+        foreach ([...self::QUOTA_CATS, 'carry'] as $c) {
+            $v = is_string($vals[$c] ?? null) ? trim($vals[$c]) : '';
+            if ($v === '') $v = '0';
+            if (!ctype_digit($v) || strlen($v) > 3 || (int) $v > self::MAX_QUOTA) return ['ok' => false, 'error' => 'Hari mesti nombor bulat 0 hingga ' . self::MAX_QUOTA . '.'];
+            $clean[$c] = (int) $v;
+        }
+        $ins = $this->db->prepare('INSERT INTO fm_v2_leave_quota (user_id, year, category, days, updated_by) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE days = VALUES(days), updated_by = VALUES(updated_by)');
+        $this->db->beginTransaction();
+        try { foreach ($clean as $c => $d) $ins->execute([$userId, $year, $c, $d, (int) $u['id']]); $this->db->commit(); }
+        catch (Throwable $e) { $this->db->rollBack(); throw $e; }
+        return ['ok' => true];
+    }
+
+    /** Hari cuti diluluskan tahun ini (untuk staf sendiri) mengikut kategori, dan bilangan menunggu. @return array{used:array<string,int>,pending:int,quota:array<string,int>} */
     public function summary(array $u, ?int $year = null): array
     {
         $y = $year ?? (int) date('Y');
@@ -986,7 +1059,7 @@ final class FmLeaves
             if ($r['status'] === 'approved') $used[(string) $r['category']] = (int) $r['d'];
             else $pending += (int) $r['n'];
         }
-        return ['used' => $used, 'pending' => $pending];
+        return ['used' => $used, 'pending' => $pending, 'quota' => $this->quota((int) $u['id'], $y)];
     }
 
     /** @return array<string,int> */
