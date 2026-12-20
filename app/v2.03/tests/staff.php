@@ -43,6 +43,20 @@ $c1 = $cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15', '
 check($c1['ok'] && $c1['vals']['amount_sen'] === null && $c1['vals']['minutes'] === null && ($cl->check('claim', ['category' => 'fuel', 'claim_date' => '2026-12-15'], $td)['ok']), 'claim accepted without RM or reason (photo only)');
 check(isset($cl->check('claim', ['category' => 'ot', 'claim_date' => '2026-12-15'], $td)['errors']['category']) && isset($cl->check('claim', ['category' => '', 'claim_date' => '2026-12-15'], $td)['errors']['category']) && isset($cl->check('ot', ['claim_date' => '2026-12-15', 'start_time' => '18:00', 'end_time' => '19:00', 'reason' => ''], $td)['errors']['reason']), 'claim category rules; OT still needs reason');
 check(FmClaims::storeReceipt(null)['error'] === 'Ambil gambar resit.' && FmClaims::storeReceipt(['error' => UPLOAD_ERR_OK, 'tmp_name' => '/etc/passwd', 'size' => 10])['error'] !== null && FmClaims::storeReceipt(['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/x', 'size' => FmClaims::RECEIPT_MAX + 1])['error'] === 'Gambar terlalu besar (maks 6 MB).', 'receipt required, non-uploaded file and oversize rejected');
+// SOP / Terma & Syarat (V2.150), sqlite dalam memori
+$pp = new PDO('sqlite::memory:'); $pp->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $pp->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+$pp->exec('CREATE TABLE fm_v2_settings (name VARCHAR(40) PRIMARY KEY, value VARCHAR(255) NOT NULL)');
+$ow = ['role' => 'owner', 'active' => 1, 'username' => 'owner']; $sf = ['role' => 'staff', 'active' => 1]; $ot2 = ['role' => 'admin', 'active' => 1];
+// V2.150 SOP dan Terma & Syarat: owner tetapkan, staf/admin baca sahaja; teks panjang dipecah kepada kepingan.
+$long = str_repeat("Baris SOP é\n", 400);
+check(FmPolicies::canEdit($ow) && !FmPolicies::canEdit($sf) && !FmPolicies::canEdit($ot2) && FmPolicies::canRead($sf) && FmPolicies::canRead($ow), 'policy: owner edits, staff reads');
+check(FmPolicies::save($pp, $sf, 'sop', 'x')['ok'] === false && FmPolicies::get($pp, 'sop')['text'] === '', 'policy: staff cannot save');
+check(FmPolicies::save($pp, $ow, 'sop', $long)['ok'] && FmPolicies::get($pp, 'sop')['text'] === trim($long) && FmPolicies::get($pp, 'sop')['at'] !== null, 'policy: long SOP round-trips in chunks');
+check(FmPolicies::save($pp, $ow, 'sop', 'Pendek')['ok'] && FmPolicies::get($pp, 'sop')['text'] === 'Pendek' && (int) $pp->query("SELECT COUNT(*) FROM fm_v2_settings WHERE name LIKE 'pol:sop:%'")->fetchColumn() === 4, 'policy: shorter text leaves no stale chunks');
+check(FmPolicies::save($pp, $ow, 'tnc', 'Denda lewat')['ok'] && FmPolicies::get($pp, 'tnc')['text'] === 'Denda lewat' && FmPolicies::get($pp, 'sop')['text'] === 'Pendek', 'policy: SOP and T&C independent');
+check(FmPolicies::save($pp, $ow, 'x', 'a')['ok'] === false && FmPolicies::save($pp, $ow, 'tnc', str_repeat('a', FmPolicies::MAX + 1))['ok'] === false && FmPolicies::save($pp, $ow, 'tnc', "a\0b")['ok'] === false && FmPolicies::get($pp, 'tnc')['text'] === 'Denda lewat', 'policy: invalid kind/too long/control chars rejected');
+check(FmPolicies::save($pp, $ow, 'tnc', '')['ok'] && FmPolicies::get($pp, 'tnc')['text'] === '', 'policy: owner can clear');
+$pp->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'pol:%'");
 // Integrasi profil staf (DB TESTING sahaja, data rekaan "zz_sp_", dibuang semula)
 // Aduan staf (V2.70), tanpa DB
 $cp = new FmComplaints(new PDO('sqlite::memory:'));

@@ -11,9 +11,9 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function cp_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
 function cp_err(array $e, string $k): string { return isset($e[$k]) ? '<span class="error">' . fe($e[$k]) . '</span>' : ''; }
 function cp_pill(string $st): string { return '<span class="fm-pill fm-st fm-st-' . fe(FmComplaints::PILL[$st] ?? 'cancelled') . '">' . fe(FmComplaints::STATUSES[$st] ?? $st) . '</span>'; }
-function cp_page(array $u, string $title, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.70.2-aduan"><script src="fm.js?v=2.63-claim-fit" defer></script></head><body>
-<?php fm_shell_start($u, 'complaint', 'Aduan staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-complaint"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+function cp_page(array $u, string $title, string $body, string $active = 'complaint'): never {
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.150-sop"><script src="fm.js?v=2.63-claim-fit" defer></script></head><body>
+<?php fm_shell_start($u, $active, ($active === 'complaint' ? 'Aduan staf / ' . $title : $title)); ?><div class="fm-repair fm-inv fm-adv fm-complaint"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
 function cp_form(array $old = [], array $errors = []): string {
@@ -33,6 +33,20 @@ function cp_mine(array $rows): string {
     $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Subjek</th><th>Status</th></tr></thead><tbody>';
     foreach ($rows as $r) $h .= '<tr class="fm-st-row"><td>' . fe(date('d/m/Y', strtotime((string) $r['created_at']))) . '</td><td><a class="fm-tno" href="complaint.php?id=' . (int) $r['id'] . '">' . fe($r['subject']) . '</a></td><td>' . cp_pill((string) $r['status']) . '</td></tr>';
     return $h . '</tbody></table></div></section>';
+}
+function cp_policy(array $u, string $kind, array $pol, string $msg, string $error = '', ?string $draft = null): string {
+    $title = FmPolicies::KINDS[$kind];
+    $at = $pol['at'] !== null ? date('d/m/Y H:i', (int) strtotime($pol['at'])) : '';
+    $h = $msg . '<div class="fm-thead"><h2>' . fe($title) . '</h2></div>'
+        . '<section class="panel fm-card fm-policy"><p class="muted small">' . ($at !== '' ? 'Dikemas kini ' . fe($at) : 'Belum ditetapkan') . ' &middot; untuk semua staf</p>'
+        . ($pol['text'] !== '' ? '<div class="fm-policy-text">' . fe($pol['text']) . '</div>' : '<p class="muted">Belum ada ' . fe($title) . ' yang ditetapkan oleh owner.</p>') . '</section>';
+    if (FmPolicies::canEdit($u)) {
+        $h .= '<form class="panel fm-card" method="post" action="complaint.php?view=' . fe($kind) . '"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="policy"><input type="hidden" name="kind" value="' . fe($kind) . '">'
+            . '<h3>Tetapkan ' . fe($title) . '</h3>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+            . '<label>Teks (staf akan baca teks ini)<textarea name="text" rows="14" maxlength="' . FmPolicies::MAX . '">' . fe($draft ?? $pol['text']) . '</textarea></label>'
+            . '<button type="submit" class="fm-big-btn">Simpan</button></form>';
+    }
+    return $h;
 }
 function cp_back(string $b): string { return preg_match('/^complaint\.php(\?[A-Za-z0-9=&_%+.\-]*)?$/', $b) ? $b : 'complaint.php'; }
 function cp_owner_table(array $rows, string $back = 'complaint.php'): string {
@@ -80,12 +94,26 @@ try {
     $svc = new FmComplaints($pdo);
     $owner = FmStaffRequests::canDecide($u);
     if (!$owner && !FmStaffRequests::canRequest($u)) fail_page(403);
+    // V2.150: SOP dan Terma & Syarat dipaparkan melalui halaman sedia ada ini (tiada fail awam baharu).
+    $pk = cp_str($_GET, 'view', 4);
     $notice = (string) ($_SESSION['complaint_notice'] ?? '');
     unset($_SESSION['complaint_notice']);
 
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
         $do = cp_str($_POST, 'do', 8);
+        if ($do === 'policy') {
+            $kind = cp_str($_POST, 'kind', 4);
+            $txt = is_string($_POST['text'] ?? null) ? $_POST['text'] : '';
+            $res = FmPolicies::save($pdo, $u, $kind, $txt);
+            if (!$res['ok']) {
+                if (!isset(FmPolicies::KINDS[$kind])) fail_page(403);
+                http_response_code(422);
+                cp_page($u, FmPolicies::KINDS[$kind], cp_policy($u, $kind, FmPolicies::get($pdo, $kind), '', $res['error'], $txt), $kind);
+            }
+            $_SESSION['complaint_notice'] = FmPolicies::KINDS[$kind] . ' disimpan.';
+            redirect('complaint.php?view=' . $kind);
+        }
         if ($do === 'submit') {
             if (!FmStaffRequests::canRequest($u)) fail_page(403);
             $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
@@ -121,6 +149,7 @@ try {
         exit;
     }
     $msg = $notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '';
+    if (isset(FmPolicies::KINDS[$pk])) cp_page($u, FmPolicies::KINDS[$pk], cp_policy($u, $pk, FmPolicies::get($pdo, $pk), $msg), $pk);
     if (isset($_GET['id'])) {
         $r = ctype_digit(cp_str($_GET, 'id', 12)) ? $svc->find($u, (int) $_GET['id']) : null;
         if ($r === null) { http_response_code(404); cp_page($u, 'Tidak dijumpai', '<p class="muted">Aduan tidak dijumpai.</p>'); }
