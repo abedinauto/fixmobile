@@ -1171,3 +1171,10 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-rc-dl{display:grid;grid-template-columns:90px 1fr;gap:4px 12px;margin:8px 0 12px;font-size:14px}.fm-rc-dl dt{color:#8d8d96}.fm-rc-dl dd{margin:0}
 .fm-rc-modal form{margin:10px 0 0}.fm-rc-modal .fm-btn-row{margin-top:10px}.fm-rc-del{margin-top:12px;border-top:1px solid #2c2c31;padding-top:10px}.fm-rc-del summary{cursor:pointer;color:#ff7a7a;font-size:13px}
 .fm-rc-modal .fm-rc-img{max-height:42vh}
+
+/* V2.141 Had point technician: senarai padat, beberapa lajur */
+.fm-cap-grid{display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 0 10px}
+.fm-cap-br{flex:0 0 100%;margin:8px 0 0;font-size:.8rem;opacity:.75;text-transform:uppercase;letter-spacing:.04em}
+.fm-cap-item{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 210px;margin:0;padding:2px 6px;font-size:.8rem}
+.fm-cap-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-cap-item input{width:3.6em;min-height:0;padding:2px 4px;font-size:.8rem;text-align:center}
