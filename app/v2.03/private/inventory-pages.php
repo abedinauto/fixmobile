@@ -167,6 +167,57 @@ final class FmInventoryPages
         return '<div class="fm-item-grid"><label>Nama supplier<input name="name" maxlength="80" required value="'.$v['name'].'"></label><label>Nama contact person<input name="contact_name" maxlength="80" value="'.$v['contact_name'].'"></label><label>No. telefon / WhatsApp<input name="phone" type="tel" maxlength="40" value="'.$v['phone'].'"></label><label>Emel<input name="email" type="email" maxlength="120" value="'.$v['email'].'"></label><label class="fm-span4">Alamat<textarea name="address" maxlength="255">'.$v['address'].'</textarea></label></div>';
     }
 
+    /** V2.160 Pembelian / Perbelanjaan: borang di kiri, rekod terkini di kanan. */
+    public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false): string
+    {
+        $v = static fn (string $k): string => fe(is_string($old[$k] ?? null) ? $old[$k] : '');
+        $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
+        $opts = static function (array $list, string $cur, string $blank = ''): string {
+            $h = $blank !== '' ? '<option value="">' . fe($blank) . '</option>' : '';
+            foreach ($list as $val => $label) { $val = (string) $val; $h .= '<option value="' . fe($val) . '"' . ($val === $cur ? ' selected' : '') . '>' . fe((string) $label) . '</option>'; }
+            return $h;
+        };
+        $bl = []; foreach ($branches as $b) $bl[(string) $b['id']] = (string) $b['name'];
+        $lst = static fn (array $a): array => array_combine($a, $a);
+        $cur = fn (string $k, string $d = ''): string => is_string($old[$k] ?? null) && $old[$k] !== '' ? $old[$k] : $d;
+        $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
+        $form = '<section class="panel fm-card fm-exp-form"><div class="fm-section-head"><h3>Borang baharu</h3></div>'
+            . ($saved ? '<p class="fm-notice" role="status">Rekod disimpan.</p>' : '')
+            . ($errors ? '<p class="error" role="alert">Semak medan bertanda merah.</p>' : '')
+            . '<form method="post" action="inventory.php" enctype="multipart/form-data">' . self::hidden($csrf) . '<input type="hidden" name="do" value="expense_create"><div class="fm-2">'
+            . '<label>Jenis<select name="kind" required>' . $opts(FmExpenses::KINDS, $cur('kind', 'purchase')) . '</select>' . $err('kind') . '</label>'
+            . '<label>Cawangan<select name="branch_id" required>' . $opts($bl, $cur('branch_id', count($bl) === 1 ? (string) array_key_first($bl) : ''), count($bl) === 1 ? '' : 'Pilih cawangan') . '</select>' . $err('branch_id') . '</label>'
+            . '<label>Tarikh<input type="date" name="exp_date" value="' . fe($cur('exp_date', $now->format('Y-m-d'))) . '" required>' . $err('exp_date') . '</label>'
+            . '<label>Masa<input type="time" name="exp_time" value="' . fe($cur('exp_time', $now->format('H:i'))) . '">' . $err('exp_time') . '</label>'
+            . '<label>Pembekal<input name="supplier" maxlength="80" list="fm-exp-sup" value="' . $v('supplier') . '" placeholder="Pilih atau taip (pilihan)"><datalist id="fm-exp-sup">';
+        foreach ($suppliers as $n) $form .= '<option value="' . fe((string) $n) . '">';
+        $form .= '</datalist></label>'
+            . '<label>Kategori<select name="category" required>' . $opts($lst(FmExpenses::CATEGORIES), $cur('category'), 'Pilih kategori') . '</select>' . $err('category') . '</label>'
+            . '<label>No. resit / rujukan / invois<input name="ref_no" maxlength="60" value="' . $v('ref_no') . '" placeholder="Contoh: INV-0012">' . $err('ref_no') . '</label>'
+            . '<label>Harga (RM)<input name="amount" inputmode="decimal" maxlength="12" value="' . $v('amount') . '" placeholder="0.00" required>' . $err('amount') . '</label>'
+            . '<label>Status<select name="status" required>' . $opts(FmExpenses::STATUSES, $cur('status', 'unpaid')) . '</select>' . $err('status') . '</label>'
+            . '<label>Wang dari<select name="money_from">' . $opts($lst(FmExpenses::MONEY_FROM), $cur('money_from'), 'Pilih') . '</select>' . $err('money_from') . '</label>'
+            . '<label>Cara bayaran<select name="pay_mode">' . $opts($lst(FmExpenses::PAY_MODES), $cur('pay_mode'), 'Pilih') . '</select>' . $err('pay_mode') . '</label></div>'
+            . '<label>&#128206; Muat naik resit (pilihan)<input type="file" name="receipt" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf">' . $err('receipt') . '<span class="muted small">JPG, PNG, WEBP atau PDF, maks 5 MB.</span></label>'
+            . '<label>Catatan<textarea name="note" rows="3" maxlength="500" placeholder="Catatan ringkas">' . $v('note') . '</textarea></label>'
+            . '<p class="muted small">Wang dari dan cara bayaran wajib jika status Dibayar. Rekod ini tidak menambah stok; guna Tambah Stok untuk terima barang.</p>'
+            . '<button type="submit">Hantar</button></form></section>';
+        $rows = '';
+        foreach ($pg['rows'] as $r) {
+            $rows .= '<tr><td><strong>' . fe(FmExpenses::no($r)) . '</strong><span class="muted small">' . fe(date('d/m/Y', strtotime((string) $r['exp_date']))) . ' · ' . fe($isOwner ? (string) $r['branch_name'] : (FmExpenses::KINDS[$r['kind']] ?? '')) . '</span></td>'
+                . '<td>' . fe((string) $r['category']) . '<span class="muted small">' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . ($r['ref_no'] !== '' ? ' · ' . fe((string) $r['ref_no']) : '') . ($r['receipt'] ? ' · <a href="inventory.php?expense_file=' . (int) $r['id'] . '" target="_blank" rel="noopener">&#128206; resit</a>' : '') . '</span></td>'
+                . '<td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong><span class="muted small">' . fe(FmExpenses::STATUSES[$r['status']] ?? '') . '</span></td></tr>';
+        }
+        $page = (int) $pg['page']; $pages = (int) $pg['pages'];
+        $url = static fn (int $n): string => 'inventory.php?' . http_build_query(array_filter(['view' => 'expense_new', 'q' => $q, 'page' => $n > 1 ? $n : null], static fn ($x) => $x !== null && $x !== ''));
+        $list = '<section class="panel fm-card fm-exp-list"><div class="fm-section-head"><h3>Rekod terkini</h3><span class="muted small">' . (int) $pg['total'] . ' rekod · ' . self::m((int) $pg['sum_sen']) . '</span></div>'
+            . '<form method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="expense_new"><label>Cari<input type="search" name="q" maxlength="80" value="' . fe($q) . '" placeholder="Resit, pembekal, kategori, catatan"></label></form>'
+            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Butiran</th><th>Jumlah</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="3">Tiada rekod.</td></tr>') . '</tbody></table></div>'
+            . ($pages > 1 ? '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>') . '<span class="muted small">Halaman ' . $page . ' / ' . $pages . '</span>' . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>' : '')
+            . '</section>';
+        return '<div class="row"><h2>Pembelian / Perbelanjaan</h2></div><div class="fm-exp">' . $form . $list . '</div>';
+    }
+
     public static function supplierForm(string $csrf,array $pg,array $old=[],string $error='',string $q=''): string
     {
         $rows=$pg['rows'];
