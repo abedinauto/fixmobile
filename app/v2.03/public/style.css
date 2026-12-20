@@ -1163,3 +1163,11 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 dialog.fm-cp-modal{margin:0 0 0 auto;inset-block:0;height:100vh;max-height:100vh;width:min(420px,100vw);border-radius:16px 0 0 16px;border-right:0;animation:fm-cp-in .18s ease-out}
 dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 @keyframes fm-cp-in{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+/* V2.64 Ikon tindakan senarai claim = butang buka pop-up (warna sama seperti sebelum ini). */
+.fm-claim .fm-acts button.fm-act{margin:0;padding:0;box-shadow:none;font-size:15px;font-weight:800;line-height:1;cursor:pointer}
+.fm-claim .fm-acts button.fm-act-ok{background:#16a34a;color:#fff}.fm-claim .fm-acts button.fm-act-no{background:#dc2626;color:#fff}
+.fm-claim .fm-acts button.fm-act-pay{background:#16a34a;color:#fff;font-size:12px;letter-spacing:.3px}
+.fm-claim .fm-acts button.fm-act-view{background:#2c2c31;color:#f1f1f4}.fm-claim .fm-acts button.fm-act-del{background:transparent;color:#ff5c5c;border:1px solid #ff5c5c}
+.fm-rc-dl{display:grid;grid-template-columns:90px 1fr;gap:4px 12px;margin:8px 0 12px;font-size:14px}.fm-rc-dl dt{color:#8d8d96}.fm-rc-dl dd{margin:0}
+.fm-rc-modal form{margin:10px 0 0}.fm-rc-modal .fm-btn-row{margin-top:10px}.fm-rc-del{margin-top:12px;border-top:1px solid #2c2c31;padding-top:10px}.fm-rc-del summary{cursor:pointer;color:#ff7a7a;font-size:13px}
+.fm-rc-modal .fm-rc-img{max-height:42vh}
