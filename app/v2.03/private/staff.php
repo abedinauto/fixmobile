@@ -912,7 +912,7 @@ final class FmLeaves
     }
 
     /** @return array{ok:bool,errors:array<string,string>,vals:array<string,mixed>} */
-    public function check(array $in, ?DateTimeImmutable $today = null): array
+    public function check(array $in, ?DateTimeImmutable $today = null, bool $allowPast = false): array
     {
         $today ??= new DateTimeImmutable('today');
         $s = static fn (string $k, int $max) => is_string($in[$k] ?? null) ? mb_substr(trim($in[$k]), 0, $max + 1) : '';
@@ -923,7 +923,7 @@ final class FmLeaves
         $d = self::days($s('start_date', 10), $s('end_date', 10));
         if ($d === null) $errors['end_date'] = 'Tarikh mula & akhir perlu sah, tarikh akhir tidak sebelum tarikh mula.';
         elseif ($d > self::MAX_DAYS) $errors['end_date'] = 'Maksimum ' . self::MAX_DAYS . ' hari satu permohonan.';
-        elseif ($s('start_date', 10) < $today->modify('-30 days')->format('Y-m-d')) $errors['start_date'] = 'Tarikh mula terlalu lama (maksimum 30 hari lepas).';
+        elseif (!$allowPast && $s('start_date', 10) < $today->modify('-30 days')->format('Y-m-d')) $errors['start_date'] = 'Tarikh mula terlalu lama (maksimum 30 hari lepas).';
         elseif ($s('end_date', 10) > $today->modify('+365 days')->format('Y-m-d')) $errors['end_date'] = 'Tarikh terlalu jauh (maksimum setahun).';
         else { $v['start_date'] = $s('start_date', 10); $v['end_date'] = $s('end_date', 10); $v['days'] = $d; }
         $reason = $s('reason', 255);
@@ -1076,6 +1076,27 @@ final class FmLeaves
         $r = $this->db->query("SELECT COALESCE(SUM(status='pending'),0) AS pending, COALESCE(SUM(status='approved' AND start_date <= CURDATE() AND end_date >= CURDATE()),0) AS today,
             COALESCE(SUM(status='approved' AND start_date > CURDATE()),0) AS upcoming FROM fm_v2_leaves")->fetch();
         return array_map('intval', $r ?: []);
+    }
+
+    /** Owner edit: kategori, tarikh, sebab untuk permohonan menunggu/diluluskan/ditolak. @return array{ok:bool,errors?:array<string,string>,error?:string} */
+    public function edit(array $u, int $id, array $in): array
+    {
+        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
+        if (!in_array($r['status'], ['pending', 'approved', 'rejected'], true)) return ['ok' => false, 'error' => 'Permohonan ini tidak boleh diedit.'];
+        $c = $this->check($in, null, true);
+        if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors'], 'error' => implode(' ', $c['errors'])];
+        $v = $c['vals'];
+        if (in_array($r['status'], ['pending', 'approved'], true)) {
+            $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_leaves WHERE user_id = ? AND id <> ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?");
+            $q->execute([(int) $r['user_id'], $id, $v['end_date'], $v['start_date']]);
+            if ((int) $q->fetchColumn() > 0) return ['ok' => false, 'error' => 'Tarikh ini bertindih dengan permohonan cuti lain yang masih aktif.'];
+        }
+        $note = 'Diedit oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i');
+        $q = $this->db->prepare("UPDATE fm_v2_leaves SET category = ?, start_date = ?, end_date = ?, days = ?, reason = ?, decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255) WHERE id = ? AND status = ?");
+        $q->execute([$v['category'], $v['start_date'], $v['end_date'], $v['days'], $v['reason'], $note, $id, $r['status']]);
+        return ['ok' => true];
     }
 
     /**

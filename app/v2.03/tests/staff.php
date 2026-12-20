@@ -78,6 +78,7 @@ check(!$lv->check(['category' => 'sakit', 'start_date' => '2026-10-01', 'end_dat
 check(rejects(fn () => $lv->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $lv->stats(['role' => 'staff', 'active' => 1, 'id' => 1]), DomainException::class) && rejects(fn () => $lv->submit(['role' => 'owner', 'active' => 1, 'id' => 1], []), DomainException::class), 'cuti: akses dihadkan');
 check(FmLeaves::balance(['tahunan' => 20, 'sakit' => 14], ['tahunan' => 5, 'lain' => 2]) === ['tahunan' => 15, 'sakit' => 14, 'lain' => -2, 'khas' => 0, 'ganti' => 0, 'warded' => 0, 'bersalin' => 0], 'cuti: baki = kelayakan - digunakan (boleh negatif)');
 check(rejects(fn () => $lv->setQuota(['role' => 'admin', 'active' => 1, 'id' => 1], 2, (int) date('Y'), []), DomainException::class) && rejects(fn () => $lv->balances(['role' => 'staff', 'active' => 1, 'id' => 1], (int) date('Y')), DomainException::class), 'cuti: hanya owner tetapkan kelayakan');
+check(rejects(fn () => $lv->edit(['role' => 'admin', 'active' => 1, 'id' => 1], 1, []), DomainException::class) && $lv->check(['category' => 'sakit', 'start_date' => '2026-01-01', 'end_date' => '2026-01-02', 'reason' => 'a'], $td, true)['ok'], 'cuti: edit hanya owner; owner boleh tarikh lama');
 // Nama pertama / nama akhir (V2.148), tanpa DB
 $sn = new ReflectionMethod(FmStaffProfiles::class, 'splitName'); $sn->setAccessible(true); $spn = new FmStaffProfiles($pdo);
 $nv = []; $ne = []; $used = $sn->invokeArgs($spn, [&$nv, ['first_name' => ' ABDUL  AZIM ', 'last_name' => 'YUSOFF'], &$ne]);
