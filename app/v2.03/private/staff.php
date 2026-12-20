@@ -31,7 +31,7 @@ function staff_list(PDO $pdo, array $actor, array $f = []): array {
     if ((int) ($f['branch'] ?? 0) > 0) { $where .= ' AND u.branch_id = ?'; $params[] = (int) $f['branch']; }
     if (($f['position'] ?? '') !== '') { $where .= ' AND p.position = ?'; $params[] = (string) $f['position']; }
     $st = (string) ($f['status'] ?? 'active');
-    if ($st === 'active') $where .= ' AND u.active = 1'; elseif ($st === 'off') $where .= ' AND u.active = 0';
+    if ($st === 'active') $where .= ' AND u.active = 1'; elseif ($st === 'off') $where .= ' AND u.active = 0'; else $where .= ' AND u.active IN (0,1)'; // active = 2: akaun dipadam (lembut), disembunyi
     $q = $pdo->prepare("SELECT u.id, u.username, u.role, u.active, u.branch_id, b.name AS branch_name, p.full_name, p.position, p.phone, p.email
         FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id LEFT JOIN fm_v2_staff_profiles p ON p.user_id = u.id
         WHERE {$where} ORDER BY COALESCE(p.full_name, u.username)");
@@ -59,7 +59,7 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
         $q->execute([$name,$hash,$branch]);
         return;
     }
-    if (!in_array($action, ['reset', 'branch', 'disable', 'enable'], true)) throw new InvalidArgumentException('Tindakan tidak sah.');
+    if (!in_array($action, ['reset', 'branch', 'disable', 'enable', 'delete'], true)) throw new InvalidArgumentException('Tindakan tidak sah.');
     $r = $pdo->prepare("SELECT role FROM fm_v2_users WHERE username = ? AND role IN ('staff','admin')");
     $r->execute([$name]);
     $role = $r->fetchColumn();
@@ -74,8 +74,9 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
         $q->execute([$branch,$name,$branch]);
         if ($q->rowCount() === 0) return; // cawangan sama: tiada perubahan
     } else {
-        $q = $pdo->prepare("UPDATE fm_v2_users SET active = ?, session_version = session_version + 1 WHERE username = ? AND role IN ('staff','admin')");
-        $q->execute([$action === 'enable' ? 1 : 0,$name]);
+        // Padam lembut: active = 2 (tidak boleh login, hilang dari senarai; rekod tiket/advance/claim kekal). Akaun dipadam tidak boleh diaktifkan semula di sini.
+        $q = $pdo->prepare("UPDATE fm_v2_users SET active = ?, session_version = session_version + 1 WHERE username = ? AND role IN ('staff','admin') AND active IN (0,1)");
+        $q->execute([$action === 'delete' ? 2 : ($action === 'enable' ? 1 : 0),$name]);
     }
     if ($q->rowCount() !== 1) throw new InvalidArgumentException('Akaun staff tidak dijumpai.');
 }

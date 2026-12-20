@@ -48,7 +48,8 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
         $h .= '<tr><td><a href="' . fe($url) . '"><strong>' . fe($r['full_name'] ?? $r['username']) . '</strong></a><span class="muted small">@' . fe($r['username']) . ($r['role'] === 'admin' ? ' · Admin' : '') . '</span></td>'
             . '<td>' . fe($r['branch_name'] ?? 'Tiada cawangan') . '</td><td>' . fe($allPos[$r['position'] ?? ''] ?? '-') . '</td><td>' . fe($r['phone'] ?? '-') . '</td>'
             . '<td>' . ((int) $r['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>') . '</td>'
-            . '<td><a class="btn" href="' . fe($url) . '">Buka profil</a></td></tr>';
+            . '<td class="fm-acts"><a class="btn" href="' . fe($url) . '">Buka profil</a> <details class="fm-pop"><summary class="btn ghost" title="Padam akaun" aria-label="Padam akaun ' . fe($r['username']) . '">Padam</summary><form method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($r['username']) . '"><input type="hidden" name="action" value="delete">'
+            . '<p><strong>Padam akaun ' . fe($r['full_name'] ?? $r['username']) . '?</strong></p><p class="muted small">Akaun tidak boleh login lagi dan hilang dari senarai. Rekod tiket, advance dan claim kekal.</p><button class="fm-btn-no" type="submit">Ya, padam akaun</button></form></details></td></tr>';
     }
     $h .= '</tbody></table></div>';
     if ($pages > 1) {
@@ -224,7 +225,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     $u = (string) $p['username'];
     $base = 'staff.php?u=' . rawurlencode($u);
     $h = '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><div class="fm-thead"><h2>' . fe($p['full_name'] ?? $u) . '</h2>'
-        . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>')
+        . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">' . ((int) $p['active'] === 2 ? 'Dipadam' : 'Disekat') . '</span>')
         . '<span class="fm-tech">' . fe(($p['branch_name'] ?? 'Tiada cawangan') . ' · ' . ($GLOBALS['st_pos_all'][$p['position'] ?? ''] ?? FmStaffProfiles::ROLES[$p['role']])) . '</span>'
         . '<a class="btn ghost fm-print-link" href="' . fe($base . '&print=1') . '">Cetak rekod</a>'
         . '</div><nav class="fm-rtabs fm-htabs" aria-label="Profil staf">';
@@ -234,7 +235,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     if ($tab === 'access') {
         $h .= '<section class="panel fm-card"><h3>Akaun login</h3><p>ID login: <strong>@' . fe($u) . '</strong> · ' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</p>'
             . '<form method="post" action="staff.php" class="inline">' . $csrf . '<label class="grow">Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($p['branch_id'] ?? '')) . '</label><button class="ghost" type="submit" name="action" value="branch">Tukar cawangan</button></form>'
-            . '<form method="post" action="staff.php" class="inline">' . $csrf . '<button class="ghost" type="submit" name="action" value="' . ((int) $p['active'] === 1 ? 'disable">Sekat akaun' : 'enable">Aktifkan akaun') . '</button></form></section>'
+            . ((int) $p['active'] === 2 ? '<p class="muted small">Akaun ini sudah dipadam.</p>' : '<form method="post" action="staff.php" class="inline">' . $csrf . '<button class="ghost" type="submit" name="action" value="' . ((int) $p['active'] === 1 ? 'disable">Sekat akaun' : 'enable">Aktifkan akaun') . '</button></form>') . '</section>'
             . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="reset"><h3>Reset kata laluan</h3><div class="fm-form-grid">'
             . '<label>Kata laluan baharu<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
             . '<p class="muted small">Kata laluan asal tidak boleh dilihat. Reset menamatkan sesi lama. Staf minimum 8 aksara; admin minimum 12.</p><button type="submit">Reset kata laluan</button></form>';
@@ -391,6 +392,7 @@ try {
         }
         try {
             staff_manage($pdo, $actor, $in);
+            if (($in['action'] ?? '') === 'delete') { $_SESSION['staff_notice'] = 'Akaun ' . (string) ($p['full_name'] ?? $p['username']) . ' dipadam.'; redirect('staff.php'); }
             $_SESSION['staff_notice'] = 'Perubahan akaun berjaya.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=access');
         } catch (InvalidArgumentException $ex) {
