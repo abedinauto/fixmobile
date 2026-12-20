@@ -84,6 +84,7 @@ try {
     $svc = new FmRepair($pdo);
     $buy = new FmPurchases($pdo);
     $sup = new FmSuppliers($pdo);
+    $exp = new FmExpenses($pdo);
 
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
@@ -93,6 +94,14 @@ try {
         $img = $_FILES['image'] ?? null;
         $img = is_array($img) && is_int($img['error'] ?? null) && is_string($img['tmp_name'] ?? null) ? $img : null;
         switch ($do) {
+            case 'expense_create':
+                fm_require($u,'expense.manage');
+                $rc = $_FILES['receipt'] ?? null;
+                $rc = is_array($rc) && is_int($rc['error'] ?? null) && is_string($rc['tmp_name'] ?? null) ? $rc : null;
+                $res = $exp->create($u,$input,$rc);
+                if ($res['ok']) redirect('inventory.php?view=expense_new&saved=1');
+                http_response_code(422);
+                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::isAdmin($u)),'expenses');
             case 'supplier_create':
                 $res=$sup->create($u,$input);
                 if($res['ok']) redirect('inventory.php?view=purchase_new');
@@ -202,6 +211,18 @@ try {
         if (q_str($_GET, 'sticker', 1) === '1') inv_sticker($u, $p, (int) $_GET['id']);
         inv_item($u, $p, (int) $_GET['id']);
     }
+    if (isset($_GET['expense_file'])) {
+        // V2.160 resit perbelanjaan: folder runtime (luar public), hanya dalam skop cawangan pengguna.
+        $f = is_string($_GET['expense_file']) && ctype_digit($_GET['expense_file']) ? $exp->receiptFile($u, (int) $_GET['expense_file']) : null;
+        if ($f === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $f['mime']);
+        header('Content-Length: ' . filesize($f['path']));
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline');
+        readfile($f['path']);
+        exit;
+    }
     if (isset($_GET['img'])) {
         // V2.18 gambar item: dari folder runtime (luar public), hanya untuk item dalam skop pengguna.
         if (!is_string($_GET['img']) || !ctype_digit($_GET['img'])) { http_response_code(404); exit; }
@@ -231,6 +252,7 @@ try {
         $rf=['q'=>q_str($_GET,'q'),'branch'=>q_int($_GET,'branch'),'page'=>max(1,q_int($_GET,'page'))];
         inv_page($u,'Stok Rosak',FmInventoryPages::rosak($u,$p->defectPage($u,$rf),$rf,$svc->branches($u),csrf(),'',q_str($_GET,'done',1)==='1'),'rosak');
     }
+    if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page'))),[],[],$eq,q_str($_GET,'saved',1)==='1',FmRepair::isAdmin($u)),'expenses'); }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
     if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }
     if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }

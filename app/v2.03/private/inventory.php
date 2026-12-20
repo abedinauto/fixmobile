@@ -707,3 +707,149 @@ final class FmSuppliers
         }
     }
 }
+
+/** V2.160 Pembelian / Perbelanjaan: rekod kewangan (tidak mengubah stok). Owner semua cawangan; admin cawangan sendiri. */
+final class FmExpenses
+{
+    public const KINDS = ['purchase' => 'Pembelian', 'expense' => 'Perbelanjaan'];
+    public const STATUSES = ['unpaid' => 'Belum bayar', 'paid' => 'Dibayar'];
+    public const CATEGORIES = ['Alat ganti', 'Stok jualan', 'Sewa', 'Bil utiliti', 'Gaji & elaun', 'Pengangkutan', 'Makanan & minuman', 'Peralatan kedai', 'Pemasaran', 'Penyelenggaraan', 'Lain-lain'];
+    public const MONEY_FROM = ['Tunai kaunter', 'Akaun bank', 'Petty cash', 'Wang staf'];
+    public const PAY_MODES = ['Tunai', 'Online Transfer', 'Kad', 'Cek'];
+    public const RECEIPT_MAX = 5242880;
+    private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
+    public const PER_PAGE = 15;
+
+    public function __construct(private PDO $db) {}
+
+    public static function dir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/expenses';
+    }
+    public static function no(array $r): string { return 'BLJ-' . str_pad((string) $r['id'], 5, '0', STR_PAD_LEFT); }
+
+    /** "12.50" -> 1250 sen; null jika tidak sah. */
+    public static function senFrom(string $v): ?int
+    {
+        $v = str_replace(',', '', trim($v));
+        if (!preg_match('/^\d{1,7}(\.\d{1,2})?$/', $v)) return null;
+        $sen = (int) round(((float) $v) * 100);
+        return $sen >= 1 && $sen <= 999999999 ? $sen : null;
+    }
+
+    /** @return array{name:?string,error:?string} */
+    public static function storeReceipt(?array $file): array
+    {
+        $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($file === null || $err === UPLOAD_ERR_NO_FILE) return ['name' => null, 'error' => null];
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE || (int) ($file['size'] ?? 0) > self::RECEIPT_MAX) return ['name' => null, 'error' => 'Fail terlalu besar (maks 5 MB).'];
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($err !== UPLOAD_ERR_OK || $tmp === '' || !is_uploaded_file($tmp)) return ['name' => null, 'error' => 'Muat naik gagal. Cuba lagi.'];
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        if (!is_string($mime) || !isset(self::TYPES[$mime])) return ['name' => null, 'error' => 'Resit mesti JPG, PNG, WEBP atau PDF.'];
+        if ($mime !== 'application/pdf') {
+            $info = @getimagesize($tmp);
+            if (!is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) return ['name' => null, 'error' => 'Gambar tidak sah.'];
+        }
+        $dir = self::dir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Cannot create expense dir');
+        if (is_link($dir)) throw new RuntimeException('Unsafe expense dir');
+        $name = bin2hex(random_bytes(16)) . '.' . self::TYPES[$mime];
+        if (!move_uploaded_file($tmp, $dir . '/' . $name)) throw new RuntimeException('Cannot store receipt');
+        chmod($dir . '/' . $name, 0600);
+        return ['name' => $name, 'error' => null];
+    }
+
+    /** @return array{ok:bool,errors?:array<string,string>,id?:int} */
+    public function create(array $u, array $in, ?array $file): array
+    {
+        fm_require($u, 'expense.manage');
+        $s = static fn (string $k, int $max): string => mb_substr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), 0, $max);
+        $e = [];
+        $kind = $s('kind', 10);
+        if (!isset(self::KINDS[$kind])) $e['kind'] = 'Pilih jenis.';
+        $branch = ctype_digit($s('branch_id', 9)) ? (int) $s('branch_id', 9) : 0;
+        $okBranch = false;
+        if ($branch > 0 && (FmRepair::isAdmin($u) || $branch === (int) ($u['branch_id'] ?? 0))) {
+            $q = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1');
+            $q->execute([$branch]);
+            $okBranch = (bool) $q->fetchColumn();
+        }
+        if (!$okBranch) $e['branch_id'] = 'Pilih cawangan.';
+        $date = $s('exp_date', 10);
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if (!$d || $d->format('Y-m-d') !== $date || $date < '2000-01-01' || $date > date('Y-m-d', strtotime('+1 day'))) $e['exp_date'] = 'Tarikh tidak sah.';
+        $time = $s('exp_time', 5);
+        if ($time !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) $e['exp_time'] = 'Masa tidak sah.';
+        $category = $s('category', 40);
+        if (!in_array($category, self::CATEGORIES, true)) $e['category'] = 'Pilih kategori.';
+        $amount = self::senFrom($s('amount', 12));
+        if ($amount === null) $e['amount'] = 'Masukkan harga (RM) yang sah.';
+        $status = $s('status', 10);
+        if (!isset(self::STATUSES[$status])) $e['status'] = 'Pilih status.';
+        $from = $s('money_from', 20);
+        $mode = $s('pay_mode', 20);
+        if ($from !== '' && !in_array($from, self::MONEY_FROM, true)) $e['money_from'] = 'Pilihan tidak sah.';
+        if ($mode !== '' && !in_array($mode, self::PAY_MODES, true)) $e['pay_mode'] = 'Pilihan tidak sah.';
+        if ($status === 'paid') {
+            if ($from === '') $e['money_from'] = 'Pilih sumber wang.';
+            if ($mode === '') $e['pay_mode'] = 'Pilih cara bayaran.';
+        }
+        $ref = $s('ref_no', 60);
+        $supplier = $s('supplier', 80);
+        $note = $s('note', 500);
+        if ($ref !== '' && $supplier !== '' && !$e) {
+            $q = $this->db->prepare('SELECT id FROM fm_v2_expenses WHERE supplier = ? AND ref_no = ? LIMIT 1');
+            $q->execute([$supplier, $ref]);
+            if ($q->fetchColumn()) $e['ref_no'] = 'Resit / rujukan ini untuk pembekal ini sudah direkodkan.';
+        }
+        $rc = ['name' => null, 'error' => null];
+        if (!$e) {
+            $rc = self::storeReceipt($file);
+            if ($rc['error'] !== null) $e['receipt'] = $rc['error'];
+        }
+        if ($e) { if ($rc['name'] !== null) @unlink(self::dir() . '/' . $rc['name']); return ['ok' => false, 'errors' => $e]; }
+        $this->db->prepare('INSERT INTO fm_v2_expenses (kind,branch_id,exp_date,exp_time,ref_no,category,supplier,amount_sen,status,money_from,pay_mode,note,receipt,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$kind, $branch, $date, $time === '' ? null : $time . ':00', $ref, $category, $supplier, $amount, $status, $from, $mode, $note, $rc['name'], (int) $u['id']]);
+        return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
+    }
+
+    /** @return array{rows:array<int,array<string,mixed>>,total:int,page:int,pages:int,sum_sen:int} */
+    public function page(array $u, string $q = '', int $page = 1): array
+    {
+        fm_require($u, 'expense.manage');
+        $where = '1=1';
+        $p = [];
+        if (!FmRepair::isAdmin($u)) { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
+        $q = trim($q);
+        if ($q !== '') {
+            $like = '%' . addcslashes(mb_substr($q, 0, 80), '\\%_') . '%';
+            $where .= ' AND (x.ref_no LIKE ? OR x.supplier LIKE ? OR x.category LIKE ? OR x.note LIKE ?)';
+            array_push($p, $like, $like, $like, $like);
+        }
+        $c = $this->db->prepare("SELECT COUNT(*),COALESCE(SUM(x.amount_sen),0) FROM fm_v2_expenses x WHERE $where");
+        $c->execute($p);
+        [$total, $sum] = array_map('intval', $c->fetch(PDO::FETCH_NUM));
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, $page), $pages);
+        $s = $this->db->prepare("SELECT x.id,x.kind,x.exp_date,x.ref_no,x.category,x.supplier,x.amount_sen,x.status,x.note,x.receipt,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE $where ORDER BY x.exp_date DESC,x.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $s->execute($p);
+        return ['rows' => $s->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum_sen' => $sum];
+    }
+
+    /** @return array{path:string,mime:string}|null */
+    public function receiptFile(array $u, int $id): ?array
+    {
+        fm_require($u, 'expense.manage');
+        $s = $this->db->prepare('SELECT branch_id,receipt FROM fm_v2_expenses WHERE id = ?');
+        $s->execute([$id]);
+        $r = $s->fetch();
+        if (!$r || (string) $r['receipt'] === '') return null;
+        if (!FmRepair::isAdmin($u) && (int) $r['branch_id'] !== (int) ($u['branch_id'] ?? 0)) return null;
+        $name = (string) $r['receipt'];
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', $name, $m)) return null;
+        $path = self::dir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) return null;
+        return ['path' => $path, 'mime' => array_search($m[1], self::TYPES, true) ?: 'application/octet-stream'];
+    }
+}

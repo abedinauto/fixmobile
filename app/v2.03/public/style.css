@@ -1209,3 +1209,5 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-leave .fm-lv-when{white-space:nowrap}
 .fm-leave table.fm-list:not(.fm-leave-mini) th,.fm-leave table.fm-list:not(.fm-leave-mini) td{padding:9px 6px}.fm-leave table.fm-list:not(.fm-leave-mini){min-width:0;width:100%}.fm-leave .fm-adv-wrap{overflow-x:auto}
 .fm-leave .fm-lv-why{min-width:100px;max-width:190px}.fm-leave table.fm-list:not(.fm-leave-mini) th,.fm-leave table.fm-list:not(.fm-leave-mini) td{padding:8px 4px;font-size:13px}.fm-leave .fm-claim .fm-acts,.fm-leave .fm-acts{gap:4px}.fm-leave .fm-act{width:30px;height:30px;flex:0 0 30px}
+/* V2.160 Pembelian / Perbelanjaan */
+.fm-exp{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}.fm-exp .fm-list td{vertical-align:top}.fm-exp .fm-list td span.muted{display:block}.fm-exp textarea{width:100%}@media(max-width:900px){.fm-exp{grid-template-columns:1fr}}
