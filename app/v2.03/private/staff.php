@@ -1453,3 +1453,59 @@ final class FmStaffPoints
         return ['tickets' => $tickets, 'total' => $total, 'pages' => $pages, 'page' => $page, 'opay' => $opay];
     }
 }
+
+/**
+ * V2.150 SOP dan Terma & Syarat: owner tetapkan, semua staf boleh baca.
+ * Disimpan dalam fm_v2_settings (tiada jadual baharu). Nilai hanya 255 aksara, maka teks dipecah kepada
+ * kepingan 'pol:<kunci>:<n>' (nama <= 40 aksara) dengan 'pol:<kunci>:n' (bilangan kepingan) dan 'pol:<kunci>:at'.
+ */
+final class FmPolicies
+{
+    public const KINDS = ['sop' => 'SOP (Standard Operating Procedure)', 'tnc' => 'Terma & Syarat'];
+    public const MAX = 12000;
+    private const CHUNK = 250;
+
+    public static function canEdit(array $u): bool { return FmStaffRequests::canDecide($u); }
+    public static function canRead(array $u): bool { return FmStaffRequests::canDecide($u) || FmStaffRequests::canRequest($u); }
+
+    /** @return array{text:string,at:?string,by:string} */
+    public static function get(PDO $db, string $kind): array
+    {
+        if (!isset(self::KINDS[$kind])) throw new InvalidArgumentException('Jenis tidak sah.');
+        $st = $db->prepare('SELECT name, value FROM fm_v2_settings WHERE name LIKE ?');
+        $st->execute(['pol:' . $kind . ':%']);
+        $m = [];
+        foreach ($st->fetchAll() as $r) $m[(string) $r['name']] = (string) $r['value'];
+        $n = (int) ($m['pol:' . $kind . ':n'] ?? 0);
+        $text = '';
+        for ($i = 0; $i < min($n, 80); $i++) $text .= $m['pol:' . $kind . ':' . $i] ?? '';
+        return ['text' => $text, 'at' => $m['pol:' . $kind . ':at'] ?? null, 'by' => $m['pol:' . $kind . ':by'] ?? ''];
+    }
+
+    /** @return array{ok:bool,error:string} */
+    public static function save(PDO $db, array $u, string $kind, string $text): array
+    {
+        if (!self::canEdit($u)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!isset(self::KINDS[$kind])) return ['ok' => false, 'error' => 'Jenis tidak sah.'];
+        $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
+        if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $text) === 1) return ['ok' => false, 'error' => 'Teks mengandungi aksara tidak sah.'];
+        if (mb_strlen($text) > self::MAX) return ['ok' => false, 'error' => 'Teks terlalu panjang (maks ' . self::MAX . ' aksara).'];
+        $chunks = $text === '' ? [] : mb_str_split($text, self::CHUNK);
+        $own = !$db->inTransaction();
+        if ($own) $db->beginTransaction();
+        try {
+            $db->prepare('DELETE FROM fm_v2_settings WHERE name LIKE ?')->execute(['pol:' . $kind . ':%']);
+            $ins = $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?)');
+            foreach ($chunks as $i => $c) $ins->execute(['pol:' . $kind . ':' . $i, $c]);
+            $ins->execute(['pol:' . $kind . ':n', (string) count($chunks)]);
+            $ins->execute(['pol:' . $kind . ':at', date('Y-m-d H:i:s')]);
+            $ins->execute(['pol:' . $kind . ':by', mb_substr((string) ($u['username'] ?? ''), 0, 60)]);
+            if ($own) $db->commit();
+        } catch (Throwable $e) {
+            if ($own && $db->inTransaction()) $db->rollBack();
+            error_log('Fix Mobile policy save failed');
+            return ['ok' => false, 'error' => 'Gagal menyimpan. Cuba lagi.'];
+        }
+        return ['ok' => true, 'error' => ''];
+    }
+}
