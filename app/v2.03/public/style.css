@@ -1204,3 +1204,5 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-lv-modal table.fm-lv-edit.fm-list{min-width:0;width:100%;table-layout:auto}.fm-lv-modal table.fm-lv-edit input{width:84px;max-width:100%;padding:6px 8px;display:inline-block}.fm-lv-modal .fm-lv-edit th,.fm-lv-modal .fm-lv-edit td{white-space:nowrap}
 .fm-lv-pager{flex-wrap:wrap;gap:8px}.fm-lv-pager .btn{min-width:38px;text-align:center;padding:6px 12px}.fm-lv-cur{cursor:default}.fm-lv-count{text-align:center}
 .fm-leave .fm-acts button.fm-act-edit{background:#2563eb;border-color:#2563eb;color:#fff}.fm-leave .fm-rc-modal textarea,.fm-leave .fm-rc-modal select{width:100%}
+.fm-leave .fm-acts button.fm-act-edit{background:#facc15;border-color:#facc15;color:#000}.fm-leave .fm-acts button.fm-act-del{background:#dc2626;border-color:#dc2626;color:#fff}.fm-leave .fm-acts button.fm-act-del:hover{background:#ef4444}
+.fm-leave .fm-lv-why{white-space:normal;min-width:160px;max-width:300px;overflow-wrap:anywhere}
