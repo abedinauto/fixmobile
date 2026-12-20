@@ -132,7 +132,7 @@ foreach ($rows as $r) {
     $plan[] = [
         'old' => $oldId, 'user' => $user, 'branch' => $branchIds[mb_strtolower(OLD_BRANCHES[$ob])], 'active' => (int) $r['status'] === 1 ? 1 : 0,
         'p' => [
-            'full_name' => $name, 'ic' => $icOk ? $ic : null, 'dob' => $date($r['tarikh_lahir']),
+            'full_name' => $name, 'first_name' => clean((string) ($r['fname'] ?? '')) ?: null, 'last_name' => clean((string) ($r['lname'] ?? '')) ?: null, 'ic' => $icOk ? $ic : null, 'dob' => $date($r['tarikh_lahir']),
             'gender' => $genMap[strtoupper(clean($r['jantina']))] ?? null, 'marital' => $marMap[strtoupper(clean($r['status_perkahwinan']))] ?? null, 'position' => $pos,
             'employment_type' => $empMap[strtoupper(clean($r['jawatan']))] ?? null,
             'start_date' => $date($r['tarikh_join']), 'appointed_date' => $date($r['tarikh_lantikan']),

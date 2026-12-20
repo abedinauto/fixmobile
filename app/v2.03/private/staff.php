@@ -191,7 +191,7 @@ final class FmStaffProfiles
         $branch = 0;
         try { $branch = staff_branch($this->db, $in['branch_id'] ?? null); } catch (InvalidArgumentException $e) { $errors['branch_id'] = $e->getMessage(); }
         $vals = $this->validate(['full_name', 'ic', 'phone', 'position', 'start_date'], $in, $errors);
-        if (($vals['full_name'] ?? null) === null) $errors['full_name'] = 'Nama penuh diperlukan.';
+        if (!$this->splitName($vals, $in, $errors) && ($vals['full_name'] ?? null) === null) $errors['full_name'] = 'Nama penuh diperlukan.';
         if ($username !== '' && !isset($errors['username'])) {
             $q = $this->db->prepare('SELECT 1 FROM fm_v2_users WHERE username = ?');
             $q->execute([$username]);
@@ -257,7 +257,10 @@ final class FmStaffProfiles
         if ($u === null) return ['ok' => false, 'errors' => ['user' => 'Staf tidak dijumpai.']];
         $errors = [];
         $vals = $this->validate(self::TABS[$tab], $in, $errors);
-        if ($tab === 'personal' && ($vals['full_name'] ?? null) === null) $errors['full_name'] = 'Nama penuh diperlukan.';
+        if ($tab === 'personal') {
+            if ($this->splitName($vals, $in, $errors)) unset($errors['full_name']);
+            elseif (($vals['full_name'] ?? null) === null) $errors['full_name'] = 'Nama penuh diperlukan.';
+        }
         if ($errors) return ['ok' => false, 'errors' => $errors];
         $this->db->beginTransaction();
         try {
@@ -272,6 +275,34 @@ final class FmStaffProfiles
     }
 
     /** @param array<string,?string> $vals */
+    /**
+     * Jika borang menghantar first_name/last_name: semak, simpan kedua-duanya dan bina full_name (nama pertama + nama akhir).
+     * Pulangkan true jika mod nama pertama/akhir digunakan.
+     * @param array<string,int|string|null> $vals
+     * @param array<string,string> $errors
+     */
+    private function splitName(array &$vals, array $in, array &$errors): bool
+    {
+        if (!array_key_exists('first_name', $in) && !array_key_exists('last_name', $in)) return false;
+        $first = preg_replace('/\s+/u', ' ', is_string($in['first_name'] ?? null) ? trim($in['first_name']) : '');
+        $last = preg_replace('/\s+/u', ' ', is_string($in['last_name'] ?? null) ? trim($in['last_name']) : '');
+        if ($first === '') $errors['first_name'] = 'Nama pertama diperlukan.';
+        if (mb_strlen($first) > 60) $errors['first_name'] = 'Terlalu panjang (maks 60).';
+        if (mb_strlen($last) > 60) $errors['last_name'] = 'Terlalu panjang (maks 60).';
+        $vals['first_name'] = $first === '' ? null : $first;
+        $vals['last_name'] = $last === '' ? null : $last;
+        $vals['full_name'] = $first === '' ? null : trim($first . ' ' . $last);
+        return true;
+    }
+
+    /** Pisah nama penuh lama: perkataan terakhir = nama akhir. @return array{0:string,1:string} */
+    public static function splitFull(?string $full): array
+    {
+        $full = trim((string) $full);
+        $i = mb_strrpos($full, ' ');
+        return $i === false ? [$full, ''] : [trim(mb_substr($full, 0, $i)), trim(mb_substr($full, $i + 1))];
+    }
+
     private function write(int $id, array $vals, int $by): void
     {
         $cols = [];
