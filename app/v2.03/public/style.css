@@ -1200,3 +1200,5 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-lv-name{display:block;background:none;border:0;box-shadow:none;padding:0;margin:0;width:auto;color:#ffd21f;font-weight:700;text-align:left;cursor:pointer;text-decoration:underline}
 .fm-lv-quota td,.fm-lv-quota th{text-align:center}.fm-lv-quota td:first-child,.fm-lv-quota th:first-child{text-align:left}.fm-lv-neg{color:#ff8a8a}.fm-lv-pos strong{color:#4ade80}
 .fm-lv-modal .fm-form-grid label{margin-bottom:10px}.fm-lv-modal input[type=number]{width:100%}
+.fm-lv-modal{width:min(560px,94vw)}.fm-lv-edit{min-width:0;width:100%;margin:8px 0 4px}.fm-lv-edit th,.fm-lv-edit td{text-align:center;padding:8px 10px}.fm-lv-edit th:first-child,.fm-lv-edit td:first-child{text-align:left}.fm-lv-edit input{width:90px;margin:0;text-align:center}
+.fm-lv-modal table.fm-lv-edit.fm-list{min-width:0;width:100%;table-layout:auto}.fm-lv-modal table.fm-lv-edit input{width:84px;max-width:100%;padding:6px 8px;display:inline-block}.fm-lv-modal .fm-lv-edit th,.fm-lv-modal .fm-lv-edit td{white-space:nowrap}
