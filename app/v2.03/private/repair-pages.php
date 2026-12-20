@@ -470,11 +470,11 @@ final class FmRepairPages
             if (!empty($t['full']) && !$cur) {
                 if ($canOv) {
                     $anyFull = true;
-                    $techOpts .= '<option value="' . (int) $t['id'] . '" hidden disabled data-full="1">' . fe((string) $t['username']) . '</option>';
+                    $techOpts .= '<option value="' . (int) $t['id'] . '" hidden disabled data-full="1">' . fe((string) ($t['display_name'] ?? $t['username'])) . '</option>';
                 }
                 continue;
             }
-            $techOpts .= '<option value="' . (int) $t['id'] . '"' . ($cur ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
+            $techOpts .= '<option value="' . (int) $t['id'] . '"' . ($cur ? ' selected' : '') . '>' . fe((string) ($t['display_name'] ?? $t['username'])) . '</option>';
         }
         $capBox = ($anyFull && in_array($user['role'] ?? '', ['owner', 'admin'], true))
             ? '<details class="small"><summary>Technician penuh? Langkau had</summary><label class="chk"><input type="checkbox" name="cap_override" value="1"' . (($old['cap_override'] ?? '') === '1' ? ' checked' : '') . '> Langkau had point</label><label>Sebab<input name="cap_reason" maxlength="200" value="' . $val('cap_reason') . '"></label><p class="muted small">Nama technician yang penuh dikunci. Tandakan langkau, isi sebab, dan pilih semula namanya (owner/admin sahaja).</p></details>'
@@ -793,7 +793,7 @@ final class FmRepairPages
         $inp = static fn (string $n, string $label, string $val, int $max): string => '<label>' . $label . '<input type="text" name="' . $n . '" maxlength="' . $max . '" value="' . fe($val) . '" required></label>';
         $to = '<option value=""' . (($b['tech'] ?? null) === null ? ' selected' : '') . '>Tiada</option>';
         foreach ($b['techs'] ?? [] as $t) {
-            $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
+            $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) ($t['display_name'] ?? $t['username'])) . '</option>';
         }
         $so = '';
         $curG = FmRepair::statusGroup((string) ($r['status'] ?? 'received'));
@@ -839,7 +839,7 @@ final class FmRepairPages
         $inp = static fn (string $n, string $label, string $val, int $max): string => '<label>' . $label . '<input type="text" name="' . $n . '" maxlength="' . $max . '" value="' . fe($val) . '" required></label>';
         $to = '<option value=""' . (($b['tech'] ?? null) === null ? ' selected' : '') . '>Tiada</option>';
         foreach ($b['techs'] ?? [] as $t) {
-            $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
+            $to .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === (int) ($b['tech'] ?? 0) ? ' selected' : '') . '>' . fe((string) ($t['display_name'] ?? $t['username'])) . '</option>';
         }
         $so = '';
         $curG = FmRepair::statusGroup((string) ($r['status'] ?? 'collected'));
@@ -1326,10 +1326,10 @@ final class FmRepairPages
                 }
                 if (!empty($t['full']) && !$isCur) {
                     $anyFull = true;
-                    $o .= '<option value="' . (int) $t['id'] . '" hidden disabled data-full="1">' . fe((string) $t['username']) . '</option>';
+                    $o .= '<option value="' . (int) $t['id'] . '" hidden disabled data-full="1">' . fe((string) ($t['display_name'] ?? $t['username'])) . '</option>';
                     continue;
                 }
-                $o .= '<option value="' . (int) $t['id'] . '"' . ($isCur ? ' selected' : '') . '>' . fe((string) $t['username']) . '</option>';
+                $o .= '<option value="' . (int) $t['id'] . '"' . ($isCur ? ' selected' : '') . '>' . fe((string) ($t['display_name'] ?? $t['username'])) . '</option>';
             }
             $html .= '<section class="panel fm-card"><div class="fm-section-head"><h3>Juruteknik</h3></div><form method="post" action="repair.php" class="inline">' . self::act('assign', $id) . self::hidden($csrf)
                 . '<label class="grow">Assign kepada<select name="assigned_to">' . $o . '</select></label><label class="grow">Sebab tukar (pilihan)<input name="reason" maxlength="255"></label>'
