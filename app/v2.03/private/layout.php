@@ -205,14 +205,19 @@ function fm_settings_page(array $u): string {
                 elseif (!$cu['ok']) $err = $cu['error'];
                 else { try { FmStaffPoints::saveRules($db, $v['values']); FmStaffPoints::saveCustom($db, $cu['list']); } catch (Throwable $ex) { error_log('Fix Mobile point rules save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
             }
+        } elseif ($act === 'techcap' && ($u['role'] ?? '') === 'owner') {
+            $ids = array_map('intval', $db->query("SELECT id FROM fm_v2_users WHERE role IN ('staff','admin') AND active = 1")->fetchAll(PDO::FETCH_COLUMN));
+            $in = is_array($_POST['cap'] ?? null) ? $_POST['cap'] : [];
+            foreach ($in as $k => $v) { if (!in_array((int) $k, $ids, true) || !is_string($v) || !preg_match('/^\d{0,4}$/D', trim($v))) { $err = 'Had point: nombor bulat 0 hingga 9999 (kosong = tiada had).'; break; } }
+            if ($err === '') { try { foreach ($in as $k => $v) FmRepair::setTechCap($db, (int) $k, (int) trim($v)); } catch (Throwable $ex) { error_log('Fix Mobile tech cap save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : 'branch')), true, 303); exit; }
+        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : 'branch'))), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
     $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
-    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.'))) . '</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.'))))  . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
     $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="cawangan">';
@@ -229,8 +234,20 @@ function fm_settings_page(array $u): string {
         . '<label>Alamat (pilihan)<textarea name="address" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri"></textarea></label>'
         . '<label>No. telefon (pilihan)<input name="phone" maxlength="30" inputmode="tel"></label>'
         . '<button type="submit">Tambah cawangan</button></form></section>';
-    if (($u['role'] ?? '') === 'owner') $h .= fm_point_rules_section();
+    if (($u['role'] ?? '') === 'owner') $h .= fm_tech_cap_section() . fm_point_rules_section();
     return $h;
+}
+/** Tetapan > Had point technician: jumlah point tiket aktif maksimum setiap technician. Penuh = dikunci di dropdown tiket. */
+function fm_tech_cap_section(): string {
+    $db = db(); $caps = FmRepair::techCaps($db);
+    $rows = $db->query("SELECT u.id, u.username, b.name AS branch FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1 ORDER BY b.name, u.username")->fetchAll();
+    $h = '<section class="panel fm-repair fm-settings fm-techcap"><h3>Had point technician</h3><p class="muted small">Jumlah maksimum point tiket aktif (belum siap) bagi setiap technician, dikira guna formula point di bawah. Bila penuh, namanya dikunci dalam dropdown tiket (owner/admin boleh langkau dengan sebab). Kosong = tiada had.</p>'
+        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="techcap"><table class="fm-table"><thead><tr><th>Technician</th><th>Cawangan</th><th>Had point</th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $id = (int) $r['id'];
+        $h .= '<tr><td>' . e((string) $r['username']) . '</td><td>' . e((string) ($r['branch'] ?? '')) . '</td><td><input name="cap[' . $id . ']" inputmode="numeric" maxlength="4" aria-label="Had point ' . e((string) $r['username']) . '" value="' . (isset($caps[$id]) ? $caps[$id] : '') . '"></td></tr>';
+    }
+    return $h . '</tbody></table><button type="submit">Simpan had point</button></form></section>';
 }
 /** Tetapan > Point & komisen: owner ubah nilai formula point tiket dan jadual komisen harian. */
 function fm_point_rules_section(): string {

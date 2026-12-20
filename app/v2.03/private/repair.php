@@ -260,6 +260,11 @@ final class FmRepair
             if (!isset($errors['branch_id']) && !$this->isTechnician($tech, $branchId)) {
                 $errors['assigned_to'] = 'Juruteknik tidak sah untuk cawangan ini.';
             }
+            if (!isset($errors['branch_id']) && !isset($errors['assigned_to']) && ($capErr = $this->capError($tech)) !== null) {
+                if (!(self::canOverrideCap($user) && $s('cap_override') === '1' && $s('cap_reason') !== '')) {
+                    $errors['assigned_to'] = $capErr . (self::canOverrideCap($user) ? ' Tandakan "Langkau had" dan isi sebab untuk teruskan.' : ' Pilih technician lain.');
+                }
+            }
         }
         $customerNote = $s('customer_note');
         if (mb_strlen($customerNote) > 500) {
@@ -1311,11 +1316,92 @@ final class FmRepair
         [$where, $params] = self::scope($user, 'u.branch_id');
         $st = $this->db->prepare("SELECT u.id, u.username, u.branch_id, (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS open_count FROM fm_v2_users u WHERE u.active = 1 AND u.role IN ('staff','admin') AND {$where} ORDER BY u.username");
         $st->execute($params);
-        return $st->fetchAll();
+        $rows = $st->fetchAll();
+        $caps = self::techCaps($this->db);
+        $pts = $this->activePoints(array_map(static fn ($r) => (int) $r['id'], $rows));
+        foreach ($rows as &$r) {
+            $id = (int) $r['id'];
+            $r['cap'] = $caps[$id] ?? 0;
+            $r['points'] = $pts[$id] ?? 0;
+            $r['full'] = $r['cap'] > 0 && $r['points'] >= $r['cap'];
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /** @return array<int,int> user_id => had point tiket aktif (0 = tiada had), dari fm_v2_settings 'tech_cap:<id>'. */
+    public static function techCaps(PDO $db): array
+    {
+        $o = [];
+        try {
+            foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'tech\\_cap:%'")->fetchAll() as $r) {
+                $v = (int) $r['value'];
+                if ($v > 0) {
+                    $o[(int) substr((string) $r['name'], 9)] = $v;
+                }
+            }
+        } catch (\Throwable $e) {
+            // jadual tetapan belum ada: tiada had
+        }
+        return $o;
+    }
+
+    /** Owner simpan had point seorang technician (0 / kosong = buang had). */
+    public static function setTechCap(PDO $db, int $userId, int $cap): void
+    {
+        $name = 'tech_cap:' . $userId;
+        if ($cap > 0) {
+            $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute([$name, (string) min($cap, 9999)]);
+        } else {
+            $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$name]);
+        }
+    }
+
+    /**
+     * Jumlah point tiket aktif (belum Siap/Ditolak/Diambil/Batal) setiap technician, guna formula point sedia ada.
+     * Jualan = alat + upah, atau anggaran kos jika lebih besar (tiket baru belum ada upah).
+     * @param list<int> $ids @return array<int,int>
+     */
+    public function activePoints(array $ids, ?int $excludeRepairId = null): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        require_once __DIR__ . '/staff.php';
+        $R = FmStaffPoints::rules($this->db);
+        $in = implode(',', array_map('intval', $ids));
+        $q = $this->db->prepare("SELECT r.id, r.assigned_to, r.device_model, r.issue, r.labour_sen, r.estimate_sen, sp.name AS pkg,
+                COALESCE((SELECT SUM(rp.qty * rp.unit_price_sen) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS parts_sen
+            FROM fm_v2_repairs r LEFT JOIN fm_v2_service_packages sp ON sp.id = r.package_id
+            WHERE r.assigned_to IN ({$in}) AND r.status NOT IN ('ready','rejected','collected','cancelled') AND r.id <> ?");
+        $q->execute([(int) $excludeRepairId]);
+        $out = [];
+        foreach ($q->fetchAll() as $r) {
+            $sale = max((int) $r['parts_sen'] + (int) $r['labour_sen'], (int) ($r['estimate_sen'] ?? 0)) / 100;
+            $t = (int) $r['assigned_to'];
+            $out[$t] = ($out[$t] ?? 0) + FmStaffPoints::ticket($sale, (string) $r['issue'] . ' ' . (string) ($r['pkg'] ?? ''), (string) $r['device_model'], $R);
+        }
+        return $out;
+    }
+
+    /** @return ?string mesej ralat jika technician sudah penuh point, selain itu null. */
+    private function capError(int $techId, ?int $excludeRepairId = null): ?string
+    {
+        $cap = self::techCaps($this->db)[$techId] ?? 0;
+        if ($cap <= 0) {
+            return null;
+        }
+        $pts = $this->activePoints([$techId], $excludeRepairId)[$techId] ?? 0;
+        return $pts >= $cap ? 'Technician sudah penuh point (' . $pts . '/' . $cap . ').' : null;
+    }
+
+    private static function canOverrideCap(array $user): bool
+    {
+        return in_array($user['role'] ?? '', ['owner', 'admin'], true);
     }
 
     /** @return array{ok:bool,error?:string} Admin/owner tukar juruteknik tiket. */
-    public function assign(array $user, int $id, ?int $techId, string $reason = ''): array
+    public function assign(array $user, int $id, ?int $techId, string $reason = '', bool $overrideCap = false): array
     {
         $reason = trim($reason);
         if (mb_strlen($reason) > 255) {
@@ -1335,6 +1421,12 @@ final class FmRepair
         $from = $repair['assigned_to'] !== null ? (int) $repair['assigned_to'] : null;
         if ($from === $techId) {
             return ['ok' => true];
+        }
+        if ($techId !== null && ($capErr = $this->capError($techId, $id)) !== null) {
+            if (!($overrideCap && $reason !== '')) {
+                return ['ok' => false, 'error' => $capErr . ' Tandakan "Langkau had" dan isi sebab untuk teruskan.'];
+            }
+            $reason = mb_substr('[Langkau had point] ' . $reason, 0, 255);
         }
         $this->db->beginTransaction();
         try {

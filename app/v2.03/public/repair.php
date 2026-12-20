@@ -176,7 +176,7 @@ try {
             'status' => $svc->changeStatus($u, $id, post_str('status'), post_str('note')),
             'labour' => $svc->setLabour($u, $id, post_str('labour')),
             'notes' => $svc->setTechNotes($u, $id, post_str('tech_notes')),
-            'assign' => $svc->assign($u, $id, ctype_digit(post_str('assigned_to')) ? (int)post_str('assigned_to') : null, post_str('reason')),
+            'assign' => $svc->assign($u, $id, ctype_digit(post_str('assigned_to')) ? (int)post_str('assigned_to') : null, post_str('reason'), post_str('cap_override') === '1'),
             'warranty' => $svc->setWarranty($u, $id, post_str('warranty_days'), post_str('extra_days'), post_str('extra_price')),
             'settle' => repair_voucher($svc, $u, $id) ?? $svc->settle($u, $id, post_str('method'), post_str('reference')),
             'part_add' => $svc->addPart($u, $id, (int)post_str('part_id'), (int)post_str('qty')),
