@@ -837,7 +837,7 @@
     if (!sel) return;
     function sync() {
       Array.prototype.forEach.call(sel.options, function (o) {
-        if (o.getAttribute('data-full') === '1') o.disabled = !box.checked;
+        if (o.getAttribute('data-full') === '1') { o.disabled = !box.checked; o.hidden = !box.checked; }
       });
     }
     box.addEventListener('change', sync);
