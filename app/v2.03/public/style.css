@@ -1206,3 +1206,6 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-leave .fm-acts button.fm-act-edit{background:#2563eb;border-color:#2563eb;color:#fff}.fm-leave .fm-rc-modal textarea,.fm-leave .fm-rc-modal select{width:100%}
 .fm-leave .fm-acts button.fm-act-edit{background:#facc15;border-color:#facc15;color:#000}.fm-leave .fm-acts button.fm-act-del{background:#dc2626;border-color:#dc2626;color:#fff}.fm-leave .fm-acts button.fm-act-del:hover{background:#ef4444}
 .fm-leave .fm-lv-why{white-space:normal;min-width:160px;max-width:300px;overflow-wrap:anywhere}
+.fm-leave .fm-lv-when{white-space:nowrap}
+.fm-leave table.fm-list:not(.fm-leave-mini) th,.fm-leave table.fm-list:not(.fm-leave-mini) td{padding:9px 6px}.fm-leave table.fm-list:not(.fm-leave-mini){min-width:0;width:100%}.fm-leave .fm-adv-wrap{overflow-x:auto}
+.fm-leave .fm-lv-why{min-width:100px;max-width:190px}.fm-leave table.fm-list:not(.fm-leave-mini) th,.fm-leave table.fm-list:not(.fm-leave-mini) td{padding:8px 4px;font-size:13px}.fm-leave .fm-claim .fm-acts,.fm-leave .fm-acts{gap:4px}.fm-leave .fm-act{width:30px;height:30px;flex:0 0 30px}
