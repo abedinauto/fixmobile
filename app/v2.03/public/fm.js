@@ -810,3 +810,19 @@
     c.style.setProperty('--my', (ev.clientY - r.top) + 'px');
   }, { passive: true });
 })();
+
+// V2.137 countdown baki waranti: bergerak setiap saat (baki dari pelayan semasa halaman dimuat, tidak bergantung jam peranti).
+(function () {
+  var els = document.querySelectorAll('[data-fm-cd]');
+  if (!els.length) return;
+  var t0 = Date.now(), pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+  function tick() {
+    var el0 = (Date.now() - t0) / 1000;
+    for (var i = 0; i < els.length; i++) {
+      var s = Math.max(0, Math.floor((parseInt(els[i].getAttribute('data-fm-cd'), 10) || 0) - el0));
+      els[i].textContent = Math.floor(s / 86400) + 'h ' + pad(Math.floor(s % 86400 / 3600)) + 'j ' + pad(Math.floor(s % 3600 / 60)) + 'm ' + pad(s % 60) + 's';
+    }
+  }
+  tick();
+  setInterval(tick, 1000);
+})();

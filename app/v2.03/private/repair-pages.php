@@ -488,6 +488,21 @@ final class FmRepairPages
         return trim(($base > 0 ? FmRepair::WARRANTY[$base] ?? ($base === 365 ? '12 bulan' : ($base % 30 === 0 ? ($base / 30) . ' bulan' : $base . ' hari')) : '') . ($extra > 0 ? ' ' . (FmRepair::WARRANTY_EXTRA[$extra] ?? '+' . $extra . ' hari') : ''));
     }
 
+    /** Countdown baki waranti (bergerak setiap saat melalui fm.js); sah hingga akhir hari "Sehingga". */
+    public static function warrantyCountdown(?string $until): string
+    {
+        if ($until === null || !($end = strtotime($until . ' 23:59:59'))) {
+            return '-';
+        }
+        $secs = max(0, $end - time());
+        return '<b class="fm-cd" data-fm-cd="' . $secs . '">' . fe(self::cdText($secs)) . '</b>';
+    }
+
+    public static function cdText(int $s): string
+    {
+        return intdiv($s, 86400) . 'h ' . sprintf('%02d', intdiv($s % 86400, 3600)) . 'j ' . sprintf('%02d', intdiv($s % 3600, 60)) . 'm ' . sprintf('%02d', $s % 60) . 's';
+    }
+
     private static function dmy(?string $date): string
     {
         return $date === null ? '-' : date('d/m/Y', strtotime($date) ?: 0);
@@ -608,7 +623,7 @@ final class FmRepairPages
         $id = (int) $r['id'];
         $until = $r['warranty_until'] ?? null;
         $active = $until !== null && $until >= date('Y-m-d');
-        $head = '<span class="muted small">' . fe(self::warrantyText($r)) . '</span>';
+        $head = '<span class="muted small">' . fe(self::warrantyText($r)) . '</span>' . ($active ? ' <span class="small">Baki ' . self::warrantyCountdown($until) . '</span>' : '');
         $h = '<section class="panel fm-card"><div class="fm-section-head"><h3>Waranti</h3>' . $head . '</div>';
         $editable = !in_array($r['status'], [...FmRepair::FINAL, 'rejected'], true) && fm_can($user, 'repair.charge');
         if ($editable) {
@@ -657,13 +672,13 @@ final class FmRepairPages
             return $h . '<p class="muted">' . ($claims ? 'Tiada tuntutan waranti.' : 'Tiada waranti aktif.') . '</p>';
         }
         $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tiket</th><th>Pelanggan</th><th>Peranti</th>'
-            . ($claims ? '<th>Tiket asal</th><th>Juruteknik asal</th><th>Juruteknik baiki</th><th>Status</th>' : '<th>Waranti</th><th>Diambil</th><th>Sehingga</th><th>Juruteknik</th>')
+            . ($claims ? '<th>Tiket asal</th><th>Juruteknik asal</th><th>Juruteknik baiki</th><th>Status</th>' : '<th>Waranti</th><th>Diambil</th><th>Sehingga</th><th>Baki</th><th>Juruteknik</th>')
             . '<th>Cawangan</th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $h .= '<tr><td><a href="repair.php?id=' . (int) $r['id'] . '">' . fe($r['ticket_no']) . '</a></td><td>' . fe($r['customer_name']) . '<br><span class="muted small">' . fe($r['customer_phone']) . '</span></td><td>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</td>'
                 . ($claims
                     ? '<td>' . ($r['parent_id_ref'] !== null ? '<a href="repair.php?id=' . (int) $r['parent_id_ref'] . '">' . fe($r['parent_no']) . '</a>' : '-') . '</td><td>' . fe($r['parent_tech'] ?? '-') . '</td><td>' . fe($r['tech_name'] ?? '-') . '</td><td>' . self::badge((string) $r['status'], (string) ($r['kind'] ?? '')) . '</td>'
-                    : '<td>' . fe(self::warrantyText($r)) . ((int) $r['warranty_extra_sen'] > 0 ? '<br><span class="muted small">' . self::m((int) $r['warranty_extra_sen']) . '</span>' : '') . '</td><td>' . fe(self::dmy($r['collected_at'])) . '</td><td><b>' . fe(self::dmy($r['warranty_until'])) . '</b></td><td>' . fe($r['tech_name'] ?? '-') . '</td>')
+                    : '<td>' . fe(self::warrantyText($r)) . ((int) $r['warranty_extra_sen'] > 0 ? '<br><span class="muted small">' . self::m((int) $r['warranty_extra_sen']) . '</span>' : '') . '</td><td>' . fe(self::dmy($r['collected_at'])) . '</td><td><b>' . fe(self::dmy($r['warranty_until'])) . '</b></td><td>' . self::warrantyCountdown($r['warranty_until'] ?? null) . '</td><td>' . fe($r['tech_name'] ?? '-') . '</td>')
                 . '<td>' . fe($r['branch_name']) . '</td></tr>';
         }
         return $h . '</tbody></table></div>';
