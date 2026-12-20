@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.149.3-ikon-tengah"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.149.4-popup-a"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.136.0-opay-edit-a"></script></body></html><?php
     exit;
 }
@@ -50,8 +50,8 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
             . '<td>' . ((int) $r['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">Disekat</span>') . '</td>'
             . '<td class="fm-st-acts"><a class="btn" href="' . fe($url) . '">Buka profil</a> <button type="button" class="fm-st-del" data-fm-open="fm-del-' . (int) $r['id'] . '" title="Padam akaun" aria-label="Padam akaun ' . fe($r['username']) . '"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>'
             . '<dialog class="fm-modal fm-rc-modal fm-st-dlg" id="fm-del-' . (int) $r['id'] . '" aria-label="Padam akaun"><form method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($r['username']) . '"><input type="hidden" name="action" value="delete">'
-            . '<h3>Padam akaun?</h3><p><strong>' . fe($r['full_name'] ?? $r['username']) . '</strong> <span class="muted">@' . fe($r['username']) . '</span></p><p class="muted small">Akaun tidak boleh login lagi dan hilang dari senarai. Rekod tiket, advance dan claim kekal. Tindakan ini tidak boleh dibatalkan dari skrin ini.</p>'
-            . '<div class="fm-btn-row"><button type="button" class="ghost" data-fm-close>Batal</button><button type="submit" class="fm-btn-no">Ya, padam akaun</button></div></form></dialog></td></tr>';
+            . '<div class="fm-st-warn"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18v.01"/></svg></div><h3>Padam akaun?</h3><p><strong>' . fe($r['full_name'] ?? $r['username']) . '</strong><br><span class="muted small">@' . fe($r['username']) . '</span></p><p class="muted small">Akaun tidak boleh login lagi dan hilang dari senarai. Rekod tiket, advance dan claim kekal.</p>'
+            . '<div class="fm-btn-row"><button type="button" class="ghost" data-fm-close>Batal</button><button type="submit" class="fm-btn-no">Ya, padam</button></div></form></dialog></td></tr>';
     }
     $h .= '</tbody></table></div>';
     if ($pages > 1) {
@@ -318,7 +318,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.149.3-ikon-tengah"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.149.4-popup-a"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
