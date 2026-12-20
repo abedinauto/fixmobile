@@ -1014,7 +1014,7 @@ final class FmLeaves
         if ($search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like); }
         if ($branch > 0) { $w[] = 'u.branch_id = ?'; $p[] = $branch; }
         $q = $this->db->prepare('SELECT u.id, u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name FROM fm_v2_users u
-            LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE ' . implode(' AND ', $w) . ' ORDER BY full_name LIMIT 300');
+            LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE ' . implode(' AND ', $w) . ' ORDER BY full_name LIMIT 1000');
         $q->execute($p);
         $rows = $q->fetchAll();
         $quota = []; $used = [];
