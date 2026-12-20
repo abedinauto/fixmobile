@@ -18,13 +18,13 @@ function cl_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['claim.php', 'Menunggu'], 'approved' => ['claim.php?status=approved', 'Untuk dibayar'], 'all' => ['claim.php?status=all', 'Semua']]
         : ['mine' => ['claim.php', 'Permohonan saya'], 'ot' => ['claim.php?new=ot', 'Overtime'], 'claim' => ['claim.php?new=claim', 'Claim perbelanjaan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.147.0-special-baris"><script src="fm.js?v=2.64-claim-popup" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.147.0-special-baris"><script src="fm.js?v=2.66-claim-hijau" defer></script></head><body>
 <?php fm_shell_start($u, 'claim', 'Overtime & claim / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-claim"><nav class="fm-rtabs" aria-label="Overtime & claim"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
 function cl_detail_text(array $r): string {
     $h = $r['category'] === 'ot' ? fe(date('H:i', strtotime((string) $r['start_time'])) . '-' . date('H:i', strtotime((string) $r['end_time'])) . ' · ' . $r['minutes'] . ' minit (' . FmClaims::hm((int) $r['minutes']) . ')') : '';
-    return $h . '<span class="muted small">' . (!empty($r['receipt']) ? '<button type="button" class="fm-rc-btn" data-fm-open="rc-' . (int) $r['id'] . '">&#128247; resit</button> ' : '') . fe($r['reason']) . ($r['location'] ? ' · ' . fe($r['location']) : '') . '</span>';
+    return $h . '<span class="muted small">' . (!empty($r['receipt']) ? '<button type="button" class="fm-rc-btn" data-fm-open="img-' . (int) $r['id'] . '">&#128247; resit</button> ' : '') . fe($r['reason']) . ($r['location'] ? ' · ' . fe($r['location']) : '') . '</span>';
 }
 function cl_actions(array $r, string $back): string {
     // Semua ikon membuka pop-up butiran/tindakan pada halaman yang sama (cl_modal).
@@ -49,7 +49,7 @@ function cl_table(array $rows, bool $owner, string $back = 'claim.php'): string 
             . '<td>' . ($owner ? cl_actions($r, $back) : '<a class="btn ghost" href="claim.php?id=' . (int) $r['id'] . '">Buka</a>') . '</td></tr>';
     }
     $h .= '</tbody></table></div>';
-    foreach ($rows as $r) $h .= cl_modal($r, $owner, $back);
+    foreach ($rows as $r) { $h .= cl_modal($r, $owner, $back); if (!empty($r['receipt'])) $h .= cl_image_modal($r); }
     return $h;
 }
 /** Pop-up butiran + tindakan atas senarai: gambar resit dimuat bila dibuka; owner lulus/tolak/bayar/padam terus di sini. */
@@ -58,7 +58,6 @@ function cl_modal(array $r, bool $owner, string $back): string {
     $f = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back" value="' . fe($back) . '">';
     $row = fn (string $k, string $v) => '<dt>' . fe($k) . '</dt><dd>' . $v . '</dd>';
     $h = '<dialog class="fm-modal fm-rc-modal" id="rc-' . $id . '" aria-label="' . fe(FmClaims::no($r)) . '"><div class="fm-thead"><h3>' . fe(FmClaims::no($r)) . ' · ' . fe($r['full_name']) . '</h3>' . cl_pill((string) $r['status']) . cl_kind((string) $r['category']) . '</div>';
-    if (!empty($r['receipt'])) $h .= '<img class="fm-rc-img" data-src="claim.php?receipt=' . $id . '" alt="Resit ' . fe(FmClaims::no($r)) . '">';
     $h .= '<dl class="fm-rc-dl">' . $row('Tarikh', fe(date('d/m/Y', strtotime((string) $r['claim_date']))))
         . ($r['category'] === 'ot' ? $row('Masa', fe(date('H:i', strtotime((string) $r['start_time'])) . ' - ' . date('H:i', strtotime((string) $r['end_time'])) . ' (' . (int) $r['minutes'] . ' minit)')) : '')
         . $row('Jumlah', $r['amount_sen'] === null ? '<span class="muted">Belum diisi</span>' : '<strong>' . cl_rm($r['amount_sen']) . '</strong>')
@@ -76,6 +75,12 @@ function cl_modal(array $r, bool $owner, string $back): string {
         $h .= '<details class="fm-rc-del"><summary>Padam permohonan</summary><form method="post" action="claim.php">' . $f . '<p class="muted small">Rekod disimpan sebagai "Dipadam" untuk audit.</p><label>Sebab (pilihan)<input name="note" maxlength="120"></label><button class="fm-btn-no" type="submit" name="do" value="delete">Ya, padam</button></form></details>';
     }
     return $h . '<div class="fm-btn-row"><a class="btn ghost" href="claim.php?id=' . $id . '">Halaman butiran</a><button type="button" class="ghost" data-fm-close>Tutup</button></div></dialog>';
+}
+/** Pop-up gambar resit sahaja (butang "resit" pada lajur Butiran). Gambar dimuat bila dibuka. */
+function cl_image_modal(array $r): string {
+    $id = (int) $r['id'];
+    return '<dialog class="fm-modal fm-rc-modal" id="img-' . $id . '" aria-label="Resit ' . fe(FmClaims::no($r)) . '"><div class="fm-thead"><h3>Resit ' . fe(FmClaims::no($r)) . '</h3></div>'
+        . '<img class="fm-rc-img" data-src="claim.php?receipt=' . $id . '" alt="Resit ' . fe(FmClaims::no($r)) . '"><div class="fm-btn-row"><button type="button" class="ghost" data-fm-close>Tutup</button></div></dialog>';
 }
 function cl_form(string $kind, string $name, array $old = [], array $errors = []): string {
     $v = $old + ['category' => '', 'claim_date' => date('Y-m-d'), 'start_time' => '', 'end_time' => '', 'amount' => '', 'reason' => '', 'location' => ''];

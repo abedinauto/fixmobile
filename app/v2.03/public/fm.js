@@ -684,7 +684,7 @@
     var o = t.closest('[data-fm-open]');
     if (o) {
       var d = document.getElementById(o.getAttribute('data-fm-open'));
-      if (!d || typeof d.showModal !== 'function') { window.location.href = 'claim.php?id=' + o.getAttribute('data-fm-open').replace('rc-', ''); return; }
+      if (!d || typeof d.showModal !== 'function') { window.location.href = 'claim.php?' + (o.getAttribute('data-fm-open').indexOf('img-') === 0 ? 'receipt=' : 'id=') + o.getAttribute('data-fm-open').replace(/^(rc|img)-/, ''); return; }
       var img = d.querySelector('img[data-src]');
       if (img && !img.getAttribute('src')) img.setAttribute('src', img.getAttribute('data-src'));
       d.showModal();

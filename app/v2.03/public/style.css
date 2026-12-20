@@ -1167,7 +1167,7 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-claim .fm-acts button.fm-act{margin:0;padding:0;box-shadow:none;font-size:15px;font-weight:800;line-height:1;cursor:pointer}
 .fm-claim .fm-acts button.fm-act-ok{background:#16a34a;color:#fff}.fm-claim .fm-acts button.fm-act-no{background:#dc2626;color:#fff}
 .fm-claim .fm-acts button.fm-act-pay{background:#16a34a;color:#fff;font-size:12px;letter-spacing:.3px}
-.fm-claim .fm-acts button.fm-act-view{background:#2c2c31;color:#f1f1f4}.fm-claim .fm-acts button.fm-act-del{background:transparent;color:#ff5c5c;border:1px solid #ff5c5c}
+.fm-claim .fm-acts button.fm-act-view{background:#2c2c31;color:#f1f1f4}.fm-claim .fm-acts button.fm-act-del{background:#0f0f11;color:#a8a8ae;border:1px solid #2a2a2e}
 .fm-rc-dl{display:grid;grid-template-columns:90px 1fr;gap:4px 12px;margin:8px 0 12px;font-size:14px}.fm-rc-dl dt{color:#8d8d96}.fm-rc-dl dd{margin:0}
 .fm-rc-modal form{margin:10px 0 0}.fm-rc-modal .fm-btn-row{margin-top:10px}.fm-rc-del{margin-top:12px;border-top:1px solid #2c2c31;padding-top:10px}.fm-rc-del summary{cursor:pointer;color:#ff7a7a;font-size:13px}
 .fm-rc-modal .fm-rc-img{max-height:42vh}
