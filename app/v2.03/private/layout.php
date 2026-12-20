@@ -212,7 +212,7 @@ function fm_settings_page(array $u): string {
             foreach ($in as $k => $v) { if (!in_array((int) $k, $ids, true) || !is_string($v) || !preg_match('/^\d{0,4}$/D', trim($v))) { $err = 'Had point: nombor bulat 0 hingga 9999 (kosong = tiada had).'; break; } }
             if ($err === '') { try { foreach ($in as $k => $v) FmRepair::setTechCap($db, (int) $k, (int) trim($v)); } catch (Throwable $ex) { error_log('Fix Mobile tech cap save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : 'branch'))), true, 303); exit; }
+        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : 'branch'))), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
@@ -238,22 +238,27 @@ function fm_settings_page(array $u): string {
     if (($u['role'] ?? '') === 'owner') $h .= fm_tech_cap_section() . fm_point_rules_section();
     return $h;
 }
-/** Tetapan > Had point technician: jumlah point tiket aktif maksimum setiap technician. Penuh = dikunci di dropdown tiket. */
+/** Tetapan > Had point technician: jadual seperti sistem lama (No, Technician, Cawangan, Had point, Point aktif). Juruteknik sahaja, penapis cawangan. */
 function fm_tech_cap_section(): string {
     require_once __DIR__ . '/repair.php';
     $db = db(); $caps = FmRepair::techCaps($db);
-    $rows = $db->query("SELECT u.id, u.username, b.name AS branch FROM fm_v2_users u LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1 ORDER BY b.name, u.username")->fetchAll();
-    $h = '<section class="panel fm-repair fm-settings fm-techcap"><h3>Had point technician</h3><p class="muted small">Jumlah maksimum point tiket aktif (belum siap) bagi setiap technician, dikira guna formula point di bawah. Bila penuh, namanya dikunci dalam dropdown tiket (owner/admin boleh langkau dengan sebab). Kosong = tiada had.</p>'
-        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="techcap"><table class="fm-cap-tbl"><thead><tr><th>Cawangan</th><th>Technician dan had point</th></tr></thead><tbody>';
-    $by = [];
-    foreach ($rows as $r) { $by[(string) ($r['branch'] ?? '') !== '' ? (string) $r['branch'] : 'Tiada cawangan'][] = $r; }
-    foreach ($by as $br => $list) {
-        $h .= '<tr><th scope="row">' . e($br) . '</th><td>';
-        foreach ($list as $r) {
-            $id = (int) $r['id'];
-            $h .= '<label class="fm-cap-item"><span>' . e((string) $r['username']) . '</span><input name="cap[' . $id . ']" inputmode="numeric" maxlength="4" aria-label="Had point ' . e((string) $r['username']) . '" value="' . (isset($caps[$id]) ? $caps[$id] : '') . '"></label>';
-        }
-        $h .= '</td></tr>';
+    $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+    $f = (int) ($_GET['capb'] ?? 0);
+    $q = "SELECT u.id, u.username, b.name AS branch FROM fm_v2_users u JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id AND sp.position = 'technician' LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1" . ($f > 0 ? ' AND u.branch_id = ' . $f : '') . ' ORDER BY b.name, u.username';
+    $rows = $db->query($q)->fetchAll();
+    $pts = (new FmRepair($db))->activePoints(array_map(static fn ($r) => (int) $r['id'], $rows));
+    $opt = '<option value="0">Semua cawangan</option>';
+    foreach ($branches as $br) $opt .= '<option value="' . (int) $br['id'] . '"' . ((int) $br['id'] === $f ? ' selected' : '') . '>' . e((string) $br['name']) . '</option>';
+    $h = '<section class="panel fm-repair fm-settings fm-techcap"><h3>Had point technician</h3><p class="muted small">Jumlah maksimum point tiket aktif (belum siap) bagi setiap technician. Bila penuh, namanya dikunci dalam dropdown tiket (owner/admin boleh langkau dengan sebab). Kosong = tiada had. Point aktif merah bila sudah 60% ke atas.</p>'
+        . '<form method="get" action="dashboard.php" class="fm-cap-filter" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="capb">' . $opt . '</select></label><button type="submit" class="ghost">Tapis</button></form>'
+        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="techcap"><input type="hidden" name="capb" value="' . $f . '">'
+        . '<table class="fm-cap-tbl"><thead><tr><th>No</th><th>Technician</th><th>Cawangan</th><th class="num">Had point</th><th class="num">Point aktif</th></tr></thead><tbody>';
+    if (!$rows) $h .= '<tr><td colspan="5" class="muted">Tiada staf berjawatan Juruteknik.</td></tr>';
+    $n = 0;
+    foreach ($rows as $r) {
+        $id = (int) $r['id']; $cap = $caps[$id] ?? 0; $p = $pts[$id] ?? 0;
+        $hot = $cap > 0 && $p * 100 >= $cap * 60;
+        $h .= '<tr><td>' . ++$n . '</td><td>' . e((string) $r['username']) . '</td><td>' . e((string) ($r['branch'] ?? '')) . '</td><td class="num"><input name="cap[' . $id . ']" inputmode="numeric" maxlength="4" aria-label="Had point ' . e((string) $r['username']) . '" value="' . ($cap > 0 ? $cap : '') . '"></td><td class="num' . ($hot ? ' fm-cap-hot' : '') . '">' . $p . '</td></tr>';
     }
     return $h . '</tbody></table><button type="submit">Simpan had point</button></form></section>';
 }
