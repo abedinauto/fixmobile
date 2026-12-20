@@ -60,13 +60,13 @@ function lv_summary(array $s): string {
         . '<p class="muted small">Kelayakan ditetapkan owner.' . ((int) $s['pending'] > 0 ? ' Permohonan menunggu: ' . (int) $s['pending'] . '.' : '') . '</p></section>';
 }
 /** Jadual baki cuti semua staf (owner); nama membuka pop-up tukar kelayakan. */
-function lv_quota_table(array $rows, int $year): string {
+function lv_quota_table(array $rows, int $year, int $branchId = 0): string {
     if (!$rows) return '<p class="muted">Tiada staf.</p>';
     $cell = static fn (int $n) => '<td class="' . ($n < 0 ? 'fm-lv-neg' : '') . '">' . $n . '</td>';
     $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-lv-quota"><thead><tr><th>Nama penuh</th><th>Tahunan</th><th>Tahunan diterima (' . $year . ')</th><th>Sakit</th><th>Lain Lain</th><th>Khas</th><th>Ganti</th><th>Warded</th><th>Bersalin</th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $b = $r['balance']; $q = $r['quota'];
-        $h .= '<tr><td><button type="button" class="fm-lv-name" data-fm-open="lq-' . (int) $r['id'] . '">' . fe($r['full_name']) . '</button><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td>'
+        $h .= '<tr><td><button type="button" class="fm-lv-name" data-fm-open="lq-' . (int) $r['id'] . '">' . fe($r['full_name']) . '</button></td>'
             . $cell($b['tahunan']) . '<td>' . (int) ($q['tahunan'] ?? 0) . '</td>'
             . $cell($b['sakit']) . $cell($b['lain']) . $cell($b['khas']) . $cell($b['ganti']) . $cell($b['warded']) . $cell($b['bersalin']) . '</tr>';
     }
@@ -75,7 +75,7 @@ function lv_quota_table(array $rows, int $year): string {
     foreach ($rows as $r) {
         $id = (int) $r['id'];
         $h .= '<dialog class="fm-modal fm-lv-modal" id="lq-' . $id . '" aria-label="Kelayakan cuti ' . fe($r['full_name']) . '"><div class="fm-thead"><h3>' . fe($r['full_name']) . '</h3><span class="muted">Kelayakan cuti ' . $year . '</span></div>'
-            . '<form method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="quota"><input type="hidden" name="user_id" value="' . $id . '"><input type="hidden" name="year" value="' . $year . '"><div class="fm-form-grid">';
+            . '<form method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="quota"><input type="hidden" name="user_id" value="' . $id . '"><input type="hidden" name="year" value="' . $year . '"><input type="hidden" name="branch" value="' . $branchId . '"><div class="fm-form-grid">';
         foreach ($labels as $c => $label) {
             $used = '<span class="muted small">Digunakan: ' . (int) ($r['used'][$c] ?? 0) . ' hari</span>';
             $h .= '<label>' . fe($label) . '<input name="q_' . $c . '" type="number" min="0" max="' . FmLeaves::MAX_QUOTA . '" step="1" inputmode="numeric" value="' . (int) ($r['quota'][$c] ?? 0) . '">' . $used . '</label>';
@@ -137,7 +137,7 @@ try {
             foreach (FmLeaves::QUOTA_CATS as $c) $vals[$c] = $in['q_' . $c] ?? '';
             $res = $svc->setQuota($u, $uid, $yr, $vals);
             $_SESSION['leave_notice'] = $res['ok'] ? 'Kelayakan cuti disimpan.' : (string) $res['error'];
-            redirect('leave.php?view=quota&year=' . $yr);
+            redirect('leave.php?view=quota&year=' . $yr . (ctype_digit(lv_str($_POST, 'branch', 9)) && (int) $_POST['branch'] > 0 ? '&branch=' . (int) $_POST['branch'] : ''));
         }
         $id = ctype_digit(lv_str($_POST, 'id', 12)) ? (int) $_POST['id'] : 0;
         $res = $svc->act($u, $id, $do, lv_str($_POST, 'note', 255));
@@ -161,10 +161,15 @@ try {
         $cur = (int) date('Y');
         $year = ctype_digit(lv_str($_GET, 'year', 4)) && abs((int) $_GET['year'] - $cur) <= 1 ? (int) $_GET['year'] : $cur;
         $search = lv_str($_GET, 'q', 60);
+        $branches = $svc->branches();
+        $branch = (int) lv_str($_GET, 'branch', 9);
+        if (!in_array($branch, array_map(fn ($b) => (int) $b['id'], $branches), true)) $branch = 0;
+        $bo = '<option value="">Semua cawangan</option>';
+        foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
         $yo = '';
         foreach ([$cur - 1, $cur, $cur + 1] as $y) $yo .= '<option value="' . $y . '"' . ($y === $year ? ' selected' : '') . '>' . $y . '</option>';
-        $filter = '<form class="filters fm-adv-search" method="get" action="leave.php" data-fm-auto><input type="hidden" name="view" value="quota"><input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="year" aria-label="Tahun">' . $yo . '</select><button type="submit">Tapis</button></form>';
-        lv_page($u, 'Baki cuti staf', $msg . '<h2>Baki cuti staf</h2><p class="muted small">Klik nama staf untuk menukar kelayakan cuti. Tahun baru: pilih tahun dan tetapkan jumlah baru, baki tahun lepas tidak dibawa. Baki = kelayakan - cuti diluluskan (boleh negatif).</p>' . $filter . lv_quota_table($svc->balances($u, $year, $search), $year), 'quota');
+        $filter = '<form class="filters fm-adv-search" method="get" action="leave.php" data-fm-auto><input type="hidden" name="view" value="quota"><input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $bo . '</select><select name="year" aria-label="Tahun">' . $yo . '</select><button type="submit">Tapis</button></form>';
+        lv_page($u, 'Baki cuti staf', $msg . '<h2>Baki cuti staf</h2><p class="muted small">Klik nama staf untuk menukar kelayakan cuti. Tahun baru: pilih tahun dan tetapkan jumlah baru, baki tahun lepas tidak dibawa. Baki = kelayakan - cuti diluluskan (boleh negatif).</p>' . $filter . lv_quota_table($svc->balances($u, $year, $search, $branch), $year, $branch), 'quota');
     }
     if ($owner) {
         $st = lv_str($_GET, 'status', 10);

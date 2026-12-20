@@ -978,6 +978,12 @@ final class FmLeaves
         return $this->list($u, '', max(1, $id))[0] ?? null;
     }
 
+    /** @return list<array{id:int,name:string}> */
+    public function branches(): array
+    {
+        return $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
+    }
+
     /** Kelayakan satu staf untuk satu tahun: kategori => hari. @return array<string,int> */
     public function quota(int $userId, int $year): array
     {
@@ -1000,12 +1006,13 @@ final class FmLeaves
      * Owner: semua staf/admin aktif dengan kelayakan, hari digunakan dan baki untuk tahun itu.
      * @return list<array<string,mixed>>
      */
-    public function balances(array $u, int $year, string $search = ''): array
+    public function balances(array $u, int $year, string $search = '', int $branch = 0): array
     {
         if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
         $w = ["u.role IN ('staff','admin')", 'u.active = 1']; $p = [];
         $search = mb_substr(trim($search), 0, 60);
         if ($search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like); }
+        if ($branch > 0) { $w[] = 'u.branch_id = ?'; $p[] = $branch; }
         $q = $this->db->prepare('SELECT u.id, u.username, COALESCE(sp.full_name, u.username) AS full_name, b.name AS branch_name FROM fm_v2_users u
             LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE ' . implode(' AND ', $w) . ' ORDER BY full_name LIMIT 300');
         $q->execute($p);
