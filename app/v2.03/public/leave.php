@@ -17,21 +17,61 @@ function lv_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['leave.php', 'Menunggu'], 'approved' => ['leave.php?status=approved', 'Diluluskan'], 'all' => ['leave.php?status=all', 'Semua'], 'quota' => ['leave.php?view=quota', 'Baki cuti staf']] : [];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.151-cuti"><script src="fm.js?v=2.151-cuti" defer></script></head><body>
-<?php fm_shell_start($u, 'leave', 'Cuti staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-leave"><?php if ($tabs): ?><nav class="fm-rtabs" aria-label="Cuti staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+<?php fm_shell_start($u, 'leave', 'Cuti staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-leave<?=$owner ? ' fm-claim' : ''?>"><?php if ($tabs): ?><nav class="fm-rtabs" aria-label="Cuti staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
-function lv_table(array $rows, bool $owner): string {
+function lv_back(string $b): string { return preg_match('/^leave\.php(\?[A-Za-z0-9=&_%+.\-]*)?$/', $b) ? $b : 'leave.php'; }
+function lv_table(array $rows, bool $owner, string $back = 'leave.php'): string {
     if (!$rows) return '<p class="muted">Tiada permohonan.</p>';
     // Staf: jadual padat (tarikh jadi pautan butiran) supaya muat dalam kad sebelah borang.
-    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list' . ($owner ? '' : ' fm-leave-mini') . '"><thead><tr>' . ($owner ? '<th>No.</th><th>Staf</th>' : '') . ($owner ? '<th>Tarikh</th><th>Kategori</th>' : '<th>Tarikh &amp; kategori</th>') . '<th>Hari</th><th>Status</th>' . ($owner ? '<th></th>' : '') . '</tr></thead><tbody>';
+    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list' . ($owner ? '' : ' fm-leave-mini') . '"><thead><tr>' . ($owner ? '<th>No.</th><th>Staf</th>' : '') . ($owner ? '<th>Tarikh</th><th>Kategori</th>' : '<th>Tarikh &amp; kategori</th>') . '<th>Hari</th><th>Status</th>' . ($owner ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
     foreach ($rows as $r) {
         $link = '<a class="fm-tno" href="leave.php?id=' . (int) $r['id'] . '">';
         $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '">'
             . ($owner ? '<td>' . $link . fe(FmLeaves::no($r)) . '</a></td><td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td><td>' . fe(lv_range($r)) . '</td>' : '<td>' . $link . fe(lv_range($r)) . '</a><span class="muted small">' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</span></td>')
             . ($owner ? '<td>' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</td>' : '') . '<td>' . (int) $r['days'] . '</td><td>' . lv_pill((string) $r['status']) . '</td>'
-            . ($owner ? '<td><a class="btn ghost" href="leave.php?id=' . (int) $r['id'] . '">Buka</a></td>' : '') . '</tr>';
+            . ($owner ? '<td>' . lv_actions($r) . '</td>' : '') . '</tr>';
     }
-    return $h . '</tbody></table></div>';
+    $h .= '</tbody></table></div>';
+    if ($owner) foreach ($rows as $r) $h .= lv_modals($r, $back);
+    return $h;
+}
+/** Ikon tindakan owner; setiap ikon membuka pop-up pada halaman yang sama. */
+function lv_actions(array $r): string {
+    $id = (int) $r['id'];
+    $no = fe(FmLeaves::no($r));
+    $btn = static fn (string $cls, string $dlg, string $title, string $label) => '<button type="button" class="fm-act ' . $cls . '" data-fm-open="' . $dlg . '-' . $id . '" title="' . $title . '" aria-label="' . $title . ' ' . $no . '">' . $label . '</button>';
+    $h = '<div class="fm-acts">';
+    if ($r['status'] === 'pending') $h .= $btn('fm-act-ok', 'lvd', 'Lulus', '&#10003;') . $btn('fm-act-no', 'lvr', 'Tolak', '&#10005;');
+    if (in_array($r['status'], ['pending', 'approved', 'rejected'], true)) $h .= $btn('fm-act-edit', 'lve', 'Edit', '&#9998;');
+    if (in_array($r['status'], ['pending', 'approved', 'rejected', 'cancelled'], true)) $h .= $btn('fm-act-del', 'lvx', 'Padam', '&#128465;');
+    return $h . $btn('fm-act-view', 'lvv', 'Butiran', '&#8599;') . '</div>';
+}
+/** Pop-up: butiran, lulus, tolak, edit, padam. */
+function lv_modals(array $r, string $back): string {
+    $id = (int) $r['id'];
+    $f = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back" value="' . fe($back) . '">';
+    $head = static fn (string $t) => '<div class="fm-thead"><h3>' . fe($t) . ' ' . fe(FmLeaves::no($r)) . ' · ' . fe($r['full_name']) . '</h3>' . lv_pill((string) $r['status']) . '</div>';
+    $dlg = static fn (string $key, string $body, string $title) => '<dialog class="fm-modal fm-rc-modal" id="' . $key . '-' . (int) $r['id'] . '" aria-label="' . fe($title) . '">' . $body . '</dialog>';
+    $close = '<button type="button" class="ghost" data-fm-close>Tutup</button>';
+    $row = static fn (string $k, string $v) => '<dt>' . fe($k) . '</dt><dd>' . $v . '</dd>';
+    $dl = '<dl class="fm-rc-dl">' . $row('Cawangan', fe($r['branch_name'] ?? '-')) . $row('No. telefon', fe($r['phone'] ?: '-')) . $row('Kategori', fe(FmLeaves::CATS[$r['category']] ?? $r['category']))
+        . $row('Tarikh', fe(lv_range($r))) . $row('Jumlah', (int) $r['days'] . ' hari') . $row('Sebab', fe((string) $r['reason'])) . ($r['decision_note'] ? $row('Catatan', fe((string) $r['decision_note'])) : '') . '</dl>';
+    $h = $dlg('lvv', $head('Butiran') . $dl . '<div class="fm-btn-row">' . $close . '</div>', 'Butiran');
+    if ($r['status'] === 'pending') {
+        $h .= $dlg('lvd', $head('Lulus') . $dl . '<form method="post" action="leave.php">' . $f . '<label>Catatan (pilihan)<input name="note" maxlength="255"></label><div class="fm-btn-row"><button type="submit" name="do" value="approve">Lulus</button>' . $close . '</div></form>', 'Lulus')
+            . $dlg('lvr', $head('Tolak') . $dl . '<form method="post" action="leave.php">' . $f . '<label>Sebab tolak (wajib)<input name="note" maxlength="255" required></label><div class="fm-btn-row"><button class="fm-btn-no" type="submit" name="do" value="reject">Tolak</button>' . $close . '</div></form>', 'Tolak');
+    }
+    if (in_array($r['status'], ['pending', 'approved', 'rejected'], true)) {
+        $sel = '<select name="category" required>';
+        foreach (FmLeaves::CATS as $k => $label) $sel .= '<option value="' . $k . '"' . ($r['category'] === $k ? ' selected' : '') . '>' . fe($label) . '</option>';
+        $h .= $dlg('lve', $head('Edit') . '<form method="post" action="leave.php">' . $f . '<label>Kategori cuti' . $sel . '</select></label><div class="fm-form-grid"><label>Tarikh mula<input type="date" name="start_date" value="' . fe((string) $r['start_date']) . '" required></label><label>Tarikh akhir<input type="date" name="end_date" value="' . fe((string) $r['end_date']) . '" required></label></div>'
+            . '<label>Sebab<textarea name="reason" rows="3" maxlength="255" required>' . fe((string) $r['reason']) . '</textarea></label><p class="muted small">Status kekal ' . fe(FmStaffRequests::STATUSES[$r['status']]) . '. Jumlah hari dikira semula.</p><div class="fm-btn-row"><button type="submit" name="do" value="edit">Simpan</button>' . $close . '</div></form>', 'Edit');
+    }
+    if (in_array($r['status'], ['pending', 'approved', 'rejected', 'cancelled'], true)) {
+        $h .= $dlg('lvx', $head('Padam') . '<form method="post" action="leave.php">' . $f . '<p class="muted small">Rekod disimpan sebagai "Dipadam" untuk audit.</p><label>Sebab (pilihan)<input name="note" maxlength="120"></label><div class="fm-btn-row"><button class="fm-btn-no" type="submit" name="do" value="delete">Ya, padam</button>' . $close . '</div></form>', 'Padam');
+    }
+    return $h;
 }
 function lv_form(array $me, array $old = [], array $errors = []): string {
     $v = $old + ['category' => '', 'start_date' => '', 'end_date' => '', 'reason' => ''];
@@ -154,15 +194,16 @@ try {
             redirect('leave.php?view=quota&year=' . $yr . (ctype_digit(lv_str($_POST, 'branch', 9)) && (int) $_POST['branch'] > 0 ? '&branch=' . (int) $_POST['branch'] : '') . (ctype_digit(lv_str($_POST, 'page', 5)) && (int) $_POST['page'] > 1 ? '&page=' . (int) $_POST['page'] : ''));
         }
         $id = ctype_digit(lv_str($_POST, 'id', 12)) ? (int) $_POST['id'] : 0;
-        $res = $svc->act($u, $id, $do, lv_str($_POST, 'note', 255));
+        $back = lv_str($_POST, 'back', 300);
+        $res = $do === 'edit' ? $svc->edit($u, $id, $in) : $svc->act($u, $id, $do, lv_str($_POST, 'note', 255));
         if (!$res['ok']) {
             $r = $svc->find($u, $id);
             if ($r === null) { http_response_code(404); lv_page($u, 'Tidak dijumpai', '<p class="muted">Permohonan tidak dijumpai.</p>', ''); }
             http_response_code(422);
             lv_page($u, FmLeaves::no($r), lv_detail($u, $r, (string) $res['error']), '');
         }
-        $_SESSION['leave_notice'] = ['approve' => 'Cuti diluluskan.', 'reject' => 'Cuti ditolak.', 'cancel' => 'Permohonan dibatalkan.', 'delete' => 'Permohonan dipadam.'][$do] ?? 'Disimpan.';
-        redirect($do === 'delete' ? 'leave.php' : 'leave.php?id=' . $id);
+        $_SESSION['leave_notice'] = ['approve' => 'Cuti diluluskan.', 'reject' => 'Cuti ditolak.', 'cancel' => 'Permohonan dibatalkan.', 'delete' => 'Permohonan dipadam.', 'edit' => 'Permohonan dikemas kini.'][$do] ?? 'Disimpan.';
+        redirect($back !== '' ? lv_back($back) : ($do === 'delete' ? 'leave.php' : 'leave.php?id=' . $id));
     }
 
     $msg = $notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '';
@@ -205,7 +246,7 @@ try {
         $so = '<option value="all">Semua status</option>';
         foreach (FmStaffRequests::STATUSES as $k => $label) $so .= '<option value="' . $k . '"' . ($k === $status ? ' selected' : '') . '>' . fe($label) . '</option>';
         $filter = '<form class="filters fm-adv-search" method="get" action="leave.php" data-fm-auto><input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="status" aria-label="Status">' . $so . '</select><input type="month" name="month" value="' . fe($month) . '" aria-label="Bulan"><button type="submit">Tapis</button></form>';
-        lv_page($u, 'Permohonan staf', $msg . '<h2>Cuti staf</h2>' . $cards . $filter . lv_table($svc->list($u, $status === 'all' ? '' : $status, 0, $search, $month), true), $tab);
+        lv_page($u, 'Permohonan staf', $msg . '<h2>Cuti staf</h2>' . $cards . $filter . lv_table($svc->list($u, $status === 'all' ? '' : $status, 0, $search, $month), true, 'leave.php?' . http_build_query(array_filter(['status' => $status, 'q' => $search, 'month' => $month], static fn ($v) => $v !== ''))), $tab);
     }
     lv_page($u, 'Mohon cuti', $msg . '<div class="fm-leave-grid">' . lv_form($me()) . '<div>' . lv_summary($svc->summary($u)) . '<section class="panel fm-card"><h3>Permohonan saya</h3>' . lv_table($svc->list($u), false) . '</section></div></div>', '');
 } catch (Throwable $ex) {
