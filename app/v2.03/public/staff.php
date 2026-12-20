@@ -189,7 +189,7 @@ function st_new(array $branches, array $old = [], array $errors = []): string {
     return '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p><h2>Staf baru</h2>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
         . '<form class="panel fm-card" method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="create">'
         . '<h3>Maklumat asas</h3><div class="fm-form-grid">'
-        . st_in('Nama penuh', 'full_name', $old, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $old, $errors, 'text', 'maxlength="14" placeholder="950101-03-5521"')
+        . st_in('Nama pertama', 'first_name', $old, $errors, 'text', 'required maxlength="60" autocomplete="off"') . st_in('Nama akhir', 'last_name', $old, $errors, 'text', 'maxlength="60" autocomplete="off"') . st_in('No. IC', 'ic', $old, $errors, 'text', 'maxlength="14" placeholder="950101-03-5521"')
         . st_in('No. telefon', 'phone', $old, $errors, 'tel', 'maxlength="20"')
         . '<label>Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($old['branch_id'] ?? ''), 'Pilih cawangan', 'required') . st_err($errors, 'branch_id') . '</label>'
         . '<label>Jawatan' . st_sel('position', $pos, (string) ($old['position'] ?? 'technician')) . st_err($errors, 'position') . '</label>'
@@ -250,7 +250,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
             . '<p class="muted small">Diambil daripada Tetapan cawangan. Ubah alamat dan telefon di Tetapan, bukan di sini.</p></section>';
     }
     $v = $old ?: [
-        'full_name' => $p['full_name'] ?? '', 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
+        'first_name' => $p['first_name'] ?? FmStaffProfiles::splitFull($p['full_name'] ?? '')[0], 'last_name' => $p['last_name'] ?? FmStaffProfiles::splitFull($p['full_name'] ?? '')[1], 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
         'position' => $p['position'] ?? '', 'employment_type' => $p['employment_type'] ?? '', 'start_date' => $p['start_date'] ?? '', 'appointed_date' => $p['appointed_date'] ?? '',
         'postcode' => $p['postcode'] ?? '', 'state' => $p['state'] ?? '',
         'allowance' => st_rm(isset($p['allowance_sen']) ? (int) $p['allowance_sen'] : null), 'attendance_allowance' => st_rm(isset($p['attendance_allowance_sen']) ? (int) $p['attendance_allowance_sen'] : null),
@@ -261,7 +261,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     ];
     $sel = fn (string $label, string $name, array $opts) => '<label>' . fe($label) . st_sel($name, $opts, (string) ($v[$name] ?? ''), '-') . st_err($errors, $name) . '</label>';
     $fields = match ($tab) {
-        'personal' => st_in('Nama penuh', 'full_name', $v, $errors, 'text', 'required maxlength="120"') . st_in('No. IC', 'ic', $v, $errors, 'text', 'maxlength="14"')
+        'personal' => st_in('Nama pertama', 'first_name', $v, $errors, 'text', 'required maxlength="60"') . st_in('Nama akhir', 'last_name', $v, $errors, 'text', 'maxlength="60"') . st_in('No. IC', 'ic', $v, $errors, 'text', 'maxlength="14"')
             . st_in('Tarikh lahir', 'dob', $v, $errors, 'date') . $sel('Jantina', 'gender', FmStaffProfiles::GENDERS) . $sel('Status perkahwinan', 'marital', FmStaffProfiles::MARITAL)
             . st_in('Warganegara', 'nationality', $v, $errors, 'text', 'maxlength="40"')
             . '<label>Umur<input type="text" value="' . fe(($a = FmStaffProfiles::age($p['dob'] ?? null, $p['ic'] ?? null)) === null ? '-' : $a . ' tahun') . '" readonly disabled><span class="muted small">Dikira dari tarikh lahir atau No. IC</span></label>',

@@ -52,6 +52,16 @@ check(FmComplaints::storeFile(null)['name'] === null && FmComplaints::storeFile(
 check(FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 99999999, 'tmp_name' => '/tmp/x'])['error'] !== null && FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 10, 'tmp_name' => '/etc/passwd'])['error'] !== null, 'aduan lampiran besar/bukan upload ditolak');
 check(rejects(fn () => $cp->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $cp->stats(['role' => 'admin', 'active' => 1, 'id' => 1]), DomainException::class), 'aduan akses: tidak aktif dan stats bukan-owner ditolak');
 check(!$cp->act(['role' => 'admin', 'active' => 1, 'id' => 2], 1, 'done')['ok'] && !$cp->act(['role' => 'staff', 'active' => 1, 'id' => 2], 1, 'read')['ok'], 'aduan: hanya owner boleh tukar status');
+// Nama pertama / nama akhir (V2.148), tanpa DB
+$sn = new ReflectionMethod(FmStaffProfiles::class, 'splitName'); $sn->setAccessible(true); $spn = new FmStaffProfiles($pdo);
+$nv = []; $ne = []; $used = $sn->invokeArgs($spn, [&$nv, ['first_name' => ' ABDUL  AZIM ', 'last_name' => 'YUSOFF'], &$ne]);
+check($used && !$ne && $nv['first_name'] === 'ABDUL AZIM' && $nv['last_name'] === 'YUSOFF' && $nv['full_name'] === 'ABDUL AZIM YUSOFF', 'first/last name builds full name');
+$nv = []; $ne = []; $sn->invokeArgs($spn, [&$nv, ['first_name' => 'Ali', 'last_name' => ''], &$ne]);
+check(!$ne && $nv['last_name'] === null && $nv['full_name'] === 'Ali', 'last name optional');
+$nv = []; $ne = []; $sn->invokeArgs($spn, [&$nv, ['first_name' => '', 'last_name' => 'X'], &$ne]);
+check(isset($ne['first_name']), 'first name required');
+$nv = []; $ne = []; check(!$sn->invokeArgs($spn, [&$nv, ['full_name' => 'Kaunter A'], &$ne]) && !$nv, 'no first/last input leaves full_name path');
+check(FmStaffProfiles::splitFull('ABDUL AZIM YUSOFF') === ['ABDUL AZIM', 'YUSOFF'] && FmStaffProfiles::splitFull('Ali') === ['Ali', ''] && FmStaffProfiles::splitFull(null) === ['', ''], 'old full name splits at last word');
 try { $db = db(); } catch (RuntimeException $ex) { echo "SKIP integrasi profil staf: tiada config DB testing\n"; exit(0); }
 $clean = static function () use ($db): void {
     $db->exec("DELETE FROM fm_v2_claims WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
