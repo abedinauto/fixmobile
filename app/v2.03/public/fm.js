@@ -928,6 +928,7 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     }
     out(k, v, ['pv_no', 'branch'].indexOf(k) < 0);
   }
+  Array.prototype.forEach.call(root.querySelectorAll('form'), function (f) { f.addEventListener('submit', function (e) { if (!f.querySelector('[name=do]')) e.preventDefault(); }); });
   if (wordsEl) wordsEl.addEventListener('input', function () { wordsEl.dataset.touched = '1'; });
   Array.prototype.forEach.call(root.querySelectorAll('[data-fm-pv-in]'), function (el) {
     var k = el.getAttribute('data-fm-pv-in');

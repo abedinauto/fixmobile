@@ -1271,3 +1271,7 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-repair .fm-pv-preview .fm-pv-meta div{display:flex;justify-content:flex-end;gap:8px;padding:2px 0;font-weight:700;background:none;border:0}
 .fm-repair .fm-pv-preview h2{color:#111}
 .fm-repair .fm-pv-preview .fm-pv-meta{display:block}
+/* V2.174 PV disimpan: nombor BLJ purple */
+.fm-exp-haspv{color:#a855f7}
+.fm-pv-btns{display:flex;gap:8px;margin-top:6px}
+.fm-list strong.fm-exp-haspv{color:#a855f7}

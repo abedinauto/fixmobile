@@ -55,5 +55,9 @@ try {
     check('rekod dipadam tak boleh diedit', !$svc->update($o, $rid, $in, null)['ok']);
     $v1 = $svc->create($ad, ['ref_no' => 'ZZ-PV'] + $in, null);
     check('PV: admin cawangan sendiri ya, cawangan lain tidak, dipadam tidak', $svc->voucher($ad, (int) $v1['id']) !== null && $svc->voucher(['id' => 0, 'role' => 'admin', 'branch_id' => $b, 'active' => 1], (int) $v1['id']) === null && $svc->voucher($o, (int) $v1['id'])['branch_name'] === 'ZZ Exp A' && $svc->remove($o, (int) $v1['id']) && $svc->voucher($o, (int) $v1['id']) === null);
+    $v2 = $svc->create($ad, ['ref_no' => 'ZZ-PV2'] + $in, null); $v2id = (int) $v2['id'];
+    check('simpan PV: admin ditolak, owner auto nombor, format salah ditolak', $forb(fn () => $svc->savePv($ad, $v2id, 'PV-9')) && !$svc->savePv($o, $v2id, '<b>')['ok'] && $svc->savePv($o, $v2id, '')['pv_no'] === 'PV-' . str_pad((string) $v2id, 5, '0', STR_PAD_LEFT) && $svc->savePv($o, $v2id, 'PV-77')['ok']);
+    $pr = array_values(array_filter($svc->page($o, 'ZZ-PV2')['rows'], fn ($x) => (int) $x['id'] === $v2id))[0] ?? [];
+    check('PV tersimpan dipapar pada senarai', ($pr['pv_no'] ?? '') === 'PV-77' && str_contains(FmInventoryPages::expenses('t', [], [], ['rows' => [$pr], 'total' => 1, 'page' => 1, 'pages' => 1, 'sum_sen' => 1], [], [], '', false, true, 'list'), 'fm-exp-haspv'));
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);

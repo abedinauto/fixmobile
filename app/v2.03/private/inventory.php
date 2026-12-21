@@ -948,12 +948,24 @@ final class FmExpenses
         [$total, $sum] = array_map('intval', $c->fetch(PDO::FETCH_NUM));
         $pages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = min(max(1, $page), $pages);
-        $s = $this->db->prepare("SELECT x.id,x.kind,x.branch_id,x.exp_date,x.exp_time,x.ref_no,x.category,x.supplier,x.amount_sen,x.status,x.money_from,x.pay_mode,x.note,x.receipt,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE $where ORDER BY x.exp_date DESC,x.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $s = $this->db->prepare("SELECT x.id,x.kind,x.branch_id,x.exp_date,x.exp_time,x.ref_no,x.category,x.supplier,x.amount_sen,x.status,x.money_from,x.pay_mode,x.note,x.receipt,x.pv_no,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE $where ORDER BY x.exp_date DESC,x.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
         $s->execute($p);
         return ['rows' => $s->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum_sen' => $sum];
     }
 
     /** @return array{path:string,mime:string}|null */
+    /** Simpan nombor Payment Voucher pada rekod (owner sahaja). Kosong = auto PV-00042. */
+    public function savePv(array $u, int $id, string $pvNo): array
+    {
+        $r = $this->editable($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Rekod tidak ditemui.'];
+        $pvNo = trim($pvNo);
+        if ($pvNo === '') $pvNo = 'PV-' . str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 \/\-]{0,19}$/', $pvNo)) return ['ok' => false, 'error' => 'No. PV tidak sah (maks 20 aksara: huruf, nombor, - atau /).'];
+        $this->db->prepare('UPDATE fm_v2_expenses SET pv_no=? WHERE id=?')->execute([$pvNo, $id]);
+        return ['ok' => true, 'pv_no' => $pvNo];
+    }
+
     /** Data Payment Voucher untuk satu rekod (skop cawangan; rekod dipadam tidak dijana). */
     public function voucher(array $u, int $id): ?array
     {

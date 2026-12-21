@@ -127,3 +127,7 @@ Adds `public/leave.php` (a new public page: it is in the runner `public`, `entri
 ## V2.160 Pembelian / Perbelanjaan
 
 Rekod kewangan (bukan stok) di `inventory.php?view=expense_new`, menu Inventori > "Pembelian & Belanja" (owner semua cawangan; admin cawangan sendiri; staf tiada akses). Tiada fail public/private baharu (kelas `FmExpenses` dalam `private/inventory.php`), jadi hanya SQL dan runner berubah. New reviewed SQL `sql/testing-expenses.sql` (table `fm_v2_expenses`, import manually, safe to repeat); the runner has one new hash step and a read-only preflight (`EXPENSES DB PREFLIGHT OK`). Resit (JPG/PNG/WEBP/PDF, maks 5 MB) disimpan di luar public: runtime `uploads/expenses`, dihidang melalui `inventory.php?expense_file=ID` dengan semakan cawangan. Order: import SQL, reinstall runner, `--check`, `--apply`.
+
+## V2.174 Payment Voucher number
+
+No new runtime files. Adds `sql/testing-expenses-pv.sql` (never run by the runner): one nullable column `fm_v2_expenses.pv_no` (empty = no voucher saved yet). The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the column read-only (`EXPENSES PV DB PREFLIGHT OK`). Order: stop cron, import the SQL via phpMyAdmin, reinstall the runner by hand and confirm `grep -c testing-expenses-pv.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`, restore cron.
