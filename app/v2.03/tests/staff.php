@@ -23,6 +23,7 @@ class TestPDO extends PDO { public function __construct(){} }
 $pdo=new TestPDO();
 check(rejects(fn()=>staff_manage($pdo,$staff,['action'=>'create']),DomainException::class),'staff cannot create accounts');
 check(rejects(fn()=>staff_list($pdo,$staff),DomainException::class),'staff cannot list accounts');
+check(rejects(fn()=>staff_manage($pdo,$staff,['username'=>'kaunter.a','action'=>'rename','new_username'=>'kaunter.b']),DomainException::class),'staff cannot rename accounts');
 check(rejects(fn()=>staff_manage($pdo,$owner,['username'=>'staff.demo','action'=>'owner']),InvalidArgumentException::class),'invalid action rejected');
 check(password_verify('Admin-123456', staff_hash('Admin-123456', 'Admin-123456', 'admin')) && rejects(fn()=>staff_hash('Admin123','Admin123','admin'),InvalidArgumentException::class), 'admin password needs 12');
 check(FmStaffRequests::monthly(150000, 6) === 25000 && FmStaffRequests::monthly(100000, 3) === 33334 && FmStaffRequests::no(['kind' => 'loan', 'id' => 7]) === 'PJM-0007', 'loan monthly + numbering');

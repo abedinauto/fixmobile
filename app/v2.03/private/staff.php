@@ -59,12 +59,24 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
         $q->execute([$name,$hash,$branch]);
         return;
     }
-    if (!in_array($action, ['reset', 'branch', 'disable', 'enable', 'delete'], true)) throw new InvalidArgumentException('Tindakan tidak sah.');
+    if (!in_array($action, ['reset', 'branch', 'disable', 'enable', 'delete', 'rename'], true)) throw new InvalidArgumentException('Tindakan tidak sah.');
     $r = $pdo->prepare("SELECT role FROM fm_v2_users WHERE username = ? AND role IN ('staff','admin')");
     $r->execute([$name]);
     $role = $r->fetchColumn();
     if (!is_string($role)) throw new InvalidArgumentException('Akaun staff tidak dijumpai.');
-    if ($action === 'reset') {
+    if ($action === 'rename') {
+        // Tukar ID login: hanya akaun kaunter cawangan (profil "Kaunter <cawangan>"). Sesi lama ditamatkan.
+        $new = staff_username($input['new_username'] ?? null);
+        $c = $pdo->prepare("SELECT 1 FROM fm_v2_users u JOIN fm_v2_branches b ON b.id = u.branch_id JOIN fm_v2_staff_profiles p ON p.user_id = u.id WHERE u.username = ? AND u.role IN ('staff','admin') AND p.full_name = CONCAT('Kaunter ', b.name)");
+        $c->execute([$name]);
+        if (!$c->fetchColumn()) throw new InvalidArgumentException('Tukar ID login hanya untuk akaun kaunter cawangan.');
+        if ($new === $name) throw new InvalidArgumentException('ID login baharu sama dengan yang sedia ada.');
+        $d = $pdo->prepare('SELECT 1 FROM fm_v2_users WHERE username = ?');
+        $d->execute([$new]);
+        if ($d->fetchColumn()) throw new InvalidArgumentException('ID login sudah digunakan.');
+        $q = $pdo->prepare("UPDATE fm_v2_users SET username = ?, session_version = session_version + 1 WHERE username = ? AND role IN ('staff','admin')");
+        $q->execute([$new, $name]);
+    } elseif ($action === 'reset') {
         $hash = staff_hash($input['password'] ?? null, $input['confirm'] ?? null, $role);
         $q = $pdo->prepare("UPDATE fm_v2_users SET password_hash = ?, session_version = session_version + 1 WHERE username = ? AND role IN ('staff','admin')");
         $q->execute([$hash,$name]);
