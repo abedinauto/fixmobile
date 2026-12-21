@@ -1284,3 +1284,6 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-rp-on{background:#facc15;border-color:#facc15;color:#000}
 .fm-rp-off,.fm-rp-gap{opacity:.4;border-color:transparent;background:none}
+.fm-exp-bulkbar{display:flex;align-items:center;gap:12px;margin:0 0 8px}
+.fm-exp-bulkbtn{background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700}
+.fm-exp-unpaid input[type=checkbox]{width:16px;height:16px}
