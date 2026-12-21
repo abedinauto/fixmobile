@@ -780,10 +780,9 @@ final class FmExpenses
         return ['name' => $name, 'error' => null];
     }
 
-    /** @return array{ok:bool,errors?:array<string,string>,id?:int} */
-    public function create(array $u, array $in, ?array $file): array
+    /** Semak medan borang (sama untuk tambah dan edit). @return array{e:array<string,string>,v:array<string,mixed>} */
+    private function parse(array $u, array $in, int $selfId): array
     {
-        fm_require($u, 'expense.manage');
         $s = static fn (string $k, int $max): string => mb_substr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), 0, $max);
         $e = [];
         $kind = $s('kind', 10);
@@ -821,10 +820,18 @@ final class FmExpenses
         // Pembekal wajib dipilih daripada senarai kategori yang dipilih (kosong dibenarkan).
         if ($supplier !== '' && isset(self::SUPPLIERS[$category]) && !in_array($supplier, self::SUPPLIERS[$category], true)) $e['supplier'] = 'Pilih pembekal untuk kategori ini.';
         if ($ref !== '' && $supplier !== '' && !$e) {
-            $q = $this->db->prepare('SELECT id FROM fm_v2_expenses WHERE supplier = ? AND ref_no = ? LIMIT 1');
-            $q->execute([$supplier, $ref]);
+            $q = $this->db->prepare("SELECT id FROM fm_v2_expenses WHERE supplier = ? AND ref_no = ? AND status <> 'deleted' AND id <> ? LIMIT 1");
+            $q->execute([$supplier, $ref, $selfId]);
             if ($q->fetchColumn()) $e['ref_no'] = 'Resit / rujukan ini untuk pembekal ini sudah direkodkan.';
         }
+        return ['e' => $e, 'v' => ['kind' => $kind, 'branch' => $branch, 'date' => $date, 'time' => $time === '' ? null : $time . ':00', 'ref' => $ref, 'category' => $category, 'supplier' => $supplier, 'amount' => $amount, 'status' => $status, 'from' => $from, 'mode' => $mode, 'note' => $note]];
+    }
+
+    /** @return array{ok:bool,errors?:array<string,string>,id?:int} */
+    public function create(array $u, array $in, ?array $file): array
+    {
+        fm_require($u, 'expense.manage');
+        ['e' => $e, 'v' => $v] = $this->parse($u, $in, 0);
         $rc = ['name' => null, 'error' => null];
         if (!$e) {
             $rc = self::storeReceipt($file);
@@ -832,15 +839,94 @@ final class FmExpenses
         }
         if ($e) { if ($rc['name'] !== null) @unlink(self::dir() . '/' . $rc['name']); return ['ok' => false, 'errors' => $e]; }
         $this->db->prepare('INSERT INTO fm_v2_expenses (kind,branch_id,exp_date,exp_time,ref_no,category,supplier,amount_sen,status,money_from,pay_mode,note,receipt,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$kind, $branch, $date, $time === '' ? null : $time . ':00', $ref, $category, $supplier, $amount, $status, $from, $mode, $note, $rc['name'], (int) $u['id']]);
+            ->execute([$v['kind'], $v['branch'], $v['date'], $v['time'], $v['ref'], $v['category'], $v['supplier'], $v['amount'], $v['status'], $v['from'], $v['mode'], $v['note'], $rc['name'], (int) $u['id']]);
         return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
+    }
+
+    /** Baris yang boleh diubah oleh pengguna (owner semua cawangan; bukan yang dipadam). */
+    private function editable(array $u, int $id): ?array
+    {
+        fm_require($u, 'expense.manage');
+        if (!FmRepair::isAdmin($u)) throw new FmForbidden('expense.owner');
+        $s = $this->db->prepare("SELECT * FROM fm_v2_expenses WHERE id = ? AND status <> 'deleted'");
+        $s->execute([$id]);
+        $r = $s->fetch();
+        return $r ?: null;
+    }
+
+    /** Edit semua medan; resit baharu (jika ada) menggantikan yang lama. @return array{ok:bool,errors?:array<string,string>} */
+    public function update(array $u, int $id, array $in, ?array $file): array
+    {
+        $r = $this->editable($u, $id);
+        if ($r === null) return ['ok' => false, 'errors' => ['kind' => 'Rekod tidak ditemui.']];
+        ['e' => $e, 'v' => $v] = $this->parse($u, $in, $id);
+        $rc = ['name' => null, 'error' => null];
+        if (!$e) {
+            $rc = self::storeReceipt($file);
+            if ($rc['error'] !== null) $e['receipt'] = $rc['error'];
+        }
+        if ($e) { if ($rc['name'] !== null) @unlink(self::dir() . '/' . $rc['name']); return ['ok' => false, 'errors' => $e]; }
+        $this->db->prepare('UPDATE fm_v2_expenses SET kind=?,branch_id=?,exp_date=?,exp_time=?,ref_no=?,category=?,supplier=?,amount_sen=?,status=?,money_from=?,pay_mode=?,note=?,receipt=COALESCE(?,receipt) WHERE id=?')
+            ->execute([$v['kind'], $v['branch'], $v['date'], $v['time'], $v['ref'], $v['category'], $v['supplier'], $v['amount'], $v['status'], $v['from'], $v['mode'], $v['note'], $rc['name'], $id]);
+        if ($rc['name'] !== null && (string) $r['receipt'] !== '' && preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', (string) $r['receipt'])) @unlink(self::dir() . '/' . $r['receipt']);
+        return ['ok' => true];
+    }
+
+    /** Muat naik / ganti resit sahaja. @return array{ok:bool,error?:string} */
+    public function attachReceipt(array $u, int $id, ?array $file): array
+    {
+        $r = $this->editable($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Rekod tidak ditemui.'];
+        $rc = self::storeReceipt($file);
+        if ($rc['error'] !== null) return ['ok' => false, 'error' => $rc['error']];
+        if ($rc['name'] === null) return ['ok' => false, 'error' => 'Pilih fail resit.'];
+        $this->db->prepare('UPDATE fm_v2_expenses SET receipt = ? WHERE id = ?')->execute([$rc['name'], $id]);
+        if ((string) $r['receipt'] !== '' && preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', (string) $r['receipt'])) @unlink(self::dir() . '/' . $r['receipt']);
+        return ['ok' => true];
+    }
+
+    /** Tanda dibayar: wang dari dan cara bayaran wajib. @return array{ok:bool,error?:string} */
+    public function markPaid(array $u, int $id, string $from, string $mode): array
+    {
+        $r = $this->editable($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Rekod tidak ditemui.'];
+        if ($r['status'] === 'paid') return ['ok' => false, 'error' => 'Rekod ini sudah dibayar.'];
+        if (!in_array($from, self::MONEY_FROM, true) || !in_array($mode, self::PAY_MODES, true)) return ['ok' => false, 'error' => 'Pilih wang dari dan cara bayaran.'];
+        $this->db->prepare("UPDATE fm_v2_expenses SET status='paid', money_from=?, pay_mode=? WHERE id=? AND status='unpaid'")->execute([$from, $mode, $id]);
+        return ['ok' => true];
+    }
+
+    /** Padam lembut: status 'deleted' (tidak dipapar dan tidak dikira; rekod dan resit kekal untuk audit). */
+    public function remove(array $u, int $id): bool
+    {
+        if ($this->editable($u, $id) === null) return false;
+        $this->db->prepare("UPDATE fm_v2_expenses SET status='deleted' WHERE id=?")->execute([$id]);
+        return true;
+    }
+
+    /** Statistik hari ini dan bulan ini (Pembelian, Perbelanjaan) dalam sen; ikut cawangan pilihan owner. @return array{day:array<string,int>,month:array<string,int>} */
+    public function stats(array $u, int $branch = 0): array
+    {
+        fm_require($u, 'expense.manage');
+        $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
+        $where = "status <> 'deleted'";
+        $p = [];
+        if (!FmRepair::isAdmin($u)) { $where .= ' AND branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
+        elseif ($branch > 0) { $where .= ' AND branch_id = ?'; $p[] = $branch; }
+        $out = ['day' => ['purchase' => 0, 'expense' => 0], 'month' => ['purchase' => 0, 'expense' => 0]];
+        foreach (['day' => [$now->format('Y-m-d'), $now->format('Y-m-d')], 'month' => [$now->format('Y-m-01'), $now->format('Y-m-t')]] as $k => [$from, $to]) {
+            $q = $this->db->prepare("SELECT kind, COALESCE(SUM(amount_sen),0) FROM fm_v2_expenses WHERE $where AND exp_date BETWEEN ? AND ? GROUP BY kind");
+            $q->execute([...$p, $from, $to]);
+            foreach ($q->fetchAll(PDO::FETCH_NUM) as [$kind, $sum]) if (isset($out[$k][$kind])) $out[$k][$kind] = (int) $sum;
+        }
+        return $out;
     }
 
     /** @return array{rows:array<int,array<string,mixed>>,total:int,page:int,pages:int,sum_sen:int} */
     public function page(array $u, string $q = '', int $page = 1, array $f = []): array
     {
         fm_require($u, 'expense.manage');
-        $where = '1=1';
+        $where = "x.status <> 'deleted'";
         $p = [];
         // Penapis owner: cawangan, kategori, julat tarikh (nilai tidak sah diabaikan).
         if (FmRepair::isAdmin($u) && (int) ($f['branch'] ?? 0) > 0) { $where .= ' AND x.branch_id = ?'; $p[] = (int) $f['branch']; }
@@ -862,7 +948,7 @@ final class FmExpenses
         [$total, $sum] = array_map('intval', $c->fetch(PDO::FETCH_NUM));
         $pages = max(1, (int) ceil($total / self::PER_PAGE));
         $page = min(max(1, $page), $pages);
-        $s = $this->db->prepare("SELECT x.id,x.kind,x.exp_date,x.ref_no,x.category,x.supplier,x.amount_sen,x.status,x.note,x.receipt,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE $where ORDER BY x.exp_date DESC,x.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $s = $this->db->prepare("SELECT x.id,x.kind,x.branch_id,x.exp_date,x.exp_time,x.ref_no,x.category,x.supplier,x.amount_sen,x.status,x.money_from,x.pay_mode,x.note,x.receipt,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE $where ORDER BY x.exp_date DESC,x.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
         $s->execute($p);
         return ['rows' => $s->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum_sen' => $sum];
     }
@@ -871,7 +957,7 @@ final class FmExpenses
     public function receiptFile(array $u, int $id): ?array
     {
         fm_require($u, 'expense.manage');
-        $s = $this->db->prepare('SELECT branch_id,receipt FROM fm_v2_expenses WHERE id = ?');
+        $s = $this->db->prepare("SELECT branch_id,receipt FROM fm_v2_expenses WHERE id = ? AND status <> 'deleted'");
         $s->execute([$id]);
         $r = $s->fetch();
         if (!$r || (string) $r['receipt'] === '') return null;
