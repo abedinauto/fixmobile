@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/repair.php';
+require_once __DIR__ . '/menu-access.php';
 function fm_navigation(string $role, bool $counter = false): array {
     $allowed = role_modules($role);
     if ($counter) $allowed[] = 'Kewangan';
@@ -219,14 +220,16 @@ function fm_settings_page(array $u): string {
             $in = is_array($_POST['cap'] ?? null) ? $_POST['cap'] : [];
             foreach ($in as $k => $v) { if (!in_array((int) $k, $ids, true) || !is_string($v) || !preg_match('/^\d{0,4}$/D', trim($v))) { $err = 'Had point: nombor bulat 0 hingga 9999 (kosong = tiada had).'; break; } }
             if ($err === '') { try { foreach ($in as $k => $v) FmRepair::setTechCap($db, (int) $k, (int) trim($v)); } catch (Throwable $ex) { error_log('Fix Mobile tech cap save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } elseif ($act === 'menus' && ($u['role'] ?? '') === 'owner') {
+            try { fm_menu_save($db, $_POST); } catch (Throwable $ex) { error_log('Fix Mobile menu save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : 'branch'))), true, 303); exit; }
+        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : ($act === 'menus' ? 'menus' : 'branch')))), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
     $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
-    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.'))))  . '</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'menus' ? 'Menu disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.')))))  . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
     $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="cawangan">';
@@ -243,7 +246,7 @@ function fm_settings_page(array $u): string {
         . '<label>Alamat (pilihan)<textarea name="address" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri"></textarea></label>'
         . '<label>No. telefon (pilihan)<input name="phone" maxlength="30" inputmode="tel"></label>'
         . '<button type="submit">Tambah cawangan</button></form></section>';
-    if (($u['role'] ?? '') === 'owner') $h .= fm_tech_cap_section() . fm_point_rules_section();
+    if (($u['role'] ?? '') === 'owner') $h .= fm_tech_cap_section() . fm_point_rules_section() . fm_menu_section();
     return $h;
 }
 /** Tetapan > Had point technician: jadual seperti sistem lama (No, Technician, Cawangan, Had point, Point aktif). Juruteknik sahaja, penapis cawangan. */
@@ -302,6 +305,8 @@ function fm_point_rules_section(): string {
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
     $menu = fm_navigation($user['role'], fm_is_counter($user));
+    $mg = fm_menu_group($user); $menuOff = $mg !== null ? fm_menu_off($mg) : [];
+    if ($menuOff) $menu = array_filter($menu, static fn($item, $id) => !in_array(FM_MENU_IDS[$id] ?? '', $menuOff, true), ARRAY_FILTER_USE_BOTH);
     ?>
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
@@ -314,6 +319,7 @@ elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=pa
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses']];
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
+if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
 if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
 <details class="fm-inventory-menu"<?=$open?' open':''?>><summary class="fm-link<?=$open?' is-parent':''?>"><?=e($label)?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
 <div class="fm-inventory-subnav" role="group" aria-label="Submenu <?=e($label)?>"><?php foreach($children as [$href,$lbl,$selected]): ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($lbl)?></a><?php endforeach; ?></div></details>
