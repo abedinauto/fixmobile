@@ -282,7 +282,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
     $h .= ($tab === 'payroll' ? '<p class="muted small">Hanya owner boleh lihat tab ini. No. akaun dan No. IC disimpan secara encrypted.</p>' : '')
         . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="profile"><input type="hidden" name="tab" value="' . fe($tab) . '">'
         . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '') . '<div class="fm-form-grid">' . $fields . '</div><button type="submit" class="fm-big-btn">Simpan</button></form>';
-    if ($tab === 'employment') {
+    if ($tab === 'employment' && ($p['position'] ?? '') === 'technician') {
         $lv = FmStaffPoints::levels($GLOBALS['pdo'] ?? db())[(int) ($p['id'] ?? 0)] ?? 'lama';
         $h .= '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="techlevel"><input type="hidden" name="back" value="profile"><h3>Tahap tech</h3>'
             . '<p class="muted small">Menentukan jadual komisen harian pada kad Point staf. Kad mengesan kategori ini secara automatik.</p>'
@@ -376,7 +376,7 @@ try {
         if ($do === 'techlevel' && ($actor['role'] ?? '') === 'owner') {
             $tu = st_str($_POST, 'username', 64);
             $tp = $tu !== '' ? $svc->find($actor, strtolower($tu)) : null;
-            if ($tp !== null && isset(FmStaffPoints::LEVELS[st_str($_POST, 'level', 6)])) {
+            if ($tp !== null && ($tp['position'] ?? '') === 'technician' && isset(FmStaffPoints::LEVELS[st_str($_POST, 'level', 6)])) {
                 FmStaffPoints::setLevel($pdo, (int) $tp['id'], st_str($_POST, 'level', 6));
             }
             $_SESSION['staff_notice'] = 'Tahap tech disimpan.';
