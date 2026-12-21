@@ -40,6 +40,7 @@ try {
     check('staf ditolak', (function () use ($svc, $in, $a): bool { try { $svc->create(['id' => 1, 'role' => 'staff', 'branch_id' => $a, 'active' => 1], $in, null); return false; } catch (FmForbidden) { return true; } })());
     $pa = $svc->page($ad); $po = $svc->page($o);
     check('admin nampak cawangan sendiri sahaja', $pa['total'] === 3 && $po['total'] >= 4);
+    check('penapis cawangan/kategori/tarikh', $svc->page($o, '', 1, ['branch' => $b])['total'] === 1 && $svc->page($o, '', 1, ['category' => 'FB Ads'])['total'] >= 1 && $svc->page($o, '', 1, ['from' => '2999-01-01'])['total'] === 0 && $svc->page($o, '', 1, ['from' => date('Y-m-d'), 'to' => date('Y-m-d'), 'branch' => $a])['total'] === 3 && $svc->page($ad, '', 1, ['branch' => $b])['total'] === 3);
     check('carian rujukan', $svc->page($o, 'ZZ-3')['total'] === 1);
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);
