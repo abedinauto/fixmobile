@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
-function fm_navigation(string $role): array {
+require_once __DIR__ . '/repair.php';
+function fm_navigation(string $role, bool $counter = false): array {
     $allowed = role_modules($role);
+    if ($counter) $allowed[] = 'Kewangan';
     $all = [
         'repair'=>['Repair','Operasi'], 'pos'=>['Opay','Operasi'], 'inventory'=>['Inventori','Operasi'],
         'customers'=>['Pelanggan','Operasi'], 'warranty'=>['Waranti','Operasi'],
@@ -10,7 +12,11 @@ function fm_navigation(string $role): array {
     ];
     // Advance & pinjaman: semua peranan; bagi owner ia sub-menu di bawah Staf & HR.
     if ($role !== 'owner') unset($all['advance'][2], $all['claim'][2], $all['leave'][2], $all['complaint'][2], $all['sop'][2], $all['tnc'][2]);
-    return array_filter($all, static fn(array $item, string $id): bool => in_array($item[0], $allowed, true) || (in_array($id, ['advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'], true) && in_array($role, ['owner', 'admin', 'staff'], true)), ARRAY_FILTER_USE_BOTH);
+    if ($counter) $all['finance'] = ['Kewangan', 'Pengurusan'];
+    $saya = ['advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'];
+    // Akaun kaunter tidak perlu kumpulan menu Saya.
+    if ($counter) { $all = array_diff_key($all, array_flip($saya)); }
+    return array_filter($all, static fn(array $item, string $id): bool => in_array($item[0], $allowed, true) || (!$counter && in_array($id, ['advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'], true) && in_array($role, ['owner', 'admin', 'staff'], true)), ARRAY_FILTER_USE_BOTH);
 }
 function fm_section(mixed $key, array $allowed, string $default): ?string {
     if ($key === null) return $default;
@@ -32,7 +38,7 @@ function fm_inventory_navigation(array $user): array {
         $links['stock_history']=['inventory.php?view=stock_history','Sejarah Stok Masuk'];
     }
     // Owner: Pembelian & Belanja ada di bawah menu Kewangan; admin (tiada menu Kewangan) kekal di sini.
-    if (fm_can($user,'expense.manage') && ($user['role'] ?? '')!=='owner') $links['expenses']=['inventory.php?view=expense_new','Pembelian & Belanja'];
+    if (fm_can($user,'expense.manage') && ($user['role'] ?? '')!=='owner' && !fm_is_counter($user)) $links['expenses']=['inventory.php?view=expense_new','Pembelian & Belanja'];
     $links['transfers']=['inventory.php?view=transfers','Minta Stok'];
     $links['rosak']=['inventory.php?view=rosak','Stok Rosak'];
     if (fm_can($user,'supplier.manage')) $links['suppliers']=['inventory.php?view=supplier_new','Supplier'];
@@ -295,7 +301,7 @@ function fm_point_rules_section(): string {
     return $h;
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
-    $menu = fm_navigation($user['role']);
+    $menu = fm_navigation($user['role'], fm_is_counter($user));
     ?>
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
@@ -304,6 +310,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
 <?php
 $children=null; $label=$item[0];
 if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
+elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses']];
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses']];
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
