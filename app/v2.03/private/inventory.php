@@ -886,12 +886,14 @@ final class FmExpenses
     }
 
     /** Tanda dibayar: wang dari dan cara bayaran wajib. @return array{ok:bool,error?:string} */
-    public function markPaid(array $u, int $id, string $from, string $mode): array
+    public function markPaid(array $u, int $id, string $from = '', string $mode = ''): array
     {
         $r = $this->editable($u, $id);
         if ($r === null) return ['ok' => false, 'error' => 'Rekod tidak ditemui.'];
         if ($r['status'] === 'paid') return ['ok' => false, 'error' => 'Rekod ini sudah dibayar.'];
-        if (!in_array($from, self::MONEY_FROM, true) || !in_array($mode, self::PAY_MODES, true)) return ['ok' => false, 'error' => 'Pilih wang dari dan cara bayaran.'];
+        // Terus dibayar: Wang dari / Cara bayaran pada rekod dikekalkan; nilai baharu hanya diterima jika sah.
+        $from = in_array($from, self::MONEY_FROM, true) ? $from : (string) $r['money_from'];
+        $mode = in_array($mode, self::PAY_MODES, true) ? $mode : (string) $r['pay_mode'];
         $this->db->prepare("UPDATE fm_v2_expenses SET status='paid', money_from=?, pay_mode=? WHERE id=? AND status='unpaid'")->execute([$from, $mode, $id]);
         return ['ok' => true];
     }
@@ -1015,9 +1017,8 @@ final class FmExpenses
             $sel->execute([$id]);
             $r = $sel->fetch();
             if (!$r) { $skipped++; continue; }
-            $mf = (string) $r['money_from'] !== '' ? (string) $r['money_from'] : $from;
-            $pm = (string) $r['pay_mode'] !== '' ? (string) $r['pay_mode'] : $mode;
-            if (!in_array($mf, self::MONEY_FROM, true) || !in_array($pm, self::PAY_MODES, true)) { $skipped++; continue; }
+            $mf = (string) $r['money_from'] !== '' || !in_array($from, self::MONEY_FROM, true) ? (string) $r['money_from'] : $from;
+            $pm = (string) $r['pay_mode'] !== '' || !in_array($mode, self::PAY_MODES, true) ? (string) $r['pay_mode'] : $mode;
             $upd->execute([$mf, $pm, $id]);
             $paid += $upd->rowCount();
         }
