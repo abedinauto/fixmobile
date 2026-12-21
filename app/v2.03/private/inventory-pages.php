@@ -175,6 +175,12 @@ final class FmInventoryPages
         return $h;
     }
 
+    /** Status bayaran berwarna: Dibayar hijau, Belum bayar merah. */
+    private static function expenseStatus(string $st): string
+    {
+        return '<span class="fm-exp-st fm-exp-st-' . ($st === 'paid' ? 'paid' : 'unpaid') . '">' . fe(FmExpenses::STATUSES[$st] ?? $st) . '</span>';
+    }
+
     /** Bar penapis jadual (sama gaya bar penapis tiket): carian, cawangan, kategori, tarikh, Tapis. */
     private static function expenseFilter(array $branches, string $q, array $f): string
     {
@@ -227,14 +233,14 @@ final class FmInventoryPages
         foreach ($pg['rows'] as $r) {
             $rows .= '<tr><td><strong>' . fe(FmExpenses::no($r)) . '</strong><span class="muted small">' . fe(date('d/m/Y', strtotime((string) $r['exp_date']))) . ' · ' . fe($isOwner ? (string) $r['branch_name'] : (FmExpenses::KINDS[$r['kind']] ?? '')) . '</span></td>'
                 . '<td>' . fe((string) $r['category']) . '<span class="muted small">' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . ($r['ref_no'] !== '' ? ' · ' . fe((string) $r['ref_no']) : '') . ($r['receipt'] ? ' · <a href="inventory.php?expense_file=' . (int) $r['id'] . '" target="_blank" rel="noopener">&#128206; resit</a>' : '') . '</span></td>'
-                . '<td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong><span class="muted small">' . fe(FmExpenses::STATUSES[$r['status']] ?? '') . '</span></td></tr>';
+                . '<td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong>' . self::expenseStatus((string) $r['status']) . '</td></tr>';
         }
         if ($mode === 'list') {
             $rows = '';
             foreach ($pg['rows'] as $r) {
                 $rows .= '<tr><td><strong>' . fe(FmExpenses::no($r)) . '</strong></td><td>' . fe(date('d/m/Y', strtotime((string) $r['exp_date']))) . '</td><td>' . fe((string) $r['branch_name']) . '</td><td>' . fe(FmExpenses::KINDS[$r['kind']] ?? '') . '</td><td>' . fe((string) $r['category']) . '</td><td>' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . '</td>'
                     . '<td>' . fe($r['ref_no'] !== '' ? (string) $r['ref_no'] : '-') . ($r['receipt'] ? ' <a href="inventory.php?expense_file=' . (int) $r['id'] . '" target="_blank" rel="noopener" title="Buka resit">&#128206;</a>' : '') . '</td>'
-                    . '<td>' . fe(FmExpenses::STATUSES[$r['status']] ?? '') . '</td><td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong></td></tr>';
+                    . '<td>' . self::expenseStatus((string) $r['status']) . '</td><td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong></td></tr>';
             }
         }
         $page = (int) $pg['page']; $pages = (int) $pg['pages'];
