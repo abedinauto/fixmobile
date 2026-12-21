@@ -1218,3 +1218,4 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-repair .fm-exp textarea{min-height:48px;resize:vertical}.fm-repair .fm-exp input[type=file]{padding:4px 8px;min-height:30px}.fm-repair .fm-exp .muted.small{font-size:11px}.fm-repair .fm-exp form>button[type=submit]{padding:8px 18px;min-height:0;margin-top:2px}.fm-repair .fm-exp p{margin:4px 0}
 .fm-repair .fm-exp .fm-list th,.fm-repair .fm-exp .fm-list td{padding:6px 6px;font-size:12.5px}
 @media(max-width:900px){.fm-repair .fm-exp{grid-template-columns:1fr}}
+.fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:560px){.fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:1fr 1fr}}
