@@ -59,5 +59,13 @@ try {
     check('simpan PV: admin ditolak, owner auto nombor, format salah ditolak', $forb(fn () => $svc->savePv($ad, $v2id, 'PV-9')) && !$svc->savePv($o, $v2id, '<b>')['ok'] && $svc->savePv($o, $v2id, '')['pv_no'] === 'PV-' . str_pad((string) $v2id, 5, '0', STR_PAD_LEFT) && $svc->savePv($o, $v2id, 'PV-77')['ok']);
     $pr = array_values(array_filter($svc->page($o, 'ZZ-PV2')['rows'], fn ($x) => (int) $x['id'] === $v2id))[0] ?? [];
     check('PV tersimpan dipapar pada senarai', ($pr['pv_no'] ?? '') === 'PV-77' && str_contains(FmInventoryPages::expenses('t', [], [], ['rows' => [$pr], 'total' => 1, 'page' => 1, 'pages' => 1, 'sum_sen' => 1], [], [], '', false, true, 'list'), 'fm-exp-haspv'));
+    // V2.175 belum bayar sebulan
+    $m0 = date('Y-m');
+    for ($k = 0; $k < 12; $k++) $svc->create($ad, ['ref_no' => 'ZZ-UP' . $k, 'status' => 'unpaid'] + $in, null);
+    $up = $svc->unpaidPage($o, $m0, 1, $a); $up2 = $svc->unpaidPage($o, $m0, 2, $a);
+    check('belum bayar: 10 setiap halaman, halaman 2 ada baki, bulan tidak sah = semasa', count($up['rows']) === 10 && $up['pages'] >= 2 && count($up2['rows']) >= 2 && $svc->unpaidPage($o, 'x', 1, $a)['month'] === $m0 && $up['prev'] < $m0 && $up['next'] > $m0);
+    check('belum bayar: bulan lain kosong, admin ikut cawangan sendiri, bayar keluar dari senarai', $svc->unpaidPage($o, '2001-01', 1, $a)['total'] === 0 && $svc->unpaidPage($ad, $m0, 1, $b)['total'] === $up['total'] && $svc->markPaid($o, (int) $up['rows'][0]['id'], 'Petty cash', 'Tunai')['ok'] && $svc->unpaidPage($o, $m0, 1, $a)['total'] === $up['total'] - 1);
+    $html = FmInventoryPages::expenseUnpaid($up);
+    check('belum bayar: paparan ada anak panah bulan + pager bulat', str_contains($html, 'fm-rpager') && str_contains($html, 'Bulan seterusnya') && str_contains($html, 'fm-rp-on'));
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);

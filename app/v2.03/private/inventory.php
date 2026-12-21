@@ -954,6 +954,29 @@ final class FmExpenses
     }
 
     /** @return array{path:string,mime:string}|null */
+    public const UNPAID_PER_PAGE = 10;
+
+    /** Senarai belum bayar untuk satu bulan (YYYY-MM; tidak sah = bulan semasa), 10 setiap halaman. Skop cawangan untuk admin. */
+    public function unpaidPage(array $u, string $month, int $page, int $branch = 0): array
+    {
+        fm_require($u, 'expense.manage');
+        $tz = new DateTimeZone('Asia/Kuala_Lumpur');
+        $m = DateTimeImmutable::createFromFormat('!Y-m', $month, $tz);
+        if (!$m || $m->format('Y-m') !== $month) $m = (new DateTimeImmutable('now', $tz))->modify('first day of this month')->setTime(0, 0);
+        $from = $m->format('Y-m-d'); $to = $m->modify('last day of this month')->format('Y-m-d');
+        $where = "x.status = 'unpaid' AND x.exp_date BETWEEN ? AND ?"; $p = [$from, $to];
+        if (FmRepair::isAdmin($u)) { if ($branch > 0) { $where .= ' AND x.branch_id = ?'; $p[] = $branch; } }
+        else { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
+        $c = $this->db->prepare("SELECT COUNT(*),COALESCE(SUM(x.amount_sen),0) FROM fm_v2_expenses x WHERE $where");
+        $c->execute($p);
+        [$total, $sum] = array_map('intval', $c->fetch(PDO::FETCH_NUM));
+        $pages = max(1, (int) ceil($total / self::UNPAID_PER_PAGE));
+        $page = min(max(1, $page), $pages);
+        $s = $this->db->prepare("SELECT x.id,x.kind,x.exp_date,x.exp_time,x.ref_no,x.category,x.supplier,x.amount_sen,x.money_from,x.pay_mode,x.note,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE $where ORDER BY x.exp_date,x.exp_time,x.id LIMIT " . self::UNPAID_PER_PAGE . ' OFFSET ' . (($page - 1) * self::UNPAID_PER_PAGE));
+        $s->execute($p);
+        return ['rows' => $s->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum_sen' => $sum, 'month' => $m->format('Y-m'), 'prev' => $m->modify('-1 month')->format('Y-m'), 'next' => $m->modify('+1 month')->format('Y-m')];
+    }
+
     /** Simpan nombor Payment Voucher pada rekod (owner sahaja). Kosong = auto PV-00042. */
     public function savePv(array $u, int $id, string $pvNo): array
     {

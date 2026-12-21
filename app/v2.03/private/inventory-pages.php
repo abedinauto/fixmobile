@@ -222,6 +222,42 @@ final class FmInventoryPages
             . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="inventory.php?view=expense_new">Reset</a>' : '') . '</form>';
     }
 
+    /** V2.175 Senarai belum bayar sebulan (gaya sistem lama): anak panah tukar bulan, 10/halaman, nombor halaman bulat. */
+    public static function expenseUnpaid(array $pg): string
+    {
+        $mn = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+        $ym = explode('-', (string) $pg['month']);
+        $title = $mn[(int) $ym[1] - 1] . ' ' . $ym[0];
+        $u = static fn (string $m, int $n = 1): string => 'inventory.php?' . http_build_query(['view' => 'expense_unpaid', 'month' => $m] + ($n > 1 ? ['page' => $n] : []));
+        $rows = '';
+        $i = ((int) $pg['page'] - 1) * FmExpenses::UNPAID_PER_PAGE;
+        foreach ($pg['rows'] as $r) {
+            $i++;
+            $t = (string) ($r['exp_time'] ?? '');
+            $rows .= '<tr><td>' . $i . '</td><td>' . fe(date('d/m/Y', strtotime((string) $r['exp_date']))) . '</td><td>' . fe($t !== '' ? substr($t, 0, 5) : '-') . '</td><td>' . fe($r['ref_no'] !== '' ? (string) $r['ref_no'] : '-') . '</td><td>' . fe(FmExpenses::KINDS[$r['kind']] ?? '') . '</td><td>' . fe((string) $r['branch_name']) . '</td><td class="fm-num">' . self::m((int) $r['amount_sen']) . '</td><td>' . self::expenseStatus('unpaid') . '</td><td>' . fe((string) $r['money_from'] !== '' ? (string) $r['money_from'] : '-') . '</td><td>' . fe((string) $r['category']) . '</td><td>' . fe((string) $r['pay_mode'] !== '' ? (string) $r['pay_mode'] : '-') . '</td><td>' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . '</td><td>' . fe((string) $r['note']) . '</td></tr>';
+        }
+        $page = (int) $pg['page']; $pages = (int) $pg['pages'];
+        $nums = [];
+        foreach (range(1, $pages) as $n) if ($n <= 2 || $n > $pages - 2 || abs($n - $page) <= 1) $nums[] = $n;
+        $pager = '';
+        if ($pages > 1) {
+            $pager = '<nav class="fm-rpager" aria-label="Halaman">' . ($page > 1 ? '<a class="fm-rp" href="' . fe($u((string) $pg['month'], $page - 1)) . '" aria-label="Sebelum">&lsaquo;</a>' : '<span class="fm-rp fm-rp-off">&lsaquo;</span>');
+            $last = 0;
+            foreach ($nums as $n) {
+                if ($last && $n - $last > 1) $pager .= '<span class="fm-rp fm-rp-gap">&hellip;</span>';
+                $pager .= $n === $page ? '<span class="fm-rp fm-rp-on" aria-current="page">' . $n . '</span>' : '<a class="fm-rp" href="' . fe($u((string) $pg['month'], $n)) . '">' . $n . '</a>';
+                $last = $n;
+            }
+            $pager .= ($page < $pages ? '<a class="fm-rp" href="' . fe($u((string) $pg['month'], $page + 1)) . '" aria-label="Seterusnya">&rsaquo;</a>' : '<span class="fm-rp fm-rp-off">&rsaquo;</span>') . '</nav>';
+        }
+        $from = (int) $pg['total'] === 0 ? 0 : ($page - 1) * FmExpenses::UNPAID_PER_PAGE + 1;
+        $to = min((int) $pg['total'], $page * FmExpenses::UNPAID_PER_PAGE);
+        return '<div class="row"><h2>Belum bayar</h2><a class="fm-back" href="inventory.php?view=expense_new">&larr; Senarai rekod</a></div>'
+            . '<section class="panel fm-card fm-exp-unpaid"><div class="fm-exp-month"><a class="fm-rp" href="' . fe($u((string) $pg['prev'])) . '" aria-label="Bulan sebelum">&larr;</a><strong>Senarai Pembelian &amp; Perbelanjaan Belum Bayar &middot; ' . fe($title) . '</strong><a class="fm-rp" href="' . fe($u((string) $pg['next'])) . '" aria-label="Bulan seterusnya">&rarr;</a></div>'
+            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No</th><th>Tarikh</th><th>Masa</th><th>Rujukan</th><th>Jenis</th><th>Cawangan</th><th>Harga</th><th>Status</th><th>Wang dari</th><th>Kategori</th><th>Cara bayaran</th><th>Pembekal</th><th>Catatan</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="13">Tiada rekod belum bayar bulan ini.</td></tr>') . '</tbody></table></div>'
+            . '<div class="fm-exp-foot"><span class="muted small">Menunjukkan ' . $from . ' hingga ' . $to . ' daripada ' . (int) $pg['total'] . ' rekod &middot; ' . self::m((int) $pg['sum_sen']) . '</span></div>' . $pager . '</section>';
+    }
+
     /** V2.173 Borang Payment Voucher (kiri) + pratonton output (kanan), kemas kini langsung melalui fm.js. Tidak disimpan. */
     public static function voucherForm(array $v, array $branches, string $branch, string $csrf = '', int $fromId = 0, string $msg = '', bool $saved = false): string
     {
@@ -318,7 +354,7 @@ final class FmInventoryPages
                 return '<h4>' . fe($title) . '</h4><div class="fm-exp-stat"><div class="fm-exp-sr"><span>Pembelian</span><span>' . self::m($p) . '</span></div><div class="fm-exp-sr"><span>Perbelanjaan</span><span>' . self::m($e) . '</span></div><div class="fm-exp-sr fm-exp-stot"><span>Jumlah</span><strong>' . self::m($p + $e) . '</strong></div></div>';
             };
             $aside = '<aside class="panel fm-card fm-exp-stats"><div class="fm-section-head"><h3>Statistik jenis</h3></div>' . $st('Harian (hari ini)', $stats['day'] ?? []) . $st('Bulanan (bulan ini)', $stats['month'] ?? []) . '</aside>';
-            return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><span class="fm-exp-top"><a class="btn ghost" href="inventory.php?view=pv_new">Payment Voucher</a><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></span></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod dikemas kini.</p>' : '') . ($notice !== '' ? '<p class="error" role="alert">' . fe($notice) . '</p>' : '') . self::expenseFilter($branches, $q, $f) . '<div class="fm-exp-wrap"><div class="fm-exp fm-exp-one">' . $list . '</div>' . $aside . '</div>' . $dialogs;
+            return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><span class="fm-exp-top"><a class="btn ghost" href="inventory.php?view=expense_unpaid">Belum bayar</a><a class="btn ghost" href="inventory.php?view=pv_new">Payment Voucher</a><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></span></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod dikemas kini.</p>' : '') . ($notice !== '' ? '<p class="error" role="alert">' . fe($notice) . '</p>' : '') . self::expenseFilter($branches, $q, $f) . '<div class="fm-exp-wrap"><div class="fm-exp fm-exp-one">' . $list . '</div>' . $aside . '</div>' . $dialogs;
         }
         if ($mode === 'form') return '<div class="row"><h2>Tambah Pembelian / Perbelanjaan</h2><a class="fm-back" href="inventory.php?view=expense_new">&larr; Senarai rekod</a></div><div class="fm-exp fm-exp-one fm-exp-formonly">' . $form . '</div>';
         return '<div class="row"><h2>Pembelian / Perbelanjaan</h2></div><div class="fm-exp">' . $form . $list . '</div>';
