@@ -1275,3 +1275,12 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-exp-haspv{color:#a855f7}
 .fm-pv-btns{display:flex;gap:8px;margin-top:6px}
 .fm-list strong.fm-exp-haspv{color:#a855f7}
+/* V2.175 senarai belum bayar sebulan */
+.fm-exp-month{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 0 12px;text-align:center}
+.fm-exp-unpaid .fm-table-wrap{overflow-x:auto}.fm-exp-unpaid .fm-list{font-size:12.5px}
+.fm-exp-foot{margin-top:8px}
+.fm-rpager{display:flex;justify-content:center;align-items:center;gap:8px;margin:14px 0 4px;flex-wrap:wrap}
+.fm-rp{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 6px;border-radius:50%;border:1px solid #3a3a3f;background:#18181b;color:#e8e6e3;text-decoration:none;font-size:14px;font-weight:600}
+a.fm-rp:hover{border-color:#facc15;color:#facc15}
+.fm-rp-on{background:#facc15;border-color:#facc15;color:#000}
+.fm-rp-off,.fm-rp-gap{opacity:.4;border-color:transparent;background:none}
