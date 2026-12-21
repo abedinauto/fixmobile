@@ -7,10 +7,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' && !($isSettings && ($_SERVER['
 try { $u = current_user(db()); if (!$u) redirect('index.php'); }
 catch (Throwable $ex) { error_log('Fix Mobile testing dashboard unavailable'); fail_page(503); }
 if (($_GET['logo'] ?? '') === '1') fm_serve_logo();
-$menu = fm_navigation($u['role']);
+$menu = fm_navigation($u['role'], fm_is_counter($u));
 $active = fm_section($_GET['module'] ?? null, $menu, 'home');
 if ($active === null) fail_page(403);
 if ($active === 'settings' && $u['role'] !== 'owner') fail_page(403);
+if ($active === 'finance' && $u['role'] !== 'owner') fail_page(403);
 if ($active === 'staff') redirect('staff.php');
 if ($active === 'repair') redirect('repair.php');
 if ($active === 'inventory') redirect('inventory.php');

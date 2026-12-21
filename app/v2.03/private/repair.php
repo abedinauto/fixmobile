@@ -13,9 +13,25 @@ const FM_PERMISSIONS = [
                 'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund'],
 ];
 final class FmForbidden extends RuntimeException {}
+/** Akaun kaunter: peranan staf dengan jawatan Kaunter, atau profil bernama "Kaunter <cawangan>". Dicache setiap permintaan. */
+function fm_is_counter(array $user): bool {
+    static $cache = [];
+    if (($user['role'] ?? '') !== 'staff' || !isset($user['id'])) return false;
+    $id = (int) $user['id'];
+    if (!isset($cache[$id])) {
+        try {
+            $q = db()->prepare("SELECT 1 FROM fm_v2_staff_profiles p JOIN fm_v2_users u ON u.id = p.user_id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.id = ? AND (p.position = 'counter' OR p.full_name = CONCAT('Kaunter ', b.name))");
+            $q->execute([$id]);
+            $cache[$id] = (bool) $q->fetchColumn();
+        } catch (Throwable $ex) { $cache[$id] = false; }
+    }
+    return $cache[$id];
+}
 function fm_can(array $user, string $permission): bool {
     if ((int)($user['active'] ?? 0) !== 1) return false;
     $perms = FM_PERMISSIONS[(string)($user['role'] ?? '')] ?? [];
+    // Kaunter: boleh rekod Pembelian & Belanja cawangan sendiri (disekat ikut cawangan di inventory.php).
+    if ($permission === 'expense.manage' && fm_is_counter($user)) return true;
     return in_array('*', $perms, true) || in_array($permission, $perms, true);
 }
 function fm_require(array $user, string $permission): void {
