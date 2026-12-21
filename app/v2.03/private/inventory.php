@@ -954,6 +954,42 @@ final class FmExpenses
     }
 
     /** @return array{path:string,mime:string}|null */
+    /** Data Payment Voucher untuk satu rekod (skop cawangan; rekod dipadam tidak dijana). */
+    public function voucher(array $u, int $id): ?array
+    {
+        fm_require($u, 'expense.manage');
+        $s = $this->db->prepare("SELECT x.*,b.name AS branch_name FROM fm_v2_expenses x JOIN fm_v2_branches b ON b.id=x.branch_id WHERE x.id = ? AND x.status <> 'deleted'");
+        $s->execute([$id]);
+        $r = $s->fetch();
+        if (!$r) return null;
+        if (!FmRepair::isAdmin($u) && (int) $r['branch_id'] !== (int) ($u['branch_id'] ?? 0)) return null;
+        return $r;
+    }
+
+    /** Jumlah dalam perkataan Inggeris, contoh 9250 sen -> "Ninety Two Ringgit And Fifty Sen Only". */
+    public static function words(int $sen): string
+    {
+        $o = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+        $t = [2 => 'Twenty', 3 => 'Thirty', 4 => 'Forty', 5 => 'Fifty', 6 => 'Sixty', 7 => 'Seventy', 8 => 'Eighty', 9 => 'Ninety'];
+        $below = static function (int $n) use ($o, $t): string {
+            $h = '';
+            if ($n >= 100) { $h = $o[intdiv($n, 100)] . ' Hundred'; $n %= 100; if ($n === 0) return $h; $h .= ' '; }
+            if ($n < 20) return $h . $o[$n];
+            return $h . $t[intdiv($n, 10)] . ($n % 10 ? ' ' . $o[$n % 10] : '');
+        };
+        $conv = static function (int $n) use ($below, $o): string {
+            if ($n === 0) return $o[0];
+            $out = [];
+            foreach ([1000000000 => 'Billion', 1000000 => 'Million', 1000 => 'Thousand'] as $d => $name) {
+                if ($n >= $d) { $out[] = $below(intdiv($n, $d)) . ' ' . $name; $n %= $d; }
+            }
+            if ($n > 0) $out[] = $below($n);
+            return implode(' ', $out);
+        };
+        $rm = intdiv($sen, 100); $c = $sen % 100;
+        return trim(($rm > 0 || $c === 0 ? $conv($rm) . ' Ringgit' : '') . ($c > 0 ? ($rm > 0 ? ' And ' : '') . $conv($c) . ' Sen' : '')) . ' Only';
+    }
+
     public function receiptFile(array $u, int $id): ?array
     {
         fm_require($u, 'expense.manage');
