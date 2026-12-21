@@ -6,7 +6,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.166-rekod-tanpa-skrol"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.167-owner-jadual"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.165-kat-pembekal"></script></body></html><?php
     exit;
 }
@@ -33,7 +33,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.166-rekod-tanpa-skrol"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.167-owner-jadual"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
@@ -101,7 +101,7 @@ try {
                 $res = $exp->create($u,$input,$rc);
                 if ($res['ok']) redirect('inventory.php?view=expense_new&saved=1');
                 http_response_code(422);
-                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::isAdmin($u)),'expenses');
+                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::isAdmin($u),FmRepair::isAdmin($u)?'form':'both'),'expenses');
             case 'supplier_create':
                 $res=$sup->create($u,$input);
                 if($res['ok']) redirect('inventory.php?view=purchase_new');
@@ -252,7 +252,8 @@ try {
         $rf=['q'=>q_str($_GET,'q'),'branch'=>q_int($_GET,'branch'),'page'=>max(1,q_int($_GET,'page'))];
         inv_page($u,'Stok Rosak',FmInventoryPages::rosak($u,$p->defectPage($u,$rf),$rf,$svc->branches($u),csrf(),'',q_str($_GET,'done',1)==='1'),'rosak');
     }
-    if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page'))),[],[],$eq,q_str($_GET,'saved',1)==='1',FmRepair::isAdmin($u)),'expenses'); }
+    if ($view==='expense_add' && FmRepair::isAdmin($u)) { fm_require($u,'expense.manage'); inv_page($u,'Tambah Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),['rows'=>[],'total'=>0,'page'=>1,'pages'=>1,'sum_sen'=>0],[],[],'',false,true,'form'),'expenses'); }
+    if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::isAdmin($u); inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page'))),[],[],$eq,q_str($_GET,'saved',1)==='1',$own,$own?'list':'both'),'expenses'); }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
     if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }
     if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
