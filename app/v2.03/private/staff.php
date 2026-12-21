@@ -65,9 +65,9 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
     $role = $r->fetchColumn();
     if (!is_string($role)) throw new InvalidArgumentException('Akaun staff tidak dijumpai.');
     if ($action === 'rename') {
-        // Tukar ID login: hanya akaun kaunter cawangan (profil "Kaunter <cawangan>"). Sesi lama ditamatkan.
+        // Tukar ID login: akaun kaunter (jawatan Kaunter atau profil "Kaunter <cawangan>"). Sesi lama ditamatkan.
         $new = staff_username($input['new_username'] ?? null);
-        $c = $pdo->prepare("SELECT 1 FROM fm_v2_users u JOIN fm_v2_branches b ON b.id = u.branch_id JOIN fm_v2_staff_profiles p ON p.user_id = u.id WHERE u.username = ? AND u.role IN ('staff','admin') AND p.full_name = CONCAT('Kaunter ', b.name)");
+        $c = $pdo->prepare("SELECT 1 FROM fm_v2_users u JOIN fm_v2_staff_profiles p ON p.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.username = ? AND u.role IN ('staff','admin') AND (p.position = 'counter' OR p.full_name = CONCAT('Kaunter ', b.name))");
         $c->execute([$name]);
         if (!$c->fetchColumn()) throw new InvalidArgumentException('Tukar ID login hanya untuk akaun kaunter cawangan.');
         if ($new === $name) throw new InvalidArgumentException('ID login baharu sama dengan yang sedia ada.');
