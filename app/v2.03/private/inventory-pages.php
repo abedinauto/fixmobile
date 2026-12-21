@@ -222,6 +222,33 @@ final class FmInventoryPages
             . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="inventory.php?view=expense_new">Reset</a>' : '') . '</form>';
     }
 
+    /** V2.173 Borang Payment Voucher (kiri) + pratonton output (kanan), kemas kini langsung melalui fm.js. Tidak disimpan. */
+    public static function voucherForm(array $v, array $branches, string $branch): string
+    {
+        $g = static fn (string $k): string => is_string($v[$k] ?? null) ? $v[$k] : '';
+        $in = static fn (string $k, string $label, string $extra = ''): string => '<label>' . fe($label) . '<input name="' . $k . '" data-fm-pv-in="' . $k . '" maxlength="120" value="' . fe($v[$k] ?? '') . '"' . $extra . '></label>';
+        $acc = ''; foreach (FmExpenses::PAY_MODES as $m) $acc .= '<option value="' . fe($m) . '"' . ($g('account') === $m ? ' selected' : '') . '>' . fe($m) . '</option>';
+        $bo = ''; foreach ($branches as $b) if ((string) $b['name'] !== FmParts::STORE_NAME) $bo .= '<option value="' . fe((string) $b['name']) . '"' . ($branch === (string) $b['name'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        $form = '<section class="panel fm-card fm-pv-form"><div class="fm-section-head"><h3>Form</h3></div><form onsubmit="return false" autocomplete="off"><div class="fm-2">'
+            . $in('pv_no', 'PV No', ' placeholder="PV Number"')
+            . '<label>Date<input type="date" name="date" data-fm-pv-in="date" value="' . fe($g('date')) . '"></label>'
+            . $in('account_no', 'Account No', ' placeholder="Account No"')
+            . '<label>Account<select name="account" data-fm-pv-in="account"><option value="">Pilih</option>' . $acc . '</select></label>'
+            . $in('pay_to', 'Pay to') . $in('pay_for', 'Pay for') . $in('cheque_no', 'Cheque No', ' placeholder="Cheque No"')
+            . '<label>Amount (RM)<input name="amount" data-fm-pv-in="amount" data-fm-words inputmode="decimal" maxlength="12" value="' . fe($g('amount')) . '" placeholder="0.00"></label>'
+            . '<label>Branch<select name="branch" data-fm-pv-in="branch"><option value="">Pilih</option>' . $bo . '</select></label></div>'
+            . '<label>The sum of Ringgit Malaysia<textarea name="words" data-fm-pv-in="words" rows="2" maxlength="200">' . fe($g('words')) . '</textarea></label>'
+            . '<label>Notes<textarea name="notes" data-fm-pv-in="notes" rows="2" maxlength="300">' . fe($g('notes')) . '</textarea></label>'
+            . '<button type="button" data-fm-print hidden>Cetak</button></form></section>';
+        $d = $g('date') !== '' && ($t = strtotime($g('date'))) ? date('d/m/Y', $t) : '';
+        $row = static fn (string $k, string $label, string $val): string => '<div class="fm-pv-row"><dt>' . fe($label) . '</dt><dd data-fm-pv-out="' . $k . '">' . fe($val !== '' ? $val : '-') . '</dd></div>';
+        $amt = $g('amount') !== '' && ($sen = FmExpenses::senFrom($g('amount'))) !== null ? 'RM ' . number_format($sen / 100, 2) : 'RM 0.00';
+        $prev = '<article class="fm-rec fm-pv fm-pv-preview"><header class="fm-pv-head"><img src="dashboard.php?logo=1" alt="Fix Mobile" width="106" height="102"><dl class="fm-pv-meta"><div><dt>PV No</dt><dd data-fm-pv-out="pv_no">' . fe($g('pv_no')) . '</dd></div><div><dt>Date</dt><dd data-fm-pv-out="date">' . fe($d) . '</dd></div><div><dt>Branch</dt><dd data-fm-pv-out="branch">' . fe($branch) . '</dd></div></dl></header>'
+            . '<h2>PAYMENT VOUCHER</h2><dl class="fm-pv-body">' . $row('account_no', 'Account No', $g('account_no')) . $row('account', 'Account', $g('account')) . $row('pay_to', 'Pay to', $g('pay_to')) . $row('pay_for', 'Pay for', $g('pay_for')) . $row('cheque_no', 'Cheque No', $g('cheque_no')) . $row('amount', 'Amount', $amt) . $row('words', 'The sum of Ringgit Malaysia', $g('words')) . $row('notes', 'Notes', $g('notes')) . '</dl>'
+            . '<div class="fm-pv-sign"><div><span class="fm-pv-line"></span><b>Received by:</b><p>Name:</p><p>Date:</p></div><div><span class="fm-pv-line"></span><b>Approved by:</b><p>Name:</p><p>Date:</p></div></div></article>';
+        return '<div class="row"><h2>Payment Voucher</h2><a class="fm-back" href="inventory.php?view=expense_new">&larr; Senarai rekod</a></div><div class="fm-pv-wrap" data-fm-pv>' . $form . $prev . '</div>';
+    }
+
     /** V2.160 Pembelian / Perbelanjaan: borang di kiri, rekod terkini di kanan. */
     public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false, string $mode = 'both', array $f = [], array $stats = [], string $notice = '', string $back = 'inventory.php?view=expense_new'): string
     {
@@ -260,7 +287,7 @@ final class FmInventoryPages
                 $rows .= '<tr><td><strong>' . fe(FmExpenses::no($r)) . '</strong></td><td>' . fe(date('d/m/Y', strtotime((string) $r['exp_date']))) . '</td><td>' . fe((string) $r['branch_name']) . '</td><td>' . fe(FmExpenses::KINDS[$r['kind']] ?? '') . '</td><td>' . fe((string) $r['category']) . '</td><td>' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . '</td>'
                     . '<td>' . fe($r['ref_no'] !== '' ? (string) $r['ref_no'] : '-') . ($r['receipt'] ? ' <a href="inventory.php?expense_file=' . $id . '" target="_blank" rel="noopener" title="Buka resit">&#128206;</a>' : '') . '</td>'
                     . '<td>' . self::expenseStatus((string) $r['status']) . '</td><td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong></td>'
-                    . '<td><div class="fm-acts fm-exp-acts"><a class="fm-act fm-exp-pv" href="inventory.php?expense_pv=' . $id . '" target="_blank" rel="noopener" title="Jana Payment Voucher" aria-label="Jana Payment Voucher">PV</a><button type="button" class="fm-act fm-exp-up" data-fm-open="ex-up-' . $id . '" title="Muat naik resit" aria-label="Muat naik resit">&#8679;</button>'
+                    . '<td><div class="fm-acts fm-exp-acts"><a class="fm-act fm-exp-pv" href="inventory.php?view=pv_new&amp;from=' . $id . '" title="Jana Payment Voucher" aria-label="Jana Payment Voucher">PV</a><button type="button" class="fm-act fm-exp-up" data-fm-open="ex-up-' . $id . '" title="Muat naik resit" aria-label="Muat naik resit">&#8679;</button>'
                     . ($r['status'] === 'unpaid' ? '<button type="button" class="fm-act fm-act-pay" data-fm-open="ex-pay-' . $id . '" title="Tandakan dibayar" aria-label="Tandakan dibayar">RM</button>' : '')
                     . '<button type="button" class="fm-act fm-act-edit" data-fm-open="ex-ed-' . $id . '" title="Edit" aria-label="Edit">&#9998;</button>'
                     . '<button type="button" class="fm-act fm-act-del" data-fm-open="ex-del-' . $id . '" title="Padam" aria-label="Padam">&#10005;</button></div></td></tr>';
@@ -288,7 +315,7 @@ final class FmInventoryPages
                 return '<h4>' . fe($title) . '</h4><div class="fm-exp-stat"><div class="fm-exp-sr"><span>Pembelian</span><span>' . self::m($p) . '</span></div><div class="fm-exp-sr"><span>Perbelanjaan</span><span>' . self::m($e) . '</span></div><div class="fm-exp-sr fm-exp-stot"><span>Jumlah</span><strong>' . self::m($p + $e) . '</strong></div></div>';
             };
             $aside = '<aside class="panel fm-card fm-exp-stats"><div class="fm-section-head"><h3>Statistik jenis</h3></div>' . $st('Harian (hari ini)', $stats['day'] ?? []) . $st('Bulanan (bulan ini)', $stats['month'] ?? []) . '</aside>';
-            return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod dikemas kini.</p>' : '') . ($notice !== '' ? '<p class="error" role="alert">' . fe($notice) . '</p>' : '') . self::expenseFilter($branches, $q, $f) . '<div class="fm-exp-wrap"><div class="fm-exp fm-exp-one">' . $list . '</div>' . $aside . '</div>' . $dialogs;
+            return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><span class="fm-exp-top"><a class="btn ghost" href="inventory.php?view=pv_new">Payment Voucher</a><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></span></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod dikemas kini.</p>' : '') . ($notice !== '' ? '<p class="error" role="alert">' . fe($notice) . '</p>' : '') . self::expenseFilter($branches, $q, $f) . '<div class="fm-exp-wrap"><div class="fm-exp fm-exp-one">' . $list . '</div>' . $aside . '</div>' . $dialogs;
         }
         if ($mode === 'form') return '<div class="row"><h2>Tambah Pembelian / Perbelanjaan</h2><a class="fm-back" href="inventory.php?view=expense_new">&larr; Senarai rekod</a></div><div class="fm-exp fm-exp-one fm-exp-formonly">' . $form . '</div>';
         return '<div class="row"><h2>Pembelian / Perbelanjaan</h2></div><div class="fm-exp">' . $form . $list . '</div>';
