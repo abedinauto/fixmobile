@@ -177,7 +177,7 @@ final class FmInventoryPages
             foreach ($list as $val => $label) { $val = (string) $val; $h .= '<option value="' . fe($val) . '"' . ($val === $cur ? ' selected' : '') . '>' . fe((string) $label) . '</option>'; }
             return $h;
         };
-        $bl = []; foreach ($branches as $b) $bl[(string) $b['id']] = (string) $b['name'];
+        $bl = []; foreach ($branches as $b) if ((string) $b['name'] !== FmParts::STORE_NAME) $bl[(string) $b['id']] = (string) $b['name']; // Stor Utama bukan cawangan jualan/belanja
         $lst = static fn (array $a): array => array_combine($a, $a);
         $cur = fn (string $k, string $d = ''): string => is_string($old[$k] ?? null) && $old[$k] !== '' ? $old[$k] : $d;
         $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
