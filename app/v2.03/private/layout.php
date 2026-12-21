@@ -231,8 +231,8 @@ function fm_settings_page(array $u): string {
     $tabs = ['cawangan' => 'Syarikat & Cawangan'] + ($isOwner ? ['staf' => 'Staf, Point & Komisen', 'menu' => 'Menu & Akses'] : []);
     $tab = (string) ($_GET['tab'] ?? 'cawangan'); if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') { $pa = (string) ($_POST['act'] ?? ''); $tab = $pa === 'techcap' || str_starts_with($pa, 'point') ? 'staf' : ($pa === 'menus' ? 'menu' : 'cawangan'); }
     if (!isset($tabs[$tab])) $tab = 'cawangan';
-    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><nav class="fm-tabs fm-subtabs fm-set-tabs" aria-label="Kategori tetapan">';
-    foreach ($tabs as $k => $lbl) $h .= '<a class="ghost' . ($k === $tab ? ' is-on' : '') . '" href="dashboard.php?module=settings&amp;tab=' . $k . '&amp;cawangan=' . $sel . '"' . ($k === $tab ? ' aria-current="page"' : '') . '>' . e($lbl) . '</a>';
+    $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><nav class="fm-rtabs fm-set-tabs" aria-label="Kategori tetapan">';
+    foreach ($tabs as $k => $lbl) $h .= '<a class="' . ($k === $tab ? ' is-on' : '') . '" href="dashboard.php?module=settings&amp;tab=' . $k . '&amp;cawangan=' . $sel . '"' . ($k === $tab ? ' aria-current="page"' : '') . '>' . e($lbl) . '</a>';
     $h .= '</nav>';
     if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'menus' ? 'Menu disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.')))))  . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';

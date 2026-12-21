@@ -1219,4 +1219,3 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-repair .fm-exp .fm-list th,.fm-repair .fm-exp .fm-list td{padding:6px 6px;font-size:12.5px}
 @media(max-width:900px){.fm-repair .fm-exp{grid-template-columns:1fr}}
 .fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:560px){.fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:1fr 1fr}}
-.fm-set-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.fm-set-tabs a{padding:8px 14px;border-radius:999px;font-weight:700;text-decoration:none;border:1px solid var(--line,#333)}.fm-set-tabs a.is-on{background:#ffd21a;color:#000;border-color:#ffd21a}
