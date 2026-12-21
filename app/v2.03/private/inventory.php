@@ -998,6 +998,32 @@ final class FmExpenses
         return ['rows' => $s->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum_sen' => $sum, 'month' => $m->format('Y-m'), 'prev' => $m->modify('-1 month')->format('Y-m'), 'next' => $m->modify('+1 month')->format('Y-m')];
     }
 
+    /**
+     * Tandakan banyak rekod belum bayar sebagai dibayar (owner). Guna Wang dari / Cara bayaran pada rekod; jika kosong guna nilai dialog.
+     * @param list<int> $ids
+     * @return array{paid:int,skipped:int}
+     */
+    public function markPaidMany(array $u, array $ids, string $from = '', string $mode = ''): array
+    {
+        fm_require($u, 'expense.manage');
+        if (!FmRepair::isAdmin($u)) throw new FmForbidden('expense.owner');
+        $paid = $skipped = 0;
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $i): bool => $i > 0))), 0, 200);
+        $sel = $this->db->prepare("SELECT money_from,pay_mode FROM fm_v2_expenses WHERE id = ? AND status = 'unpaid'");
+        $upd = $this->db->prepare("UPDATE fm_v2_expenses SET status='paid',money_from=?,pay_mode=? WHERE id=? AND status='unpaid'");
+        foreach ($ids as $id) {
+            $sel->execute([$id]);
+            $r = $sel->fetch();
+            if (!$r) { $skipped++; continue; }
+            $mf = (string) $r['money_from'] !== '' ? (string) $r['money_from'] : $from;
+            $pm = (string) $r['pay_mode'] !== '' ? (string) $r['pay_mode'] : $mode;
+            if (!in_array($mf, self::MONEY_FROM, true) || !in_array($pm, self::PAY_MODES, true)) { $skipped++; continue; }
+            $upd->execute([$mf, $pm, $id]);
+            $paid += $upd->rowCount();
+        }
+        return ['paid' => $paid, 'skipped' => $skipped];
+    }
+
     /** Simpan nombor Payment Voucher pada rekod (owner sahaja). Kosong = auto PV-00042. */
     public function savePv(array $u, int $id, string $pvNo): array
     {

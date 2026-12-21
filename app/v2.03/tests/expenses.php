@@ -71,5 +71,13 @@ try {
     $pp = $svc->pvPage($o, '', 1);
     check('senarai PV: bulan semasa memuat PV disimpan, bulan lain kosong, 10/halaman, admin skop cawangan', $pp['total'] >= 1 && $svc->pvPage($o, '', 1, '2001-01')['total'] === 0 && $pp['next'] > $pp['month'] && count($pp['rows']) <= 10 && $svc->pvPage(['id' => 0, 'role' => 'admin', 'branch_id' => $b, 'active' => 1], '', 1)['total'] === 0);
     check('paparan senarai PV', str_contains(FmInventoryPages::pvList($pp, ''), 'Bulan seterusnya') && str_contains(FmInventoryPages::pvList($pp, ''), 'PV-77'));
+    // V2.177 tandakan banyak dibayar
+    $bm = []; foreach ([['ZZ-BM1', 'Petty cash', 'Tunai'], ['ZZ-BM2', '', ''], ['ZZ-BM3', 'Akaun bank', 'Kad']] as [$rf, $mf, $pm]) { $x = $svc->create($ad, ['ref_no' => $rf, 'status' => 'unpaid', 'money_from' => $mf, 'pay_mode' => $pm] + $in, null); $bm[] = (int) $x['id']; }
+    $r0 = $svc->markPaidMany($o, $bm, '', '');
+    check('bayar banyak: rekod tanpa wang dari/cara dilangkau', $r0 === ['paid' => 2, 'skipped' => 1] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $bm[1])->fetchColumn() === 'unpaid');
+    $r1 = $svc->markPaidMany($o, [$bm[1], $bm[0], 0, -3], 'Wang staf', 'Tunai');
+    check('bayar banyak: guna nilai dialog untuk yang kosong, yang sudah dibayar dilangkau', $r1 === ['paid' => 1, 'skipped' => 1] && $db->query('SELECT money_from FROM fm_v2_expenses WHERE id=' . $bm[1])->fetchColumn() === 'Wang staf');
+    check('bayar banyak: admin ditolak, nilai tidak sah dilangkau', $forb(fn () => $svc->markPaidMany($ad, $bm)) && ($x2 = $svc->create($ad, ['ref_no' => 'ZZ-BM4', 'status' => 'unpaid'] + $in, null)) && $svc->markPaidMany($o, [(int) $x2['id']], 'Hack', 'Hack')['paid'] === 0);
+    check('bayar banyak: paparan ada kotak semak + butang', str_contains(FmInventoryPages::expenseUnpaid($svc->unpaidPage($o, date('Y-m'), 1, $a), 't', true), 'data-fm-all="ids[]"') && !str_contains(FmInventoryPages::expenseUnpaid($svc->unpaidPage($o, date('Y-m'), 1, $a)), 'data-fm-all'));
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);
