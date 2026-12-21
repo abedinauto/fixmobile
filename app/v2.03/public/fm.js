@@ -863,3 +863,28 @@
   e.addEventListener('change', upd);
   upd();
 })();
+
+// V2.165 Pembelian / Perbelanjaan: Pembekal hanya papar senarai untuk kategori yang dipilih.
+(function () {
+  var cat = document.querySelector('select[data-fm-cat]');
+  var sup = document.querySelector('select[data-fm-sup]');
+  if (!cat || !sup) return;
+  var all = Array.prototype.slice.call(sup.options).filter(function (o) { return o.value !== ''; }).map(function (o) { return { v: o.value, c: o.getAttribute('data-cat') }; });
+  function build() {
+    var keep = sup.value, c = cat.value, ok = false;
+    while (sup.options.length) sup.remove(0);
+    var first = document.createElement('option');
+    first.value = ''; first.textContent = c === '' ? 'Pilih kategori dahulu' : 'Pilih pembekal';
+    sup.appendChild(first);
+    all.forEach(function (x) {
+      if (x.c !== c) return;
+      var o = document.createElement('option');
+      o.value = x.v; o.setAttribute('data-cat', x.c); o.textContent = x.v;
+      if (x.v === keep) { o.selected = true; ok = true; }
+      sup.appendChild(o);
+    });
+    if (!ok) sup.value = '';
+  }
+  cat.addEventListener('change', build);
+  build();
+})();

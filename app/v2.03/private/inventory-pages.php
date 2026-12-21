@@ -167,6 +167,14 @@ final class FmInventoryPages
         return '<div class="fm-item-grid"><label>Nama supplier<input name="name" maxlength="80" required value="'.$v['name'].'"></label><label>Nama contact person<input name="contact_name" maxlength="80" value="'.$v['contact_name'].'"></label><label>No. telefon / WhatsApp<input name="phone" type="tel" maxlength="40" value="'.$v['phone'].'"></label><label>Emel<input name="email" type="email" maxlength="120" value="'.$v['email'].'"></label><label class="fm-span4">Alamat<textarea name="address" maxlength="255">'.$v['address'].'</textarea></label></div>';
     }
 
+    /** Pilihan pembekal untuk kategori semasa; fm.js menapis semula bila kategori ditukar (data-cat pada setiap option). */
+    private static function expenseSuppliers(string $cat, string $cur): string
+    {
+        $h = '<option value="">' . ($cat === '' ? 'Pilih kategori dahulu' : 'Pilih pembekal') . '</option>';
+        foreach (FmExpenses::SUPPLIERS as $c => $list) foreach ($list as $n) $h .= '<option value="' . fe($n) . '" data-cat="' . fe($c) . '"' . ($c === $cat ? '' : ' hidden') . ($c === $cat && $n === $cur ? ' selected' : '') . '>' . fe($n) . '</option>';
+        return $h;
+    }
+
     /** V2.160 Pembelian / Perbelanjaan: borang di kiri, rekod terkini di kanan. */
     public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false): string
     {
@@ -189,8 +197,8 @@ final class FmInventoryPages
             . '<label>Cawangan<select name="branch_id" required>' . $opts($bl, $cur('branch_id', count($bl) === 1 ? (string) array_key_first($bl) : ''), count($bl) === 1 ? '' : 'Pilih cawangan') . '</select>' . $err('branch_id') . '</label>'
             . '<label>Tarikh<input type="date" name="exp_date" value="' . fe($cur('exp_date', $now->format('Y-m-d'))) . '" required>' . $err('exp_date') . '</label>'
             . '<label>Masa<input type="time" name="exp_time" value="' . fe($cur('exp_time', $now->format('H:i'))) . '">' . $err('exp_time') . '</label>'
-            . '<label>Pembekal<select name="supplier">' . $opts($lst(array_map('strval', $suppliers)), $cur('supplier'), 'Pilih pembekal') . '</select>' . $err('supplier') . '</label>'
-            . '<label>Kategori<select name="category" required>' . $opts($lst(FmExpenses::CATEGORIES), $cur('category'), 'Pilih kategori') . '</select>' . $err('category') . '</label>'
+            . '<label>Kategori<select name="category" required data-fm-cat>' . $opts($lst(array_keys(FmExpenses::SUPPLIERS)), $cur('category'), 'Pilih kategori') . '</select>' . $err('category') . '</label>'
+            . '<label>Pembekal<select name="supplier" data-fm-sup>' . self::expenseSuppliers($cur('category'), $cur('supplier')) . '</select>' . $err('supplier') . '</label>'
             . '<label>No. resit / rujukan / invois<input name="ref_no" maxlength="60" value="' . $v('ref_no') . '" placeholder="Contoh: INV-0012">' . $err('ref_no') . '</label>'
             . '<label>Harga (RM)<input name="amount" inputmode="decimal" maxlength="12" value="' . $v('amount') . '" placeholder="0.00" required>' . $err('amount') . '</label>'
             . '<label>Status<select name="status" required>' . $opts(FmExpenses::STATUSES, $cur('status', 'unpaid')) . '</select>' . $err('status') . '</label>'

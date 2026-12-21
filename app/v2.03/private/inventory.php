@@ -713,7 +713,27 @@ final class FmExpenses
 {
     public const KINDS = ['purchase' => 'Pembelian', 'expense' => 'Perbelanjaan'];
     public const STATUSES = ['unpaid' => 'Belum bayar', 'paid' => 'Dibayar'];
-    public const CATEGORIES = ['Alat ganti', 'Stok jualan', 'Sewa', 'Bil utiliti', 'Gaji & elaun', 'Pengangkutan', 'Makanan & minuman', 'Peralatan kedai', 'Pemasaran', 'Penyelenggaraan', 'Lain-lain'];
+    /** Pembekal ikut kategori: senarai sistem lama (dropdown Supplier). Pembekal hanya sah untuk kategorinya. */
+    public const SUPPLIERS = [
+        'Spare part' => ['ALPHA BILLENIUM', 'B&K', 'BANONO', 'BG PHONE', 'CME', 'CITY SHOP', 'EAST COMPUTECH', 'GEEKFIX', 'GOLDEN PHONE', 'GM', 'G PROTECH', 'IFIX', 'ISPARE', 'JOHN MOBILE', 'LML', 'MARS MOBILE', 'MDEX', 'MTC', 'MOBILE GADGET', 'MOBILE ONE STOP', 'ONE MOBILE', 'ORANGE', 'OTHER', 'PHONE TECH', 'PSPT', 'R&J', 'RAINBOW', 'RAZA MAXS', 'SAM CENTRE', 'SHOP', 'SHOPEE', 'SL MOBILE', 'SPS', 'SOS MOBILE SERVICES', 'VIVO CENTRE', 'YKL1HOUR'],
+        'FB Ads' => ['FBADS'],
+        'Google Ads' => ['GOOGLEADS'],
+        'SIM Card' => ['SIM-CARD'],
+        'E-Reload' => ['ANYPAY', 'P2U', 'E-RELOAD', 'CELCOM PULSE'],
+        'Aksesori' => ['B&K', 'BANONO', 'BG PHONE', 'CME', 'CITY SHOP', 'EAST COMPUTECH', 'GOLDEN PHONE', 'HARVES', 'IFIX', 'KINE METALS ENTERPRISE', 'LML', 'MARS MOBILE', 'MDEX', 'MOBILE GADGET', 'MTC', 'OTHER', 'ORANGE', 'PHONE TECH', 'PSPT', 'R&J', 'RAINBOW', 'SHOP', 'SHOPEE', 'SUNTECH', 'SL MOBILE', 'SMART EXCESS', 'SPS'],
+        'Utiliti' => ['AIR KELANTAN', 'CELCOM', 'COWAY', 'DIGI', 'INDAH WATER', 'LEMBAGA AIR IPOH', 'MAXIS', 'RENTAL PHOTOSTAT', 'SYABAS', 'TELEKOM', 'TNB', 'UMOBILE', 'YODOO'],
+        'Pinjaman' => ['MAYBANK', 'PUNB'],
+        'Cukai' => ['PCB (LHDN)', 'JA (LHDN)'],
+        'Parking' => ['PARKING'],
+        'Petrol' => ['PETROL'],
+        'Yuran profesional' => ['JTB', 'OTHER FEE'],
+        'Telefon' => ['ERA INTERNATIONAL', 'CITY SHOP', 'INFINIX', 'OTHER', 'OXIMATE'],
+        'TV' => ['ERA INTERNATIONAL', 'CITY SHOP', 'RAINBOW'],
+        'Software' => ['SOFTWARE'],
+        'Sub IC' => ['ALPHA BILLENIUM', 'CJ MOBILE', 'IDHAM SOLUTION', 'IDTECH & SUPPLY', 'JOHN MOBILE', 'ONE MOBILE', 'OTHER', 'YKL1HOUR'],
+        'Sub service' => ['JOHN MOBILE', 'MTC', 'OTHER', 'SPC', 'YL MOBILE'],
+        'Lain-lain' => ['Lesen', 'Maintenance of Aircond', 'Maintenance of Motor Vehicle', 'Medical Expenses', 'Office Supplies / Maintenance', 'OTHER', 'Printing & Stationeries', 'Renew Domain', 'SHOPEE', 'Staff Advance', 'Staff Welfare', 'Tiktok', 'Transport'],
+    ];
     public const MONEY_FROM = ['Tunai kaunter', 'Akaun bank', 'Petty cash', 'Wang staf'];
     public const PAY_MODES = ['Tunai', 'Online Transfer', 'Kad', 'Cek'];
     public const RECEIPT_MAX = 5242880;
@@ -782,7 +802,7 @@ final class FmExpenses
         $time = $s('exp_time', 5);
         if ($time !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) $e['exp_time'] = 'Masa tidak sah.';
         $category = $s('category', 40);
-        if (!in_array($category, self::CATEGORIES, true)) $e['category'] = 'Pilih kategori.';
+        if (!isset(self::SUPPLIERS[$category])) $e['category'] = 'Pilih kategori.';
         $amount = self::senFrom($s('amount', 12));
         if ($amount === null) $e['amount'] = 'Masukkan harga (RM) yang sah.';
         $status = $s('status', 10);
@@ -798,13 +818,8 @@ final class FmExpenses
         $ref = $s('ref_no', 60);
         $supplier = $s('supplier', 80);
         $note = $s('note', 500);
-        if ($supplier !== '') {
-            $q = $this->db->prepare('SELECT name FROM fm_v2_suppliers WHERE name = ? LIMIT 1');
-            $q->execute([$supplier]);
-            $found = $q->fetchColumn();
-            if ($found === false) $e['supplier'] = 'Pilih pembekal daripada senarai.';
-            else $supplier = (string) $found;
-        }
+        // Pembekal wajib dipilih daripada senarai kategori yang dipilih (kosong dibenarkan).
+        if ($supplier !== '' && isset(self::SUPPLIERS[$category]) && !in_array($supplier, self::SUPPLIERS[$category], true)) $e['supplier'] = 'Pilih pembekal untuk kategori ini.';
         if ($ref !== '' && $supplier !== '' && !$e) {
             $q = $this->db->prepare('SELECT id FROM fm_v2_expenses WHERE supplier = ? AND ref_no = ? LIMIT 1');
             $q->execute([$supplier, $ref]);
