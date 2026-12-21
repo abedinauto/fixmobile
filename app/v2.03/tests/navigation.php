@@ -26,7 +26,7 @@ $owner=['username'=>'owner','role'=>'owner','active'=>1];
 $staff=['username'=>'staff','role'=>'staff','active'=>1,'branch_id'=>2];
 $admin=['username'=>'admin','role'=>'admin','active'=>1,'branch_id'=>2];
 verify(array_keys(fm_inventory_navigation($owner))===['stock','purchases','stock_history','transfers','rosak','suppliers'],'owner inventory submenu order with matrix hidden');
-verify(array_keys(fm_inventory_navigation($staff))===['stock','purchases','stock_history','transfers','rosak'] && array_keys(fm_inventory_navigation($admin))===['stock','purchases','stock_history','expenses','transfers','rosak'],'staff has no expenses; admin has expenses; no owner matrix');
+verify(array_keys(fm_inventory_navigation($staff))===['stock','purchases','stock_history','transfers','rosak'] && array_keys(fm_inventory_navigation($admin))===['stock','purchases','stock_history','expenses','expense_unpaid','pv','transfers','rosak'],'staff has no expenses; admin has expenses; no owner matrix');
 verify(fm_inventory_navigation(array_replace($staff,['active'=>0]))===[] && fm_inventory_navigation(['role'=>'unknown','active'=>1])===[],'inactive and unknown inventory submenu denied');
 foreach([$owner,$staff,$admin] as $actor){
     ob_start();fm_shell_start($actor,'inventory','Inventori / Tambah Stok','purchases');fm_shell_end();$out=ob_get_clean();
@@ -39,6 +39,8 @@ ob_start();fm_shell_start($owner,'repair_paid','Repair');fm_shell_end();$out=ob_
 verify(str_contains($out,'<summary class="fm-link is-parent">Repair') && str_contains($out,'href="repair.php?view=paid" class="fm-link fm-sub is-active"') && substr_count($out,'<details class="fm-inventory-menu"')===4,'Repair collapsible submenu');
 ob_start();fm_shell_start($owner,'inventory','Pembelian & Belanja','expenses');fm_shell_end();$out=ob_get_clean();
 verify(str_contains($out,'<summary class="fm-link is-parent">Kewangan') && str_contains($out,'href="inventory.php?view=expense_new" class="fm-link fm-sub is-active"') && substr_count($out,'inventory.php?view=expense_new')===1,'Pembelian & Belanja under Kewangan for owner');
+ob_start();fm_shell_start($owner,'inventory','Payment Voucher','pv');fm_shell_end();$out=ob_get_clean();
+verify(str_contains($out,'href="inventory.php?view=expense_unpaid"') && str_contains($out,'href="inventory.php?view=pv_list" class="fm-link fm-sub is-active"'),'Belum bayar + Payment Voucher under Kewangan for owner');
 ob_start();fm_shell_start($staff,'home','Dashboard');fm_shell_end();$out=ob_get_clean();
 verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" class="fm-link"'),'closed on other pages; staff Advance standalone');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),'class="fm-rtabs" aria-label="Inventori"'),'old inventory horizontal tabs removed');

@@ -6,8 +6,8 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.175-belum-bayar"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.175-belum-bayar"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.176.1-menu-kewangan"></head><body>
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.176.1-menu-kewangan"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -33,11 +33,11 @@ function inv_voucher(array $u, FmExpenses $x, int $id): never {
     $sen = (int) $r['amount_sen'];
     $row = static fn (string $k, string $v): string => '<div class="fm-pv-row"><dt>' . e($k) . '</dt><dd>' . ($v !== '' ? e($v) : '-') . '</dd></div>';
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment Voucher PV-<?=str_pad((string) $id, 5, '0', STR_PAD_LEFT)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.175-belum-bayar"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment Voucher PV-<?=str_pad((string) $id, 5, '0', STR_PAD_LEFT)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.176.1-menu-kewangan"></head><body class="fm-rec-body">
     <div class="fm-rec-bar"><a href="inventory.php?view=expense_new">&larr; Senarai rekod</a><button type="button" data-fm-print hidden>Cetak</button></div>
     <article class="fm-rec fm-pv"><header class="fm-pv-head"><img src="dashboard.php?logo=1" alt="Fix Mobile" width="106" height="102"><dl class="fm-pv-meta"><div><dt>PV No</dt><dd>PV-<?=e(str_pad((string) $id, 5, '0', STR_PAD_LEFT))?></dd></div><div><dt>Date</dt><dd><?=e(date('d/m/Y', strtotime((string) $r['exp_date'])))?></dd></div><div><dt>Branch</dt><dd><?=e((string) $r['branch_name'])?></dd></div></dl></header>
     <h2>PAYMENT VOUCHER</h2><dl class="fm-pv-body"><?=$row('Account No', '')?><?=$row('Account', (string) $r['pay_mode'])?><?=$row('Pay to', (string) $r['supplier'])?><?=$row('Pay for', trim((string) $r['ref_no'] . ' ' . (string) $r['category']))?><?=$row('Cheque No', '')?><?=$row('Amount', 'RM ' . number_format($sen / 100, 2))?><?=$row('The sum of Ringgit Malaysia', FmExpenses::words($sen))?><?=$row('Notes', (string) $r['note'])?></dl>
-    <div class="fm-pv-sign"><div><span class="fm-pv-line"></span><b>Received by:</b><p>Name:</p><p>Date:</p></div><div><span class="fm-pv-line"></span><b>Approved by:</b><p>Name:</p><p>Date:</p></div></div></article><script src="fm.js?v=2.175-belum-bayar"></script></body></html><?php
+    <div class="fm-pv-sign"><div><span class="fm-pv-line"></span><b>Received by:</b><p>Name:</p><p>Date:</p></div><div><span class="fm-pv-line"></span><b>Approved by:</b><p>Name:</p><p>Date:</p></div></div></article><script src="fm.js?v=2.176.1-menu-kewangan"></script></body></html><?php
     exit;
 }
 
@@ -47,13 +47,13 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.175-belum-bayar"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.176.1-menu-kewangan"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
     <p class="muted small">Harga jualan sentiasa dipaparkan.</p><button type="submit">Kemas kini preview</button></form>
     <button type="button" data-fm-print hidden>Cetak</button><p>Label 50 × 25 mm. Skala 100%, margin tiada, matikan header/footer. Tekan Ctrl+P jika perlu.</p></div>
-    <div class="fm-item-sticker-sheet"><?php for ($i=0; $i<$copies; $i++) echo $label; ?></div><script src="fm.js?v=2.175-belum-bayar"></script></body></html><?php
+    <div class="fm-item-sticker-sheet"><?php for ($i=0; $i<$copies; $i++) echo $label; ?></div><script src="fm.js?v=2.176.1-menu-kewangan"></script></body></html><?php
     exit;
 }
 
@@ -121,7 +121,7 @@ try {
                 $r = $exp->savePv($u,$id,$input['pv_no'] ?? '');
                 if ($r['ok']) redirect('inventory.php?view=pv_new&from=' . $id . '&saved=1');
                 http_response_code(422);
-                inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm(['date'=>$input['date'] ?? date('Y-m-d'),'pv_no'=>$input['pv_no'] ?? '','account_no'=>$input['account_no'] ?? '','account'=>$input['account'] ?? '','pay_to'=>$input['pay_to'] ?? '','pay_for'=>$input['pay_for'] ?? '','cheque_no'=>$input['cheque_no'] ?? '','amount'=>$input['amount'] ?? '','words'=>$input['words'] ?? '','notes'=>$input['notes'] ?? ''],$svc->branches($u),$input['branch'] ?? '',csrf(),$id,$r['error']),'expenses');
+                inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm(['date'=>$input['date'] ?? date('Y-m-d'),'pv_no'=>$input['pv_no'] ?? '','account_no'=>$input['account_no'] ?? '','account'=>$input['account'] ?? '','pay_to'=>$input['pay_to'] ?? '','pay_for'=>$input['pay_for'] ?? '','cheque_no'=>$input['cheque_no'] ?? '','amount'=>$input['amount'] ?? '','words'=>$input['words'] ?? '','notes'=>$input['notes'] ?? ''],$svc->branches($u),$input['branch'] ?? '',csrf(),$id,$r['error']),'pv');
             case 'expense_receipt': case 'expense_pay': case 'expense_edit': case 'expense_delete':
                 fm_require($u,'expense.manage');
                 $back = is_string($_POST['back'] ?? null) && preg_match('/^inventory\.php\?view=expense_new[A-Za-z0-9=&_%+.\-]*$/', $_POST['back']) ? $_POST['back'] : 'inventory.php?view=expense_new';
@@ -291,7 +291,8 @@ try {
         $rf=['q'=>q_str($_GET,'q'),'branch'=>q_int($_GET,'branch'),'page'=>max(1,q_int($_GET,'page'))];
         inv_page($u,'Stok Rosak',FmInventoryPages::rosak($u,$p->defectPage($u,$rf),$rf,$svc->branches($u),csrf(),'',q_str($_GET,'done',1)==='1'),'rosak');
     }
-    if ($view==='expense_unpaid') { fm_require($u,'expense.manage'); inv_page($u,'Belum bayar',FmInventoryPages::expenseUnpaid($exp->unpaidPage($u,q_str($_GET,'month',7),max(1,q_int($_GET,'page')),FmRepair::isAdmin($u)?q_int($_GET,'branch'):0)),'expenses'); }
+    if ($view==='expense_unpaid') { fm_require($u,'expense.manage'); inv_page($u,'Belum bayar',FmInventoryPages::expenseUnpaid($exp->unpaidPage($u,q_str($_GET,'month',7),max(1,q_int($_GET,'page')),FmRepair::isAdmin($u)?q_int($_GET,'branch'):0)),'expense_unpaid'); }
+    if ($view==='pv_list') { fm_require($u,'expense.manage'); $pq=q_str($_GET,'q',80); inv_page($u,'Payment Voucher',FmInventoryPages::pvList($exp->pvPage($u,$pq,max(1,q_int($_GET,'page')),q_str($_GET,'month',7)),$pq),'pv'); }
     if ($view==='pv_new') {
         fm_require($u,'expense.manage');
         $pv = ['date'=>date('Y-m-d')]; $bn = ''; $from = 0;
@@ -301,7 +302,7 @@ try {
             $pv = ['pv_no'=>(string) ($r['pv_no'] ?? '') !== '' ? (string) $r['pv_no'] : 'PV-'.str_pad((string) $r['id'],5,'0',STR_PAD_LEFT),'date'=>(string) $r['exp_date'],'account'=>(string) $r['pay_mode'],'pay_to'=>(string) $r['supplier'],'pay_for'=>trim((string) $r['ref_no'].' '.(string) $r['category']),'amount'=>number_format($sen/100,2,'.',''),'words'=>FmExpenses::words($sen),'notes'=>(string) $r['note']];
             $bn = (string) $r['branch_name'];
         }
-        inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm($pv,$svc->branches($u),$bn,csrf(),$from,'',q_str($_GET,'saved',1)==='1'),'expenses');
+        inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm($pv,$svc->branches($u),$bn,csrf(),$from,'',q_str($_GET,'saved',1)==='1'),'pv');
     }
     if ($view==='expense_add' && FmRepair::isAdmin($u)) { fm_require($u,'expense.manage'); inv_page($u,'Tambah Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),['rows'=>[],'total'=>0,'page'=>1,'pages'=>1,'sum_sen'=>0],[],[],'',false,true,'form'),'expenses'); }
     if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::isAdmin($u); $ef=['branch'=>q_int($_GET,'branch'),'category'=>q_str($_GET,'category',40),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10)]; inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page')),$ef),[],[],$eq,q_str($_GET,'saved',1)==='1',$own,$own?'list':'both',$ef,$own?$exp->stats($u,$ef['branch']):[],'',$own?'inventory.php?'.http_build_query(array_filter(['view'=>'expense_new','q'=>$eq,'branch'=>$ef['branch']?:null,'category'=>$ef['category'],'from'=>$ef['from'],'to'=>$ef['to'],'page'=>q_int($_GET,'page')>1?q_int($_GET,'page'):null],static fn($x)=>$x!==null&&$x!=='')):'inventory.php?view=expense_new'),'expenses'); }
