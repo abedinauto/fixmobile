@@ -47,7 +47,7 @@ try {
     $row = $db->query('SELECT id FROM fm_v2_expenses WHERE ref_no="ZZ-1" AND branch_id=' . $a)->fetch(); $rid = (int) $row['id'];
     $forb = function (callable $fn): bool { try { $fn(); return false; } catch (FmForbidden) { return true; } };
     check('admin tidak boleh edit/padam/bayar', $forb(fn () => $svc->update($ad, $rid, $in, null)) && $forb(fn () => $svc->remove($ad, $rid)) && $forb(fn () => $svc->markPaid($ad, $rid, 'Petty cash', 'Tunai')));
-    check('owner tandakan dibayar perlu wang dari', !$svc->markPaid($o, $rid, '', '')['ok'] && $svc->markPaid($o, $rid, 'Petty cash', 'Tunai')['ok'] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $rid)->fetchColumn() === 'paid');
+    check('owner tandakan dibayar terus', $svc->markPaid($o, $rid, 'Petty cash', 'Tunai')['ok'] && !$svc->markPaid($o, $rid)['ok'] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $rid)->fetchColumn() === 'paid');
     check('owner edit rekod (sendiri tidak dianggap duplikat)', $svc->update($o, $rid, ['amount' => '200.00', 'status' => 'paid', 'money_from' => 'Petty cash', 'pay_mode' => 'Tunai'] + $in, null)['ok'] && (int) $db->query('SELECT amount_sen FROM fm_v2_expenses WHERE id=' . $rid)->fetchColumn() === 20000);
     $stt = $svc->stats($o, $a);
     check('statistik harian/bulanan', $stt['day']['purchase'] >= 20000 && $stt['month']['purchase'] >= $stt['day']['purchase'] && $stt['day']['expense'] === 0);
@@ -73,11 +73,13 @@ try {
     check('paparan senarai PV', str_contains(FmInventoryPages::pvList($pp, ''), 'Bulan seterusnya') && str_contains(FmInventoryPages::pvList($pp, ''), 'PV-77'));
     // V2.177 tandakan banyak dibayar
     $bm = []; foreach ([['ZZ-BM1', 'Petty cash', 'Tunai'], ['ZZ-BM2', '', ''], ['ZZ-BM3', 'Akaun bank', 'Kad']] as [$rf, $mf, $pm]) { $x = $svc->create($ad, ['ref_no' => $rf, 'status' => 'unpaid', 'money_from' => $mf, 'pay_mode' => $pm] + $in, null); $bm[] = (int) $x['id']; }
-    $r0 = $svc->markPaidMany($o, $bm, '', '');
-    check('bayar banyak: rekod tanpa wang dari/cara dilangkau', $r0 === ['paid' => 2, 'skipped' => 1] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $bm[1])->fetchColumn() === 'unpaid');
-    $r1 = $svc->markPaidMany($o, [$bm[1], $bm[0], 0, -3], 'Wang staf', 'Tunai');
-    check('bayar banyak: guna nilai dialog untuk yang kosong, yang sudah dibayar dilangkau', $r1 === ['paid' => 1, 'skipped' => 1] && $db->query('SELECT money_from FROM fm_v2_expenses WHERE id=' . $bm[1])->fetchColumn() === 'Wang staf');
-    check('bayar banyak: admin ditolak, nilai tidak sah dilangkau', $forb(fn () => $svc->markPaidMany($ad, $bm)) && ($x2 = $svc->create($ad, ['ref_no' => 'ZZ-BM4', 'status' => 'unpaid'] + $in, null)) && $svc->markPaidMany($o, [(int) $x2['id']], 'Hack', 'Hack')['paid'] === 0);
+    $r0 = $svc->markPaidMany($o, $bm);
+    check('bayar banyak: terus dibayar tanpa wang dari/cara, nilai rekod dikekalkan', $r0 === ['paid' => 3, 'skipped' => 0] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $bm[1])->fetchColumn() === 'paid' && $db->query('SELECT money_from FROM fm_v2_expenses WHERE id=' . $bm[0])->fetchColumn() === 'Petty cash');
+    $r1 = $svc->markPaidMany($o, [$bm[1], $bm[0], 0, -3]);
+    check('bayar banyak: yang sudah dibayar dilangkau', $r1 === ['paid' => 0, 'skipped' => 2]);
+    $one = $svc->create($ad, ['ref_no' => 'ZZ-BM5', 'status' => 'unpaid'] + $in, null); $oneId = (int) $one['id'];
+    check('bayar satu rekod terus (tanpa wang dari/cara)', $svc->markPaid($o, $oneId)['ok'] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $oneId)->fetchColumn() === 'paid' && !$svc->markPaid($o, $oneId)['ok']);
+    check('bayar banyak: admin ditolak, nilai tidak sah tidak disimpan', $forb(fn () => $svc->markPaidMany($ad, $bm)) && ($x2 = $svc->create($ad, ['ref_no' => 'ZZ-BM4', 'status' => 'unpaid'] + $in, null)) && $svc->markPaidMany($o, [(int) $x2['id']], 'Hack', 'Hack')['paid'] === 1 && $db->query('SELECT money_from FROM fm_v2_expenses WHERE id=' . (int) $x2['id'])->fetchColumn() !== 'Hack');
     check('bayar banyak: paparan ada kotak semak + butang', str_contains(FmInventoryPages::expenseUnpaid($svc->unpaidPage($o, date('Y-m'), 1, $a), 't', true), 'data-fm-all="ids[]"') && !str_contains(FmInventoryPages::expenseUnpaid($svc->unpaidPage($o, date('Y-m'), 1, $a)), 'data-fm-all'));
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);
