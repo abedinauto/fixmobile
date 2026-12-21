@@ -285,7 +285,7 @@ final class FmInventoryPages
         if ($mode === 'list') {
             $st = static function (string $title, array $d): string {
                 $p = (int) ($d['purchase'] ?? 0); $e = (int) ($d['expense'] ?? 0);
-                return '<h4>' . fe($title) . '</h4><dl class="fm-exp-stat"><dt>Pembelian</dt><dd>' . self::m($p) . '</dd><dt>Perbelanjaan</dt><dd>' . self::m($e) . '</dd><dt class="fm-exp-stot">Jumlah</dt><dd class="fm-exp-stot"><strong>' . self::m($p + $e) . '</strong></dd></dl>';
+                return '<h4>' . fe($title) . '</h4><div class="fm-exp-stat"><div class="fm-exp-sr"><span>Pembelian</span><span>' . self::m($p) . '</span></div><div class="fm-exp-sr"><span>Perbelanjaan</span><span>' . self::m($e) . '</span></div><div class="fm-exp-sr fm-exp-stot"><span>Jumlah</span><strong>' . self::m($p + $e) . '</strong></div></div>';
             };
             $aside = '<aside class="panel fm-card fm-exp-stats"><div class="fm-section-head"><h3>Statistik jenis</h3></div>' . $st('Harian (hari ini)', $stats['day'] ?? []) . $st('Bulanan (bulan ini)', $stats['month'] ?? []) . '</aside>';
             return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod dikemas kini.</p>' : '') . ($notice !== '' ? '<p class="error" role="alert">' . fe($notice) . '</p>' : '') . self::expenseFilter($branches, $q, $f) . '<div class="fm-exp-wrap"><div class="fm-exp fm-exp-one">' . $list . '</div>' . $aside . '</div>' . $dialogs;
