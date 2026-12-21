@@ -7,6 +7,7 @@ verify(count($o)===15 && $o['advance'][1]==='Pengurusan' && array_search('advanc
 verify(count($a)===12 && $a['advance'][1]==='Saya' && !isset($a['staff'],$a['finance'],$a['settings']) && $a['reports'][0]==='Laporan operasi','admin navigation');
 verify(array_keys($s)===['repair','pos','inventory','advance','claim','leave','complaint','sop','tnc'],'staff navigation restricted');
 $k=fm_navigation('staff',true);verify(array_keys($k)===['repair','pos','inventory','finance'] && $k['finance'][0]==='Kewangan','counter navigation: no Saya, adds Kewangan');
+verify(fm_menu_child_key('repair','repair.php?view=paid')==='r2' && fm_menu_child_key('finance','repair.php?view=paid')==='f1' && fm_menu_child_key('inventory','inventory.php?view=expense_new')==='i7' && fm_menu_child_key('repair','nope')===null && fm_menu_group(['role'=>'owner'])===null && fm_menu_group(['role'=>'admin'])==='admin','menu access keys');
 verify(fm_navigation('unknown')===[],'unknown role');
 verify(fm_section('finance',$s,'home')===null && fm_section(['repair'],$s,'home')===null,'forged route denied');
 verify(fm_section('repair',$s,'home')==='repair' && fm_section(null,$s,'home')==='home','valid route');

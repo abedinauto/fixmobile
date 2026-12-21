@@ -219,14 +219,16 @@ function fm_settings_page(array $u): string {
             $in = is_array($_POST['cap'] ?? null) ? $_POST['cap'] : [];
             foreach ($in as $k => $v) { if (!in_array((int) $k, $ids, true) || !is_string($v) || !preg_match('/^\d{0,4}$/D', trim($v))) { $err = 'Had point: nombor bulat 0 hingga 9999 (kosong = tiada had).'; break; } }
             if ($err === '') { try { foreach ($in as $k => $v) FmRepair::setTechCap($db, (int) $k, (int) trim($v)); } catch (Throwable $ex) { error_log('Fix Mobile tech cap save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } elseif ($act === 'menus' && ($u['role'] ?? '') === 'owner') {
+            try { fm_menu_save($db, $_POST); } catch (Throwable $ex) { error_log('Fix Mobile menu save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : 'branch'))), true, 303); exit; }
+        if ($err === '') { header('Location: dashboard.php?module=settings&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : ($act === 'menus' ? 'menus' : 'branch')))), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
     $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
-    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.'))))  . '</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'menus' ? 'Menu disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.')))))  . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
     $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><label>Cawangan<select name="cawangan">';
@@ -243,7 +245,7 @@ function fm_settings_page(array $u): string {
         . '<label>Alamat (pilihan)<textarea name="address" rows="2" maxlength="255" placeholder="No., jalan, poskod, bandar, negeri"></textarea></label>'
         . '<label>No. telefon (pilihan)<input name="phone" maxlength="30" inputmode="tel"></label>'
         . '<button type="submit">Tambah cawangan</button></form></section>';
-    if (($u['role'] ?? '') === 'owner') $h .= fm_tech_cap_section() . fm_point_rules_section();
+    if (($u['role'] ?? '') === 'owner') $h .= fm_tech_cap_section() . fm_point_rules_section() . fm_menu_section();
     return $h;
 }
 /** Tetapan > Had point technician: jadual seperti sistem lama (No, Technician, Cawangan, Had point, Point aktif). Juruteknik sahaja, penapis cawangan. */
@@ -302,6 +304,8 @@ function fm_point_rules_section(): string {
 }
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
     $menu = fm_navigation($user['role'], fm_is_counter($user));
+    $mg = fm_menu_group($user); $menuOff = $mg !== null ? fm_menu_off($mg) : [];
+    if ($menuOff) $menu = array_filter($menu, static fn($item, $id) => !in_array(FM_MENU_IDS[$id] ?? '', $menuOff, true), ARRAY_FILTER_USE_BOTH);
     ?>
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
@@ -314,6 +318,7 @@ elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=pa
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses']];
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
+if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
 if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
 <details class="fm-inventory-menu"<?=$open?' open':''?>><summary class="fm-link<?=$open?' is-parent':''?>"><?=e($label)?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
 <div class="fm-inventory-subnav" role="group" aria-label="Submenu <?=e($label)?>"><?php foreach($children as [$href,$lbl,$selected]): ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($lbl)?></a><?php endforeach; ?></div></details>
@@ -397,4 +402,86 @@ function fm_dashboard_home(array $user, array $menu, array $facts = []): void {
 </div>
 <?php if (isset($b['tx'])): ?><section class="panel fm-card fm-tx"><div class="fm-section-head"><h3>Transaksi terkini</h3></div><div class="fm-table-wrap"><table><thead><tr><th>No. rujukan</th><th>Pelanggan</th><th>Kaedah bayaran</th><th>Status</th><th>Jumlah</th><th>Tarikh</th></tr></thead><tbody><?php foreach ($d['tx'] as [$id,$cust,$pay,$st,$amt,$date]): ?><tr><td><strong><?=e($id)?></strong></td><td><?=e($cust)?></td><td><?=e($pay)?></td><td><span class="fm-pill fm-<?=$status[$st]?>"><?=e($st)?></span></td><td><?=e($amt)?></td><td class="muted"><?=e($date)?></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
 <?php
+}
+
+/**
+ * V2.152 Tetapan menu mengikut peranan (owner sahaja). Hanya menyembunyikan menu/submenu di sidebar;
+ * ia BUKAN kawalan akses. Kebenaran sebenar kekal di fm_can()/fm_require(). Owner tidak boleh dihadkan.
+ * Disimpan di fm_v2_settings 'menu_off:<kumpulan>' (senarai kunci pendek yang disembunyikan; tiada SQL baharu).
+ */
+const FM_MENU_GROUPS = ['admin' => 'Admin cawangan', 'staff' => 'Staf', 'counter' => 'Kaunter'];
+/** kunci => [label, induk|null, kumpulan berkenaan, href submenu|null] */
+function fm_menu_catalog(): array {
+    $all = ['admin', 'staff', 'counter'];
+    $saya = ['admin', 'staff'];
+    return [
+        'r' => ['Repair', null, $all, null],
+        'r1' => ['Semua tiket', 'r', $all, 'repair.php'], 'r2' => ['Invois dibayar', 'r', $all, 'repair.php?view=paid'], 'r3' => ['Senarai tukar part', 'r', $all, 'repair.php?view=partlog'],
+        'o' => ['Opay', null, $all, null],
+        'i' => ['Inventori', null, $all, null],
+        'i1' => ['Stok', 'i', $all, 'inventory.php'], 'i2' => ['Tambah Stok', 'i', $all, 'inventory.php?view=purchase_new'], 'i3' => ['Sejarah Stok Masuk', 'i', $all, 'inventory.php?view=stock_history'],
+        'i4' => ['Minta Stok', 'i', $all, 'inventory.php?view=transfers'], 'i5' => ['Stok Rosak', 'i', $all, 'inventory.php?view=rosak'], 'i6' => ['Supplier', 'i', ['admin'], 'inventory.php?view=supplier_new'],
+        'i7' => ['Pembelian & Belanja', 'i', ['admin'], 'inventory.php?view=expense_new'],
+        'c' => ['Pelanggan', null, ['admin'], null], 'w' => ['Waranti', null, ['admin'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
+        'f' => ['Kewangan', null, ['counter'], null],
+        'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'],
+        'a' => ['Advance & pinjaman', null, $saya, null], 'm' => ['Overtime & claim', null, $saya, null], 'v' => ['Cuti staf', null, $saya, null],
+        'd' => ['Aduan staf', null, $saya, null], 's' => ['SOP', null, $saya, null], 't' => ['Terma & Syarat', null, $saya, null],
+    ];
+}
+const FM_MENU_IDS = ['repair' => 'r', 'pos' => 'o', 'inventory' => 'i', 'customers' => 'c', 'warranty' => 'w', 'reports' => 'l', 'finance' => 'f', 'advance' => 'a', 'claim' => 'm', 'leave' => 'v', 'complaint' => 'd', 'sop' => 's', 'tnc' => 't'];
+function fm_menu_group(array $user): ?string {
+    $role = (string) ($user['role'] ?? '');
+    if ($role === 'admin') return 'admin';
+    if ($role === 'staff') return fm_is_counter($user) ? 'counter' : 'staff';
+    return null;
+}
+/** @return array<int,string> kunci yang disembunyikan untuk kumpulan */
+function fm_menu_off(string $group): array {
+    static $cache = [];
+    if (!isset($cache[$group])) {
+        $cache[$group] = [];
+        try {
+            $q = db()->prepare('SELECT value FROM fm_v2_settings WHERE name = ?');
+            $q->execute(['menu_off:' . $group]);
+            $v = $q->fetchColumn();
+            if (is_string($v) && $v !== '') $cache[$group] = array_values(array_intersect(explode(',', $v), array_keys(fm_menu_catalog())));
+        } catch (Throwable $ex) { $cache[$group] = []; }
+    }
+    return $cache[$group];
+}
+/** Kunci submenu daripada induk (id menu) dan href. */
+function fm_menu_child_key(string $parentId, string $href): ?string {
+    $p = FM_MENU_IDS[$parentId] ?? null;
+    foreach (fm_menu_catalog() as $k => [$label, $parent, , $h]) if ($parent === $p && $h === $href) return $k;
+    return null;
+}
+function fm_menu_save(PDO $db, array $post): void {
+    $cat = fm_menu_catalog();
+    foreach (array_keys(FM_MENU_GROUPS) as $g) {
+        $on = is_array($post['on'][$g] ?? null) ? array_filter($post['on'][$g], 'is_string') : [];
+        $off = [];
+        foreach ($cat as $k => [, , $groups]) if (in_array($g, $groups, true) && !in_array((string) $k, $on, true)) $off[] = (string) $k;
+        $name = 'menu_off:' . $g;
+        if ($off) $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute([$name, implode(',', $off)]);
+        else $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$name]);
+    }
+}
+function fm_menu_section(): string {
+    $h = '<section class="panel fm-repair fm-settings fm-menuaccess"><h3>Menu mengikut peranan</h3><p class="muted small">Tanda = menu dipaparkan di sidebar. Ini hanya menyembunyikan menu; kebenaran sebenar peranan tidak berubah. Owner sentiasa nampak semua menu.</p>'
+        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="menus">'
+        . '<table class="fm-cap-tbl"><thead><tr><th>Menu / submenu</th>';
+    foreach (FM_MENU_GROUPS as $label) $h .= '<th>' . e($label) . '</th>';
+    $h .= '</tr></thead><tbody>';
+    $offs = []; foreach (array_keys(FM_MENU_GROUPS) as $g) $offs[$g] = fm_menu_off($g);
+    foreach (fm_menu_catalog() as $k => [$label, $parent, $groups]) {
+        $h .= '<tr><td>' . ($parent !== null ? '&nbsp;&nbsp;&rarr; ' : '<strong>') . e($label) . ($parent !== null ? '' : '</strong>') . '</td>';
+        foreach (array_keys(FM_MENU_GROUPS) as $g) {
+            $h .= in_array($g, $groups, true)
+                ? '<td><input type="checkbox" name="on[' . $g . '][]" value="' . e((string) $k) . '" aria-label="' . e($label . ' - ' . FM_MENU_GROUPS[$g]) . '"' . (in_array((string) $k, $offs[$g], true) ? '' : ' checked') . '></td>'
+                : '<td class="muted">&ndash;</td>';
+        }
+        $h .= '</tr>';
+    }
+    return $h . '</tbody></table><button type="submit">Simpan menu</button></form></section>';
 }
