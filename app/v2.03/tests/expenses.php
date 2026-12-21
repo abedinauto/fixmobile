@@ -67,5 +67,9 @@ try {
     check('belum bayar: bulan lain kosong, admin ikut cawangan sendiri, bayar keluar dari senarai', $svc->unpaidPage($o, '2001-01', 1, $a)['total'] === 0 && $svc->unpaidPage($ad, $m0, 1, $b)['total'] === $up['total'] && $svc->markPaid($o, (int) $up['rows'][0]['id'], 'Petty cash', 'Tunai')['ok'] && $svc->unpaidPage($o, $m0, 1, $a)['total'] === $up['total'] - 1);
     $html = FmInventoryPages::expenseUnpaid($up);
     check('belum bayar: paparan ada anak panah bulan + pager bulat', str_contains($html, 'fm-rpager') && str_contains($html, 'Bulan seterusnya') && str_contains($html, 'fm-rp-on'));
+    // V2.176 senarai PV ikut bulan
+    $pp = $svc->pvPage($o, '', 1);
+    check('senarai PV: bulan semasa memuat PV disimpan, bulan lain kosong, 10/halaman, admin skop cawangan', $pp['total'] >= 1 && $svc->pvPage($o, '', 1, '2001-01')['total'] === 0 && $pp['next'] > $pp['month'] && count($pp['rows']) <= 10 && $svc->pvPage(['id' => 0, 'role' => 'admin', 'branch_id' => $b, 'active' => 1], '', 1)['total'] === 0);
+    check('paparan senarai PV', str_contains(FmInventoryPages::pvList($pp, ''), 'Bulan seterusnya') && str_contains(FmInventoryPages::pvList($pp, ''), 'PV-77'));
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);
