@@ -190,7 +190,7 @@ final class FmInventoryPages
         foreach (array_keys(FmExpenses::SUPPLIERS) as $c) $co .= '<option value="' . fe((string) $c) . '"' . (($f['category'] ?? '') === $c ? ' selected' : '') . '>' . fe((string) $c) . '</option>';
         $filtered = $q !== '' || ($f['branch'] ?? 0) || ($f['category'] ?? '') !== '' || ($f['from'] ?? '') !== '' || ($f['to'] ?? '') !== '';
         return '<form method="get" action="inventory.php" class="panel fm-card fm-paid-filter fm-sp-filter fm-board-filter fm-exp-filter" data-fm-auto><input type="hidden" name="view" value="expense_new">'
-            . '<div class="fm-paid-grid"><label class="fm-paid-q">Cari resit, pembekal atau catatan<input type="search" name="q" maxlength="80" value="' . fe($q) . '"></label>'
+            . '<div class="fm-paid-grid"><label class="fm-paid-q">Cari<input type="search" name="q" maxlength="80" value="' . fe($q) . '" placeholder="Resit / pembekal"></label>'
             . '<label>Cawangan<select name="branch">' . $bo . '</select></label><label>Kategori<select name="category">' . $co . '</select></label>'
             . '<label>Dari<input type="date" name="from" value="' . fe((string) ($f['from'] ?? '')) . '"></label><label>Hingga<input type="date" name="to" value="' . fe((string) ($f['to'] ?? '')) . '"></label></div>'
             . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="inventory.php?view=expense_new">Reset</a>' : '') . '</form>';
