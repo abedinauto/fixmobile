@@ -888,3 +888,50 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   cat.addEventListener('change', build);
   build();
 });
+
+// V2.173 Payment Voucher: pratonton langsung + jumlah dalam perkataan (Inggeris) dari Amount.
+(function () {
+  var root = document.querySelector('[data-fm-pv]');
+  if (!root) return;
+  var ones = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  var tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  function below(n) {
+    var h = '';
+    if (n >= 100) { h = ones[Math.floor(n / 100)] + ' Hundred'; n %= 100; if (!n) return h; h += ' '; }
+    if (n < 20) return h + ones[n];
+    return h + tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');
+  }
+  function conv(n) {
+    if (n === 0) return 'Zero';
+    var out = [], d = [[1e9, 'Billion'], [1e6, 'Million'], [1e3, 'Thousand']];
+    d.forEach(function (x) { if (n >= x[0]) { out.push(below(Math.floor(n / x[0])) + ' ' + x[1]); n %= x[0]; } });
+    if (n > 0) out.push(below(n));
+    return out.join(' ');
+  }
+  function words(sen) {
+    var rm = Math.floor(sen / 100), c = sen % 100;
+    return ((rm > 0 || c === 0 ? conv(rm) + ' Ringgit' : '') + (c > 0 ? (rm > 0 ? ' And ' : '') + conv(c) + ' Sen' : '')).trim() + ' Only';
+  }
+  function out(k, v, dash) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-fm-pv-out="' + k + '"]'), function (el) { el.textContent = v !== '' ? v : (dash ? '-' : ''); });
+  }
+  function val(k) { var el = root.querySelector('[data-fm-pv-in="' + k + '"]'); return el ? el.value : ''; }
+  var wordsEl = root.querySelector('[data-fm-pv-in="words"]');
+  function sync(k) {
+    var v = val(k);
+    if (k === 'date') { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); out('date', m ? m[3] + '/' + m[2] + '/' + m[1] : '', false); return; }
+    if (k === 'amount') {
+      var t = v.replace(/,/g, '').trim(), ok = /^\d{1,8}(\.\d{1,2})?$/.test(t), sen = ok ? Math.round(parseFloat(t) * 100) : 0;
+      out('amount', 'RM ' + (sen / 100).toFixed(2), false);
+      if (wordsEl && !wordsEl.dataset.touched) { wordsEl.value = ok && sen > 0 ? words(sen) : ''; out('words', wordsEl.value, true); }
+      return;
+    }
+    out(k, v, ['pv_no', 'branch'].indexOf(k) < 0);
+  }
+  if (wordsEl) wordsEl.addEventListener('input', function () { wordsEl.dataset.touched = '1'; });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-fm-pv-in]'), function (el) {
+    var k = el.getAttribute('data-fm-pv-in');
+    el.addEventListener('input', function () { sync(k); });
+    el.addEventListener('change', function () { sync(k); });
+  });
+})();

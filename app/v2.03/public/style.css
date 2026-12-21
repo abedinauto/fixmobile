@@ -1256,3 +1256,18 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-exp-stats .fm-exp-sr{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:3px 0;line-height:1.25;font-size:12.5px;border-bottom:1px solid #26262a;white-space:nowrap}
 .fm-exp-stats .fm-exp-sr span:first-child{color:#9a9a9f}
 .fm-exp-stats .fm-exp-stot{border-bottom:0;border-top:1px solid #444;margin-top:1px}
+/* V2.173 borang Payment Voucher + pratonton */
+.fm-exp-top{display:flex;gap:8px;align-items:center}
+.fm-pv-wrap{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;align-items:start}
+.fm-pv-form textarea{width:100%}
+.fm-pv-preview{margin:0;max-width:none}
+@media(max-width:1000px){.fm-pv-wrap{grid-template-columns:1fr}}
+@media print{body:has(.fm-pv-wrap) *{visibility:hidden}body:has(.fm-pv-wrap) .fm-pv-preview,body:has(.fm-pv-wrap) .fm-pv-preview *{visibility:visible}body:has(.fm-pv-wrap) .fm-pv-preview{position:absolute;left:0;top:0;width:100%;background:#fff;color:#111;border-radius:0;padding:0}}
+.fm-repair .fm-pv-preview dl,.fm-repair .fm-pv-preview dt,.fm-repair .fm-pv-preview dd{background:none;border:0;box-shadow:none;border-radius:0;padding:0;margin:0;color:#111;font-size:13px}
+.fm-repair .fm-pv-preview .fm-pv-meta{text-align:right}
+.fm-repair .fm-pv-preview .fm-pv-body{margin-top:16px;display:block}
+.fm-repair .fm-pv-preview .fm-pv-row{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px;padding:4px 0;border:0;background:none}
+.fm-repair .fm-pv-preview .fm-pv-row dt{font-weight:700;color:#111}.fm-repair .fm-pv-preview .fm-pv-row dd{min-height:1em}
+.fm-repair .fm-pv-preview .fm-pv-meta div{display:flex;justify-content:flex-end;gap:8px;padding:2px 0;font-weight:700;background:none;border:0}
+.fm-repair .fm-pv-preview h2{color:#111}
+.fm-repair .fm-pv-preview .fm-pv-meta{display:block}
