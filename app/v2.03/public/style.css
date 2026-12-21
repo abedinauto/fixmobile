@@ -1211,3 +1211,11 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-leave .fm-lv-why{min-width:100px;max-width:190px}.fm-leave table.fm-list:not(.fm-leave-mini) th,.fm-leave table.fm-list:not(.fm-leave-mini) td{padding:8px 4px;font-size:13px}.fm-leave .fm-claim .fm-acts,.fm-leave .fm-acts{gap:4px}.fm-leave .fm-act{width:30px;height:30px;flex:0 0 30px}
 /* V2.160 Pembelian / Perbelanjaan */
 .fm-exp{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}.fm-exp .fm-list td{vertical-align:top}.fm-exp .fm-list td span.muted{display:block}.fm-exp textarea{width:100%}@media(max-width:900px){.fm-exp{grid-template-columns:1fr}}
+/* V2.162 Pembelian / Perbelanjaan: padat (ikut cadangan layout F) */
+.fm-repair .fm-exp{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}.fm-repair .fm-exp .fm-card{padding:12px 14px}.fm-repair .fm-exp .fm-section-head{margin-bottom:6px}.fm-repair .fm-exp .fm-section-head h3{font-size:14px;margin:0}
+.fm-repair .fm-exp label{gap:3px;margin:0 0 7px;font-size:12px}.fm-repair .fm-exp .fm-2{gap:0 10px}
+.fm-repair .fm-exp select,.fm-repair .fm-exp textarea,.fm-repair .fm-exp input:not([type=hidden]){width:100%;padding:6px 9px;min-height:32px;font-size:13px;border-radius:7px}
+.fm-repair .fm-exp textarea{min-height:48px;resize:vertical}.fm-repair .fm-exp input[type=file]{padding:4px 8px;min-height:30px}.fm-repair .fm-exp .muted.small{font-size:11px}.fm-repair .fm-exp form>button[type=submit]{padding:8px 18px;min-height:0;margin-top:2px}.fm-repair .fm-exp p{margin:4px 0}
+.fm-repair .fm-exp .fm-list th,.fm-repair .fm-exp .fm-list td{padding:6px 6px;font-size:12.5px}
+@media(max-width:900px){.fm-repair .fm-exp{grid-template-columns:1fr}}
+.fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:560px){.fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:1fr 1fr}}
