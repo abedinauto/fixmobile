@@ -222,7 +222,7 @@ function fm_settings_page(array $u): string {
         } elseif ($act === 'menus' && ($u['role'] ?? '') === 'owner') {
             try { fm_menu_save($db, $_POST); } catch (Throwable $ex) { error_log('Fix Mobile menu save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&tab=' . ($act === 'techcap' || str_starts_with((string) $act, 'point') ? 'staf' : ($act === 'menus' ? 'menu' : 'cawangan')) . '&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : ($act === 'menus' ? 'menus' : 'branch')))), true, 303); exit; }
+        if ($err === '') { header('Location: dashboard.php?module=settings&tab=' . ($act === 'techcap' || str_starts_with((string) $act, 'point') ? 'staf' : ($act === 'menus' ? 'menu' : 'cawangan')) . '&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) . '&cappg=' . max(1, (int) ($_POST['cappg'] ?? 1)) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : ($act === 'menus' ? 'menus' : 'branch')))), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
@@ -264,21 +264,26 @@ function fm_tech_cap_section(): string {
     $f = (int) ($_GET['capb'] ?? 0);
     $q = "SELECT u.id, u.username, COALESCE(NULLIF(sp.first_name, ''), u.username) AS dname, b.name AS branch FROM fm_v2_users u JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id AND sp.position = 'technician' LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1" . ($f > 0 ? ' AND u.branch_id = ' . $f : '') . ' ORDER BY b.name, u.username';
     $rows = $db->query($q)->fetchAll();
+    require_once __DIR__ . '/repair-pages.php';
+    $per = 5; $total = count($rows); $pages = max(1, (int) ceil($total / $per)); $pg = min($pages, max(1, (int) ($_GET['cappg'] ?? 1)));
+    $rows = array_slice($rows, ($pg - 1) * $per, $per);
     $pts = (new FmRepair($db))->activePoints(array_map(static fn ($r) => (int) $r['id'], $rows));
     $opt = '<option value="0">Semua cawangan</option>';
     foreach ($branches as $br) $opt .= '<option value="' . (int) $br['id'] . '"' . ((int) $br['id'] === $f ? ' selected' : '') . '>' . e((string) $br['name']) . '</option>';
     $h = '<section class="panel fm-repair fm-settings fm-techcap"><h3>Had point technician</h3><p class="muted small">Jumlah maksimum point tiket aktif (belum siap) bagi setiap technician. Bila penuh, namanya dikunci dalam dropdown tiket (owner/admin boleh langkau dengan sebab). Kosong = tiada had. Point aktif merah bila sudah 60% ke atas.</p>'
         . '<form method="get" action="dashboard.php" class="fm-cap-filter" data-fm-auto><input type="hidden" name="module" value="settings"><input type="hidden" name="tab" value="staf"><label>Cawangan<select name="capb">' . $opt . '</select></label><button type="submit" class="ghost">Tapis</button></form>'
-        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="techcap"><input type="hidden" name="capb" value="' . $f . '">'
+        . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="techcap"><input type="hidden" name="capb" value="' . $f . '"><input type="hidden" name="cappg" value="' . $pg . '">'
         . '<table class="fm-cap-tbl"><thead><tr><th>No</th><th>Technician</th><th>Cawangan</th><th class="num">Had point</th><th class="num">Point aktif</th></tr></thead><tbody>';
     if (!$rows) $h .= '<tr><td colspan="5" class="muted">Tiada staf berjawatan Juruteknik.</td></tr>';
-    $n = 0;
+    $n = ($pg - 1) * $per;
     foreach ($rows as $r) {
         $id = (int) $r['id']; $cap = $caps[$id] ?? 0; $p = $pts[$id] ?? 0;
         $hot = $cap > 0 && $p * 100 >= $cap * 60;
         $h .= '<tr><td>' . ++$n . '</td><td>' . e((string) $r['dname']) . '</td><td>' . e((string) ($r['branch'] ?? '')) . '</td><td class="num"><input name="cap[' . $id . ']" inputmode="numeric" maxlength="4" aria-label="Had point ' . e((string) $r['dname']) . '" value="' . ($cap > 0 ? $cap : '') . '"></td><td class="num' . ($hot ? ' fm-cap-hot' : '') . '">' . $p . '</td></tr>';
     }
-    return $h . '</tbody></table><button type="submit">Simpan had point</button></form></section>';
+    $h .= '</tbody></table><button type="submit">Simpan had point</button></form>';
+    if ($pages > 1) $h .= FmRepairPages::roundPager($pg, $pages, $total, 'technician', static fn (int $n): string => 'dashboard.php?' . http_build_query(['module' => 'settings', 'tab' => 'staf', 'capb' => $f, 'cappg' => $n]));
+    return $h . '</section>';
 }
 /** Tetapan > Point & komisen: owner ubah nilai formula point tiket dan jadual komisen harian. */
 function fm_point_rules_section(): string {
