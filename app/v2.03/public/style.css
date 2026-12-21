@@ -1250,3 +1250,9 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-pv-sign{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:90px;border-top:1px solid #ddd;padding-top:70px;font-size:13px}.fm-pv-sign p{margin:6px 0 0;font-weight:700}.fm-pv-line{display:block;border-top:2px dotted #111;margin-bottom:6px}
 @media print{.fm-pv{page:auto}}
 .fm-pv .fm-pv-sign b{color:#111}.fm-pv .fm-pv-meta dt,.fm-pv .fm-pv-meta dd{color:#111}
+/* V2.172.1 statistik padat */
+.fm-exp-stats{padding:10px 12px}.fm-exp-stats .fm-section-head{margin-bottom:2px}.fm-exp-stats h4{margin:8px 0 2px;font-size:12px}
+.fm-exp-stats .fm-exp-stat{display:block;margin:0}
+.fm-exp-stats .fm-exp-sr{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:3px 0;line-height:1.25;font-size:12.5px;border-bottom:1px solid #26262a;white-space:nowrap}
+.fm-exp-stats .fm-exp-sr span:first-child{color:#9a9a9f}
+.fm-exp-stats .fm-exp-stot{border-bottom:0;border-top:1px solid #444;margin-top:1px}
