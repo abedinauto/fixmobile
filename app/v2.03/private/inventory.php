@@ -771,8 +771,8 @@ final class FmExpenses
         $branch = ctype_digit($s('branch_id', 9)) ? (int) $s('branch_id', 9) : 0;
         $okBranch = false;
         if ($branch > 0 && (FmRepair::isAdmin($u) || $branch === (int) ($u['branch_id'] ?? 0))) {
-            $q = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1');
-            $q->execute([$branch]);
+            $q = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1 AND name <> ?');
+            $q->execute([$branch, FmParts::STORE_NAME]);
             $okBranch = (bool) $q->fetchColumn();
         }
         if (!$okBranch) $e['branch_id'] = 'Pilih cawangan.';
