@@ -175,8 +175,23 @@ final class FmInventoryPages
         return $h;
     }
 
+    /** Bar penapis jadual (sama gaya bar penapis tiket): carian, cawangan, kategori, tarikh, Tapis. */
+    private static function expenseFilter(array $branches, string $q, array $f): string
+    {
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $b) if ((string) $b['name'] !== FmParts::STORE_NAME) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) ($f['branch'] ?? 0) === (int) $b['id'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        $co = '<option value="">Semua kategori</option>';
+        foreach (array_keys(FmExpenses::SUPPLIERS) as $c) $co .= '<option value="' . fe((string) $c) . '"' . (($f['category'] ?? '') === $c ? ' selected' : '') . '>' . fe((string) $c) . '</option>';
+        $filtered = $q !== '' || ($f['branch'] ?? 0) || ($f['category'] ?? '') !== '' || ($f['from'] ?? '') !== '' || ($f['to'] ?? '') !== '';
+        return '<form method="get" action="inventory.php" class="panel fm-card fm-paid-filter fm-sp-filter fm-board-filter fm-exp-filter" data-fm-auto><input type="hidden" name="view" value="expense_new">'
+            . '<div class="fm-paid-grid"><label class="fm-paid-q">Cari resit, pembekal atau catatan<input type="search" name="q" maxlength="80" value="' . fe($q) . '"></label>'
+            . '<label>Cawangan<select name="branch">' . $bo . '</select></label><label>Kategori<select name="category">' . $co . '</select></label>'
+            . '<label>Dari<input type="date" name="from" value="' . fe((string) ($f['from'] ?? '')) . '"></label><label>Hingga<input type="date" name="to" value="' . fe((string) ($f['to'] ?? '')) . '"></label></div>'
+            . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="inventory.php?view=expense_new">Reset</a>' : '') . '</form>';
+    }
+
     /** V2.160 Pembelian / Perbelanjaan: borang di kiri, rekod terkini di kanan. */
-    public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false, string $mode = 'both'): string
+    public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false, string $mode = 'both', array $f = []): string
     {
         $v = static fn (string $k): string => fe(is_string($old[$k] ?? null) ? $old[$k] : '');
         $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
@@ -223,13 +238,14 @@ final class FmInventoryPages
             }
         }
         $page = (int) $pg['page']; $pages = (int) $pg['pages'];
-        $url = static fn (int $n): string => 'inventory.php?' . http_build_query(array_filter(['view' => 'expense_new', 'q' => $q, 'page' => $n > 1 ? $n : null], static fn ($x) => $x !== null && $x !== ''));
+        $url = static fn (int $n): string => 'inventory.php?' . http_build_query(array_filter(['view' => 'expense_new', 'q' => $q, 'branch' => ($f['branch'] ?? 0) ?: null, 'category' => $f['category'] ?? '', 'from' => $f['from'] ?? '', 'to' => $f['to'] ?? '', 'page' => $n > 1 ? $n : null], static fn ($x) => $x !== null && $x !== ''));
+        $oldsearch = '<form method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="expense_new"><label>Cari<input type="search" name="q" maxlength="80" value="' . fe($q) . '" placeholder="Resit, pembekal, kategori, catatan"></label></form>';
         $list = '<section class="panel fm-card fm-exp-list"><div class="fm-section-head"><h3>Rekod terkini</h3><span class="muted small">' . (int) $pg['total'] . ' rekod · ' . self::m((int) $pg['sum_sen']) . '</span></div>'
-            . '<form method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="expense_new"><label>Cari<input type="search" name="q" maxlength="80" value="' . fe($q) . '" placeholder="Resit, pembekal, kategori, catatan"></label></form>'
+            . ($mode === 'list' ? '' : $oldsearch)
             . ($mode === 'list' ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Tarikh</th><th>Cawangan</th><th>Jenis</th><th>Kategori</th><th>Pembekal</th><th>Rujukan</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="9">Tiada rekod.</td></tr>') . '</tbody></table></div>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Butiran</th><th>Jumlah</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="3">Tiada rekod.</td></tr>') . '</tbody></table></div>')
             . ($pages > 1 ? '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>') . '<span class="muted small">Halaman ' . $page . ' / ' . $pages . '</span>' . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>' : '')
             . '</section>';
-        if ($mode === 'list') return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod disimpan.</p>' : '') . '<div class="fm-exp fm-exp-one">' . $list . '</div>';
+        if ($mode === 'list') return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod disimpan.</p>' : '') . self::expenseFilter($branches, $q, $f) . '<div class="fm-exp fm-exp-one">' . $list . '</div>';
         if ($mode === 'form') return '<div class="row"><h2>Tambah Pembelian / Perbelanjaan</h2><a class="fm-back" href="inventory.php?view=expense_new">&larr; Senarai rekod</a></div><div class="fm-exp fm-exp-one fm-exp-formonly">' . $form . '</div>';
         return '<div class="row"><h2>Pembelian / Perbelanjaan</h2></div><div class="fm-exp">' . $form . $list . '</div>';
     }

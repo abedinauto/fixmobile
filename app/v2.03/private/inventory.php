@@ -837,11 +837,19 @@ final class FmExpenses
     }
 
     /** @return array{rows:array<int,array<string,mixed>>,total:int,page:int,pages:int,sum_sen:int} */
-    public function page(array $u, string $q = '', int $page = 1): array
+    public function page(array $u, string $q = '', int $page = 1, array $f = []): array
     {
         fm_require($u, 'expense.manage');
         $where = '1=1';
         $p = [];
+        // Penapis owner: cawangan, kategori, julat tarikh (nilai tidak sah diabaikan).
+        if (FmRepair::isAdmin($u) && (int) ($f['branch'] ?? 0) > 0) { $where .= ' AND x.branch_id = ?'; $p[] = (int) $f['branch']; }
+        if (isset(self::SUPPLIERS[(string) ($f['category'] ?? '')])) { $where .= ' AND x.category = ?'; $p[] = (string) $f['category']; }
+        foreach (['from' => '>=', 'to' => '<='] as $k => $op) {
+            $d = (string) ($f[$k] ?? '');
+            $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
+            if ($dt && $dt->format('Y-m-d') === $d) { $where .= " AND x.exp_date $op ?"; $p[] = $d; }
+        }
         if (!FmRepair::isAdmin($u)) { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
         $q = trim($q);
         if ($q !== '') {
