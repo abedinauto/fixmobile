@@ -1219,3 +1219,5 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-repair .fm-exp .fm-list th,.fm-repair .fm-exp .fm-list td{padding:6px 6px;font-size:12.5px}
 @media(max-width:900px){.fm-repair .fm-exp{grid-template-columns:1fr}}
 .fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:560px){.fm-repair .fm-exp .fm-exp-form .fm-2{grid-template-columns:1fr 1fr}}
+/* V2.166 Rekod terkini muat tanpa skrol mendatar */
+.fm-repair .fm-exp .fm-table-wrap{overflow:visible}.fm-repair .fm-exp table.fm-list{min-width:0;width:100%;table-layout:auto;overflow:visible}.fm-repair .fm-exp .fm-list td:nth-child(3){min-width:0;white-space:nowrap;text-align:right}.fm-repair .fm-exp .fm-list th:nth-child(3){text-align:right}.fm-repair .fm-exp .fm-list td,.fm-repair .fm-exp .fm-list th{word-break:break-word}
