@@ -498,3 +498,79 @@ function fm_menu_section(): string {
     }
     return $h . '</tbody></table><button type="submit">Simpan menu</button></form></section>';
 }
+
+/** V2.179 Ringkasan kewangan (owner sahaja). Data sebenar: bayaran Repair + Opay (tolak refund), kos barang Opay, belanja/pembelian. */
+function fm_fin_range(string $p, ?DateTimeImmutable $now = null): array {
+    $t = ($now ?? new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur')))->setTime(0, 0);
+    if ($p === 'day') { $from = $t; $to = $t->modify('+1 day'); $pf = $t->modify('-1 day'); }
+    elseif ($p === 'week') { $from = $t->modify('monday this week'); $to = $from->modify('+7 day'); $pf = $from->modify('-7 day'); }
+    elseif ($p === 'year') { $from = $t->setDate((int)$t->format('Y'), 1, 1); $to = $from->modify('+1 year'); $pf = $from->modify('-1 year'); }
+    else { $from = $t->modify('first day of this month'); $to = $from->modify('+1 month'); $pf = $from->modify('-1 month'); }
+    return [$from, $to, $pf, $from];
+}
+function fm_fin_sum(PDO $db, string $sql, array $args): int { $s = $db->prepare($sql); $s->execute($args); return (int)$s->fetchColumn(); }
+/** @return array{repair:int,opay:int,cost:int,expense:int} dalam sen */
+function fm_fin_totals(PDO $db, DateTimeImmutable $from, DateTimeImmutable $to, ?int $branch): array {
+    $a = [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')]; $bw = $branch ? ' AND x.branch_id = ?' : ''; if ($branch) $a[] = $branch;
+    $net = "COALESCE(SUM(CASE WHEN p.type = 'refund' THEN -p.amount_sen ELSE p.amount_sen END), 0)";
+    $d = [$from->format('Y-m-d'), $to->format('Y-m-d')]; if ($branch) $d[] = $branch;
+    return [
+        'repair' => fm_fin_sum($db, "SELECT $net FROM fm_v2_repair_payments p JOIN fm_v2_repairs x ON x.id = p.repair_id WHERE p.created_at >= ? AND p.created_at < ?$bw", $a),
+        'opay' => fm_fin_sum($db, "SELECT $net FROM fm_v2_sale_payments p JOIN fm_v2_sales x ON x.id = p.sale_id WHERE p.created_at >= ? AND p.created_at < ?$bw", $a),
+        'cost' => fm_fin_sum($db, "SELECT COALESCE(SUM(i.unit_cost_sen * (i.qty - i.refunded_qty)), 0) FROM fm_v2_sale_items i JOIN fm_v2_sales x ON x.id = i.sale_id WHERE x.status = 'paid' AND x.created_at >= ? AND x.created_at < ?$bw", $a),
+        'expense' => fm_fin_sum($db, 'SELECT COALESCE(SUM(x.amount_sen), 0) FROM fm_v2_expenses x WHERE x.exp_date >= ? AND x.exp_date < ?' . $bw, $d),
+    ];
+}
+function fm_fin_rm(int $sen): string { return 'RM ' . number_format($sen / 100, 0); }
+function fm_fin_delta(int $now, int $before, bool $upGood = true): string {
+    if ($before <= 0) return '<span class="muted small">Tiada data bulan/tempoh lepas</span>';
+    $pct = round(($now - $before) * 100 / $before, 1); $good = ($pct >= 0) === $upGood;
+    return '<span class="' . ($good ? 'fm-up' : 'fm-down') . ' small">' . ($pct >= 0 ? '▲ ' : '▼ ') . abs($pct) . '% berbanding tempoh lepas</span>';
+}
+function fm_finance_page(array $user, PDO $db): void {
+    $labels = ['day' => 'Hari ini', 'week' => 'Minggu ini', 'month' => 'Bulan ini', 'year' => 'Tahun ini'];
+    $p = isset($labels[$_GET['p'] ?? '']) ? $_GET['p'] : 'month';
+    $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $b = (int)($_GET['b'] ?? 0); if (!isset($branches[$b])) $b = 0; $bq = $b ?: null;
+    [$from, $to, $pf, $pt] = fm_fin_range($p);
+    $cur = fm_fin_totals($db, $from, $to, $bq); $prev = fm_fin_totals($db, $pf, $pt, $bq);
+    $sales = $cur['repair'] + $cur['opay']; $cost = $cur['cost'] + $cur['expense']; $profit = $sales - $cost;
+    $psales = $prev['repair'] + $prev['opay']; $pcost = $prev['cost'] + $prev['expense'];
+    $un = $db->prepare("SELECT COUNT(*), COALESCE(SUM(amount_sen), 0) FROM fm_v2_expenses WHERE status = 'unpaid'" . ($bq ? ' AND branch_id = ?' : '')); $un->execute($bq ? [$bq] : []); [$unN, $unSen] = $un->fetch(PDO::FETCH_NUM);
+    $methods = ['cash' => 'Tunai']; $mt = [];
+    foreach (['fm_v2_repair_payments p JOIN fm_v2_repairs x ON x.id = p.repair_id', 'fm_v2_sale_payments p JOIN fm_v2_sales x ON x.id = p.sale_id'] as $from_sql) {
+        $s = $db->prepare("SELECT p.method, SUM(CASE WHEN p.type = 'refund' THEN -p.amount_sen ELSE p.amount_sen END) FROM $from_sql WHERE p.created_at >= ? AND p.created_at < ?" . ($bq ? ' AND x.branch_id = ?' : '') . ' GROUP BY p.method');
+        $s->execute(array_merge([$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')], $bq ? [$bq] : []));
+        foreach ($s->fetchAll(PDO::FETCH_NUM) as [$m, $v]) $mt[$m] = ($mt[$m] ?? 0) + (int)$v;
+    }
+    $mnames = array_merge(FmRepair::METHODS, FmRepair::METHODS_LEGACY);
+    arsort($mt); $mtot = max(1, array_sum(array_filter($mt, static fn($v) => $v > 0)));
+    // Carta 7 hari: jualan vs kos
+    $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur')))->setTime(0, 0); $days = []; $max = 1;
+    for ($i = 6; $i >= 0; $i--) { $d0 = $today->modify("-$i day"); $t = fm_fin_totals($db, $d0, $d0->modify('+1 day'), $bq); $days[] = [$d0->format('j/n'), $t['repair'] + $t['opay'], $t['cost'] + $t['expense']]; $max = max($max, $days[count($days) - 1][1], $days[count($days) - 1][2]); }
+    // Ikut cawangan
+    $rows = [];
+    foreach ($branches as $id => $name) { if ($bq && $id !== $bq) continue; $t = fm_fin_totals($db, $from, $to, (int)$id); $sv = $t['repair'] + $t['opay']; $cv = $t['cost'] + $t['expense']; if ($sv || $cv) $rows[] = [$name, $sv, $cv, $sv - $cv]; }
+    usort($rows, static fn($x, $y) => $y[3] <=> $x[3]);
+    $qs = static fn(array $o) => 'dashboard.php?' . http_build_query(array_merge(['module' => 'finance', 'p' => $p, 'b' => $b ?: null], $o), '', '&', PHP_QUERY_RFC3986);
+    ?>
+<p class="kicker">FIX MOBILE / KEWANGAN</p><h2>Ringkasan kewangan</h2>
+<div class="fm-fin">
+<form class="fm-fin-bar" method="get" action="dashboard.php"><input type="hidden" name="module" value="finance"><?php foreach ($labels as $k => $l): ?><a class="fm-chip<?= $k === $p ? ' is-on' : '' ?>" href="<?= e($qs(['p' => $k])) ?>"><?= e($l) ?></a><?php endforeach; ?><input type="hidden" name="p" value="<?= e($p) ?>"><select name="b" data-fm-auto onchange="this.form.submit()"><option value="0">Semua cawangan</option><?php foreach ($branches as $id => $n): ?><option value="<?= (int)$id ?>"<?= $id === $b ? ' selected' : '' ?>><?= e($n) ?></option><?php endforeach; ?></select><noscript><button>Papar</button></noscript></form>
+<p class="muted small"><?= e($from->format('j/n/Y')) ?> – <?= e($to->modify('-1 day')->format('j/n/Y')) ?> · bayaran diterima (tunai asas) tolak refund; kos = kos barang Opay + belanja/pembelian dalam tempoh.</p>
+<div class="fm-fin-kpi">
+<div class="fm-mini"><span><span class="muted small">Jumlah jualan</span><strong><?= e(fm_fin_rm($sales)) ?></strong><?= fm_fin_delta($sales, $psales) ?></span></div>
+<div class="fm-mini"><span><span class="muted small">Kos (barang + belanja)</span><strong><?= e(fm_fin_rm($cost)) ?></strong><?= fm_fin_delta($cost, $pcost, false) ?></span></div>
+<div class="fm-mini"><span><span class="muted small">Untung kasar</span><strong class="fm-yel"><?= e(fm_fin_rm($profit)) ?></strong><?= fm_fin_delta($profit, $psales - $pcost) ?></span></div>
+<div class="fm-mini"><span><span class="muted small">Belum bayar (pembekal)</span><strong><?= e(fm_fin_rm((int)$unSen)) ?></strong><span class="muted small"><?= (int)$unN ?> rekod · <a href="inventory.php?view=expense_unpaid">Lihat</a></span></span></div>
+</div>
+<div class="fm-fin-mid">
+<section class="panel fm-card"><div class="fm-section-head"><h3>Jualan vs kos — 7 hari</h3><span class="muted small"><i class="fm-dot fm-bg0"></i>Jualan <i class="fm-dot fm-bg1"></i>Kos</span></div><div class="fm-fin-bars"><?php foreach ($days as [$l, $sv, $cv]): ?><div title="<?= e($l . ' · Jualan ' . fm_fin_rm($sv) . ' · Kos ' . fm_fin_rm($cv)) ?>"><span class="fm-fin-pair"><i class="fm-bg0" style="height:<?= round(max(0, $sv) * 100 / $max) ?>%"></i><i class="fm-bg1" style="height:<?= round(max(0, $cv) * 100 / $max) ?>%"></i></span><small><?= e($l) ?></small></div><?php endforeach; ?></div></section>
+<section class="panel fm-card"><div class="fm-section-head"><h3>Pecahan jualan</h3></div>
+<div class="fm-fin-row"><span>Repair</span><b><?= e(fm_fin_rm($cur['repair'])) ?></b></div><div class="fm-fin-row"><span>Opay</span><b><?= e(fm_fin_rm($cur['opay'])) ?></b></div>
+<?php foreach (array_slice($mt, 0, 4, true) as $m => $v): if ($v <= 0) continue; ?><div class="fm-fin-row muted"><span><?= e($mnames[$m] ?? $m) ?></span><b><?= round($v * 100 / $mtot) ?>%</b></div><?php endforeach; ?></section>
+</div>
+<section class="panel fm-card"><div class="fm-section-head"><h3>Ikut cawangan</h3></div><?php if (!$rows): ?><p class="muted">Tiada transaksi dalam tempoh ini.</p><?php else: ?><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th class="fm-num">Jualan</th><th class="fm-num">Kos</th><th class="fm-num">Untung</th><th class="fm-num">Margin</th></tr></thead><tbody><?php foreach ($rows as [$n, $sv, $cv, $pv]): $mg = $sv > 0 ? (int)round($pv * 100 / $sv) : 0; ?><tr><td><?= e($n) ?></td><td class="fm-num"><?= e(number_format($sv / 100)) ?></td><td class="fm-num"><?= e(number_format($cv / 100)) ?></td><td class="fm-num"><?= e(number_format($pv / 100)) ?></td><td class="fm-num"><span class="fm-pill <?= $mg >= 40 ? 'fm-ok' : ($mg >= 25 ? 'fm-warn' : 'fm-bad') ?>"><?= $mg ?>%</span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+</div>
+<?php
+}
