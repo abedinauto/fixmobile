@@ -241,7 +241,8 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
             . ((($counter || ($p['position'] ?? '') === 'counter') && (int) $p['active'] !== 2) ? '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="rename"><h3>Tukar ID login kaunter</h3><div class="fm-form-grid"><label>ID login baharu<input type="text" name="new_username" required minlength="3" maxlength="64" pattern="[a-zA-Z0-9_.-]{3,64}" autocomplete="off" autocapitalize="none" spellcheck="false" value="' . fe($u) . '"></label></div><p class="muted small">Huruf, nombor, titik, sengkang atau garis bawah (3–64). Sesi login lama ditamatkan; kata laluan tidak berubah.</p><button type="submit">Simpan ID login</button></form>' : '')
             . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="reset"><h3>Reset kata laluan</h3><div class="fm-form-grid">'
             . '<label>Kata laluan baharu<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
-            . '<p class="muted small">Kata laluan asal tidak boleh dilihat. Reset menamatkan sesi lama. Staf minimum 8 aksara; admin minimum 12.</p><button type="submit">Reset kata laluan</button></form>';
+            . '<p class="muted small">Kata laluan asal tidak boleh dilihat. Reset menamatkan sesi lama. Staf minimum 8 aksara; admin minimum 12.</p><button type="submit">Reset kata laluan</button></form>'
+            . ((($counter || ($p['position'] ?? '') === 'counter') && (int) $p['active'] !== 2) ? '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="genpass"><h3>Kata laluan kaunter</h3><p class="muted small">Kata laluan asal tidak boleh dilihat (disimpan sebagai hash). Tekan untuk jana kata laluan baharu: ia dipaparkan sekali sahaja di sini supaya owner boleh beri kepada kaunter. Kata laluan lama tidak lagi sah dan sesi lama tamat.</p><button type="submit" class="ghost">Jana kata laluan baharu</button></form>' : '');
         return $h;
     }
     if ($tab === 'documents') {
@@ -394,6 +395,14 @@ try {
             redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=' . $tab);
         }
         try {
+            if (($in['action'] ?? '') === 'genpass') {
+                if (!(($p['position'] ?? '') === 'counter' || (($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name']))) throw new InvalidArgumentException('Hanya untuk akaun kaunter.');
+                $chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $pw = '';
+                for ($i = 0; $i < 12; $i++) $pw .= $chars[random_int(0, strlen($chars) - 1)];
+                staff_manage($pdo, $actor, ['username' => (string) $p['username'], 'action' => 'reset', 'password' => $pw, 'confirm' => $pw]);
+                $_SESSION['staff_notice'] = 'Kata laluan baharu untuk @' . $p['username'] . ' (papar sekali sahaja, salin sekarang): ' . $pw;
+                redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=access');
+            }
             staff_manage($pdo, $actor, $in);
             if (($in['action'] ?? '') === 'delete') { $_SESSION['staff_notice'] = 'Akaun ' . (string) ($p['full_name'] ?? $p['username']) . ' dipadam.'; redirect('staff.php'); }
             $_SESSION['staff_notice'] = 'Perubahan akaun berjaya.';
