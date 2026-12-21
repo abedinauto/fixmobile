@@ -8,6 +8,7 @@ function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT
 check('owner dan admin boleh, staf tidak', fm_can(['role' => 'owner', 'active' => 1], 'expense.manage') && fm_can(['role' => 'admin', 'active' => 1], 'expense.manage') && !fm_can(['role' => 'staff', 'active' => 1], 'expense.manage'));
 check('RM -> sen', FmExpenses::senFrom('12.5') === 1250 && FmExpenses::senFrom('1,234.50') === 123450 && FmExpenses::senFrom('0.01') === 1);
 check('RM tidak sah ditolak', FmExpenses::senFrom('') === null && FmExpenses::senFrom('0') === null && FmExpenses::senFrom('-5') === null && FmExpenses::senFrom('1.234') === null && FmExpenses::senFrom('abc') === null && FmExpenses::senFrom('99999999') === null);
+check('jumlah dalam perkataan', FmExpenses::words(9200) === 'Ninety Two Ringgit Only' && FmExpenses::words(9250) === 'Ninety Two Ringgit And Fifty Sen Only' && FmExpenses::words(5) === 'Five Sen Only');
 check('no. rekod', FmExpenses::no(['id' => 42]) === 'BLJ-00042');
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $st = $a = $b = $ownerId = $adminId = 0;
@@ -52,5 +53,7 @@ try {
     check('statistik harian/bulanan', $stt['day']['purchase'] >= 20000 && $stt['month']['purchase'] >= $stt['day']['purchase'] && $stt['day']['expense'] === 0);
     check('padam lembut: hilang dari senarai & statistik', ($n0 = $svc->page($o, 'ZZ-1')['total']) >= 1 && $svc->remove($o, $rid) && $svc->page($o, 'ZZ-1')['total'] === $n0 - 1 && $svc->stats($o, $a)['day']['purchase'] < $stt['day']['purchase'] && $svc->receiptFile($o, $rid) === null);
     check('rekod dipadam tak boleh diedit', !$svc->update($o, $rid, $in, null)['ok']);
+    $v1 = $svc->create($ad, ['ref_no' => 'ZZ-PV'] + $in, null);
+    check('PV: admin cawangan sendiri ya, cawangan lain tidak, dipadam tidak', $svc->voucher($ad, (int) $v1['id']) !== null && $svc->voucher(['id' => 0, 'role' => 'admin', 'branch_id' => $b, 'active' => 1], (int) $v1['id']) === null && $svc->voucher($o, (int) $v1['id'])['branch_name'] === 'ZZ Exp A' && $svc->remove($o, (int) $v1['id']) && $svc->voucher($o, (int) $v1['id']) === null);
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);
