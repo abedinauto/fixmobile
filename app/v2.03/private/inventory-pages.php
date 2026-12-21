@@ -176,7 +176,7 @@ final class FmInventoryPages
     }
 
     /** V2.160 Pembelian / Perbelanjaan: borang di kiri, rekod terkini di kanan. */
-    public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false): string
+    public static function expenses(string $csrf, array $branches, array $suppliers, array $pg, array $old = [], array $errors = [], string $q = '', bool $saved = false, bool $isOwner = false, string $mode = 'both'): string
     {
         $v = static fn (string $k): string => fe(is_string($old[$k] ?? null) ? $old[$k] : '');
         $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
@@ -214,13 +214,23 @@ final class FmInventoryPages
                 . '<td>' . fe((string) $r['category']) . '<span class="muted small">' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . ($r['ref_no'] !== '' ? ' · ' . fe((string) $r['ref_no']) : '') . ($r['receipt'] ? ' · <a href="inventory.php?expense_file=' . (int) $r['id'] . '" target="_blank" rel="noopener">&#128206; resit</a>' : '') . '</span></td>'
                 . '<td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong><span class="muted small">' . fe(FmExpenses::STATUSES[$r['status']] ?? '') . '</span></td></tr>';
         }
+        if ($mode === 'list') {
+            $rows = '';
+            foreach ($pg['rows'] as $r) {
+                $rows .= '<tr><td><strong>' . fe(FmExpenses::no($r)) . '</strong></td><td>' . fe(date('d/m/Y', strtotime((string) $r['exp_date']))) . '</td><td>' . fe((string) $r['branch_name']) . '</td><td>' . fe(FmExpenses::KINDS[$r['kind']] ?? '') . '</td><td>' . fe((string) $r['category']) . '</td><td>' . fe($r['supplier'] !== '' ? (string) $r['supplier'] : '-') . '</td>'
+                    . '<td>' . fe($r['ref_no'] !== '' ? (string) $r['ref_no'] : '-') . ($r['receipt'] ? ' <a href="inventory.php?expense_file=' . (int) $r['id'] . '" target="_blank" rel="noopener" title="Buka resit">&#128206;</a>' : '') . '</td>'
+                    . '<td>' . fe(FmExpenses::STATUSES[$r['status']] ?? '') . '</td><td class="fm-num"><strong>' . self::m((int) $r['amount_sen']) . '</strong></td></tr>';
+            }
+        }
         $page = (int) $pg['page']; $pages = (int) $pg['pages'];
         $url = static fn (int $n): string => 'inventory.php?' . http_build_query(array_filter(['view' => 'expense_new', 'q' => $q, 'page' => $n > 1 ? $n : null], static fn ($x) => $x !== null && $x !== ''));
         $list = '<section class="panel fm-card fm-exp-list"><div class="fm-section-head"><h3>Rekod terkini</h3><span class="muted small">' . (int) $pg['total'] . ' rekod · ' . self::m((int) $pg['sum_sen']) . '</span></div>'
             . '<form method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="expense_new"><label>Cari<input type="search" name="q" maxlength="80" value="' . fe($q) . '" placeholder="Resit, pembekal, kategori, catatan"></label></form>'
-            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Butiran</th><th>Jumlah</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="3">Tiada rekod.</td></tr>') . '</tbody></table></div>'
+            . ($mode === 'list' ? '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Tarikh</th><th>Cawangan</th><th>Jenis</th><th>Kategori</th><th>Pembekal</th><th>Rujukan</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="9">Tiada rekod.</td></tr>') . '</tbody></table></div>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Butiran</th><th>Jumlah</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="3">Tiada rekod.</td></tr>') . '</tbody></table></div>')
             . ($pages > 1 ? '<nav class="fm-pager">' . ($page > 1 ? '<a class="btn ghost" href="' . fe($url($page - 1)) . '">&lsaquo; Sebelum</a>' : '<span class="btn ghost fm-off">&lsaquo; Sebelum</span>') . '<span class="muted small">Halaman ' . $page . ' / ' . $pages . '</span>' . ($page < $pages ? '<a class="btn ghost" href="' . fe($url($page + 1)) . '">Seterusnya &rsaquo;</a>' : '<span class="btn ghost fm-off">Seterusnya &rsaquo;</span>') . '</nav>' : '')
             . '</section>';
+        if ($mode === 'list') return '<div class="row"><h2>Pembelian / Perbelanjaan</h2><a class="btn fm-exp-add" href="inventory.php?view=expense_add">+ Tambah</a></div>' . ($saved ? '<p class="fm-notice" role="status">Rekod disimpan.</p>' : '') . '<div class="fm-exp fm-exp-one">' . $list . '</div>';
+        if ($mode === 'form') return '<div class="row"><h2>Tambah Pembelian / Perbelanjaan</h2><a class="fm-back" href="inventory.php?view=expense_new">&larr; Senarai rekod</a></div><div class="fm-exp fm-exp-one fm-exp-formonly">' . $form . '</div>';
         return '<div class="row"><h2>Pembelian / Perbelanjaan</h2></div><div class="fm-exp">' . $form . $list . '</div>';
     }
 
