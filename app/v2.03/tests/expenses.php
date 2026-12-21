@@ -42,5 +42,15 @@ try {
     check('admin nampak cawangan sendiri sahaja', $pa['total'] === 3 && $po['total'] >= 4);
     check('penapis cawangan/kategori/tarikh', $svc->page($o, '', 1, ['branch' => $b])['total'] === 1 && $svc->page($o, '', 1, ['category' => 'FB Ads'])['total'] >= 1 && $svc->page($o, '', 1, ['from' => '2999-01-01'])['total'] === 0 && $svc->page($o, '', 1, ['from' => date('Y-m-d'), 'to' => date('Y-m-d'), 'branch' => $a])['total'] === 3 && $svc->page($ad, '', 1, ['branch' => $b])['total'] === 3);
     check('carian rujukan', $svc->page($o, 'ZZ-3')['total'] === 1);
+    // V2.171 tindakan owner + statistik
+    $row = $db->query('SELECT id FROM fm_v2_expenses WHERE ref_no="ZZ-1" AND branch_id=' . $a)->fetch(); $rid = (int) $row['id'];
+    $forb = function (callable $fn): bool { try { $fn(); return false; } catch (FmForbidden) { return true; } };
+    check('admin tidak boleh edit/padam/bayar', $forb(fn () => $svc->update($ad, $rid, $in, null)) && $forb(fn () => $svc->remove($ad, $rid)) && $forb(fn () => $svc->markPaid($ad, $rid, 'Petty cash', 'Tunai')));
+    check('owner tandakan dibayar perlu wang dari', !$svc->markPaid($o, $rid, '', '')['ok'] && $svc->markPaid($o, $rid, 'Petty cash', 'Tunai')['ok'] && $db->query('SELECT status FROM fm_v2_expenses WHERE id=' . $rid)->fetchColumn() === 'paid');
+    check('owner edit rekod (sendiri tidak dianggap duplikat)', $svc->update($o, $rid, ['amount' => '200.00', 'status' => 'paid', 'money_from' => 'Petty cash', 'pay_mode' => 'Tunai'] + $in, null)['ok'] && (int) $db->query('SELECT amount_sen FROM fm_v2_expenses WHERE id=' . $rid)->fetchColumn() === 20000);
+    $stt = $svc->stats($o, $a);
+    check('statistik harian/bulanan', $stt['day']['purchase'] >= 20000 && $stt['month']['purchase'] >= $stt['day']['purchase'] && $stt['day']['expense'] === 0);
+    check('padam lembut: hilang dari senarai & statistik', ($n0 = $svc->page($o, 'ZZ-1')['total']) >= 1 && $svc->remove($o, $rid) && $svc->page($o, 'ZZ-1')['total'] === $n0 - 1 && $svc->stats($o, $a)['day']['purchase'] < $stt['day']['purchase'] && $svc->receiptFile($o, $rid) === null);
+    check('rekod dipadam tak boleh diedit', !$svc->update($o, $rid, $in, null)['ok']);
 } finally { $cleanup(); }
 exit($failures === 0 ? 0 : 1);

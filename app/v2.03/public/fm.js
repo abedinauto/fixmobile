@@ -865,10 +865,10 @@
 })();
 
 // V2.165 Pembelian / Perbelanjaan: Pembekal hanya papar senarai untuk kategori yang dipilih.
-(function () {
-  var cat = document.querySelector('select[data-fm-cat]');
-  var sup = document.querySelector('select[data-fm-sup]');
-  if (!cat || !sup) return;
+Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), function (cat) {
+  var form = cat.closest('form');
+  var sup = form ? form.querySelector('select[data-fm-sup]') : null;
+  if (!sup) return;
   var all = Array.prototype.slice.call(sup.options).filter(function (o) { return o.value !== ''; }).map(function (o) { return { v: o.value, c: o.getAttribute('data-cat') }; });
   function build() {
     var keep = sup.value, c = cat.value, ok = false;
@@ -887,4 +887,4 @@
   }
   cat.addEventListener('change', build);
   build();
-})();
+});
