@@ -1287,3 +1287,9 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-exp-bulkbar{display:flex;align-items:center;gap:12px;margin:0 0 8px}
 .fm-exp-bulkbtn{background:#16a34a;color:#fff;border:0;border-radius:8px;padding:6px 14px;font-weight:700}
 .fm-exp-unpaid input[type=checkbox]{width:16px;height:16px}
+/* V2.177.1 senarai belum bayar / PV tanpa skrol mendatar */
+.fm-repair .fm-exp-unpaid .fm-table-wrap{overflow:visible}
+.fm-repair .fm-exp-unpaid table.fm-list{min-width:0;width:100%;table-layout:auto;overflow:visible}
+.fm-repair .fm-exp-unpaid .fm-list th,.fm-repair .fm-exp-unpaid .fm-list td{padding:8px 6px;min-width:0;white-space:normal;font-size:12px;overflow-wrap:anywhere}
+.fm-repair .fm-exp-unpaid .fm-list td:first-child,.fm-repair .fm-exp-unpaid .fm-list th:first-child{width:28px}
+.fm-repair .fm-exp-unpaid .fm-list .fm-num{white-space:nowrap}
