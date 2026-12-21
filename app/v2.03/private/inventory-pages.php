@@ -189,9 +189,7 @@ final class FmInventoryPages
             . '<label>Cawangan<select name="branch_id" required>' . $opts($bl, $cur('branch_id', count($bl) === 1 ? (string) array_key_first($bl) : ''), count($bl) === 1 ? '' : 'Pilih cawangan') . '</select>' . $err('branch_id') . '</label>'
             . '<label>Tarikh<input type="date" name="exp_date" value="' . fe($cur('exp_date', $now->format('Y-m-d'))) . '" required>' . $err('exp_date') . '</label>'
             . '<label>Masa<input type="time" name="exp_time" value="' . fe($cur('exp_time', $now->format('H:i'))) . '">' . $err('exp_time') . '</label>'
-            . '<label>Pembekal<input name="supplier" maxlength="80" list="fm-exp-sup" value="' . $v('supplier') . '" placeholder="Pilih atau taip (pilihan)"><datalist id="fm-exp-sup">';
-        foreach ($suppliers as $n) $form .= '<option value="' . fe((string) $n) . '">';
-        $form .= '</datalist></label>'
+            . '<label>Pembekal<select name="supplier">' . $opts($lst(array_map('strval', $suppliers)), $cur('supplier'), 'Pilih pembekal') . '</select>' . $err('supplier') . '</label>'
             . '<label>Kategori<select name="category" required>' . $opts($lst(FmExpenses::CATEGORIES), $cur('category'), 'Pilih kategori') . '</select>' . $err('category') . '</label>'
             . '<label>No. resit / rujukan / invois<input name="ref_no" maxlength="60" value="' . $v('ref_no') . '" placeholder="Contoh: INV-0012">' . $err('ref_no') . '</label>'
             . '<label>Harga (RM)<input name="amount" inputmode="decimal" maxlength="12" value="' . $v('amount') . '" placeholder="0.00" required>' . $err('amount') . '</label>'

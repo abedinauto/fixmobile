@@ -798,6 +798,13 @@ final class FmExpenses
         $ref = $s('ref_no', 60);
         $supplier = $s('supplier', 80);
         $note = $s('note', 500);
+        if ($supplier !== '') {
+            $q = $this->db->prepare('SELECT name FROM fm_v2_suppliers WHERE name = ? LIMIT 1');
+            $q->execute([$supplier]);
+            $found = $q->fetchColumn();
+            if ($found === false) $e['supplier'] = 'Pilih pembekal daripada senarai.';
+            else $supplier = (string) $found;
+        }
         if ($ref !== '' && $supplier !== '' && !$e) {
             $q = $this->db->prepare('SELECT id FROM fm_v2_expenses WHERE supplier = ? AND ref_no = ? LIMIT 1');
             $q->execute([$supplier, $ref]);
