@@ -9,7 +9,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kedatangan saya | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.185-kedatangan"><script src="fm.js?v=2.185-kedatangan" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kedatangan saya | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.185.3-popup"><script src="fm.js?v=2.185-kedatangan" defer></script></head><body>
 <?php fm_shell_start($u, 'attendance', 'Kedatangan saya'); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -35,11 +35,11 @@ try {
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
         $res = FmClock::record($pdo, $u, array_map(static fn ($v) => is_string($v) ? $v : '', $_POST));
-        if ($res['ok']) { $_SESSION['clock_notice'] = FmClock::KINDS[(string) $_POST['kind']] . ' berjaya pada ' . date('H:i') . '.'; redirect('attendance.php'); }
+        if ($res['ok']) { $_SESSION['clock_notice'] = ['kind' => (string) $_POST['kind'], 'time' => date('H:i')]; redirect('attendance.php'); }
         $err = $res['error'];
         http_response_code(422);
     }
-    $notice = (string) ($_SESSION['clock_notice'] ?? '');
+    $notice = is_array($_SESSION['clock_notice'] ?? null) ? $_SESSION['clock_notice'] : null;
     unset($_SESSION['clock_notice']);
     $today = date('Y-m-d');
     $ev = FmClock::day($pdo, (int) $u['id'], $today);
@@ -58,7 +58,15 @@ try {
         return '<button type="button" class="fm-clock-btn ' . $cls . '" data-fm-clock-act="' . $kind . '"' . (in_array($kind, FmClock::PHOTO_KINDS, true) ? ' data-photo="1"' : '') . ($on ? '' : ' disabled') . '>' . fe(FmClock::KINDS[$kind]) . '</button>';
     };
     $h = '<div class="row"><h2>Kedatangan saya</h2></div>';
-    if ($notice !== '') $h .= '<p class="notice" role="status">' . fe($notice) . '</p>';
+    if ($notice !== null && isset(FmClock::KINDS[(string) $notice['kind']])) {
+        $remind = [
+            'in' => 'Peringatan: jangan lupa tekan Check Out bila habis kerja, dan Rest In / Rest Out semasa rehat (minimum ' . FmClock::REST_FREE_MIN . ' minit, lebihan tidak dibayar).',
+            'out' => 'Terima kasih atas kerja hari ini. Selamat pulang.',
+            'restin' => 'Peringatan: rehat minimum ' . FmClock::REST_FREE_MIN . ' minit, lebihan dikira tidak dibayar. Jangan lupa tekan Rest Out bila kembali.',
+            'restout' => 'Selamat kembali bekerja.',
+        ][(string) $notice['kind']];
+        $h .= '<dialog class="fm-modal fm-rc-modal fm-clock-done" id="fm-clock-done" data-fm-showopen aria-label="' . fe(FmClock::KINDS[(string) $notice['kind']]) . ' berjaya"><div class="fm-thead"><h3>' . fe(FmClock::KINDS[(string) $notice['kind']]) . ' berjaya</h3></div><p class="fm-clock-done-time">' . fe((string) $notice['time']) . '</p><p>' . fe($remind) . '</p><div class="fm-btn-row"><button type="button" class="fm-clock-btn fm-clock-in" data-fm-close>OK</button></div></dialog>';
+    }
     if ($err !== '') $h .= '<p class="error" role="alert">' . fe($err) . '</p>';
     $h .= '<section class="panel fm-card" data-fm-clock data-radius="' . ($geo['radius'] ?? 0) . '">'
         . '<h3>' . fe($days[(int) date('w')] . ', ' . date('d/m/Y')) . ' · <span data-fm-clock-time>' . date('H:i') . '</span></h3><p class="muted small">' . fe($u['full_name'] !== '' ? $u['full_name'] : (string) $u['username']) . ' · ' . fe($bname) . '</p>'
