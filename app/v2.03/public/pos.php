@@ -7,7 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.149.5-popup-tanpa-skrol"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.180-padam-opay"></head><body>
 <?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><?php if (($u['role'] ?? '') !== 'owner'): ?><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.136.0-opay-edit-a"></script></body></html><?php
     exit;
 }
@@ -86,6 +86,13 @@ try {
                 pos_page($u, (string) $s['sale_no'], FmPosPages::show($u, $s, $pos->items($id), $pos->payments($id), csrf(), $res['error']), 'sales');
             }
             $_SESSION['pos_notice'] = 'Jualan dikemas kini: ' . implode(', ', $res['changes']) . '.';
+            redirect('pos.php?view=sales&date=' . $res['date']);
+        }
+        if ($do === 'owner_delete') {
+            $res = $pos->ownerDelete($u, pos_id($_POST, 'id'), pos_str($_POST, 'reason', 80));
+            $d = pos_str($_POST, 'back_date', 10);
+            if (!$res['ok']) { http_response_code(422); pos_page($u, 'Padam jualan', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</p><p><a class="btn ghost" href="pos.php?view=sales">&larr; Kembali ke Senarai jualan</a></p>', 'sales'); }
+            $_SESSION['pos_notice'] = 'Jualan ' . $res['sale_no'] . ' dipadam. Stok dipulangkan.';
             redirect('pos.php?view=sales&date=' . $res['date']);
         }
         if ($do === 'refund_item') {
@@ -197,7 +204,7 @@ try {
         $s = $id > 0 ? $pos->find($u, $id) : null;
         if ($s === null) { http_response_code(404); pos_page($u, 'Tidak dijumpai', '<p class="muted">Jualan tidak dijumpai.</p>', 'sales'); }
         if (isset($_GET['print'])) {
-            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.149.5-popup-tanpa-skrol"></head><body class="fm-pr-body fm-pr-receipt">
+            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.180-padam-opay"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
 <main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.136.0-opay-edit-a"></script></body></html><?php
             exit;

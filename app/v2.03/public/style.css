@@ -893,6 +893,8 @@ fieldset.panel.fm-card.fm-edit-card{padding-top:50px}
 .fm-sale-acts .fm-shortcut{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:36px;height:36px;min-height:36px;padding:0;margin:0;flex:0 0 36px;border:1px solid #4b4b50;border-radius:7px;background:#222227;color:#f4f4f5;text-decoration:none}
 .fm-sale-acts .fm-sc-print{background:#194a78;border-color:#347ab5;color:#fff}
 .fm-sale-acts .fm-sc-return{background:#b52c35;border-color:#db5059;color:#fff}
+.fm-sale-acts .fm-sc-del{background:#7a1f26;border-color:#db5059;color:#fff}
+.fm-btn-del{background:#b52c35;border-color:#db5059;color:#fff}
 .fm-sale-acts .fm-shortcut:hover{filter:brightness(1.18)}.fm-sale-acts .fm-shortcut:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
 
 /* V2.94 Bank Receipt (Invois dibayar): butang muat naik biru + gambar kecil. */
