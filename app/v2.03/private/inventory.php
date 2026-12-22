@@ -1169,11 +1169,16 @@ final class FmCashDeposits
         $rfs = $g($this->db, "SELECT s.branch_id, COALESCE(SUM(p.amount_sen),0) $sp AND p.type = 'refund' GROUP BY s.branch_id", $date);
         $ex = $g($this->db, "SELECT branch_id, COALESCE(SUM(amount_sen),0) FROM fm_v2_expenses WHERE exp_date = ? AND status = 'paid' AND money_from = 'Tunai kaunter' GROUP BY branch_id", $date);
         $cs = $g($this->db, "SELECT branch_id, deposit_sen + balance_sen FROM fm_v2_cash_deposits WHERE sales_date = ?", $date);
+        $dq = $this->db->prepare('SELECT branch_id,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE sales_date = ?');
+        $dq->execute([$date]);
+        $dep = [];
+        foreach ($dq->fetchAll() as $x) $dep[(int) $x['branch_id']] = $x;
         $rows = [];
         $tot = ['sv' => 0, 'w' => 0, 'o' => 0, 'rf' => 0, 'ex' => 0, 'net' => 0, 'cash' => 0, 'diff' => 0, 'bad' => 0];
         foreach ($this->branches() as $b) {
             $id = (int) $b['id'];
-            $r = ['name' => (string) $b['name'], 'sv' => $sv[$id] ?? 0, 'w' => $wr[$id] ?? 0, 'o' => $op[$id] ?? 0, 'rf' => ($rfr[$id] ?? 0) + ($rfs[$id] ?? 0), 'ex' => $ex[$id] ?? 0, 'cash' => $cs[$id] ?? 0, 'has' => isset($cs[$id])];
+            if (strcasecmp((string) $b['name'], 'Management') === 0) continue;
+            $r = ['id' => $id, 'dep' => $dep[$id] ?? null, 'name' => (string) $b['name'], 'sv' => $sv[$id] ?? 0, 'w' => $wr[$id] ?? 0, 'o' => $op[$id] ?? 0, 'rf' => ($rfr[$id] ?? 0) + ($rfs[$id] ?? 0), 'ex' => $ex[$id] ?? 0, 'cash' => $cs[$id] ?? 0, 'has' => isset($cs[$id])];
             $r['net'] = $r['sv'] + $r['w'] + $r['o'] - $r['rf'] - $r['ex'];
             $r['diff'] = $r['cash'] - $r['net'];
             foreach (['sv', 'w', 'o', 'rf', 'ex', 'net', 'cash', 'diff'] as $k) $tot[$k] += $r[$k];

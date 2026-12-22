@@ -6,7 +6,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.182-cash-harian"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.182.1-harian-edit"></head><body>
 <?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.178-bayar-terus"></script></body></html><?php
     exit;
 }
@@ -42,7 +42,7 @@ function inv_voucher(array $u, FmExpenses $x, int $id): never {
     $sen = (int) $r['amount_sen'];
     $row = static fn (string $k, string $v): string => '<div class="fm-pv-row"><dt>' . e($k) . '</dt><dd>' . ($v !== '' ? e($v) : '-') . '</dd></div>';
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment Voucher PV-<?=str_pad((string) $id, 5, '0', STR_PAD_LEFT)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.182-cash-harian"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment Voucher PV-<?=str_pad((string) $id, 5, '0', STR_PAD_LEFT)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.182.1-harian-edit"></head><body class="fm-rec-body">
     <div class="fm-rec-bar"><a href="inventory.php?view=expense_new">&larr; Senarai rekod</a><button type="button" data-fm-print hidden>Cetak</button></div>
     <article class="fm-rec fm-pv"><header class="fm-pv-head"><img src="dashboard.php?logo=1" alt="Fix Mobile" width="106" height="102"><dl class="fm-pv-meta"><div><dt>PV No</dt><dd>PV-<?=e(str_pad((string) $id, 5, '0', STR_PAD_LEFT))?></dd></div><div><dt>Date</dt><dd><?=e(date('d/m/Y', strtotime((string) $r['exp_date'])))?></dd></div><div><dt>Branch</dt><dd><?=e((string) $r['branch_name'])?></dd></div></dl></header>
     <h2>PAYMENT VOUCHER</h2><dl class="fm-pv-body"><?=$row('Account No', '')?><?=$row('Account', (string) $r['pay_mode'])?><?=$row('Pay to', (string) $r['supplier'])?><?=$row('Pay for', trim((string) $r['ref_no'] . ' ' . (string) $r['category']))?><?=$row('Cheque No', '')?><?=$row('Amount', 'RM ' . number_format($sen / 100, 2))?><?=$row('The sum of Ringgit Malaysia', FmExpenses::words($sen))?><?=$row('Notes', (string) $r['note'])?></dl>
@@ -56,7 +56,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.182-cash-harian"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.182.1-harian-edit"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
@@ -131,8 +131,11 @@ try {
                 $cd = new FmCashDeposits($pdo);
                 if (FmCashDeposits::isOwner($u)) {
                     $res = $cd->ownerSave($u, $input, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
-                    if ($res['ok']) redirect('inventory.php?view=cash_deposit&saved=1');
+                    $fromDaily = ($_POST['back'] ?? '') === 'cash_daily';
+                    $dd = is_string($input['sales_date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $input['sales_date']) ? $input['sales_date'] : date('Y-m-d');
+                    if ($res['ok']) redirect($fromDaily ? 'inventory.php?view=cash_daily&date=' . $dd . '&saved=1' : 'inventory.php?view=cash_deposit&saved=1');
                     http_response_code(422);
+                    if ($fromDaily) inv_page($u, 'Cash Harian', FmInventoryPages::cashDaily($cd->daily($u, $dd), csrf(), '', 'Simpan gagal: ' . (string) (reset($res['errors']) ?: 'semak input.')), 'cash_daily');
                     cd_owner_page($u, $pdo, $input, $res['errors'], '', '', true);
                 }
                 $res = $cd->save($u, $input, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
@@ -363,7 +366,7 @@ try {
     if ($view==='cash_daily') {
         if (!FmCashDeposits::isOwner($u)) fail_page(403);
         date_default_timezone_set('Asia/Kuala_Lumpur');
-        inv_page($u, 'Cash Harian', FmInventoryPages::cashDaily((new FmCashDeposits($pdo))->daily($u, q_str($_GET, 'date', 10))), 'cash_daily');
+        inv_page($u, 'Cash Harian', FmInventoryPages::cashDaily((new FmCashDeposits($pdo))->daily($u, q_str($_GET, 'date', 10)), csrf(), q_str($_GET, 'saved', 1) === '1' ? 'Cash in hand disimpan.' : ''), 'cash_daily');
     }
     if ($view==='cash_deposit') {
         if (!FmCashDeposits::canView($u)) fail_page(403);

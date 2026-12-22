@@ -1179,7 +1179,7 @@ final class FmInventoryPages
     }
     /** V2.181 Cash Deposit paparan owner: jadual semua cawangan, butang + Tambah (pop-up borang) di atas kanan. */
     /** V2.182 Cash Harian owner: 4 kad ringkasan + jadual matriks (cawangan = lajur). @param array<string,mixed> $d */
-    public static function cashDaily(array $d): string
+    public static function cashDaily(array $d, string $csrf = '', string $notice = '', string $problem = ''): string
     {
         $date = (string) $d['date'];
         $t = $d['tot'];
@@ -1193,21 +1193,36 @@ final class FmInventoryPages
         $cards = '<div class="fm-cdd-kpis">' . $kpi('Jualan bersih', 'RM ' . number_format($t['net'] / 100, 2)) . $kpi('Cash in hand (deposit)', 'RM ' . number_format($t['cash'] / 100, 2))
             . $kpi('Beza keseluruhan', 'RM ' . number_format($t['diff'] / 100, 2), $t['diff'] < 0 ? 'fm-cdd-bad' : 'fm-cdd-ok') . $kpi('Cawangan belum padan', (int) $t['bad'] . ' / ' . count($d['rows'])) . '</div>';
         $m = static fn (int $sen): string => number_format($sen / 100, 2);
+        $dialogs = '';
+        $file = static fn (string $label, string $name): string => '<label class="fm-cd-file">' . $label . '<input type="file" name="' . $name . '" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf"></label>';
+        foreach ($d['rows'] as $r) {
+            $dp = $r['dep'];
+            $dialogs .= '<dialog class="fm-modal fm-rc-modal fm-cd-add" id="cdd-' . (int) $r['id'] . '" aria-label="Edit cash in hand"><div class="fm-thead"><h3>' . fe($r['name']) . ' &middot; ' . fe(date('d/m/Y', strtotime($date))) . '</h3></div>'
+                . '<form method="post" action="inventory.php" enctype="multipart/form-data">' . self::hidden($csrf) . '<input type="hidden" name="do" value="cash_deposit_save"><input type="hidden" name="back" value="cash_daily">'
+                . '<input type="hidden" name="branch_id" value="' . (int) $r['id'] . '"><input type="hidden" name="sales_date" value="' . fe($date) . '">'
+                . '<div class="fm-cd-ogrid"><label>Jumlah deposit (RM)<input name="deposit" inputmode="decimal" required value="' . ($dp ? number_format((int) $dp['deposit_sen'] / 100, 2, '.', '') : '') . '"></label>'
+                . '<label>Baki (RM)<input name="balance" inputmode="decimal" value="' . ($dp ? number_format((int) $dp['balance_sen'] / 100, 2, '.', '') : '0.00') . '"></label>'
+                . '<label class="fm-cd-wide">Nota<input name="note" maxlength="' . FmCashDeposits::NOTE_MAX . '" value="' . fe($dp ? (string) $dp['note'] : '') . '"></label>'
+                . $file('Resit' . ($dp && $dp['bank_receipt'] ? ' (sudah ada)' : ''), 'bank') . $file('Resit CDM' . ($dp && $dp['cdm_receipt'] ? ' (sudah ada)' : ''), 'cdm') . '</div>'
+                . '<p class="muted small">Jumlah dan baki baharu menggantikan rekod hari ini. Gambar hanya ditukar jika anda pilih fail baharu.</p>'
+                . '<div class="fm-btn-row"><button type="submit">Simpan</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form></dialog>';
+        }
         $lines = [['Jualan servis', 'sv'], ['Jualan waranti', 'w'], ['Jualan Opay', 'o'], ['Refund', 'rf'], ['Belanja / pembelian (tunai)', 'ex'], ['Jualan bersih', 'net'], ['Cash in hand (deposit)', 'cash']];
         $h = '<thead><tr><th></th>';
         foreach ($d['rows'] as $r) $h .= '<th>' . fe($r['name']) . '</th>';
         $h .= '<th>Jumlah</th></tr></thead><tbody>';
         foreach ($lines as [$label, $k]) {
             $h .= '<tr' . ($k === 'net' || $k === 'cash' ? ' class="fm-cdd-strong"' : '') . '><td>' . fe($label) . '</td>';
-            foreach ($d['rows'] as $r) $h .= '<td class="' . ($r[$k] === 0 ? 'muted' : '') . '">' . $m((int) $r[$k]) . '</td>';
+            foreach ($d['rows'] as $r) $h .= '<td class="' . ($r[$k] === 0 ? 'muted' : '') . '">' . $m((int) $r[$k]) . ($k === 'cash' ? ' <button type="button" class="fm-cdd-edit" data-fm-open="cdd-' . (int) $r['id'] . '" aria-label="Edit cash in hand ' . fe($r['name']) . '" title="Edit">&#9998;</button>' : '') . '</td>';
             $h .= '<td class="fm-cdd-tot">' . $m((int) $t[$k]) . '</td></tr>';
         }
         $h .= '<tr><td>Status</td>';
         foreach ($d['rows'] as $r) $h .= '<td><span class="fm-pill ' . ($r['diff'] >= 0 ? 'fm-ok' : 'fm-warn') . '">' . ($r['diff'] >= 0 ? '&#10003; ' : '&#9660; ') . $m((int) $r['diff']) . '</span></td>';
         $h .= '<td><span class="fm-pill ' . ($t['diff'] >= 0 ? 'fm-ok' : 'fm-warn') . '">' . $m((int) $t['diff']) . '</span></td></tr></tbody>';
-        return '<div class="fm-cdd"><div class="row"><h2>Cash Harian</h2>' . $nav . '</div>' . $cards
+        return '<div class="fm-cdd"><div class="row"><h2>Cash Harian</h2>' . $nav . '</div>'
+            . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($problem !== '' ? '<p class="error" role="alert">' . fe($problem) . '</p>' : '') . $cards
             . '<section class="panel fm-card"><div class="fm-table-wrap"><table class="fm-list fm-cdd-table">' . $h . '</table></div>'
-            . '<p class="muted small">Tunai sahaja. Cash in hand = deposit + baki yang cawangan key in di Cash Deposit pada tarikh itu; beza = cash in hand tolak jualan bersih. Cawangan yang belum key in deposit menunjukkan 0.00.</p></section></div>';
+            . '<p class="muted small">Tunai sahaja. Cash in hand = deposit + baki yang cawangan key in di Cash Deposit pada tarikh itu; beza = cash in hand tolak jualan bersih. Cawangan yang belum key in deposit menunjukkan 0.00. Klik ikon pensel pada baris Cash in hand untuk edit.</p></section>' . $dialogs . '</div>';
     }
 
     public static function cashDepositOwner(string $csrf, array $branches, array $pg, int $branchSel, string $month, array $old, array $errors, string $notice, string $problem, bool $openAdd): string
@@ -1250,11 +1265,11 @@ final class FmInventoryPages
             : '';
         $stat = '';
         $tot = 0;
-        foreach ($pg['stats'] as $sr) {
+        foreach ($pg['stats'] ?? [] as $sr) {
             $tot += (int) $sr['sen'];
             $stat .= '<div class="fm-exp-sr"><span>' . fe((string) $sr['name']) . '</span><span>' . self::m((int) $sr['sen']) . '</span></div>';
         }
-        $stat = '<aside class="panel fm-card fm-exp-stats"><div class="fm-section-head"><h3>Statistik deposit</h3></div><h4>Bulanan (' . fe(date('m/Y', strtotime($pg['stat_month'] . '-01'))) . ')</h4><div class="fm-exp-stat">' . $stat
+        $stat = '<aside class="panel fm-card fm-exp-stats"><div class="fm-section-head"><h3>Statistik deposit</h3></div><h4>Bulanan (' . fe(date('m/Y', strtotime(((string) ($pg['stat_month'] ?? date('Y-m'))) . '-01'))) . ')</h4><div class="fm-exp-stat">' . $stat
             . '<div class="fm-exp-sr fm-exp-stot"><span>Jumlah</span><strong>' . self::m($tot) . '</strong></div></div></aside>';
         return '<div class="fm-cd-ohead"><h2>Cash Deposit</h2><button type="button" class="fm-cd-addbtn" data-fm-open="cd-add">+ Tambah deposit</button></div>'
             . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($problem !== '' ? '<p class="error" role="alert">' . fe($problem) . '</p>' : '')
