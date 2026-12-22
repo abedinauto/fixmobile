@@ -89,4 +89,28 @@ FmAttPro::createRequest($db, $ali, 'out', '2026-12-19', '18:00', 'Lupa', $n);
 $rid2 = (int) FmAttPro::requests($db, 'pending')[0]['id'];
 check(FmAttPro::decideRequest($db, $owner, $rid2, false, 'Tiada bukti')['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_attendance_events WHERE kind = 'out' AND at_time = '2026-12-19 18:00:00'")->fetchColumn() === 0, 'tolak: tiada punch dicipta');
 check((int) $db->query('SELECT COUNT(*) FROM fm_v2_att_audit')->fetchColumn() >= 8, 'jejak audit direkod');
+
+// ---- fasa 2: cuti, KPI, papan, laporan ----
+$db->exec("CREATE TABLE fm_v2_leaves (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, category TEXT, start_date TEXT, end_date TEXT, days INT, status TEXT)");
+$db->exec("INSERT INTO fm_v2_leaves (user_id, category, start_date, end_date, days, status) VALUES (2,'sakit','2026-12-23','2026-12-23',1,'approved'),(2,'tahunan','2026-12-24','2026-12-24',1,'pending')");
+$lv = FmAttPro::leaves($db, '2026-12-20', '2026-12-28');
+check(($lv['2|2026-12-23'] ?? '') === 'sakit' && !isset($lv['2|2026-12-24']), 'cuti diluluskan sahaja dipetakan');
+$ctx2 = FmAttPro::context($db, '2026-12-21', '2026-12-26');
+$d2 = FmAttPro::computeDays($ctx2, FmAttPro::events($db, '2026-12-21', '2026-12-26'), 2, '2026-12-21', '2026-12-26', strtotime('2026-12-27 10:00:00'));
+$s2 = FmAttPro::summarize($d2);
+// Isn21 hadir, Sel22 syif (roster dipadam), Rab23 cuti (bukan tidak hadir), Kha24 tidak hadir, Jum25 hari rehat staf
+check($s2['present'] === 1 && $s2['absent'] === 3, 'cuti tidak dikira tidak hadir');
+$km = FmAttPro::kpiMetrics($d2);
+check($km['hadir'] === 1 && $km['leave'] === 1 && $km['base'] >= 1, 'kpi: cuti ditolak daripada asas');
+$tg = FmAttPro::kpiTargets(FmAttPro::settings($db));
+check(FmAttPro::kpiPass(['attend' => 96, 'ontime' => 80, 'late' => 3, 'absent' => 0.0], ['attend' => 95, 'ontime' => 90, 'late' => 2, 'absent' => 0.0]) === ['attend' => true, 'ontime' => false, 'late' => false, 'absent' => true], 'kpi lulus/gagal');
+check(FmAttPro::saveKpi($db, $owner, ['kpi_attend_pct' => '90', 'kpi_ontime_pct' => '80', 'kpi_late_max' => '3', 'kpi_absent_max' => '1.5'])['ok'] && FmAttPro::kpiTargets(FmAttPro::settings($db))['absent'] === 1.5 && !FmAttPro::saveKpi($db, $ali, [])['ok'] && !FmAttPro::saveKpi($db, $owner, ['kpi_attend_pct' => '101', 'kpi_ontime_pct' => '1', 'kpi_late_max' => '1', 'kpi_absent_max' => '1'])['ok'], 'simpan KPI + pengesahan');
+check(count(FmAttPro::kpiMonths($db, 2, '2026-12')) === 6, 'kpi 6 bulan');
+$rep = FmAttPro::monthReport($db, '2026-12', strtotime('2026-12-27 10:00:00'));
+check(count($rep['rows']) === 1 && count($rep['trend']) === 31 && $rep['rows'][0]['base'] >= 1, 'laporan bulanan');
+$db->exec("INSERT INTO fm_v2_attendance_events (user_id, kind, at_time) VALUES (2,'in','2026-12-27 09:00:00')");
+$bd = FmAttPro::board($db, '2026-12-27', 0, strtotime('2026-12-27 12:00:00'));
+check(count($bd) === 1 && $bd[0]['st'] === 'kerja', 'papan: sedang bekerja');
+$bd = FmAttPro::board($db, '2026-12-23', 0, strtotime('2026-12-23 12:00:00'));
+check($bd[0]['st'] === 'cuti', 'papan: cuti');
 echo "ALL OK\n";

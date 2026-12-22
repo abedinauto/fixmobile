@@ -11,7 +11,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.186-edit"><script src="fm.js?v=2.190-kehadiran" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.191-kehadiran"><script src="fm.js?v=2.190-kehadiran" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -49,6 +49,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if (isset($post['d'])) $patch['late_excused'] = isset($post['late_excused']);
             $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
         }
+        elseif ($do === 'kpi') { $res = FmAttPro::saveKpi($pdo, $u, $post); $msg = 'Penanda aras KPI disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'req') { $res = FmAttPro::decideRequest($pdo, $u, $id, (string) ($post['decision'] ?? '') === 'approve', (string) ($post['note'] ?? '')); $msg = 'Tuntutan diputuskan.'; }
         if ($res['ok']) { $_SESSION['att_notice'] = $msg; att_back($t, $keep); }
         $err = $res['error'];
@@ -57,7 +58,18 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     $branches = $pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll();
     $pending = FmAttPro::pendingCount($pdo);
     $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
-    if ($t === 'harian') {
+    if ($t === 'papan') {
+        $today = date('Y-m-d');
+        $body = FmAttPages::papan(FmAttPro::board($pdo, $today), $today, $pending, FmAttPro::holidays($pdo, $today, FmAttPro::nextDay($today))[$today] ?? []);
+    } elseif ($t === 'kalendar') {
+        $m = FmAttPro::validMonth($_GET['m'] ?? null);
+        [$from, $to] = FmAttPro::monthRange($m);
+        $body = FmAttPages::kalendar(FmAttPro::staff($pdo), FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to), $m, $notice);
+    } elseif ($t === 'grafik') {
+        $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
+        $rep = FmAttPro::monthReport($pdo, $m);
+        $body = FmAttPages::grafik($rep['rows'], $rep['trend'], $rep['t'], $m, $notice, $err);
+    } elseif ($t === 'harian') {
         $d = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null);
         if ($d === null || $d > date('Y-m-d')) $d = date('Y-m-d');
         $b = ctype_digit((string) ($_GET['branch'] ?? $_POST['branch'] ?? '')) ? (int) ($_GET['branch'] ?? $_POST['branch']) : 0;
@@ -96,7 +108,8 @@ function att_staff(PDO $pdo, array $u, string $t, string $method): never {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         [$from, $to] = FmAttPro::monthRange($m);
         $days = FmAttPro::computeDays(FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to, $uid), $uid, $from, $to);
-        $body = FmAttPages::rekod($days, FmAttPro::summarize($days), $m, $notice, $err);
+        $ctxS = FmAttPro::context($pdo, $from, $to);
+        $body = FmAttPages::rekod($days, FmAttPro::summarize($days), $m, $notice, $err) . FmAttPages::kpiSection(FmAttPro::kpiMonths($pdo, $uid, $m), FmAttPro::kpiTargets($ctxS['settings']));
     } else {
         $body = FmAttPages::tuntut(FmAttPro::requests($pdo, '', $uid, 50), $notice, $err, $in);
     }
