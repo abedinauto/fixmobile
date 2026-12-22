@@ -50,6 +50,7 @@ $T = '2026-12-22 09:00:00';
 check(!FmClock::record($db, $u, ['kind' => 'out'] + $base, $T)['ok'], 'check out sebelum check in ditolak');
 check(!FmClock::record($db, $u, ['lat' => '6.1'] + $base, $T)['ok'], 'di luar radius ditolak');
 check(!FmClock::record($db, $u, ['acc' => '300'] + $base, $T)['ok'], 'GPS tidak tepat ditolak');
+check(!FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'kind' => 'out'] + $base, $T)['ok'] && FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'lng' => '102.27222200000001'] + $base, '2026-12-23 09:00:00')['ok'], 'GPS dengan banyak titik perpuluhan (nilai JS) diterima');
 check(!FmClock::record($db, $u, ['photo' => ''] + $base, $T)['ok'], 'tanpa selfie ditolak');
 check(!FmClock::record($db, $u, ['photo' => 'data:image/jpeg;base64,AAAA'] + $base, $T)['ok'], 'gambar rosak ditolak');
 check(!FmClock::record($db, ['id' => 9, 'role' => 'staff', 'active' => 1, 'branch_id' => 2], $base, $T)['ok'], 'cawangan tanpa lokasi ditolak');
