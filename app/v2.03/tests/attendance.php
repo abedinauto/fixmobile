@@ -61,7 +61,7 @@ $att = $db->query("SELECT status FROM fm_v2_attendance WHERE user_id = 2 AND wor
 check($att === 'present', 'check in tanda hadir dalam rekod harian');
 check(FmClock::record($db, $u, ['kind' => 'restin'] + $base, '2026-12-22 13:00:00')['ok'] && !FmClock::record($db, $u, ['kind' => 'out'] + $base, '2026-12-22 13:30:00')['ok'] && FmClock::record($db, $u, ['kind' => 'restout'] + $base, '2026-12-22 14:00:00')['ok'] && FmClock::record($db, $u, ['kind' => 'out'] + $base, '2026-12-22 18:00:00')['ok'], 'rehat lalu check out');
 $files = glob($tmp . '/uploads/attendance/*');
-check(count($files) === 2 && (fileperms($files[0]) & 0777) === 0600, 'selfie disimpan 0600 di luar awam (2 fail)');
+check(count($files) === 3 && (fileperms($files[0]) & 0777) === 0600, 'selfie disimpan 0600 di luar awam (3 fail)');
 check(FmClock::photoPath(basename($files[0])) !== null && FmClock::photoPath('../x.jpg') === null, 'laluan gambar selamat');
 check(count(FmClock::dayAll($db, '2026-12-22')) === 4, 'owner papar peristiwa');
 array_map('unlink', $files); @rmdir($tmp . '/uploads/attendance'); @rmdir($tmp . '/uploads'); @rmdir($tmp);
