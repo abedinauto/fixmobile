@@ -1421,3 +1421,4 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-clock .fm-clock-out{background:#d9534f;border:0;color:#fff}
 .fm-ev-photo{display:inline-block;padding:2px 8px}
 .fm-clock-done{text-align:center}.fm-clock-done .fm-clock-done-time{font-size:34px;font-weight:800;margin:6px 0}.fm-clock-done .fm-btn-row{justify-content:center}.fm-clock-done .fm-clock-btn{width:100%}
+.fm-att-acts{display:flex;gap:6px;flex-wrap:wrap}.fm-att-acts .fm-att-b{padding:6px 12px;font-size:13px}.fm-att-img{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:12px;background:#101114;margin-bottom:12px}

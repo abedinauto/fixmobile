@@ -1790,41 +1790,73 @@ final class FmAttendance
         return $q->fetchAll();
     }
 
-    /**
-     * Simpan kedatangan. $status[userId] = present|absent (kosong = tidak diubah), $reason[userId] = sebab.
-     * @return array{ok:bool,saved:int,error:string}
-     */
-    public static function save(PDO $db, array $actor, string $date, array $status, array $reason): array
+    /** Tambah (id 0, ikut tarikh + staf) atau kemas kini rekod harian. @return array{ok:bool,error:string} */
+    public static function saveRecord(PDO $db, array $actor, int $id, string $date, int $userId, string $status, string $reason): array
     {
-        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'saved' => 0, 'error' => 'Akses ditolak.'];
-        if (self::validDate($date) === null) return ['ok' => false, 'saved' => 0, 'error' => 'Tarikh tidak sah.'];
-        $valid = array_column(self::roster($db, $date), 'id');
-        $valid = array_map('intval', $valid);
-        $sel = $db->prepare('SELECT id FROM fm_v2_attendance WHERE work_date = ? AND user_id = ?');
-        $upd = $db->prepare('UPDATE fm_v2_attendance SET status = ?, reason = ?, recorded_by = ? WHERE id = ?');
-        $ins = $db->prepare('INSERT INTO fm_v2_attendance (work_date, user_id, status, reason, recorded_by) VALUES (?, ?, ?, ?, ?)');
-        $n = 0;
-        foreach ($status as $uid => $st) {
-            if (!is_string($st) || !isset(self::STATUSES[$st]) || !is_int($uid) && !ctype_digit((string) $uid) || !in_array((int) $uid, $valid, true)) continue;
-            $r = $reason[$uid] ?? '';
-            $r = is_string($r) ? mb_substr(trim($r), 0, 255) : '';
-            if ($st === 'present') $r = '';
-            if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $r) === 1) return ['ok' => false, 'saved' => 0, 'error' => 'Sebab mengandungi aksara tidak sah.'];
-            $by = (int) ($actor['id'] ?? 0) ?: null;
-            $sel->execute([$date, (int) $uid]);
-            $id = $sel->fetchColumn();
-            if ($id !== false) $upd->execute([$st, $r === '' ? null : $r, $by, (int) $id]); else $ins->execute([$date, (int) $uid, $st, $r === '' ? null : $r, $by]);
-            $n++;
+        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!isset(self::STATUSES[$status])) return ['ok' => false, 'error' => 'Pilih Hadir atau Tidak hadir.'];
+        $reason = mb_substr(trim($reason), 0, 255);
+        if ($status === 'present') $reason = '';
+        if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $reason) === 1) return ['ok' => false, 'error' => 'Sebab mengandungi aksara tidak sah.'];
+        $by = (int) ($actor['id'] ?? 0) ?: null;
+        if ($id > 0) {
+            $q = $db->prepare('SELECT id FROM fm_v2_attendance WHERE id = ?');
+            $q->execute([$id]);
+            if ($q->fetchColumn() === false) return ['ok' => false, 'error' => 'Rekod tidak dijumpai.'];
+            $db->prepare('UPDATE fm_v2_attendance SET status = ?, reason = ?, recorded_by = ? WHERE id = ?')->execute([$status, $reason === '' ? null : $reason, $by, $id]);
+            return ['ok' => true, 'error' => ''];
         }
-        return ['ok' => true, 'saved' => $n, 'error' => ''];
+        if (self::validDate($date) === null) return ['ok' => false, 'error' => 'Tarikh tidak sah.'];
+        if (!in_array($userId, array_map('intval', array_column(self::roster($db, $date), 'id')), true)) return ['ok' => false, 'error' => 'Staf tidak sah.'];
+        $q = $db->prepare('SELECT id FROM fm_v2_attendance WHERE work_date = ? AND user_id = ?');
+        $q->execute([$date, $userId]);
+        $ex = $q->fetchColumn();
+        if ($ex !== false) $db->prepare('UPDATE fm_v2_attendance SET status = ?, reason = ?, recorded_by = ? WHERE id = ?')->execute([$status, $reason === '' ? null : $reason, $by, (int) $ex]);
+        else $db->prepare('INSERT INTO fm_v2_attendance (work_date, user_id, status, reason, recorded_by) VALUES (?, ?, ?, ?, ?)')->execute([$date, $userId, $status, $reason === '' ? null : $reason, $by]);
+        return ['ok' => true, 'error' => ''];
     }
 
-    /** Ringkasan tarikh terkini: [date, present, absent] (sejarah). */
-    public static function history(PDO $db, int $limit = 30): array
+    public static function deleteRecord(PDO $db, array $actor, int $id): bool
     {
-        $q = $db->prepare("SELECT work_date, SUM(status = 'present') AS present, SUM(status = 'absent') AS absent FROM fm_v2_attendance GROUP BY work_date ORDER BY work_date DESC LIMIT " . (int) $limit);
-        $q->execute();
-        return $q->fetchAll();
+        if (($actor['role'] ?? '') !== 'owner') return false;
+        $q = $db->prepare('DELETE FROM fm_v2_attendance WHERE id = ?');
+        $q->execute([$id]);
+        return $q->rowCount() > 0;
+    }
+
+    /** Tapis cawangan + nama staf (nama penuh atau ID). @return array{0:string,1:list<mixed>} */
+    private static function nameFilter(int $branch, string $q, string $lead): array
+    {
+        $c = []; $p = [];
+        if ($branch > 0) { $c[] = 'u.branch_id = ?'; $p[] = $branch; }
+        $q = trim(mb_substr($q, 0, 60));
+        if ($q !== '') { $like = '%' . addcslashes($q, '\\%_') . '%'; $c[] = "(pr.full_name LIKE ? OR u.username LIKE ?)"; array_push($p, $like, $like); }
+        return [$c ? $lead . implode(' AND ', $c) : '', $p];
+    }
+
+    /** Rekod harian (sejarah), terbaru dahulu, dengan halaman. @return array{rows:list<array<string,mixed>>,total:int} */
+    public static function records(PDO $db, int $branch = 0, int $page = 1, int $per = 15, string $q = ''): array
+    {
+        [$w, $p] = self::nameFilter($branch, $q, ' WHERE ');
+        $c = $db->prepare("SELECT COUNT(*) FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id{$w}");
+        $c->execute($p);
+        $total = (int) $c->fetchColumn();
+        $st = $db->prepare("SELECT a.id, a.work_date, a.user_id, a.status, a.reason, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
+            FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id{$w}
+            ORDER BY a.work_date DESC, name LIMIT " . (int) $per . ' OFFSET ' . (max(1, $page) - 1) * (int) $per);
+        $st->execute($p);
+        return ['rows' => $st->fetchAll(), 'total' => $total];
+    }
+
+    /** Kiraan hadir / tidak hadir bagi satu tarikh (ikut cawangan jika dipilih). @return array{present:int,absent:int} */
+    public static function counts(PDO $db, string $date, int $branch = 0, string $q = ''): array
+    {
+        [$w, $p] = self::nameFilter($branch, $q, ' AND ');
+        $st = $db->prepare("SELECT a.status, COUNT(*) FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id WHERE a.work_date = ?{$w} GROUP BY a.status");
+        $st->execute(array_merge([$date], $p));
+        $o = ['present' => 0, 'absent' => 0];
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as $r) if (isset($o[$r[0]])) $o[$r[0]] = (int) $r[1];
+        return $o;
     }
 }
 
@@ -2012,12 +2044,41 @@ final class FmClock
         return ['ok' => true, 'error' => ''];
     }
 
+    /** Owner betulkan jenis / masa (HH:MM) satu peristiwa; tarikh kekal. @return array{ok:bool,error:string} */
+    public static function editEvent(PDO $db, array $actor, int $id, string $kind, string $time): array
+    {
+        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!isset(self::KINDS[$kind])) return ['ok' => false, 'error' => 'Jenis tidak sah.'];
+        if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time) !== 1) return ['ok' => false, 'error' => 'Masa tidak sah (HH:MM).'];
+        $q = $db->prepare('SELECT at_time FROM fm_v2_attendance_events WHERE id = ?');
+        $q->execute([$id]);
+        $at = $q->fetchColumn();
+        if (!is_string($at)) return ['ok' => false, 'error' => 'Rekod tidak dijumpai.'];
+        $db->prepare('UPDATE fm_v2_attendance_events SET kind = ?, at_time = ? WHERE id = ?')->execute([$kind, substr($at, 0, 10) . ' ' . $time . ':00', $id]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    public static function deleteEvent(PDO $db, array $actor, int $id): bool
+    {
+        if (($actor['role'] ?? '') !== 'owner') return false;
+        $q = $db->prepare('SELECT photo FROM fm_v2_attendance_events WHERE id = ?');
+        $q->execute([$id]);
+        $photo = $q->fetchColumn();
+        if ($photo === false) return false;
+        $db->prepare('DELETE FROM fm_v2_attendance_events WHERE id = ?')->execute([$id]);
+        $f = is_string($photo) ? self::photoPath($photo) : null;
+        if ($f !== null) @unlink($f['path']);
+        return true;
+    }
+
     /** Peristiwa semua staf pada satu tarikh (paparan owner). */
-    public static function dayAll(PDO $db, string $date, int $branch = 0): array
+    public static function dayAll(PDO $db, string $date, int $branch = 0, string $name = ''): array
     {
         $p = [$date . ' 00:00:00', date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00'];
         $w = '';
         if ($branch > 0) { $w = ' AND e.branch_id = ?'; $p[] = $branch; }
+        $name = trim(mb_substr($name, 0, 60));
+        if ($name !== '') { $like = '%' . addcslashes($name, '\\%_') . '%'; $w .= ' AND (pr.full_name LIKE ? OR u.username LIKE ?)'; array_push($p, $like, $like); }
         $q = $db->prepare("SELECT e.id, e.kind, e.at_time, e.distance_m, e.accuracy_m, e.photo, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
             FROM fm_v2_attendance_events e JOIN fm_v2_users u ON u.id = e.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = e.branch_id
             WHERE e.at_time >= ? AND e.at_time < ?{$w} ORDER BY e.at_time, e.id");
