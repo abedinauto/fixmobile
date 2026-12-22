@@ -1390,3 +1390,7 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 @media(min-width:1100px){.fm-cdd .fm-table-wrap{overflow:visible}.fm-cdd-table{table-layout:fixed}.fm-cdd-table th,.fm-cdd-table td{padding:6px 4px;font-size:11.5px;white-space:normal;overflow-wrap:anywhere}.fm-cdd-table th:first-child,.fm-cdd-table td:first-child{width:150px}.fm-cdd-table td:not(:first-child),.fm-cdd-table th:not(:first-child){white-space:nowrap}.fm-cdd-table th:not(:first-child){white-space:normal;line-height:1.2;vertical-align:bottom}}
 .fm-cdd-edit{background:none;border:0;color:#facc15;cursor:pointer;padding:0 2px;font-size:12px;width:auto;margin:0;min-height:0;box-shadow:none}
 .fm-cdd-edit:hover{color:#fde047}
+/* V2.182.2 Cash Harian: pautan gambar pada nilai cash in hand */
+.fm-cdd-pic-link{color:#facc15;text-decoration:underline;text-underline-offset:2px}
+.fm-cdd-figs{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.fm-cdd-fig{margin:0;flex:1 1 260px;text-align:center}.fm-cdd-fig figcaption{font-size:12px;color:#a8a8ad;margin-bottom:4px}.fm-cdd-fig img{max-width:100%;max-height:60vh}
+.fm-cdd-pic{width:min(760px,94vw)}

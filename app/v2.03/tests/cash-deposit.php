@@ -85,6 +85,9 @@ try {
     cdc('Cash Harian: cawangan Management tidak disenarai; butang edit + borang simpan ke cash_deposit_save', !array_key_exists('Management', array_column($dl['rows'], 'id', 'name')) && str_contains($dh, 'data-fm-open="cdd-' . $B . '"') && str_contains($dh, 'name="back" value="cash_daily"') && str_contains($dh, 'value="321.50"'));
     $ed = $svc->ownerSave($own, ['branch_id' => (string) $B, 'sales_date' => $three, 'deposit' => '400', 'balance' => '0', 'note' => 'edit'], []);
     cdc('Cash Harian: edit menggantikan rekod hari itu (bukan rekod baharu)', $ed['ok'] && (int) $svc->findIn($B, $three)['deposit_sen'] === 40000 && (int) $db->query("SELECT COUNT(*) FROM fm_v2_cash_deposits WHERE branch_id=$B AND sales_date='$three'")->fetchColumn() === 1);
+    $db->exec("UPDATE fm_v2_cash_deposits SET bank_receipt='zz-test.png', cdm_receipt='zz-test.pdf' WHERE branch_id=$B AND sales_date='$three'");
+    $dh2 = FmInventoryPages::cashDaily($svc->daily($own, $three), 'tok');
+    cdc('Cash Harian: nilai cash in hand jadi pautan pop-up gambar (resit + CDM PDF); label tanpa (deposit)', str_contains($dh2, 'id="cdi-' . $B . '"') && str_contains($dh2, 'data-fm-open="cdi-' . $B . '"') && str_contains($dh2, 'k=cdm') && str_contains($dh2, 'k=bank') && !str_contains($dh2, 'Cash in hand (deposit)') && !str_contains($dh, 'id="cdi-' . $B . '"'));
     $pgo = $svc->ownerPage($own, 0, '', 1);
     $pgb = $svc->ownerPage($own, $B, date('Y-m', strtotime($three)), 1);
     $stB = array_column($pgb['stats'], 'sen', 'name');

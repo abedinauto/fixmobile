@@ -1190,13 +1190,25 @@ final class FmInventoryPages
             . '<form method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="cash_daily"><input type="date" name="date" value="' . fe($date) . '" max="' . fe($today) . '" aria-label="Tarikh"></form>'
             . ($date < $today ? '<a class="fm-cdd-nav" href="inventory.php?view=cash_daily&amp;date=' . fe($next) . '" aria-label="Hari berikut">&rsaquo;</a>' : '<span class="fm-cdd-nav fm-off">&rsaquo;</span>') . '</div>';
         $kpi = static fn (string $l, string $v, string $c = ''): string => '<div class="panel fm-card fm-cdd-kpi"><small>' . fe($l) . '</small><strong class="' . $c . '">' . $v . '</strong></div>';
-        $cards = '<div class="fm-cdd-kpis">' . $kpi('Jualan bersih', 'RM ' . number_format($t['net'] / 100, 2)) . $kpi('Cash in hand (deposit)', 'RM ' . number_format($t['cash'] / 100, 2))
+        $cards = '<div class="fm-cdd-kpis">' . $kpi('Jualan bersih', 'RM ' . number_format($t['net'] / 100, 2)) . $kpi('Cash in hand', 'RM ' . number_format($t['cash'] / 100, 2))
             . $kpi('Beza keseluruhan', 'RM ' . number_format($t['diff'] / 100, 2), $t['diff'] < 0 ? 'fm-cdd-bad' : 'fm-cdd-ok') . $kpi('Cawangan belum padan', (int) $t['bad'] . ' / ' . count($d['rows'])) . '</div>';
         $m = static fn (int $sen): string => number_format($sen / 100, 2);
         $dialogs = '';
         $file = static fn (string $label, string $name): string => '<label class="fm-cd-file">' . $label . '<input type="file" name="' . $name . '" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf"></label>';
         foreach ($d['rows'] as $r) {
             $dp = $r['dep'];
+            if ($dp && ($dp['bank_receipt'] || $dp['cdm_receipt'])) {
+                $imgs = '';
+                foreach (['bank' => ['bank_receipt', 'Resit'], 'cdm' => ['cdm_receipt', 'Resit CDM']] as $kind => [$col, $lab]) {
+                    $nm = (string) ($dp[$col] ?? '');
+                    if ($nm === '') continue;
+                    $url = 'inventory.php?cash_file=' . (int) $dp['id'] . '&amp;k=' . $kind;
+                    $imgs .= '<figure class="fm-cdd-fig"><figcaption>' . $lab . '</figcaption>' . (str_ends_with($nm, '.pdf')
+                        ? '<a class="btn ghost" href="' . $url . '" target="_blank" rel="noopener">&#128206; Buka PDF</a>'
+                        : '<img class="fm-rc-img" data-src="' . $url . '" alt="' . $lab . '">') . '</figure>';
+                }
+                $dialogs .= '<dialog class="fm-modal fm-rc-modal fm-cdd-pic" id="cdi-' . (int) $r['id'] . '" aria-label="Gambar deposit"><div class="fm-thead"><h3>' . fe($r['name']) . ' &middot; ' . fe(date('d/m/Y', strtotime($date))) . '</h3></div><div class="fm-cdd-figs">' . $imgs . '</div><div class="fm-btn-row"><button type="button" class="ghost" data-fm-close>Tutup</button></div></dialog>';
+            }
             $dialogs .= '<dialog class="fm-modal fm-rc-modal fm-cd-add" id="cdd-' . (int) $r['id'] . '" aria-label="Edit cash in hand"><div class="fm-thead"><h3>' . fe($r['name']) . ' &middot; ' . fe(date('d/m/Y', strtotime($date))) . '</h3></div>'
                 . '<form method="post" action="inventory.php" enctype="multipart/form-data">' . self::hidden($csrf) . '<input type="hidden" name="do" value="cash_deposit_save"><input type="hidden" name="back" value="cash_daily">'
                 . '<input type="hidden" name="branch_id" value="' . (int) $r['id'] . '"><input type="hidden" name="sales_date" value="' . fe($date) . '">'
@@ -1207,13 +1219,15 @@ final class FmInventoryPages
                 . '<p class="muted small">Jumlah dan baki baharu menggantikan rekod hari ini. Gambar hanya ditukar jika anda pilih fail baharu.</p>'
                 . '<div class="fm-btn-row"><button type="submit">Simpan</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form></dialog>';
         }
-        $lines = [['Jualan servis', 'sv'], ['Jualan waranti', 'w'], ['Jualan Opay', 'o'], ['Refund', 'rf'], ['Belanja / pembelian (tunai)', 'ex'], ['Jualan bersih', 'net'], ['Cash in hand (deposit)', 'cash']];
+        $lines = [['Jualan servis', 'sv'], ['Jualan waranti', 'w'], ['Jualan Opay', 'o'], ['Refund', 'rf'], ['Belanja / pembelian (tunai)', 'ex'], ['Jualan bersih', 'net'], ['Cash in hand', 'cash']];
         $h = '<thead><tr><th></th>';
         foreach ($d['rows'] as $r) $h .= '<th>' . fe($r['name']) . '</th>';
         $h .= '<th>Jumlah</th></tr></thead><tbody>';
         foreach ($lines as [$label, $k]) {
             $h .= '<tr' . ($k === 'net' || $k === 'cash' ? ' class="fm-cdd-strong"' : '') . '><td>' . fe($label) . '</td>';
-            foreach ($d['rows'] as $r) $h .= '<td class="' . ($r[$k] === 0 ? 'muted' : '') . '">' . $m((int) $r[$k]) . ($k === 'cash' ? ' <button type="button" class="fm-cdd-edit" data-fm-open="cdd-' . (int) $r['id'] . '" aria-label="Edit cash in hand ' . fe($r['name']) . '" title="Edit">&#9998;</button>' : '') . '</td>';
+            foreach ($d['rows'] as $r) $h .= '<td class="' . ($r[$k] === 0 ? 'muted' : '') . '">' . ($k === 'cash' && $r['dep'] && ($r['dep']['bank_receipt'] || $r['dep']['cdm_receipt'])
+                ? '<a class="fm-cdd-pic-link" href="inventory.php?cash_file=' . (int) $r['dep']['id'] . '&amp;k=' . ($r['dep']['bank_receipt'] ? 'bank' : 'cdm') . '" data-fm-open="cdi-' . (int) $r['id'] . '" title="Lihat gambar">' . $m((int) $r[$k]) . '</a>'
+                : $m((int) $r[$k])) . ($k === 'cash' ? ' <button type="button" class="fm-cdd-edit" data-fm-open="cdd-' . (int) $r['id'] . '" aria-label="Edit cash in hand ' . fe($r['name']) . '" title="Edit">&#9998;</button>' : '') . '</td>';
             $h .= '<td class="fm-cdd-tot">' . $m((int) $t[$k]) . '</td></tr>';
         }
         $h .= '<tr><td>Status</td>';
