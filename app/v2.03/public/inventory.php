@@ -20,6 +20,15 @@ function q_map(): array {
     }
     return $out;
 }
+/** V2.181 Cash Deposit paparan owner (jadual semua cawangan + pop-up tambah). */
+function cd_owner_page(array $u, PDO $pdo, array $old = [], array $errors = [], string $notice = '', string $problem = '', bool $openAdd = false): never {
+    date_default_timezone_set('Asia/Kuala_Lumpur');
+    $cd = new FmCashDeposits($pdo);
+    $bsel = q_int($_GET, 'branch');
+    $month = q_str($_GET, 'month', 7);
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) $month = '';
+    inv_page($u, 'Cash Deposit', FmInventoryPages::cashDepositOwner(csrf(), $cd->branches(), $cd->ownerPage($u, $bsel, $month, max(1, q_int($_GET, 'page'))), $bsel, $month, $old, $errors, $notice, $problem, $openAdd), 'cash_deposit');
+}
 function inv_item(array $u, FmParts $p, int $id, string $error = '', array $errors = [], array $old = []): never {
     $r = $p->find($u, $id);
     if ($r === null) { http_response_code(404); inv_page($u, 'Tidak dijumpai', '<p class="muted">Item tidak dijumpai.</p>', 'stock'); }
@@ -117,21 +126,28 @@ try {
                 http_response_code(422);
                 inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::isAdmin($u),FmRepair::isAdmin($u)?'form':'both'),'expenses');
             case 'cash_deposit_save':
-                if (!FmCashDeposits::allowed($u)) fail_page(403);
+                if (!FmCashDeposits::canView($u)) fail_page(403);
                 date_default_timezone_set('Asia/Kuala_Lumpur');
                 $cd = new FmCashDeposits($pdo);
+                if (FmCashDeposits::isOwner($u)) {
+                    $res = $cd->ownerSave($u, $input, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
+                    if ($res['ok']) redirect('inventory.php?view=cash_deposit&saved=1');
+                    http_response_code(422);
+                    cd_owner_page($u, $pdo, $input, $res['errors'], '', '', true);
+                }
                 $res = $cd->save($u, $input, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
                 if ($res['ok']) redirect('inventory.php?view=cash_deposit&date=' . $res['date'] . '&saved=1');
                 http_response_code(422);
                 $dt = FmCashDeposits::validDate((string) ($input['sales_date'] ?? '')) ? (string) $input['sales_date'] : date('Y-m-d');
                 inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), $input, $res['errors'], $cd->recent($u), false), 'cash_deposit');
             case 'cash_deposit_upload':
-                if (!FmCashDeposits::allowed($u)) fail_page(403);
+                if (!FmCashDeposits::canView($u)) fail_page(403);
                 date_default_timezone_set('Asia/Kuala_Lumpur');
                 $cd = new FmCashDeposits($pdo);
                 $res = $cd->attach($u, $id, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
                 if ($res['ok']) redirect('inventory.php?view=cash_deposit&saved=2');
                 http_response_code(422);
+                if (FmCashDeposits::isOwner($u)) cd_owner_page($u, $pdo, [], [], '', $res['error']);
                 $recent = $cd->recent($u);
                 foreach ($recent as $i => $r) $recent[$i]['_sys'] = $cd->systemCash($u, (string) $r['sales_date']);
                 $dt = date('Y-m-d');
@@ -279,7 +295,7 @@ try {
     }
     if (isset($_GET['cash_file'])) {
         // V2.180 resit bank/CDM deposit: folder runtime (luar public), akaun kaunter cawangan sendiri sahaja.
-        if (!FmCashDeposits::allowed($u)) { http_response_code(404); exit; }
+        if (!FmCashDeposits::canView($u)) { http_response_code(404); exit; }
         $f = is_string($_GET['cash_file']) && ctype_digit($_GET['cash_file']) && is_string($_GET['k'] ?? null) ? (new FmCashDeposits($pdo))->file($u, (int) $_GET['cash_file'], $_GET['k']) : null;
         if ($f === null) { http_response_code(404); exit; }
         header('Content-Type: ' . $f['mime']);
@@ -345,7 +361,8 @@ try {
         inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm($pv,$svc->branches($u),$bn,csrf(),$from,'',q_str($_GET,'saved',1)==='1'),'pv');
     }
     if ($view==='cash_deposit') {
-        if (!FmCashDeposits::allowed($u)) fail_page(403);
+        if (!FmCashDeposits::canView($u)) fail_page(403);
+        if (FmCashDeposits::isOwner($u)) cd_owner_page($u, $pdo, [], [], q_str($_GET, 'saved', 1) === '1' ? 'Deposit disimpan.' : (q_str($_GET, 'saved', 1) === '2' ? 'Gambar dimuat naik.' : ''));
         date_default_timezone_set('Asia/Kuala_Lumpur');
         $cd = new FmCashDeposits($pdo);
         $dt = q_str($_GET, 'date', 10);

@@ -937,3 +937,9 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     el.addEventListener('change', function () { sync(k); });
   });
 })();
+
+// V2.181 Pop-up yang perlu terbuka semula selepas ralat borang (cth. Cash Deposit owner).
+(function () {
+  var ds = document.querySelectorAll('dialog[data-fm-showopen]');
+  for (var i = 0; i < ds.length; i++) { if (typeof ds[i].showModal === 'function' && !ds[i].open) ds[i].showModal(); }
+})();

@@ -1350,3 +1350,19 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-cd-pick label{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;white-space:nowrap}
 .fm-cd-pick input{margin:0;height:34px;box-sizing:border-box}
 .fm-cd-pick button{margin:0;height:34px;padding:0 14px;box-sizing:border-box}
+/* V2.181 Cash Deposit owner */
+.fm-cd-ohead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.fm-cd-ohead h2{margin:0}
+.fm-cd-addbtn{margin:0;width:auto;padding:9px 16px;border-radius:10px;border:0;background:linear-gradient(90deg,#ffd21a,#f5a800);color:#111;font-weight:700;cursor:pointer}
+.fm-cd-ofilter{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px}
+.fm-cd-ofilter label{margin:0;font-size:11px}
+.fm-cd-ofilter select,.fm-cd-ofilter input{padding:6px 9px;font-size:13px}
+.fm-cd-osum{margin-left:auto}
+.fm-cd-add{width:min(620px,94vw)}
+.fm-cd-ogrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.fm-cd-ogrid .fm-cd-wide{grid-column:1/-1}
+@media(max-width:560px){.fm-cd-ogrid{grid-template-columns:1fr}}
+.fm-cd-otable .fm-list th,.fm-cd-otable .fm-list td{padding-left:8px;padding-right:8px}
+.fm-cd-otable .fm-list td:last-child{white-space:normal}
+.fm-cd-otable .fm-rc-btn{margin-top:2px}
+.fm-cd-otable .fm-list{min-width:0;width:100%}
