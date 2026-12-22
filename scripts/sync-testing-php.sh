@@ -27,11 +27,11 @@ if crontab -l 2>/dev/null | grep -Fq 'fixmobile-deploy/sync.sh'; then stop 'old 
 # access control; the hostname restriction below and the unauthenticated access check stay mandatory.
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php setup.php style.css fm.js)
-entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php setup.php)
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php style.css fm.js)
+entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php)
 # repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2), pos.php (V2.17) claim.php (V2.60) and complaint.php (V2.70) and leave.php (V2.151) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == setup.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -87,6 +87,7 @@ expected_expenses_sql=$(printf '%s\n' "$expected_leaves_sql" "25f94c09f405f79bb8
 expected_pv_sql=$(printf '%s\n' "$expected_expenses_sql" "7cf6506550bf1527cda3e662e16f1c0d2bb48167b687c7774f400746f056d735  testing-expenses-pv.sql" | sort -k2)
 expected_cashdep_sql=$(printf '%s\n' "$expected_pv_sql" "16b793b84f0ebd9bbc7647fdc06b15434ccdac02a2b0d23afaf2d44b4edc7436  testing-cash-deposit.sql" | sort -k2)
 expected_attendance_sql=$(printf '%s\n' "$expected_cashdep_sql" "3d10547d6f766dde6dfc3b00e73e73db8882bd4a6cad346daa3939d08e2fc203  testing-attendance.sql" | sort -k2)
+expected_clock_sql=$(printf '%s\n' "$expected_attendance_sql" "5c37ef3f866a52db0b5bbdee4a4310e147602c69936c9abb1bcbc0c0223883bf  testing-attendance-clock.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -106,7 +107,29 @@ expenses_schema=0
 pv_schema=0
 cashdep_schema=0
 attendance_schema=0
-if [[ "$actual_sql" == "$expected_attendance_sql" ]]; then
+clock_schema=0
+if [[ "$actual_sql" == "$expected_clock_sql" ]]; then
+  clock_schema=1
+  attendance_schema=1
+  cashdep_schema=1
+  pv_schema=1
+  expenses_schema=1
+  leaves_schema=1
+  names_schema=1
+  complaints_schema=1
+  setup_schema=1
+  bankreceipt_schema=1
+  itemrefund_schema=1
+  cashier_schema=1
+  receipt_schema=1
+  claims_schema=1
+  purchasenote_schema=1
+  purchasecost_schema=1
+  branchprofile_schema=1
+  partwarranty_schema=1
+  supplier_schema=1
+  intake_schema=1
+elif [[ "$actual_sql" == "$expected_attendance_sql" ]]; then
   attendance_schema=1
   cashdep_schema=1
   pv_schema=1
@@ -338,7 +361,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/setup.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -425,6 +448,10 @@ fi
 # Attendance table must already be applied manually; validate without modifying data.
 if (( attendance_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,work_date,user_id,status,reason,recorded_by FROM fm_v2_attendance LIMIT 0"); echo "ATTENDANCE DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Attendance clock table must already be applied manually; validate without modifying data.
+if (( clock_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,branch_id,kind,at_time,lat,lng,accuracy_m,distance_m,photo FROM fm_v2_attendance_events LIMIT 0"); echo "ATTENDANCE CLOCK DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE CLOCK DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP
