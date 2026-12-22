@@ -1394,3 +1394,9 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-cdd-pic-link{color:#facc15;text-decoration:underline;text-underline-offset:2px}
 .fm-cdd-figs{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.fm-cdd-fig{margin:0;flex:1 1 260px;text-align:center}.fm-cdd-fig figcaption{font-size:12px;color:#a8a8ad;margin-bottom:4px}.fm-cdd-fig img{max-width:100%;max-height:60vh}
 .fm-cdd-pic{width:min(760px,94vw)}
+/* V2.182.3 Cash Harian: mod edit (butang Edit kanan bawah, medan cash in hand) */
+.fm-cdd-actions{display:flex;justify-content:flex-end;gap:10px;margin:10px 0 4px}
+.fm-cdd-actions .btn,.fm-cdd-actions button{width:auto;margin:0;padding:7px 18px;font-weight:700;text-decoration:none}
+.fm-cdd-in{width:100%;min-width:0;padding:4px 6px;font-size:12px;text-align:right;box-sizing:border-box}
+.fm-cdd-table td small{display:block;font-size:10px}
+.fm-cdd .fm-cdd-table input.fm-cdd-in{padding:2px 6px;height:26px;min-height:0;border-radius:8px;font-size:12px;margin:0}

@@ -1187,6 +1187,31 @@ final class FmCashDeposits
         }
         return ['date' => $date, 'rows' => $rows, 'tot' => $tot];
     }
+    /**
+     * V2.182.3 Cash Harian mod edit: simpan jumlah deposit setiap cawangan untuk satu tarikh. Kosong atau tidak berubah = langkau;
+     * baki, nota dan gambar rekod sedia ada dikekalkan. @param array<mixed> $dep branch_id => jumlah (RM)
+     * @return array{date:string,saved:int,errors:list<string>}
+     */
+    public function dailySave(array $u, string $date, array $dep): array
+    {
+        if (!self::isOwner($u)) throw new FmForbidden('cash.deposit');
+        $date = self::validDate($date, self::OWNER_BACK_DAYS) ? $date : date('Y-m-d');
+        $saved = 0;
+        $errors = [];
+        foreach ($this->branches() as $b) {
+            if (strcasecmp((string) $b['name'], 'Management') === 0) continue;
+            $id = (int) $b['id'];
+            $raw = isset($dep[$id]) && is_string($dep[$id]) ? trim($dep[$id]) : '';
+            if ($raw === '') continue;
+            $ex = $this->findIn($id, $date);
+            $new = FmExpenses::senFrom(str_replace(',', '', $raw));
+            if ($new === null) { $errors[] = $b['name'] . ': jumlah tidak sah'; continue; }
+            if ($ex !== null && (int) $ex['deposit_sen'] === $new) continue;
+            $res = $this->ownerSave($u, ['branch_id' => (string) $id, 'sales_date' => $date, 'deposit' => number_format($new / 100, 2, '.', ''), 'balance' => $ex ? number_format((int) $ex['balance_sen'] / 100, 2, '.', '') : '0', 'note' => $ex ? (string) $ex['note'] : ''], []);
+            if ($res['ok']) $saved++; else $errors[] = $b['name'] . ': ' . (string) (reset($res['errors']) ?: 'gagal');
+        }
+        return ['date' => $date, 'saved' => $saved, 'errors' => $errors];
+    }
     /** Jalur tarikh: 7 hari terakhir (lama ke baru) dengan penanda sudah/belum deposit. @return array<int,array{date:string,done:bool}> */
     public function strip(array $u, string $end): array
     {
