@@ -145,3 +145,7 @@ V2.181.1: owner Cash Deposit list shows 10 records per page with a round-number 
 ## V2.182 Cash Harian (owner)
 
 `inventory.php?view=cash_daily` (owner only, menu Kewangan > Cash Harian): per-branch cash for one day (servis, waranti, Opay, refund, belanja tunai, jualan bersih) against Cash Deposit (deposit + baki). Read-only, code and CSS only: no new SQL, runner change or public file.
+
+## V2.184 Kedatangan staf (owner)
+
+No new runtime files (class `FmAttendance` in `private/staff.php`, route `staff.php?view=attendance`, owner only; sidebar sub-item under Staf & HR). Adds `sql/testing-attendance.sql` (never run by the runner): table `fm_v2_attendance` (one row per staff per date, unique). The runner accepts exactly the previous reviewed SQL set or that set plus this file; the preflight reads the table with `LIMIT 0` (`ATTENDANCE DB PREFLIGHT OK`). Import the SQL first, reinstall the runner, then `--check` / `--apply`.

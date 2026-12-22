@@ -1763,3 +1763,67 @@ final class FmPolicies
         return ['ok' => true, 'error' => ''];
     }
 }
+
+/** V2.184 Kedatangan staf: owner tanda hadir / tidak hadir mengikut tarikh (ganti attendance.php sistem lama). */
+final class FmAttendance
+{
+    public const STATUSES = ['present' => 'Hadir', 'absent' => 'Tidak hadir'];
+
+    public static function validDate(mixed $d, ?string $today = null): ?string
+    {
+        $today ??= date('Y-m-d');
+        if (!is_string($d) || preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) !== 1) return null;
+        $x = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
+        return $x && $x->format('Y-m-d') === $d && $d <= $today ? $d : null;
+    }
+
+    /** Staf aktif (staff/admin), pilihan ikut cawangan, dengan rekod hari itu jika ada. */
+    public static function roster(PDO $db, string $date, int $branch = 0): array
+    {
+        $w = "u.role IN ('staff','admin') AND u.active = 1";
+        $p = [$date];
+        if ($branch > 0) { $w .= ' AND u.branch_id = ?'; $p[] = $branch; }
+        $q = $db->prepare("SELECT u.id, u.username, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name, a.status, a.reason
+            FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id
+            LEFT JOIN fm_v2_attendance a ON a.user_id = u.id AND a.work_date = ? WHERE {$w} ORDER BY name");
+        $q->execute($p);
+        return $q->fetchAll();
+    }
+
+    /**
+     * Simpan kedatangan. $status[userId] = present|absent (kosong = tidak diubah), $reason[userId] = sebab.
+     * @return array{ok:bool,saved:int,error:string}
+     */
+    public static function save(PDO $db, array $actor, string $date, array $status, array $reason): array
+    {
+        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'saved' => 0, 'error' => 'Akses ditolak.'];
+        if (self::validDate($date) === null) return ['ok' => false, 'saved' => 0, 'error' => 'Tarikh tidak sah.'];
+        $valid = array_column(self::roster($db, $date), 'id');
+        $valid = array_map('intval', $valid);
+        $sel = $db->prepare('SELECT id FROM fm_v2_attendance WHERE work_date = ? AND user_id = ?');
+        $upd = $db->prepare('UPDATE fm_v2_attendance SET status = ?, reason = ?, recorded_by = ? WHERE id = ?');
+        $ins = $db->prepare('INSERT INTO fm_v2_attendance (work_date, user_id, status, reason, recorded_by) VALUES (?, ?, ?, ?, ?)');
+        $n = 0;
+        foreach ($status as $uid => $st) {
+            if (!is_string($st) || !isset(self::STATUSES[$st]) || !is_int($uid) && !ctype_digit((string) $uid) || !in_array((int) $uid, $valid, true)) continue;
+            $r = $reason[$uid] ?? '';
+            $r = is_string($r) ? mb_substr(trim($r), 0, 255) : '';
+            if ($st === 'present') $r = '';
+            if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $r) === 1) return ['ok' => false, 'saved' => 0, 'error' => 'Sebab mengandungi aksara tidak sah.'];
+            $by = (int) ($actor['id'] ?? 0) ?: null;
+            $sel->execute([$date, (int) $uid]);
+            $id = $sel->fetchColumn();
+            if ($id !== false) $upd->execute([$st, $r === '' ? null : $r, $by, (int) $id]); else $ins->execute([$date, (int) $uid, $st, $r === '' ? null : $r, $by]);
+            $n++;
+        }
+        return ['ok' => true, 'saved' => $n, 'error' => ''];
+    }
+
+    /** Ringkasan tarikh terkini: [date, present, absent] (sejarah). */
+    public static function history(PDO $db, int $limit = 30): array
+    {
+        $q = $db->prepare("SELECT work_date, SUM(status = 'present') AS present, SUM(status = 'absent') AS absent FROM fm_v2_attendance GROUP BY work_date ORDER BY work_date DESC LIMIT " . (int) $limit);
+        $q->execute();
+        return $q->fetchAll();
+    }
+}
