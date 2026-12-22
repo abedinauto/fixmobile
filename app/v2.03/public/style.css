@@ -1367,9 +1367,12 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-cd-otable .fm-rc-btn{margin-top:2px}
 .fm-cd-otable .fm-list{min-width:0;width:100%}
 /* V2.181.1 Cash Deposit owner: penapis selebar jadual, 10 rekod/halaman, pager bulat */
-.fm-cd-otable .fm-cd-ofilter{display:flex;width:100%;gap:12px;align-items:flex-end}
-.fm-cd-otable .fm-cd-ofilter label{flex:1 1 0;min-width:0}
-.fm-cd-otable .fm-cd-ofilter select,.fm-cd-otable .fm-cd-ofilter input{width:100%;box-sizing:border-box}
-.fm-cd-otable .fm-cd-osum{margin-left:auto;white-space:nowrap;flex:0 0 auto}
+.fm-cd-fbar .fm-cd-ofilter{display:flex;width:100%;gap:12px;align-items:flex-end}
+.fm-cd-fbar .fm-cd-ofilter label{flex:1 1 0;min-width:0}
+.fm-cd-fbar .fm-cd-ofilter select,.fm-cd-fbar .fm-cd-ofilter input{width:100%;box-sizing:border-box}
+.fm-cd-fbar .fm-cd-osum{margin-left:auto;white-space:nowrap;flex:0 0 auto}
 .fm-cd-otable .fm-pager-round{margin:14px auto 2px}
-@media(max-width:700px){.fm-cd-otable .fm-cd-ofilter{flex-wrap:wrap}.fm-cd-otable .fm-cd-ofilter label{flex:1 1 140px}.fm-cd-otable .fm-cd-osum{flex-basis:100%;margin-left:0}}
+@media(max-width:700px){.fm-cd-fbar .fm-cd-ofilter{flex-wrap:wrap}.fm-cd-fbar .fm-cd-ofilter label{flex:1 1 140px}.fm-cd-fbar .fm-cd-osum{flex-basis:100%;margin-left:0}}
+/* V2.181.2 Cash Deposit owner: penapis dalam bar sendiri; jadual kiri, statistik kanan (macam Pembelian) */
+.fm-cd-fbar{margin-bottom:12px}.fm-cd-fbar .fm-cd-ofilter{margin-bottom:0}
+.fm-exp-wrap .fm-cd-otable{min-width:0}
