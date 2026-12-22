@@ -1362,3 +1362,8 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 @media(max-width:760px){.fm-cd-grid{grid-template-columns:1fr 1fr}.fm-cd-grid>*,.fm-cd-grid>.fm-cd-sys,.fm-cd-grid>label:nth-of-type(n){grid-column:span 1}.fm-cd-grid>.fm-cd-file,.fm-cd-grid>.fm-cd-go{grid-column:1/-1}}
 .fm-cd-top{justify-content:flex-start;gap:14px}
 .fm-cd-pick{flex-direction:row;align-items:flex-end}
+.fm-cd-top{align-items:center}
+.fm-cd-pick{align-items:center;gap:6px}
+.fm-cd-pick label{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;white-space:nowrap}
+.fm-cd-pick input{margin:0;height:34px;box-sizing:border-box}
+.fm-cd-pick button{margin:0;height:34px;padding:0 14px;box-sizing:border-box}
