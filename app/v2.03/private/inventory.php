@@ -758,7 +758,7 @@ final class FmExpenses
     }
 
     /** @return array{name:?string,error:?string} */
-    public static function storeReceipt(?array $file): array
+    public static function storeReceipt(?array $file, ?string $dirOverride = null): array
     {
         $err = $file['error'] ?? UPLOAD_ERR_NO_FILE;
         if ($file === null || $err === UPLOAD_ERR_NO_FILE) return ['name' => null, 'error' => null];
@@ -771,7 +771,7 @@ final class FmExpenses
             $info = @getimagesize($tmp);
             if (!is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000) return ['name' => null, 'error' => 'Gambar tidak sah.'];
         }
-        $dir = self::dir();
+        $dir = $dirOverride ?? self::dir();
         if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Cannot create expense dir');
         if (is_link($dir)) throw new RuntimeException('Unsafe expense dir');
         $name = bin2hex(random_bytes(16)) . '.' . self::TYPES[$mime];
@@ -1086,5 +1086,130 @@ final class FmExpenses
         $path = self::dir() . '/' . $name;
         if (!is_file($path) || is_link($path)) return null;
         return ['path' => $path, 'mime' => array_search($m[1], self::TYPES, true) ?: 'application/octet-stream'];
+    }
+}
+
+/** V2.180 Cash Deposit kaunter: deposit tunai jualan harian ikut cawangan akaun kaunter (satu rekod sehari). Resit bank + CDM disimpan luar public. */
+final class FmCashDeposits
+{
+    public const NOTE_MAX = 255;
+    public const PER_PAGE = 15;
+    public const MAX_BACK_DAYS = 120;
+    public const KINDS = ['bank' => 'bank_receipt', 'cdm' => 'cdm_receipt'];
+
+    public function __construct(private PDO $db) {}
+
+    public static function dir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/cash-deposits';
+    }
+    /** Hanya akaun kaunter yang ada cawangan. */
+    public static function allowed(array $u): bool { return fm_is_counter($u) && (int) ($u['branch_id'] ?? 0) > 0 && (int) ($u['active'] ?? 0) === 1; }
+    private static function must(array $u): int
+    {
+        if (!self::allowed($u)) throw new FmForbidden('cash.deposit');
+        return (int) $u['branch_id'];
+    }
+    public static function validDate(string $d): bool
+    {
+        $x = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
+        return $x !== false && $x->format('Y-m-d') === $d && $d <= date('Y-m-d') && $d >= date('Y-m-d', strtotime('-' . self::MAX_BACK_DAYS . ' days'));
+    }
+    public function branchName(array $u): string
+    {
+        $q = $this->db->prepare('SELECT name FROM fm_v2_branches WHERE id = ?');
+        $q->execute([(int) ($u['branch_id'] ?? 0)]);
+        return (string) ($q->fetchColumn() ?: '');
+    }
+    /** Jualan tunai sistem (tiket repair + Opay, tolak refund tunai) untuk satu hari cawangan. Sekadar panduan. */
+    public function systemCash(array $u, string $date): int
+    {
+        $b = self::must($u);
+        $q = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN p.type = 'refund' THEN -p.amount_sen ELSE p.amount_sen END), 0) FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id WHERE r.branch_id = ? AND p.method = 'cash' AND DATE(p.created_at) = ?");
+        $q->execute([$b, $date]);
+        $a = (int) $q->fetchColumn();
+        $q = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN p.type = 'refund' THEN -p.amount_sen ELSE p.amount_sen END), 0) FROM fm_v2_sale_payments p JOIN fm_v2_sales s ON s.id = p.sale_id WHERE s.branch_id = ? AND p.method = 'cash' AND DATE(p.created_at) = ?");
+        $q->execute([$b, $date]);
+        return max(0, $a + (int) $q->fetchColumn());
+    }
+    /** Jalur tarikh: 7 hari terakhir (lama ke baru) dengan penanda sudah/belum deposit. @return array<int,array{date:string,done:bool}> */
+    public function strip(array $u, string $end): array
+    {
+        $b = self::must($u);
+        $from = date('Y-m-d', strtotime($end . ' -6 days'));
+        $q = $this->db->prepare('SELECT sales_date FROM fm_v2_cash_deposits WHERE branch_id = ? AND sales_date BETWEEN ? AND ?');
+        $q->execute([$b, $from, $end]);
+        $done = array_flip(array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN)));
+        $out = [];
+        for ($i = 6; $i >= 0; $i--) { $d = date('Y-m-d', strtotime($end . " -$i days")); $out[] = ['date' => $d, 'done' => isset($done[$d])]; }
+        return $out;
+    }
+    /** @return array<string,mixed>|null */
+    public function find(array $u, string $date): ?array
+    {
+        $b = self::must($u);
+        $q = $this->db->prepare('SELECT id,sales_date,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt,created_at,updated_at FROM fm_v2_cash_deposits WHERE branch_id = ? AND sales_date = ?');
+        $q->execute([$b, $date]);
+        return $q->fetch() ?: null;
+    }
+    /** @return array<int,array<string,mixed>> */
+    public function recent(array $u, int $limit = self::PER_PAGE): array
+    {
+        $b = self::must($u);
+        $q = $this->db->prepare('SELECT id,sales_date,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE branch_id = ? ORDER BY sales_date DESC, id DESC LIMIT ' . max(1, min(60, $limit)));
+        $q->execute([$b]);
+        return $q->fetchAll();
+    }
+    /** Simpan (tambah atau kemas kini rekod hari itu). @return array{ok:bool,errors:array<string,string>,date:string} */
+    public function save(array $u, array $in, array $files): array
+    {
+        $b = self::must($u);
+        $s = static fn (string $k, int $max): string => mb_substr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), 0, $max);
+        $e = [];
+        $date = $s('sales_date', 10);
+        if (!self::validDate($date)) $e['sales_date'] = 'Tarikh tidak sah (maks ' . self::MAX_BACK_DAYS . ' hari lepas, tiada tarikh akan datang).';
+        $dep = FmExpenses::senFrom($s('deposit', 14));
+        if ($dep === null) $e['deposit'] = 'Masukkan jumlah deposit (RM), cth. 2430.00.';
+        $balRaw = str_replace(',', '', $s('balance', 14));
+        $bal = 0;
+        if ($balRaw !== '' && $balRaw !== '0' && $balRaw !== '0.00') { $bal = FmExpenses::senFrom($balRaw) ?? -1; if ($bal < 0) { $e['balance'] = 'Baki tidak sah.'; $bal = 0; } }
+        $note = $s('note', self::NOTE_MAX);
+        $names = ['bank' => null, 'cdm' => null];
+        foreach (self::KINDS as $k => $col) {
+            $f = $files[$k] ?? null;
+            $f = is_array($f) && is_int($f['error'] ?? null) && is_string($f['tmp_name'] ?? null) ? $f : null;
+            $r = FmExpenses::storeReceipt($f, self::dir());
+            if ($r['error'] !== null) $e[$k] = $r['error'];
+            $names[$k] = $r['name'];
+        }
+        $existing = $e || !self::validDate($date) ? null : $this->find($u, $date);
+        if ($e) { foreach ($names as $n) if ($n !== null) @unlink(self::dir() . '/' . $n); return ['ok' => false, 'errors' => $e, 'date' => $date]; }
+        if ($existing === null) {
+            $this->db->prepare('INSERT INTO fm_v2_cash_deposits (branch_id,sales_date,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt,created_by) VALUES (?,?,?,?,?,?,?,?)')
+                ->execute([$b, $date, $dep, $bal, $note, $names['bank'], $names['cdm'], (int) $u['id']]);
+        } else {
+            $this->db->prepare('UPDATE fm_v2_cash_deposits SET deposit_sen=?,balance_sen=?,note=?,bank_receipt=COALESCE(?,bank_receipt),cdm_receipt=COALESCE(?,cdm_receipt),updated_at=CURRENT_TIMESTAMP WHERE id=? AND branch_id=?')
+                ->execute([$dep, $bal, $note, $names['bank'], $names['cdm'], (int) $existing['id'], $b]);
+            foreach (self::KINDS as $k => $col) {
+                $old = (string) ($existing[$col] ?? '');
+                if ($names[$k] !== null && $old !== '' && preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', $old)) @unlink(self::dir() . '/' . $old);
+            }
+        }
+        return ['ok' => true, 'errors' => [], 'date' => $date];
+    }
+    /** Fail resit/CDM (hanya cawangan sendiri). @return array{path:string,mime:string}|null */
+    public function file(array $u, int $id, string $kind): ?array
+    {
+        $b = self::must($u);
+        if (!isset(self::KINDS[$kind])) return null;
+        $col = self::KINDS[$kind];
+        $q = $this->db->prepare("SELECT $col FROM fm_v2_cash_deposits WHERE id = ? AND branch_id = ?");
+        $q->execute([$id, $b]);
+        $name = (string) ($q->fetchColumn() ?: '');
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', $name, $m)) return null;
+        $path = self::dir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) return null;
+        $mime = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf'][$m[1]];
+        return ['path' => $path, 'mime' => $mime];
     }
 }

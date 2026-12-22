@@ -131,3 +131,7 @@ Rekod kewangan (bukan stok) di `inventory.php?view=expense_new`, menu Inventori 
 ## V2.174 Payment Voucher number
 
 No new runtime files. Adds `sql/testing-expenses-pv.sql` (never run by the runner): one nullable column `fm_v2_expenses.pv_no` (empty = no voucher saved yet). The runner accepts exactly the previous reviewed SQL set or that set plus this file, and the preflight checks the column read-only (`EXPENSES PV DB PREFLIGHT OK`). Order: stop cron, import the SQL via phpMyAdmin, reinstall the runner by hand and confirm `grep -c testing-expenses-pv.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`, restore cron.
+
+## V2.180 Cash Deposit (kaunter)
+
+No new runtime files (class `FmCashDeposits` in `private/inventory.php`, route `inventory.php?view=cash_deposit`, `cash_file` for receipts). Adds `sql/testing-cash-deposit.sql` (never run by the runner): table `fm_v2_cash_deposits` (one row per branch per sales date). Receipts (bank + CDM) are stored outside public in `<runtime>/uploads/cash-deposits`, same rules as expense receipts. Only counter accounts (`fm_is_counter`) of the own branch can open, save or read files; owner/admin/other staff get 403/404. The runner accepts exactly the previous reviewed SQL set or that set plus this file; the preflight reads the table with `LIMIT 0` (`CASH DEPOSIT DB PREFLIGHT OK`). Import the SQL first, reinstall the runner, then `--check` / `--apply`.

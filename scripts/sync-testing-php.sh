@@ -85,6 +85,7 @@ expected_names_sql=$(printf '%s\n' "$expected_complaints_sql" "13d160e66f7a601d6
 expected_leaves_sql=$(printf '%s\n' "$expected_names_sql" "86fc5e6ac564c561c9c869875242645334ecb2b0c05e62b0404dcb2e8c8f63b5  testing-leaves.sql" | sort -k2)
 expected_expenses_sql=$(printf '%s\n' "$expected_leaves_sql" "25f94c09f405f79bb85478b2c382cbce56ac922d1ac46edb011162b0f8ca4bca  testing-expenses.sql" | sort -k2)
 expected_pv_sql=$(printf '%s\n' "$expected_expenses_sql" "7cf6506550bf1527cda3e662e16f1c0d2bb48167b687c7774f400746f056d735  testing-expenses-pv.sql" | sort -k2)
+expected_cashdep_sql=$(printf '%s\n' "$expected_pv_sql" "16b793b84f0ebd9bbc7647fdc06b15434ccdac02a2b0d23afaf2d44b4edc7436  testing-cash-deposit.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -102,7 +103,27 @@ names_schema=0
 leaves_schema=0
 expenses_schema=0
 pv_schema=0
-if [[ "$actual_sql" == "$expected_pv_sql" ]]; then
+cashdep_schema=0
+if [[ "$actual_sql" == "$expected_cashdep_sql" ]]; then
+  cashdep_schema=1
+  pv_schema=1
+  expenses_schema=1
+  leaves_schema=1
+  names_schema=1
+  complaints_schema=1
+  setup_schema=1
+  bankreceipt_schema=1
+  itemrefund_schema=1
+  cashier_schema=1
+  receipt_schema=1
+  claims_schema=1
+  purchasenote_schema=1
+  purchasecost_schema=1
+  branchprofile_schema=1
+  partwarranty_schema=1
+  supplier_schema=1
+  intake_schema=1
+elif [[ "$actual_sql" == "$expected_pv_sql" ]]; then
   pv_schema=1
   expenses_schema=1
   leaves_schema=1
@@ -374,6 +395,10 @@ fi
 # PV number column must already be applied manually; validate without modifying data.
 if (( pv_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,pv_no FROM fm_v2_expenses LIMIT 0"); echo "EXPENSES PV DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"EXPENSES PV DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Cash Deposit table must already be applied manually; validate without modifying data.
+if (( cashdep_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,branch_id,sales_date,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits LIMIT 0"); echo "CASH DEPOSIT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CASH DEPOSIT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

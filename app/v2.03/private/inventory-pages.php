@@ -1092,4 +1092,57 @@ final class FmInventoryPages
         }
         return $html;
     }
+
+    /** V2.180 Cash Deposit kaunter: jalur tarikh, borang (jumlah, baki, nota, resit bank, CDM) dan senarai terkini. */
+    public static function cashDeposit(string $csrf, string $branch, array $strip, string $date, int $sysSen, ?array $row, array $old, array $errors, array $recent, bool $saved): string
+    {
+        $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';
+        $val = static function (string $k, string $fallback) use ($old): string { return fe(is_string($old[$k] ?? null) ? $old[$k] : $fallback); };
+        $rm = static fn (int $sen): string => number_format($sen / 100, 2, '.', '');
+        $today = date('Y-m-d');
+        $hari = ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'];
+        $chips = '';
+        foreach ($strip as $d) {
+            $cls = 'fm-cd-chip ' . ($d['date'] === $date ? 'is-on' : ($d['done'] ? 'is-done' : ($d['date'] === $today ? 'is-today' : 'is-miss')));
+            $t = strtotime($d['date']);
+            $chips .= '<a class="' . $cls . '" href="inventory.php?view=cash_deposit&amp;date=' . fe($d['date']) . '"' . ($d['date'] === $date ? ' aria-current="date"' : '') . '><span class="muted small">' . $hari[(int) date('w', $t)] . '</span><b>' . date('d', $t) . '</b><span>' . ($d['done'] ? '&#10003;' : ($d['date'] === $today ? 'Hari ini' : 'Belum')) . '</span></a>';
+        }
+        $missing = array_values(array_filter($strip, static fn (array $d): bool => !$d['done'] && $d['date'] !== $date && $d['date'] < $today));
+        $warn = $missing ? '<p class="fm-cd-warn" role="status">&#9888; ' . count($missing) . ' hari belum dideposit: ' . fe(implode(', ', array_map(static fn (array $d): string => date('d/m', strtotime($d['date'])), $missing))) . '</p>' : '';
+        $dep = $val('deposit', $row ? $rm((int) $row['deposit_sen']) : '');
+        $bal = $val('balance', $row ? $rm((int) $row['balance_sen']) : '0.00');
+        $note = $val('note', $row ? (string) $row['note'] : '');
+        $file = static function (string $label, string $name, string $col, ?array $row, string $kind) use ($err): string {
+            $cur = $row && (string) ($row[$col] ?? '') !== '' ? '<span class="muted small">Sudah ada: <a href="inventory.php?cash_file=' . (int) $row['id'] . '&amp;k=' . $kind . '" target="_blank" rel="noopener">&#128206; lihat</a>. Pilih fail baharu untuk ganti.</span>' : '';
+            return '<label class="fm-cd-file">' . fe($label) . '<input type="file" name="' . $name . '" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" capture="environment">' . $err($name) . $cur . '</label>';
+        };
+        $match = '';
+        if ($sysSen > 0) {
+            $entered = $row ? (int) $row['deposit_sen'] + (int) $row['balance_sen'] : -1;
+            $match = $entered < 0 ? '' : ($entered === $sysSen ? '<p class="fm-cd-match">&#10003; Deposit + baki padan dengan jualan tunai sistem.</p>' : '<p class="fm-cd-diff">Beza RM ' . $rm(abs($entered - $sysSen)) . ' dengan jualan tunai sistem.</p>');
+        }
+        $form = '<section class="panel fm-card fm-cd-form"><div class="fm-section-head"><h3>' . ($row ? 'Kemas kini deposit' : 'Deposit baharu') . '</h3></div>'
+            . ($saved ? '<p class="fm-notice" role="status">Deposit disimpan.</p>' : '') . ($errors ? '<p class="error" role="alert">Semak medan bertanda merah.</p>' : '')
+            . '<form method="get" action="inventory.php" class="fm-cd-pick"><input type="hidden" name="view" value="cash_deposit"><label>Tarikh jualan<input type="date" name="date" value="' . fe($date) . '" min="' . fe(date('Y-m-d', strtotime('-' . FmCashDeposits::MAX_BACK_DAYS . ' days'))) . '" max="' . fe($today) . '" required></label><button type="submit" class="ghost">Pilih</button></form>'
+            . '<div class="fm-cd-sys"><span class="muted small">Jualan tunai sistem ' . fe(date('d/m/Y', strtotime($date))) . '</span><strong class="fm-cd-big">RM ' . number_format($sysSen / 100, 2) . '</strong></div>'
+            . '<form method="post" action="inventory.php" enctype="multipart/form-data">' . self::hidden($csrf) . '<input type="hidden" name="do" value="cash_deposit_save"><input type="hidden" name="sales_date" value="' . fe($date) . '">' . $err('sales_date')
+            . '<div class="fm-form-grid"><label>Jumlah deposit (RM)<input name="deposit" inputmode="decimal" required value="' . $dep . '" placeholder="cth. 2430.00">' . $err('deposit') . '</label>'
+            . '<label>Baki (RM)<input name="balance" inputmode="decimal" value="' . $bal . '" placeholder="0.00">' . $err('balance') . '</label></div>' . $match
+            . '<label>Nota<input name="note" maxlength="' . FmCashDeposits::NOTE_MAX . '" value="' . $note . '" placeholder="cth. nama staf / catatan"></label>'
+            . '<div class="fm-form-grid">' . $file('Resit bank', 'bank', 'bank_receipt', $row, 'bank') . $file('Resit CDM', 'cdm', 'cdm_receipt', $row, 'cdm') . '</div>'
+            . '<p class="muted small">JPG, PNG, WEBP atau PDF, maks 5 MB setiap satu. Satu rekod sehari: simpan semula tarikh yang sama untuk kemas kini.</p>'
+            . '<button type="submit" class="fm-big-btn">' . ($row ? 'Simpan perubahan' : 'Hantar deposit') . '</button></form></section>';
+        $list = '';
+        foreach ($recent as $r) {
+            $sys = $r['_sys'] ?? null;
+            $ok = $sys !== null && (int) $r['deposit_sen'] + (int) $r['balance_sen'] === (int) $sys;
+            $links = ($r['bank_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=bank" target="_blank" rel="noopener">&#128206; bank</a> ' : '') . ($r['cdm_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=cdm" target="_blank" rel="noopener">&#128206; CDM</a>' : '');
+            $list .= '<tr><td><a href="inventory.php?view=cash_deposit&amp;date=' . fe((string) $r['sales_date']) . '"><strong>' . fe(date('d/m/Y', strtotime((string) $r['sales_date']))) . '</strong></a><span class="muted small">' . fe((string) $r['note']) . '</span></td>'
+                . '<td class="fm-num"><strong>RM ' . number_format((int) $r['deposit_sen'] / 100, 2) . '</strong><span class="muted small">Baki RM ' . number_format((int) $r['balance_sen'] / 100, 2) . '</span></td>'
+                . '<td>' . ($sys === null ? '' : '<span class="fm-pill ' . ($ok ? 'fm-ok' : 'fm-warn') . '">' . ($ok ? 'Padan' : 'Beza') . '</span>') . '<span class="muted small">' . $links . '</span></td></tr>';
+        }
+        $table = $list === '' ? '<p class="muted">Belum ada deposit.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th class="fm-num">Deposit</th><th>Status / resit</th></tr></thead><tbody>' . $list . '</tbody></table></div>';
+        return '<h2>Cash Deposit</h2><p class="muted">' . fe($branch) . '</p><nav class="fm-cd-strip" aria-label="Pilih tarikh jualan">' . $chips . '</nav>' . $warn . $form
+            . '<section class="panel fm-card"><div class="fm-section-head"><h3>Deposit terkini</h3></div>' . $table . '</section>';
+    }
 }

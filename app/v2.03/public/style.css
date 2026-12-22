@@ -1303,3 +1303,20 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-fin-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
 @media(max-width:900px){.fm-fin-mid{grid-template-columns:1fr}}
 .fm-fin .fm-num{text-align:right}
+/* V2.180 Cash Deposit kaunter */
+.fm-cd-strip{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 10px}
+.fm-cd-chip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:54px;padding:8px 6px;border-radius:12px;background:#09090a;border:1px solid #2a2a2f;color:var(--fg);text-decoration:none;font-size:12px}
+.fm-cd-chip b{font-size:17px}
+.fm-cd-chip.is-done{border-color:#16a34a;color:#9fdcbc}
+.fm-cd-chip.is-miss{border-color:#dc2626;background:#2a0f0f;color:#efb1b1}
+.fm-cd-chip.is-today{border-color:#f5c518}
+.fm-cd-chip.is-on{background:#f5c518;border-color:#f5c518;color:#111}
+.fm-cd-chip.is-on .muted,.fm-cd-chip.is-on b,.fm-cd-chip.is-on span{color:#111}
+.fm-cd-warn{color:#ecd08a;font-size:13px;margin:0 0 12px}
+.fm-cd-pick{display:flex;gap:8px;align-items:flex-end;margin-bottom:12px}
+.fm-cd-pick label{flex:1}
+.fm-cd-sys{display:flex;flex-direction:column;margin:6px 0 12px}
+.fm-cd-big{font-size:30px;color:#f5c518}
+.fm-cd-match{color:#9fdcbc;font-size:13px;margin:4px 0 10px}
+.fm-cd-diff{color:#ecd08a;font-size:13px;margin:4px 0 10px}
+.fm-cd-file input[type=file]{padding:14px 8px;border:2px dashed #3a3a3e;border-radius:10px;background:#09090a}

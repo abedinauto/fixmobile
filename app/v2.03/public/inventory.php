@@ -116,6 +116,15 @@ try {
                 if ($res['ok']) redirect('inventory.php?view=expense_new&saved=1');
                 http_response_code(422);
                 inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::isAdmin($u),FmRepair::isAdmin($u)?'form':'both'),'expenses');
+            case 'cash_deposit_save':
+                if (!FmCashDeposits::allowed($u)) fail_page(403);
+                date_default_timezone_set('Asia/Kuala_Lumpur');
+                $cd = new FmCashDeposits($pdo);
+                $res = $cd->save($u, $input, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
+                if ($res['ok']) redirect('inventory.php?view=cash_deposit&date=' . $res['date'] . '&saved=1');
+                http_response_code(422);
+                $dt = FmCashDeposits::validDate((string) ($input['sales_date'] ?? '')) ? (string) $input['sales_date'] : date('Y-m-d');
+                inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), $input, $res['errors'], $cd->recent($u), false), 'cash_deposit');
             case 'expense_pv':
                 fm_require($u,'expense.manage');
                 $r = $exp->savePv($u,$id,$input['pv_no'] ?? '');
@@ -257,6 +266,19 @@ try {
         if (!is_string($_GET['expense_pv']) || !ctype_digit($_GET['expense_pv'])) { http_response_code(404); exit; }
         inv_voucher($u,$exp,(int) $_GET['expense_pv']);
     }
+    if (isset($_GET['cash_file'])) {
+        // V2.180 resit bank/CDM deposit: folder runtime (luar public), akaun kaunter cawangan sendiri sahaja.
+        if (!FmCashDeposits::allowed($u)) { http_response_code(404); exit; }
+        $f = is_string($_GET['cash_file']) && ctype_digit($_GET['cash_file']) && is_string($_GET['k'] ?? null) ? (new FmCashDeposits($pdo))->file($u, (int) $_GET['cash_file'], $_GET['k']) : null;
+        if ($f === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $f['mime']);
+        header('Content-Length: ' . filesize($f['path']));
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline');
+        readfile($f['path']);
+        exit;
+    }
     if (isset($_GET['expense_file'])) {
         // V2.160 resit perbelanjaan: folder runtime (luar public), hanya dalam skop cawangan pengguna.
         $f = is_string($_GET['expense_file']) && ctype_digit($_GET['expense_file']) ? $exp->receiptFile($u, (int) $_GET['expense_file']) : null;
@@ -310,6 +332,16 @@ try {
             $bn = (string) $r['branch_name'];
         }
         inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm($pv,$svc->branches($u),$bn,csrf(),$from,'',q_str($_GET,'saved',1)==='1'),'pv');
+    }
+    if ($view==='cash_deposit') {
+        if (!FmCashDeposits::allowed($u)) fail_page(403);
+        date_default_timezone_set('Asia/Kuala_Lumpur');
+        $cd = new FmCashDeposits($pdo);
+        $dt = q_str($_GET, 'date', 10);
+        if (!FmCashDeposits::validDate($dt)) $dt = date('Y-m-d');
+        $recent = $cd->recent($u);
+        foreach ($recent as $i => $r) $recent[$i]['_sys'] = $cd->systemCash($u, (string) $r['sales_date']);
+        inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), [], [], $recent, q_str($_GET, 'saved', 1) === '1'), 'cash_deposit');
     }
     if ($view==='expense_add' && FmRepair::isAdmin($u)) { fm_require($u,'expense.manage'); inv_page($u,'Tambah Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),['rows'=>[],'total'=>0,'page'=>1,'pages'=>1,'sum_sen'=>0],[],[],'',false,true,'form'),'expenses'); }
     if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::isAdmin($u); $ef=['branch'=>q_int($_GET,'branch'),'category'=>q_str($_GET,'category',40),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10)]; inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page')),$ef),[],[],$eq,q_str($_GET,'saved',1)==='1',$own,$own?'list':'both',$ef,$own?$exp->stats($u,$ef['branch']):[],'',$own?'inventory.php?'.http_build_query(array_filter(['view'=>'expense_new','q'=>$eq,'branch'=>$ef['branch']?:null,'category'=>$ef['category'],'from'=>$ef['from'],'to'=>$ef['to'],'page'=>q_int($_GET,'page')>1?q_int($_GET,'page'):null],static fn($x)=>$x!==null&&$x!=='')):'inventory.php?view=expense_new'),'expenses'); }
