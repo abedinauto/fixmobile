@@ -50,6 +50,7 @@ $T = '2026-12-22 09:00:00';
 check(!FmClock::record($db, $u, ['kind' => 'out'] + $base, $T)['ok'], 'check out sebelum check in ditolak');
 check(!FmClock::record($db, $u, ['lat' => '6.1'] + $base, $T)['ok'], 'di luar radius ditolak');
 check(!FmClock::record($db, $u, ['acc' => '300'] + $base, $T)['ok'], 'GPS tidak tepat ditolak');
+check(!FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'kind' => 'out'] + $base, $T)['ok'] && FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'lng' => '102.27222200000001'] + $base, '2026-12-23 09:00:00')['ok'], 'GPS dengan banyak titik perpuluhan (nilai JS) diterima');
 check(!FmClock::record($db, $u, ['photo' => ''] + $base, $T)['ok'], 'tanpa selfie ditolak');
 check(!FmClock::record($db, $u, ['photo' => 'data:image/jpeg;base64,AAAA'] + $base, $T)['ok'], 'gambar rosak ditolak');
 check(!FmClock::record($db, ['id' => 9, 'role' => 'staff', 'active' => 1, 'branch_id' => 2], $base, $T)['ok'], 'cawangan tanpa lokasi ditolak');
@@ -60,7 +61,7 @@ $att = $db->query("SELECT status FROM fm_v2_attendance WHERE user_id = 2 AND wor
 check($att === 'present', 'check in tanda hadir dalam rekod harian');
 check(FmClock::record($db, $u, ['kind' => 'restin'] + $base, '2026-12-22 13:00:00')['ok'] && !FmClock::record($db, $u, ['kind' => 'out'] + $base, '2026-12-22 13:30:00')['ok'] && FmClock::record($db, $u, ['kind' => 'restout'] + $base, '2026-12-22 14:00:00')['ok'] && FmClock::record($db, $u, ['kind' => 'out'] + $base, '2026-12-22 18:00:00')['ok'], 'rehat lalu check out');
 $files = glob($tmp . '/uploads/attendance/*');
-check(count($files) === 2 && (fileperms($files[0]) & 0777) === 0600, 'selfie disimpan 0600 di luar awam (2 fail)');
+check(count($files) === 3 && (fileperms($files[0]) & 0777) === 0600, 'selfie disimpan 0600 di luar awam (3 fail)');
 check(FmClock::photoPath(basename($files[0])) !== null && FmClock::photoPath('../x.jpg') === null, 'laluan gambar selamat');
 check(count(FmClock::dayAll($db, '2026-12-22')) === 4, 'owner papar peristiwa');
 array_map('unlink', $files); @rmdir($tmp . '/uploads/attendance'); @rmdir($tmp . '/uploads'); @rmdir($tmp);

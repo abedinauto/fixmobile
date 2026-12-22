@@ -994,7 +994,7 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     if (!pos) { loc('Lokasi: belum diperoleh. Tekan Muat semula lokasi.', false); gps(); return; }
     if (b.getAttribute('data-photo') === '1' && !photo && !snap()) { camMsg.textContent = 'Ambil gambar selfie dahulu.'; return; }
     form.elements.kind.value = b.getAttribute('data-fm-clock-act');
-    form.elements.lat.value = String(pos.lat); form.elements.lng.value = String(pos.lng); form.elements.acc.value = String(Math.round(pos.acc));
+    form.elements.lat.value = pos.lat.toFixed(6); form.elements.lng.value = pos.lng.toFixed(6); form.elements.acc.value = String(Math.round(pos.acc));
     form.elements.photo.value = b.getAttribute('data-photo') === '1' ? photo : '';
     for (var j = 0; j < btns.length; j++) btns[j].disabled = true;
     form.submit();

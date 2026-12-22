@@ -1972,7 +1972,7 @@ final class FmClock
         if (!isset(self::KINDS[$kind])) return ['ok' => false, 'error' => 'Tindakan tidak sah.'];
         $geo = self::geo($db, $branch);
         if ($geo === null) return ['ok' => false, 'error' => 'Lokasi cawangan belum ditetapkan. Minta owner isi dalam Tetapan.'];
-        $num = static fn (mixed $v): ?float => is_string($v) && preg_match('/^-?\d{1,3}(\.\d{1,12})?$/D', $v) ? (float) $v : null;
+        $num = static fn (mixed $v): ?float => is_string($v) && preg_match('/^-?\d{1,3}(\.\d{1,20})?$/D', $v) ? (float) $v : null;
         $lat = $num($in['lat'] ?? null); $lng = $num($in['lng'] ?? null); $acc = $num($in['acc'] ?? null);
         if ($lat === null || $lng === null || $acc === null || abs($lat) > 90 || abs($lng) > 180) return ['ok' => false, 'error' => 'Lokasi GPS belum diperoleh. Tekan Muat semula lokasi.'];
         if ($acc > self::MAX_ACCURACY) return ['ok' => false, 'error' => 'Ketepatan GPS terlalu rendah (±' . (int) round($acc) . 'm). Cuba lagi di tempat terbuka.'];
