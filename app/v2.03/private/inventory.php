@@ -1110,10 +1110,20 @@ final class FmCashDeposits
         if (!self::allowed($u)) throw new FmForbidden('cash.deposit');
         return (int) $u['branch_id'];
     }
-    public static function validDate(string $d): bool
+    public static function validDate(string $d, int $maxDays = self::MAX_BACK_DAYS): bool
     {
         $x = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
-        return $x !== false && $x->format('Y-m-d') === $d && $d <= date('Y-m-d') && $d >= date('Y-m-d', strtotime('-' . self::MAX_BACK_DAYS . ' days'));
+        return $x !== false && $x->format('Y-m-d') === $d && $d <= date('Y-m-d') && $d >= date('Y-m-d', strtotime('-' . $maxDays . ' days'));
+    }
+    public const OWNER_BACK_DAYS = 400;
+    public static function isOwner(array $u): bool { return ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1; }
+    /** Kaunter atau owner boleh mengakses halaman/fail. */
+    public static function canView(array $u): bool { return self::allowed($u) || self::isOwner($u); }
+    /** Cawangan skop: kaunter = cawangan sendiri; owner = null (semua). */
+    private static function scope(array $u): ?int
+    {
+        if (self::isOwner($u)) return null;
+        return self::must($u);
     }
     public function branchName(array $u): string
     {
@@ -1122,9 +1132,9 @@ final class FmCashDeposits
         return (string) ($q->fetchColumn() ?: '');
     }
     /** Jualan tunai sistem (tiket repair + Opay, tolak refund tunai) untuk satu hari cawangan. Sekadar panduan. */
-    public function systemCash(array $u, string $date): int
+    public function systemCash(array $u, string $date): int { return $this->sysFor(self::must($u), $date); }
+    private function sysFor(int $b, string $date): int
     {
-        $b = self::must($u);
         $q = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN p.type = 'refund' THEN -p.amount_sen ELSE p.amount_sen END), 0) FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id WHERE r.branch_id = ? AND p.method = 'cash' AND DATE(p.created_at) = ?");
         $q->execute([$b, $date]);
         $a = (int) $q->fetchColumn();
@@ -1145,9 +1155,9 @@ final class FmCashDeposits
         return $out;
     }
     /** @return array<string,mixed>|null */
-    public function find(array $u, string $date): ?array
+    public function find(array $u, string $date): ?array { return $this->findIn(self::must($u), $date); }
+    public function findIn(int $b, string $date): ?array
     {
-        $b = self::must($u);
         $q = $this->db->prepare('SELECT id,sales_date,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt,created_at,updated_at FROM fm_v2_cash_deposits WHERE branch_id = ? AND sales_date = ?');
         $q->execute([$b, $date]);
         return $q->fetch() ?: null;
@@ -1161,13 +1171,30 @@ final class FmCashDeposits
         return $q->fetchAll();
     }
     /** Simpan (tambah atau kemas kini rekod hari itu). @return array{ok:bool,errors:array<string,string>,date:string} */
-    public function save(array $u, array $in, array $files): array
+    public function save(array $u, array $in, array $files): array { return $this->saveFor($u, self::must($u), $in, $files, self::MAX_BACK_DAYS); }
+    /** Owner: simpan untuk cawangan pilihan (cawangan jualan aktif sahaja). */
+    public function ownerSave(array $u, array $in, array $files): array
     {
-        $b = self::must($u);
+        if (!self::isOwner($u)) throw new FmForbidden('cash.deposit');
+        $bid = isset($in['branch_id']) && is_string($in['branch_id']) && ctype_digit($in['branch_id']) ? (int) $in['branch_id'] : 0;
+        $ok = false;
+        foreach ($this->branches() as $br) if ((int) $br['id'] === $bid) $ok = true;
+        if (!$ok) return ['ok' => false, 'errors' => ['branch_id' => 'Pilih cawangan.'], 'date' => (string) ($in['sales_date'] ?? '')];
+        return $this->saveFor($u, $bid, $in, $files, self::OWNER_BACK_DAYS);
+    }
+    /** @return array<int,array{id:mixed,name:mixed}> cawangan jualan aktif (tanpa Stor Utama) */
+    public function branches(): array
+    {
+        $q = $this->db->prepare('SELECT id,name FROM fm_v2_branches WHERE active = 1 AND name <> ? ORDER BY name');
+        $q->execute([FmParts::STORE_NAME]);
+        return $q->fetchAll();
+    }
+    private function saveFor(array $u, int $b, array $in, array $files, int $maxDays): array
+    {
         $s = static fn (string $k, int $max): string => mb_substr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), 0, $max);
         $e = [];
         $date = $s('sales_date', 10);
-        if (!self::validDate($date)) $e['sales_date'] = 'Tarikh tidak sah (maks ' . self::MAX_BACK_DAYS . ' hari lepas, tiada tarikh akan datang).';
+        if (!self::validDate($date, $maxDays)) $e['sales_date'] = 'Tarikh tidak sah (maks ' . $maxDays . ' hari lepas, tiada tarikh akan datang).';
         $dep = FmExpenses::senFrom($s('deposit', 14));
         if ($dep === null) $e['deposit'] = 'Masukkan jumlah deposit (RM), cth. 2430.00.';
         $balRaw = str_replace(',', '', $s('balance', 14));
@@ -1182,7 +1209,7 @@ final class FmCashDeposits
             if ($r['error'] !== null) $e[$k] = $r['error'];
             $names[$k] = $r['name'];
         }
-        $existing = $e || !self::validDate($date) ? null : $this->find($u, $date);
+        $existing = $e || !self::validDate($date, $maxDays) ? null : $this->findIn($b, $date);
         if ($e) { foreach ($names as $n) if ($n !== null) @unlink(self::dir() . '/' . $n); return ['ok' => false, 'errors' => $e, 'date' => $date]; }
         if ($existing === null) {
             $this->db->prepare('INSERT INTO fm_v2_cash_deposits (branch_id,sales_date,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt,created_by) VALUES (?,?,?,?,?,?,?,?)')
@@ -1200,10 +1227,12 @@ final class FmCashDeposits
     /** Muat naik gambar yang belum ada (resit / CDM) pada rekod sedia ada. Gambar sedia ada tidak diganti. @return array{ok:bool,error:string} */
     public function attach(array $u, int $id, array $files): array
     {
-        $b = self::must($u);
-        $q = $this->db->prepare('SELECT id,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE id = ? AND branch_id = ?');
-        $q->execute([$id, $b]);
+        $sc = self::scope($u);
+        $q = $this->db->prepare('SELECT id,branch_id,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE id = ?');
+        $q->execute([$id]);
         $row = $q->fetch();
+        if ($row && $sc !== null && (int) $row['branch_id'] !== $sc) $row = false;
+        $b = $row ? (int) $row['branch_id'] : 0;
         if (!$row) return ['ok' => false, 'error' => 'Rekod tidak dijumpai.'];
         $stored = [];
         $err = '';
@@ -1222,14 +1251,33 @@ final class FmCashDeposits
         }
         return ['ok' => true, 'error' => ''];
     }
+    /** Owner: senarai semua cawangan (tapis cawangan + bulan), berhalaman. @return array{rows:array<int,array<string,mixed>>,total:int,page:int,pages:int,sum:int} */
+    public function ownerPage(array $u, int $branch, string $month, int $page): array
+    {
+        if (!self::isOwner($u)) throw new FmForbidden('cash.deposit');
+        $w = ['1=1']; $a = [];
+        if ($branch > 0) { $w[] = 'd.branch_id = ?'; $a[] = $branch; }
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) { $w[] = "DATE_FORMAT(d.sales_date,'%Y-%m') = ?"; $a[] = $month; }
+        $where = implode(' AND ', $w);
+        $q = $this->db->prepare("SELECT COUNT(*), COALESCE(SUM(d.deposit_sen),0) FROM fm_v2_cash_deposits d WHERE $where");
+        $q->execute($a);
+        [$total, $sum] = array_map('intval', $q->fetch(PDO::FETCH_NUM));
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = max(1, min($pages, $page));
+        $q = $this->db->prepare("SELECT d.id,d.branch_id,d.sales_date,d.deposit_sen,d.balance_sen,d.note,d.bank_receipt,d.cdm_receipt,b.name AS branch_name FROM fm_v2_cash_deposits d JOIN fm_v2_branches b ON b.id = d.branch_id WHERE $where ORDER BY d.sales_date DESC, d.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $q->execute($a);
+        $rows = $q->fetchAll();
+        foreach ($rows as $i => $r) $rows[$i]['_sys'] = $this->sysFor((int) $r['branch_id'], (string) $r['sales_date']);
+        return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum' => $sum];
+    }
     /** Fail resit/CDM (hanya cawangan sendiri). @return array{path:string,mime:string}|null */
     public function file(array $u, int $id, string $kind): ?array
     {
-        $b = self::must($u);
+        $sc = self::scope($u);
         if (!isset(self::KINDS[$kind])) return null;
         $col = self::KINDS[$kind];
-        $q = $this->db->prepare("SELECT $col FROM fm_v2_cash_deposits WHERE id = ? AND branch_id = ?");
-        $q->execute([$id, $b]);
+        $q = $this->db->prepare("SELECT $col FROM fm_v2_cash_deposits WHERE id = ?" . ($sc === null ? '' : ' AND branch_id = ?'));
+        $q->execute($sc === null ? [$id] : [$id, $sc]);
         $name = (string) ($q->fetchColumn() ?: '');
         if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', $name, $m)) return null;
         $path = self::dir() . '/' . $name;

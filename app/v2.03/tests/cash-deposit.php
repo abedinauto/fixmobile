@@ -63,6 +63,24 @@ try {
     $none = array_replace($row, ['bank_receipt' => null, 'cdm_receipt' => null, '_sys' => 45000]);
     $pn = FmInventoryPages::cashDeposit('tok', 'ZZ CD A', $strip, $yest, 45000, $none, [], [], [$none], false, 'Gambar dimuat naik.', 'Ralat ujian');
     cdc('senarai: butang upload + pop-up bagi rekod tanpa gambar; tiada jika lengkap', str_contains($pn, 'data-fm-open="cdu-' . (int) $none['id'] . '"') && str_contains($pn, 'name="do" value="cash_deposit_upload"') && str_contains($pn, 'Gambar dimuat naik.') && str_contains($pn, 'Ralat ujian') && !str_contains($ph, 'cdu-'));
+    // V2.181 paparan owner
+    $own = ['id' => 0, 'role' => 'owner', 'active' => 1];
+    $ownRow = (int) $db->query("SELECT id FROM fm_v2_users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1")->fetchColumn();
+    $own['id'] = $ownRow ?: (int) $ca['id'];
+    cdc('owner boleh lihat; admin/staf biasa tidak; kaunter boleh', FmCashDeposits::canView($own) && FmCashDeposits::canView($ca) && !FmCashDeposits::canView($adm) && !FmCashDeposits::canView($tech));
+    $nb = $svc->ownerSave($own, ['sales_date' => $yest, 'deposit' => '100'], []);
+    cdc('owner mesti pilih cawangan sah', !$nb['ok'] && isset($nb['errors']['branch_id']) && isset($svc->ownerSave($own, ['branch_id' => '999999', 'sales_date' => $yest, 'deposit' => '100'], [])['errors']['branch_id']));
+    $three = date('Y-m-d', strtotime('-3 days'));
+    $os = $svc->ownerSave($own, ['branch_id' => (string) $B, 'sales_date' => $three, 'deposit' => '321.50', 'balance' => '1', 'note' => 'owner'], []);
+    $orow = $svc->findIn($B, $three);
+    cdc('owner simpan untuk cawangan B; kaunter A tidak nampak', $os['ok'] && $orow !== null && (int) $orow['deposit_sen'] === 32150 && $svc->find($ca, $three) === null && $svc->find($cb, $three) !== null);
+    $pgo = $svc->ownerPage($own, 0, '', 1);
+    $pgb = $svc->ownerPage($own, $B, date('Y-m', strtotime($three)), 1);
+    cdc('owner lihat semua cawangan; tapis cawangan + bulan', $pgo['total'] >= 2 && $pgb['total'] >= 1 && $pgb['rows'][0]['branch_name'] === 'ZZ CD B' && $pgb['sum'] >= 32150 && $svc->ownerPage($own, $A, '', 1)['total'] >= 1);
+    try { $svc->ownerSave($ca, ['branch_id' => (string) $A, 'sales_date' => $yest, 'deposit' => '1'], []); cdc('kaunter tidak boleh guna ownerSave', false); } catch (FmForbidden $e) { cdc('kaunter tidak boleh guna ownerSave', true); }
+    try { $svc->ownerPage($ca, 0, '', 1); cdc('kaunter tidak boleh guna ownerPage', false); } catch (FmForbidden $e) { cdc('kaunter tidak boleh guna ownerPage', true); }
+    $ownerHtml = FmInventoryPages::cashDepositOwner('tok', [['id' => 1, 'name' => 'ZZ <i>X']], ['rows' => [array_replace($row, ['branch_name' => 'ZZ CD A', '_sys' => 45000, 'bank_receipt' => null, 'cdm_receipt' => null])], 'total' => 1, 'page' => 1, 'pages' => 2, 'sum' => 250000], 0, '', ['note' => '"><script>'], ['deposit' => 'salah'], '', '', true);
+    cdc('halaman owner: butang + Tambah, pop-up borang, jadual, tapis, escape, auto-buka bila ralat', str_contains($ownerHtml, 'data-fm-open="cd-add"') && str_contains($ownerHtml, 'id="cd-add"') && str_contains($ownerHtml, 'data-fm-showopen') && str_contains($ownerHtml, 'name="branch_id"') && str_contains($ownerHtml, 'name="bank"') && str_contains($ownerHtml, 'name="cdm"') && str_contains($ownerHtml, '<th>Cawangan</th>') && str_contains($ownerHtml, 'name="month"') && !str_contains($ownerHtml, '<i>X') && !str_contains($ownerHtml, '<script>') && str_contains($ownerHtml, 'cdu-') && !preg_match('/\sstyle=/', $ownerHtml));
     $x = FmInventoryPages::cashDeposit('tok', '<u>ZZ', $strip, $yest, 0, null, ['note' => '"><script>'], ['deposit' => 'salah'], [], false);
     cdc('halaman escape input dan tunjuk ralat', !str_contains($x, '<script>') && !str_contains($x, '<u>ZZ') && str_contains($x, 'salah'));
 } finally { $clean(); }

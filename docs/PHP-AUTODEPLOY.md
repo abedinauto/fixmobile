@@ -135,3 +135,7 @@ No new runtime files. Adds `sql/testing-expenses-pv.sql` (never run by the runne
 ## V2.180 Cash Deposit (kaunter)
 
 No new runtime files (class `FmCashDeposits` in `private/inventory.php`, route `inventory.php?view=cash_deposit`, `cash_file` for receipts). Adds `sql/testing-cash-deposit.sql` (never run by the runner): table `fm_v2_cash_deposits` (one row per branch per sales date). Receipts (bank + CDM) are stored outside public in `<runtime>/uploads/cash-deposits`, same rules as expense receipts. Only counter accounts (`fm_is_counter`) of the own branch can open, save or read files; owner/admin/other staff get 403/404. The runner accepts exactly the previous reviewed SQL set or that set plus this file; the preflight reads the table with `LIMIT 0` (`CASH DEPOSIT DB PREFLIGHT OK`). Import the SQL first, reinstall the runner, then `--check` / `--apply`.
+
+## V2.181 Cash Deposit owner view
+
+No new runtime files, SQL or runner change. `inventory.php?view=cash_deposit` shows owners a table of all branches (filter branch + month, paging) with a "+ Tambah deposit" pop-up form (branch chosen by owner, sales date up to 400 days back, same receipt/CDM upload rules). Counters keep the own-branch view. Receipt files (`cash_file`) are readable by counters of the own branch and by owners only. Admin and other staff still get 403.
