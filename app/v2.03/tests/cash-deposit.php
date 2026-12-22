@@ -82,9 +82,17 @@ try {
     try { $svc->daily($ca, $three); } catch (FmForbidden $e) { $thrown = true; }
     cdc('Cash Harian: cash in hand = deposit + baki; jualan bersih padan jualan tunai sistem; kaunter ditolak', (int) ($dB['cash'] ?? -1) === 32250 && ($dB['has'] ?? false) === true && (int) ($dy['net'] ?? -1) === $svc->systemCash($ca, $yest) && $thrown);
     cdc('Cash Harian: halaman ada kad ringkasan, jadual, navigasi tarikh, tiada style inline', str_contains($dh, 'fm-cdd-kpis') && str_contains($dh, 'ZZ CD B') && str_contains($dh, 'view=cash_daily&amp;date=') && !preg_match('/\sstyle=/', $dh));
-    cdc('Cash Harian: cawangan Management tidak disenarai; butang edit + borang simpan ke cash_deposit_save', !array_key_exists('Management', array_column($dl['rows'], 'id', 'name')) && str_contains($dh, 'data-fm-open="cdd-' . $B . '"') && str_contains($dh, 'name="back" value="cash_daily"') && str_contains($dh, 'value="321.50"'));
-    $ed = $svc->ownerSave($own, ['branch_id' => (string) $B, 'sales_date' => $three, 'deposit' => '400', 'balance' => '0', 'note' => 'edit'], []);
-    cdc('Cash Harian: edit menggantikan rekod hari itu (bukan rekod baharu)', $ed['ok'] && (int) $svc->findIn($B, $three)['deposit_sen'] === 40000 && (int) $db->query("SELECT COUNT(*) FROM fm_v2_cash_deposits WHERE branch_id=$B AND sales_date='$three'")->fetchColumn() === 1);
+    $dhe = FmInventoryPages::cashDaily($dl, 'tok', '', '', true);
+    cdc('Cash Harian: Management tiada; mod biasa ada butang Edit kanan bawah; mod edit = medan dep[id] + Simpan + Batal', !array_key_exists('Management', array_column($dl['rows'], 'id', 'name')) && str_contains($dh, 'fm-cdd-editbtn') && str_contains($dh, 'edit=1') && !str_contains($dh, 'name="dep[') && str_contains($dhe, 'name="dep[' . $B . ']"') && str_contains($dhe, 'value="321.50"') && str_contains($dhe, 'value="cash_daily_save"') && str_contains($dhe, 'Batal') && !str_contains($dhe, 'fm-cdd-editbtn'));
+    $sv0 = $svc->dailySave($own, $three, [$B => '400', 999999 => '5']);
+    $sv1 = $svc->dailySave($own, $three, [$B => '400']);
+    $sv2 = $svc->dailySave($own, $three, [$B => 'abc']);
+    $sv3 = $svc->dailySave($own, $three, [$B => '']);
+    $rowB = $svc->findIn($B, $three);
+    cdc('Cash Harian: simpan mod edit menggantikan deposit, kekalkan baki/nota; sama/kosong dilangkau; tidak sah ditolak; kaunter ditolak', $sv0['saved'] === 1 && !$sv0['errors'] && (int) $rowB['deposit_sen'] === 40000 && (int) $rowB['balance_sen'] === 100 && $rowB['note'] === 'owner' && $sv1['saved'] === 0 && !$sv1['errors'] && $sv2['saved'] === 0 && count($sv2['errors']) === 1 && $sv3['saved'] === 0 && !$sv3['errors'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_cash_deposits WHERE branch_id=$B AND sales_date='$three'")->fetchColumn() === 1);
+    $thr2 = false;
+    try { $svc->dailySave($ca, $three, [$B => '1']); } catch (FmForbidden $e) { $thr2 = true; }
+    cdc('Cash Harian: dailySave ditolak untuk bukan owner', $thr2);
     $db->exec("UPDATE fm_v2_cash_deposits SET bank_receipt='zz-test.png', cdm_receipt='zz-test.pdf' WHERE branch_id=$B AND sales_date='$three'");
     $dh2 = FmInventoryPages::cashDaily($svc->daily($own, $three), 'tok');
     cdc('Cash Harian: nilai cash in hand jadi pautan pop-up gambar (resit + CDM PDF); label tanpa (deposit)', str_contains($dh2, 'id="cdi-' . $B . '"') && str_contains($dh2, 'data-fm-open="cdi-' . $B . '"') && str_contains($dh2, 'k=cdm') && str_contains($dh2, 'k=bank') && !str_contains($dh2, 'Cash in hand (deposit)') && !str_contains($dh, 'id="cdi-' . $B . '"'));
