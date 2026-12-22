@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 final class FmAttPages
 {
-    public const OWNER_TABS = ['harian' => 'Harian', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+    public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
     public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch'];
 
     private static function dlg(string $id, string $title, string $body): string
@@ -231,5 +233,138 @@ final class FmAttPages
             $h .= '<tr><td>' . fe(FmAttPro::KINDS[$r['kind']] ?? $r['kind']) . '</td><td>' . fe(date('d/m/Y H:i', strtotime((string) $r['at_time']))) . '</td><td>' . fe((string) $r['reason']) . ($r['review_note'] ? '<br><span class="muted small">' . fe((string) $r['review_note']) . '</span>' : '') . '</td><td>' . $pill . '</td></tr>';
         }
         return $h . '</tbody></table></div>';
+    }
+
+    private static function leaveName(?string $c): string
+    {
+        return $c === null ? '' : (class_exists('FmLeaves') ? (FmLeaves::CATS[$c] ?? $c) : $c);
+    }
+
+    // ---------- Owner: Papan langsung ----------
+    public static function papan(array $board, string $today, int $pending, array $holiday = []): string
+    {
+        $cnt = static fn (string $st): int => count(array_filter($board, static fn (array $b): bool => $b['st'] === $st));
+        $late = count(array_filter($board, static fn (array $b): bool => $b['d']['late'] > 0));
+        $h = '<div class="row"><h2>Papan langsung</h2><a class="btn ghost" href="attendance.php?t=papan">Muat semula</a></div>'
+            . '<p class="muted small">' . fe(FmAttPro::DAYS[(int) date('w', strtotime($today))] . ', ' . date('d/m/Y', strtotime($today)) . ' · dikemas kini ' . date('H:i')) . ($holiday ? ' · ' . fe($holiday['name']) : '') . '</p>'
+            . '<p class="fm-chips"><span class="fm-chip">Bekerja: <strong>' . $cnt('kerja') . '</strong></span><span class="fm-chip">Rehat: <strong>' . $cnt('rehat') . '</strong></span><span class="fm-chip">Sudah balik: <strong>' . $cnt('balik') . '</strong></span><span class="fm-chip">Belum punch: <strong>' . $cnt('tiada') . '</strong></span><span class="fm-chip">Lewat: <strong>' . $late . '</strong></span><span class="fm-chip">Cuti / rehat: <strong>' . ($cnt('cuti') + $cnt('umum') + $cnt('off')) . '</strong></span></p>';
+        if ($pending > 0) $h .= '<p class="notice"><a href="attendance.php?t=lulus">' . $pending . ' tuntutan punch menunggu kelulusan &rarr; Kelulusan</a></p>';
+        if (!$board) return $h . '<p class="muted">Belum ada staf.</p>';
+        $order = ['tiada', 'kerja', 'rehat', 'belum', 'balik', 'cuti', 'umum', 'off'];
+        usort($board, static fn (array $a, array $b): int => array_search($a['st'], $order, true) <=> array_search($b['st'], $order, true) ?: strcmp((string) $a['s']['name'], (string) $b['s']['name']));
+        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Cawangan</th><th>Jadual</th><th>Status</th><th>Masuk</th><th>Balik</th><th>Lewat</th><th>Kerja</th></tr></thead><tbody>';
+        foreach ($board as $b) {
+            $d = $b['d']; [$lab, $cls] = self::BOARD[$b['st']];
+            $h .= '<tr><td><a href="attendance.php?t=harian&amp;d=' . fe($today) . '"><strong>' . fe((string) $b['s']['name']) . '</strong></a></td><td>' . fe((string) ($b['s']['branch_name'] ?? '-')) . '</td><td>' . fe(FmAttPro::schedText($d['sched'])) . '</td>'
+                . '<td><span class="fm-pill fm-st fm-bd-' . ($cls ?: 'none') . '">' . fe($lab) . ($b['st'] === 'cuti' ? ' · ' . fe(self::leaveName($d['leave'])) : '') . '</span></td><td>' . self::timeOf($d['firstIn']) . '</td><td>' . ($b['st'] === 'balik' ? self::timeOf($d['lastOut']) : '-') . '</td><td>' . ($d['late'] > 0 ? fe(FmAttPro::fmtMin($d['late'])) : '-') . '</td><td>' . ($d['worked'] > 0 ? fe(FmAttPro::fmtMin($d['worked'])) : '-') . '</td></tr>';
+        }
+        return $h . '</tbody></table></div>';
+    }
+
+    // ---------- Owner: Kalendar ----------
+    private static function cell(array $d): array
+    {
+        $ot = $d['ot'] > 0 ? '+' : '';
+        if ($d['leave'] !== null && !$d['present']) return [$d['leave'] === 'tanpa' ? 'TG' : 'CT', 'c-cuti', self::leaveName($d['leave'])];
+        if ($d['present']) {
+            if ($d['open'] && $d['key'] < date('Y-m-d')) return ['?' . $ot, 'c-warn', 'Tiada punch balik'];
+            if ($d['type'] === 'ph') return ['H' . $ot, 'c-umum', 'Kerja cuti umum'];
+            if ($d['type'] === 'rest') return ['H' . $ot, 'c-rest', 'Kerja hari rehat'];
+            return [($d['late'] ? 'L' : 'H') . $ot, $d['late'] ? 'c-late' : 'c-ok', $d['late'] ? 'Lewat ' . FmAttPro::fmtMin($d['late']) : 'Hadir'];
+        }
+        if ($d['type'] === 'ph') return ['CU', 'c-umum', (string) ($d['sched']['ph']['name'] ?? 'Cuti umum')];
+        if ($d['type'] === 'rest') return ['·', 'c-rest', 'Hari rehat'];
+        if ($d['future']) return ['', '', ''];
+        return ['X', 'c-abs', 'Tidak hadir'];
+    }
+
+    public static function kalendar(array $staff, array $ctx, array $events, string $month, string $notice = ''): string
+    {
+        [$a, $b] = FmAttPro::monthRange($month);
+        $head = '';
+        for ($k = $a; $k < $b; $k = FmAttPro::nextDay($k)) $head .= '<th class="' . (isset($ctx['holidays'][$k]) ? 'c-umum ' : '') . ($k === date('Y-m-d') ? 'td' : '') . '" title="' . fe((string) ($ctx['holidays'][$k]['name'] ?? '')) . '">' . (int) substr($k, 8) . '<br><span>' . fe(mb_substr(FmAttPro::DAYS[(int) date('w', strtotime($k))], 0, 1)) . '</span></th>';
+        $rows = '';
+        foreach ($staff as $s) {
+            $days = FmAttPro::computeDays($ctx, $events, (int) $s['id'], $a, $b);
+            $sum = FmAttPro::summarize($days);
+            $cells = '';
+            foreach ($days as $d) {
+                [$t, $cls, $tip] = self::cell($d);
+                $cells .= '<td class="' . $cls . ($d['key'] === date('Y-m-d') ? ' td' : '') . '" title="' . fe(date('d/m', strtotime($d['key'])) . ' · ' . $tip) . '">' . ($d['key'] <= date('Y-m-d') ? '<a href="attendance.php?t=harian&amp;d=' . fe($d['key']) . '">' . fe($t === '' ? "\u{a0}" : $t) . '</a>' : '') . '</td>';
+            }
+            $rows .= '<tr><th class="nm">' . fe((string) $s['name']) . '<div class="muted small">' . $sum['present'] . 'H · ' . $sum['lateCount'] . 'L · ' . $sum['absent'] . 'X</div></th>' . $cells . '</tr>';
+        }
+        $hol = '';
+        foreach ($ctx['holidays'] as $k => $p) $hol .= '<span class="fm-chip">' . (int) substr($k, 8) . ' · ' . fe($p['name']) . '</span>';
+        return '<div class="row"><h2>Kalendar kehadiran</h2></div>' . self::notice($notice, '')
+            . '<form class="panel fm-card inline" method="get" action="attendance.php"><input type="hidden" name="t" value="kalendar"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><button type="submit">Papar</button></form>'
+            . '<p class="fm-chips fm-legend"><span class="c-ok">H Hadir</span><span class="c-late">L Lewat</span><span class="c-abs">X Tidak hadir</span><span class="c-warn">? Tiada punch balik</span><span class="c-cuti">CT/TG Cuti</span><span class="c-umum">CU Cuti umum</span><span class="c-rest">· Rehat</span><span>+ OT</span></p>'
+            . '<div class="fm-table-wrap"><table class="fm-cal"><thead><tr><th class="nm">Staf</th>' . $head . '</tr></thead><tbody>' . ($rows ?: '<tr><td>Tiada staf.</td></tr>') . '</tbody></table></div>'
+            . '<p class="muted small">Tekan petak untuk lihat atau betulkan rekod hari itu.</p>' . ($hol !== '' ? '<p class="fm-chips">' . $hol . '</p>' : '');
+    }
+
+    // ---------- carta SVG (tiada gaya sebaris) ----------
+    private static function monthBars(array $months, string $key, int $target, string $label): string
+    {
+        $svg = '<svg class="fm-kp-svg" viewBox="0 0 120 64" role="img" aria-label="' . fe($label) . '"><line class="fm-kp-tg" x1="0" x2="120" y1="' . (50 - $target * 0.46) . '" y2="' . (50 - $target * 0.46) . '"/>';
+        $x = '';
+        foreach ($months as $i => $mm) {
+            $v = $mm['met'][$key];
+            $hgt = $v === null ? 0 : $v * 0.46;
+            $ok = $v !== null && $v >= $target;
+            $px = 4 + $i * 19;
+            $svg .= '<rect class="' . ($v === null ? 'fm-kp-na' : ($ok ? 'fm-kp-ok' : 'fm-kp-no')) . '" x="' . $px . '" y="' . round(50 - $hgt, 2) . '" width="13" height="' . round($hgt, 2) . '" rx="2"><title>' . fe(self::MON[(int) substr($mm['m'], 5) - 1] . ' ' . substr($mm['m'], 0, 4) . ': ' . ($v === null ? 'tiada hari kerja' : $v . '%') . ' (sasaran ' . $target . '%)') . '</title></rect>'
+                . '<text class="fm-kp-t" x="' . ($px + 6.5) . '" y="' . round(48 - $hgt, 2) . '" text-anchor="middle">' . ($v === null ? '–' : $v) . '</text><text class="fm-kp-m" x="' . ($px + 6.5) . '" y="60" text-anchor="middle">' . fe(self::MON[(int) substr($mm['m'], 5) - 1]) . '</text>';
+        }
+        return '<div class="fm-kp-chart"><p class="muted small">' . fe($label) . ' · sasaran ' . $target . '%</p>' . $svg . '</svg></div>';
+    }
+
+    public static function kpiSection(array $months, array $t, string $title = 'KPI Kehadiran Saya'): string
+    {
+        $cur = $months[count($months) - 1]; $m = $cur['met']; $ps = FmAttPro::kpiPass($m, $t);
+        $hit = count(array_filter($ps, static fn ($v): bool => $v === true)); $all = count(array_filter($ps, static fn ($v): bool => $v !== null));
+        $card = static function (string $l, string $val, ?bool $pass, string $tg) {
+            return '<div class="fm-kp-c"><small>' . fe($l) . '</small><strong>' . fe($val) . '</strong><small>Sasaran: ' . fe($tg) . '</small><span class="fm-pill fm-st ' . ($pass === null ? '' : ($pass ? 'fm-st-approved' : 'fm-st-rejected')) . '">' . ($pass === null ? 'Belum ada data' : ($pass ? 'Capai sasaran' : 'Belum capai')) . '</span></div>';
+        };
+        return '<section class="panel fm-card"><div class="row"><h3>' . fe($title) . ' · ' . fe(self::MON[(int) substr($cur['m'], 5) - 1] . ' ' . substr($cur['m'], 0, 4)) . '</h3><span class="fm-chip">' . $hit . '/' . $all . ' sasaran dicapai</span></div><div class="fm-kp-cards">'
+            . $card('Kehadiran', $m['attend'] === null ? '–' : $m['attend'] . '%', $ps['attend'], '≥ ' . $t['attend'] . '%') . $card('Tepat masa', $m['ontime'] === null ? '–' : $m['ontime'] . '%', $ps['ontime'], '≥ ' . $t['ontime'] . '%')
+            . $card('Lewat', $m['late'] . ' kali', $ps['late'], '≤ ' . $t['late'] . ' kali') . $card('Tidak hadir', rtrim(rtrim(number_format($m['absent'], 1), '0'), '.') . ' hari', $ps['absent'], '≤ ' . rtrim(rtrim(number_format((float) $t['absent'], 1), '0'), '.') . ' hari') . '</div>'
+            . '<div class="fm-kp-2">' . self::monthBars($months, 'attend', $t['attend'], 'Kehadiran 6 bulan (%)') . self::monthBars($months, 'ontime', $t['ontime'], 'Tepat masa 6 bulan (%)') . '</div>'
+            . '<p class="muted small">Kehadiran = hari hadir ÷ hari kerja (tolak cuti diluluskan). Tepat masa = hari hadir tanpa lewat. Sasaran ditetapkan owner.</p></section>';
+    }
+
+    // ---------- Owner: Grafik ----------
+    public static function grafik(array $rows, array $trend, array $t, string $month, string $notice, string $error): string
+    {
+        $base = array_sum(array_column($rows, 'base')); $hadir = array_sum(array_column($rows, 'hadir')); $tiada = array_sum(array_column($rows, 'tiada'));
+        $lateN = array_sum(array_map(static fn (array $r): int => $r['sum']['lateCount'], $rows)); $lateM = array_sum(array_map(static fn (array $r): int => $r['sum']['lateMin'], $rows)); $otM = array_sum(array_map(static fn (array $r): int => $r['sum']['otPaidMin'], $rows));
+        $rate = $base ? (int) round($hadir / $base * 100) : 0;
+        $kpiOk = count(array_filter($rows, static fn (array $r): bool => $r['kAll'] > 0 && $r['kHit'] === $r['kAll']));
+        $h = '<div class="row"><h2>Grafik kehadiran</h2></div>' . self::notice($notice, $error)
+            . '<form class="panel fm-card inline" method="get" action="attendance.php"><input type="hidden" name="t" value="grafik"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><button type="submit">Papar</button></form>'
+            . '<p class="fm-chips"><span class="fm-chip">Kadar kehadiran: <strong>' . ($base ? $rate . '%' : '–') . '</strong> (' . $hadir . '/' . $base . ' hari)</span><span class="fm-chip">Tidak hadir: <strong>' . $tiada . '</strong> hari</span><span class="fm-chip">Lewat: <strong>' . $lateN . '</strong> kali · ' . fe(FmAttPro::fmtMin($lateM)) . '</span><span class="fm-chip">OT dibayar: <strong>' . fe(FmAttPro::fmtMin($otM)) . '</strong></span></p>';
+        $h .= '<section class="panel fm-card"><h3>Kehadiran ikut staf</h3><p class="fm-chips fm-legend"><span class="c-ok">Hadir</span><span class="c-cuti">Cuti</span><span class="c-abs">Tidak hadir</span></p>';
+        if (!$rows) $h .= '<p class="muted">Belum ada staf.</p>';
+        foreach ($rows as $r) {
+            $x = 0.0; $bars = '';
+            foreach ([['hadir', 'fm-gk-ok'], ['cuti', 'fm-gk-cuti'], ['tiada', 'fm-gk-no']] as [$k, $cls]) {
+                if ($r['base'] > 0 && $r[$k] > 0) { $w = $r[$k] / $r['base'] * 100; $bars .= '<rect class="' . $cls . '" x="' . round($x, 2) . '" y="0" width="' . round($w, 2) . '" height="10"><title>' . fe(ucfirst($k) . ': ' . $r[$k] . ' hari') . '</title></rect>'; $x += $w; }
+            }
+            $h .= '<div class="fm-gk-row"><span class="fm-gk-nm">' . fe((string) $r['s']['name']) . '</span><svg class="fm-gk-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="' . fe($r['s']['name'] . ': hadir ' . $r['hadir'] . ' daripada ' . $r['base'] . ' hari kerja') . '"><rect class="fm-gk-bg" x="0" y="0" width="100" height="10"/>' . $bars . '</svg><span class="fm-gk-v">' . ($r['base'] ? $r['rate'] . '%' : '–') . ($r['km']['attend'] !== null ? ($r['km']['attend'] >= $t['attend'] ? ' ✓' : ' ✗') : '') . '</span></div>';
+        }
+        $h .= '<p class="muted small">Peratus = hari hadir ÷ hari kerja yang sudah berlalu. ✓/✗ = capai sasaran kehadiran ' . $t['attend'] . '%.</p></section>';
+        $max = max(1, count($rows), ...array_column($trend, 'sched'));
+        $cols = '';
+        foreach ($trend as $i => $c) {
+            $x = $i * 6; $hh = $c['sched'] / $max * 40; $ph = $c['sched'] ? $hh * $c['pres'] / $c['sched'] : 0;
+            $tip = date('d/m', strtotime($c['k'])) . ': ' . ($c['fut'] ? 'belum berlaku' : $c['pres'] . '/' . $c['sched'] . ' hadir' . ($c['late'] ? ', ' . $c['late'] . ' lewat' : ''));
+            $cols .= '<g><title>' . fe($tip) . '</title><rect class="fm-gk-bg" x="' . $x . '" y="' . round(42 - $hh, 2) . '" width="4.4" height="' . round($hh, 2) . '"/><rect class="fm-gk-ok" x="' . $x . '" y="' . round(42 - $ph, 2) . '" width="4.4" height="' . round($ph, 2) . '"/><text class="fm-kp-m" x="' . ($x + 2.2) . '" y="50" text-anchor="middle">' . (((int) substr($c['k'], 8)) === 1 || ((int) substr($c['k'], 8)) % 5 === 0 ? (int) substr($c['k'], 8) : '') . '</text></g>';
+        }
+        $h .= '<section class="panel fm-card"><h3>Trend harian</h3><svg class="fm-gk-trend" viewBox="0 0 ' . max(60, count($trend) * 6) . ' 52" role="img" aria-label="Trend kehadiran harian">' . $cols . '</svg><p class="muted small">Kelabu = staf dijadual kerja, hijau = yang hadir.</p></section>';
+        $h .= '<section class="panel fm-card"><div class="row"><h3>Penanda aras KPI staf</h3><span class="fm-chip">' . $kpiOk . '/' . count($rows) . ' staf capai semua sasaran</span></div><form method="post" action="attendance.php">' . self::hid('grafik', ['do' => 'kpi', 'm' => $month])
+            . '<div class="fm-btn-row"><label>Kehadiran minimum (%)<input name="kpi_attend_pct" inputmode="numeric" maxlength="3" value="' . (int) $t['attend'] . '" required></label><label>Tepat masa minimum (%)<input name="kpi_ontime_pct" inputmode="numeric" maxlength="3" value="' . (int) $t['ontime'] . '" required></label><label>Lewat maksimum (kali)<input name="kpi_late_max" inputmode="numeric" maxlength="2" value="' . (int) $t['late'] . '" required></label><label>Tidak hadir maksimum (hari)<input name="kpi_absent_max" inputmode="decimal" maxlength="4" value="' . fe(number_format((float) $t['absent'], 1, '.', '')) . '" required></label></div><div class="fm-btn-row"><button type="submit">Simpan penanda aras</button></div></form><p class="muted small">Semua staf nampak sasaran ini dan KPI mereka di tab Rekod Saya.</p></section>';
+        $h .= '<section class="panel fm-card"><h3>Jadual data</h3><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari kerja</th><th>Hadir</th><th>Cuti</th><th>Tidak hadir</th><th>%</th><th>Tepat masa</th><th>Lewat</th><th>Jam kerja</th><th>OT</th><th>KPI</th></tr></thead><tbody>';
+        foreach ($rows as $r) $h .= '<tr><td>' . fe((string) $r['s']['name']) . '</td><td>' . $r['base'] . '</td><td>' . $r['hadir'] . '</td><td>' . $r['cuti'] . '</td><td>' . $r['tiada'] . '</td><td>' . ($r['base'] ? $r['rate'] . '%' : '–') . '</td><td>' . ($r['km']['ontime'] === null ? '–' : $r['km']['ontime'] . '%') . '</td><td>' . $r['sum']['lateCount'] . ' · ' . fe(FmAttPro::fmtMin($r['sum']['lateMin'])) . '</td><td>' . fe(FmAttPro::fmtMin($r['sum']['workedMin'])) . '</td><td>' . fe(FmAttPro::fmtMin($r['sum']['otPaidMin'])) . '</td><td>' . $r['kHit'] . '/' . $r['kAll'] . ($r['kAll'] > 0 && $r['kHit'] === $r['kAll'] ? ' ✓' : '') . '</td></tr>';
+        return $h . '</tbody></table></div></section>';
     }
 }

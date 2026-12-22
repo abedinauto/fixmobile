@@ -369,7 +369,7 @@ final class FmAttPro
     /** Muat semua data jadual untuk julat tarikh. */
     public static function context(PDO $db, string $from, string $toExcl): array
     {
-        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl)];
+        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl), 'leaves' => self::leaves($db, $from, $toExcl)];
     }
 
     private static function shiftObj(array $sh): array
@@ -450,6 +450,7 @@ final class FmAttPro
             } elseif ($present && $sc['type'] === 'rest' && (int) $st['ot_offday_all'] === 1) $ot = $worked;
             elseif ($present && $sc['type'] === 'ph') $ot = $worked;
             $ot = (int) round(min($ot, $worked));
+            $lv = $ctx['leaves'][$uid . '|' . $k] ?? null;
             $f = $ctx['flags'][$uid . '|' . $k] ?? null;
             $lateExcused = $late > 0 && !empty($f['late_excused']);
             $otStatus = null; $otPaid = 0;
@@ -461,7 +462,107 @@ final class FmAttPro
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
                 'ot' => $ot, 'otPaid' => $otPaid, 'otStatus' => $otStatus, 'otKind' => $sc['type'] === 'work' ? 'normal' : $sc['type'], 'early' => $early, 'open' => $open !== null, 'onRest' => $restOpen !== null,
-                'future' => $k > $today || ($k === $today && !$present && $nowMin < $sc['end']), 'regular' => max(0.0, $worked - $ot), 'flag' => $f, 'firstIn' => $firstIn, 'lastOut' => $lastOut];
+                'future' => $k > $today || ($k === $today && !$present && $nowMin < $sc['end']), 'regular' => max(0.0, $worked - $ot), 'leave' => $lv, 'flag' => $f, 'firstIn' => $firstIn, 'lastOut' => $lastOut];
+        }
+        return $out;
+    }
+
+
+    /** Cuti diluluskan (fm_v2_leaves) dalam julat: "uid|tarikh" => kategori. */
+    public static function leaves(PDO $db, string $from, string $toExcl): array
+    {
+        try {
+            $q = $db->prepare("SELECT user_id, category, start_date, end_date FROM fm_v2_leaves WHERE status = 'approved' AND start_date < ? AND end_date >= ?");
+            $q->execute([$toExcl, $from]);
+            $rows = $q->fetchAll();
+        } catch (Throwable $e) {
+            return [];
+        }
+        $o = [];
+        foreach ($rows as $r) {
+            $k = max((string) $r['start_date'], $from);
+            $end = min((string) $r['end_date'], date('Y-m-d', strtotime($toExcl . ' -1 day')));
+            for ($n = 0; $k <= $end && $n < 400; $k = self::nextDay($k), $n++) $o[(int) $r['user_id'] . '|' . $k] = (string) $r['category'];
+        }
+        return $o;
+    }
+
+    /** Sasaran KPI kehadiran. */
+    public static function kpiTargets(array $st): array
+    {
+        return ['attend' => (int) $st['kpi_attend_pct'], 'ontime' => (int) $st['kpi_ontime_pct'], 'late' => (int) $st['kpi_late_max'], 'absent' => (float) $st['kpi_absent_max']];
+    }
+
+    public static function kpiMetrics(array $days): array
+    {
+        $el = array_values(array_filter($days, static fn (array $d): bool => $d['workday'] && !$d['future']));
+        $leave = count(array_filter($el, static fn (array $d): bool => $d['leave'] !== null && !$d['present']));
+        $hadir = count(array_filter($el, static fn (array $d): bool => $d['present']));
+        $base = count($el) - $leave;
+        $ontime = count(array_filter($el, static fn (array $d): bool => $d['present'] && !($d['late'] > 0)));
+        $sum = self::summarize($days);
+        return ['base' => $base, 'hadir' => $hadir, 'leave' => $leave, 'attend' => $base > 0 ? min(100, (int) round($hadir / $base * 100)) : null, 'ontime' => $hadir > 0 ? (int) round($ontime / $hadir * 100) : null,
+            'late' => $sum['lateCount'], 'lateMin' => $sum['lateMin'], 'absent' => (float) $sum['absent'], 'worked' => $sum['workedMin']];
+    }
+
+    /** @return array{attend:?bool,ontime:?bool,late:bool,absent:bool} */
+    public static function kpiPass(array $m, array $t): array
+    {
+        return ['attend' => $m['attend'] === null ? null : $m['attend'] >= $t['attend'], 'ontime' => $m['ontime'] === null ? null : $m['ontime'] >= $t['ontime'], 'late' => $m['late'] <= $t['late'], 'absent' => $m['absent'] <= $t['absent']];
+    }
+
+    /** KPI 6 bulan terakhir (sehingga $endMonth) bagi satu staf. @return list<array{m:string,met:array}> */
+    public static function kpiMonths(PDO $db, int $uid, string $endMonth): array
+    {
+        $first = date('Y-m', strtotime($endMonth . '-01 -5 months'));
+        [$from] = self::monthRange($first);
+        [, $to] = self::monthRange($endMonth);
+        $ctx = self::context($db, $from, $to);
+        $ev = self::events($db, $from, $to, $uid);
+        $o = [];
+        for ($i = 0; $i < 6; $i++) {
+            $m = date('Y-m', strtotime($first . '-01 +' . $i . ' months'));
+            [$a, $b] = self::monthRange($m);
+            $o[] = ['m' => $m, 'met' => self::kpiMetrics(self::computeDays($ctx, $ev, $uid, $a, $b))];
+        }
+        return $o;
+    }
+
+    public static function saveKpi(PDO $db, array $actor, array $in): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $int = static fn (mixed $v, int $hi): ?int => is_string($v) && preg_match('/^\d{1,3}$/D', $v) === 1 && (int) $v <= $hi ? (int) $v : null;
+        $a = $int($in['kpi_attend_pct'] ?? null, 100); $o = $int($in['kpi_ontime_pct'] ?? null, 100); $l = $int($in['kpi_late_max'] ?? null, 31);
+        $ab = is_string($in['kpi_absent_max'] ?? null) && preg_match('/^\d{1,2}(\.\d)?$/D', $in['kpi_absent_max']) === 1 && (float) $in['kpi_absent_max'] <= 31 ? number_format((float) $in['kpi_absent_max'], 1, '.', '') : null;
+        if (in_array(null, [$a, $o, $l, $ab], true)) return ['ok' => false, 'error' => 'Nilai KPI tidak sah.'];
+        $old = self::settings($db);
+        $db->prepare('UPDATE fm_v2_att_settings SET kpi_attend_pct = ?, kpi_ontime_pct = ?, kpi_late_max = ?, kpi_absent_max = ? WHERE id = 1')->execute([$a, $o, $l, $ab]);
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'settings', 'kpi', null, null, ['a' => $old['kpi_attend_pct'], 'o' => $old['kpi_ontime_pct']], ['a' => $a, 'o' => $o, 'l' => $l, 'ab' => $ab]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    // ---------- papan langsung ----------
+    /** Status setiap staf pada $today. @return list<array<string,mixed>> */
+    public static function board(PDO $db, string $today, int $branch = 0, ?int $nowTs = null): array
+    {
+        $next = self::nextDay($today);
+        $ctx = self::context($db, $today, $next);
+        $ev = self::events($db, $today, $next);
+        $nowTs ??= time();
+        $nowMin = (int) date('G', $nowTs) * 60 + (int) date('i', $nowTs);
+        $out = [];
+        foreach (self::staff($db, $branch) as $s) {
+            $uid = (int) $s['id'];
+            $d = self::computeDays($ctx, $ev, $uid, $today, $next, $nowTs)[0];
+            $last = $d['list'] ? $d['list'][count($d['list']) - 1] : null;
+            $sc = $d['sched'];
+            if ($last !== null) $st = $last['kind'] === 'restin' ? 'rehat' : ($last['kind'] === 'out' ? 'balik' : 'kerja');
+            elseif ($d['leave'] !== null && $sc['type'] === 'work') $st = 'cuti';
+            elseif ($sc['type'] === 'ph') $st = 'umum';
+            elseif ($sc['type'] === 'rest') $st = 'off';
+            elseif ($nowMin < $sc['start'] + (int) $ctx['settings']['grace_min']) $st = 'belum';
+            else $st = 'tiada';
+            $out[] = ['s' => $s, 'd' => $d, 'st' => $st];
         }
         return $out;
     }
@@ -472,7 +573,7 @@ final class FmAttPro
         $present = 0; $absent = 0; $late = 0; $lateMin = 0; $ot = 0; $otPaid = 0; $otPending = 0; $worked = 0.0; $open = 0; $workdays = 0;
         foreach ($days as $d) {
             if ($d['present']) $present++;
-            if ($d['workday'] && !$d['future']) { $workdays++; if (!$d['present']) $absent++; }
+            if ($d['workday'] && !$d['future']) { $workdays++; if (!$d['present'] && $d['leave'] === null) $absent++; }
             if ($d['late'] > 0) { $late++; $lateMin += $d['late']; }
             $ot += $d['ot']; $otPaid += $d['otPaid'];
             if ($d['otStatus'] === 'pending') $otPending += $d['ot'];
@@ -480,6 +581,40 @@ final class FmAttPro
             if ($d['open']) $open++;
         }
         return ['present' => $present, 'absent' => $absent, 'workdays' => $workdays, 'lateCount' => $late, 'lateMin' => $lateMin, 'otMin' => $ot, 'otPaidMin' => $otPaid, 'otPendingMin' => $otPending, 'workedMin' => (int) round($worked), 'openCount' => $open];
+    }
+
+    /** Laporan bulanan semua staf (untuk grafik). @return array{rows:list<array>,trend:list<array>,t:array} */
+    public static function monthReport(PDO $db, string $month, ?int $nowTs = null): array
+    {
+        [$a, $b] = self::monthRange($month);
+        $ctx = self::context($db, $a, $b);
+        $ev = self::events($db, $a, $b);
+        $t = self::kpiTargets($ctx['settings']);
+        $rows = [];
+        foreach (self::staff($db) as $s) {
+            $days = self::computeDays($ctx, $ev, (int) $s['id'], $a, $b, $nowTs);
+            $wd = array_filter($days, static fn (array $d): bool => $d['workday'] && !$d['future']);
+            $hadir = count(array_filter($wd, static fn (array $d): bool => $d['present']));
+            $cuti = count(array_filter($wd, static fn (array $d): bool => !$d['present'] && $d['leave'] !== null));
+            $base = count($wd);
+            $tiada = max(0, $base - $hadir - $cuti);
+            $km = self::kpiMetrics($days); $kp = self::kpiPass($km, $t);
+            $rows[] = ['s' => $s, 'days' => $days, 'sum' => self::summarize($days), 'base' => $base, 'hadir' => $hadir, 'cuti' => $cuti, 'tiada' => $tiada, 'rate' => $base ? (int) round($hadir / $base * 100) : 0, 'km' => $km,
+                'kHit' => count(array_filter($kp, static fn ($v): bool => $v === true)), 'kAll' => count(array_filter($kp, static fn ($v): bool => $v !== null))];
+        }
+        usort($rows, static fn (array $x, array $y): int => $y['rate'] <=> $x['rate'] ?: $y['hadir'] <=> $x['hadir']);
+        $trend = [];
+        for ($k = $a; $k < $b; $k = self::nextDay($k)) {
+            $sched = 0; $pres = 0; $late = 0; $fut = false;
+            foreach ($rows as $r) {
+                $d = $r['days'][(int) substr($k, 8) - 1] ?? null;
+                if ($d === null) continue;
+                if ($d['future']) $fut = true;
+                if ($d['workday'] && !$d['future']) { $sched++; if ($d['present']) $pres++; if ($d['late'] > 0) $late++; }
+            }
+            $trend[] = ['k' => $k, 'sched' => $sched, 'pres' => $pres, 'late' => $late, 'fut' => $fut];
+        }
+        return ['rows' => $rows, 'trend' => $trend, 't' => $t];
     }
 
     /** Semua peristiwa dalam julat tarikh (untuk satu staf atau semua). */
