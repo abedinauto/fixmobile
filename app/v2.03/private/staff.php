@@ -1780,7 +1780,7 @@ final class FmAttendance
     /** Staf aktif (staff/admin), pilihan ikut cawangan, dengan rekod hari itu jika ada. */
     public static function roster(PDO $db, string $date, int $branch = 0): array
     {
-        $w = "u.role IN ('staff','admin') AND u.active = 1";
+        $w = "u.role IN ('staff','admin') AND u.active = 1 AND COALESCE(pr.position, '') <> 'counter' AND COALESCE(pr.full_name, '') NOT LIKE 'Kaunter %'"; // akaun kaunter tidak direkod kedatangan
         $p = [$date];
         if ($branch > 0) { $w .= ' AND u.branch_id = ?'; $p[] = $branch; }
         $q = $db->prepare("SELECT u.id, u.username, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name, a.status, a.reason
