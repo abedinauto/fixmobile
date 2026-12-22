@@ -11,7 +11,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.191-kehadiran"><script src="fm.js?v=2.190-kehadiran" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.191-kehadiran"><script src="fm.js?v=2.192-jejak" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -49,6 +49,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if (isset($post['d'])) $patch['late_excused'] = isset($post['late_excused']);
             $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
         }
+        elseif ($do === 'pay') { $res = FmAttPay::save($pdo, $u, $uid, $post); $msg = 'Kadar gaji disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'kpi') { $res = FmAttPro::saveKpi($pdo, $u, $post); $msg = 'Penanda aras KPI disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'req') { $res = FmAttPro::decideRequest($pdo, $u, $id, (string) ($post['decision'] ?? '') === 'approve', (string) ($post['note'] ?? '')); $msg = 'Tuntutan diputuskan.'; }
         if ($res['ok']) { $_SESSION['att_notice'] = $msg; att_back($t, $keep); }
@@ -65,6 +66,15 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         [$from, $to] = FmAttPro::monthRange($m);
         $body = FmAttPages::kalendar(FmAttPro::staff($pdo), FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to), $m, $notice);
+    } elseif ($t === 'gaji') {
+        $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
+        $body = FmAttPages::gaji(FmAttPay::month($pdo, $m), $m, $notice, $err);
+    } elseif ($t === 'jejak') {
+        $day = date('Y-m-d');
+        $uq = ctype_digit((string) ($_GET['u'] ?? '')) ? (int) $_GET['u'] : 0;
+        $dq = FmAttPro::validDay($_GET['d'] ?? null) ?? $day;
+        $who = $uq > 0 ? (FmAttPro::staff($pdo, 0, $uq)[0] ?? null) : null;
+        $body = FmAttPages::jejak(FmAttPro::liveTrack($pdo, $day), $who === null ? [] : FmAttPro::pingHistory($pdo, $uq, $dq), $who, $dq, FmAttPro::settings($pdo));
     } elseif ($t === 'grafik') {
         $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
         $rep = FmAttPro::monthReport($pdo, $m);
@@ -136,6 +146,12 @@ try {
         att_owner($pdo, $u, $tab, $method);
     }
     if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);
+    if ($method === 'POST' && isset($_POST['ping'])) {
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+        if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u) || !csrf_ok($_POST['csrf'] ?? null)) { http_response_code(403); echo '{"tracking":false}'; exit; }
+        echo json_encode(FmAttPro::ping($pdo, $u, $_POST['lat'] ?? null, $_POST['lng'] ?? null, $_POST['acc'] ?? null));
+        exit;
+    }
     $err = '';
     if (isset(FmAttPages::STAFF_TABS[$tab]) && $tab !== 'punch') att_staff($pdo, $u, $tab, $method);
     if ($method === 'POST') {

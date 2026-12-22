@@ -113,4 +113,48 @@ $bd = FmAttPro::board($db, '2026-12-27', 0, strtotime('2026-12-27 12:00:00'));
 check(count($bd) === 1 && $bd[0]['st'] === 'kerja', 'papan: sedang bekerja');
 $bd = FmAttPro::board($db, '2026-12-23', 0, strtotime('2026-12-23 12:00:00'));
 check($bd[0]['st'] === 'cuti', 'papan: cuti');
+
+// ---- fasa 3: gaji ----
+$db->exec("CREATE TABLE fm_v2_att_pay (user_id INT PRIMARY KEY, pay_type TEXT, rate_sen INT, ot_rate_sen INT, late_mode TEXT, late_rate_sen INT, monthly_workdays INT, allowance_sen INT, pay_day INT)");
+$db->exec("CREATE TABLE fm_v2_staff_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, kind TEXT, amount_sen INT, months INT, monthly_sen INT, status TEXT, paid_at TEXT)");
+check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '50.00', 'ot_rate' => '10', 'late_mode' => 'per_minute', 'late_rate' => '0.50', 'allowance' => '100', 'monthly_workdays' => '26', 'pay_day' => '4'])['ok'] && FmAttPay::profiles($db)[2]['rate_sen'] == 5000, 'simpan kadar gaji');
+check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '60', 'ot_rate' => '10', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4'])['ok'] && FmAttPay::profiles($db)[2]['rate_sen'] == 6000, 'kadar gaji dikemas kini');
+check(!FmAttPay::save($db, $ali, 2, [])['ok'] && !FmAttPay::save($db, $owner, 3, ['pay_type' => 'daily'])['ok'] && !FmAttPay::save($db, $owner, 2, ['pay_type' => 'x', 'late_mode' => 'none'])['ok'] && !FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '-5', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4'])['ok'], 'kadar gaji: bukan owner / kaunter / tidak sah');
+$setP = FmAttPro::settings($db);
+$mkDay = static fn (array $o): array => $o + ['leave' => null, 'present' => false, 'workday' => true, 'future' => false, 'type' => 'work', 'worked' => 0.0, 'regular' => 0.0, 'ot' => 0, 'otPaid' => 0, 'otKind' => 'normal', 'otStatus' => null, 'late' => 0, 'lateRaw' => 0, 'lateExcused' => false, 'open' => false, 'key' => '2026-11-02', 'sched' => ['start' => 540, 'end' => 1080, 'brk' => 60, 'normallyWork' => true]];
+$dd = [$mkDay(['present' => true, 'worked' => 480.0, 'regular' => 420.0, 'ot' => 60, 'otPaid' => 60, 'late' => 20]), $mkDay(['present' => true, 'worked' => 480.0, 'regular' => 480.0]), $mkDay([]), $mkDay(['leave' => 'sakit']), $mkDay(['leave' => 'tanpa'])];
+$pDaily = ['pay_type' => 'daily', 'rate_sen' => 5000, 'ot_rate_sen' => 1000, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 10000, 'pay_day' => 4];
+$c = FmAttPay::compute($dd, $pDaily, $setP, [], '2026-11');
+check(abs($c['base'] - 100.0) < 0.001 && abs($c['leavePay'] - 50.0) < 0.001 && abs($c['otPay'] - 10.0) < 0.001 && abs($c['lateDeduct'] - 10.0) < 0.001 && $c['absent'] === 1 && abs($c['net'] - (100 + 50 + 10 + 100 - 10)) < 0.001, 'gaji harian: asas, cuti berbayar, OT, lewat, elaun');
+$cm = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [['amt' => 100.0, 'n' => 1, 'of' => 2, 'kind' => 'loan']], '2026-11');
+check(abs($cm['absentDeduct'] - 100.0) < 0.001 && abs($cm['unpaidDeduct'] - 100.0) < 0.001 && abs($cm['net'] - (2600 - 100 - 100 - 100)) < 0.001, 'gaji bulanan: potong tidak hadir, cuti tanpa gaji, advance');
+$cw = FmAttPay::compute([], ['pay_type' => 'weekly', 'rate_sen' => 30000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-12');
+check(abs($cw['base'] - 5 * 300.0) < 0.001, 'gaji mingguan: 5 Khamis dalam Dis 2026');
+$cn = FmAttPay::compute([], null, $setP, [], '2026-12'); check(!$cn['hasPay'] && $cn['net'] === 0.0, 'tiada kadar: sifar');
+$db->exec("INSERT INTO fm_v2_staff_requests (user_id, kind, amount_sen, months, monthly_sen, status, paid_at) VALUES (2,'loan',30000,3,10000,'paid','2026-10-15 10:00:00'),(2,'advance',20000,NULL,NULL,'paid','2026-11-05 10:00:00'),(2,'advance',9999,NULL,NULL,'pending',NULL)");
+$a11 = FmAttPay::advances($db, 2, '2026-11'); $a12 = FmAttPay::advances($db, 2, '2026-12'); $a09 = FmAttPay::advances($db, 2, '2026-09');
+check(count($a11) === 2 && abs(array_sum(array_column($a11, 'amt')) - 3000.0 / 1 * 0 - 300.0) < 0.001 && count($a12) === 1 && abs($a12[0]['amt'] - 100.0) < 0.001 && $a09 === [], 'advance/pinjaman: bulan mula, ansuran, belum bayar diabaikan');
+$mm = FmAttPay::month($db, '2026-12', strtotime('2026-12-27 10:00:00'));
+check(count($mm) === 1 && $mm[0]['c']['hasPay'] && count($mm[0]['days']) === 31, 'gaji sebulan semua staf');
+
+// ---- jejak lokasi ----
+$db->exec("CREATE TABLE fm_v2_att_pings (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, branch_id INT, at_time TEXT, lat REAL, lng REAL, accuracy_m INT, distance_m INT, inside INT)");
+$db->exec("CREATE TABLE fm_v2_settings (name TEXT PRIMARY KEY, value TEXT)");
+$db->exec("INSERT INTO fm_v2_settings VALUES ('geo:1','6.100000,102.280000,50')");
+FmAttPro::saveSettings($db, $owner, $in + ['track_enabled' => '1']);
+$alib = ['id' => 2, 'role' => 'staff', 'active' => 1, 'branch_id' => 1];
+$T = '2026-12-28';
+check(FmAttPro::ping($db, $alib, '6.1', '102.28', '10', "$T 10:00:00")['reason'] === 'not_clocked_in', 'ping: belum Check In tidak direkod');
+$db->exec("INSERT INTO fm_v2_attendance_events (user_id, kind, at_time) VALUES (2,'in','$T 09:00:00')");
+check(FmAttPro::ping($db, $alib, null, null, null, "$T 10:00:00")['probe'] === true && (int) $db->query('SELECT COUNT(*) FROM fm_v2_att_pings')->fetchColumn() === 0, 'ping: semakan status tanpa lokasi');
+$r1 = FmAttPro::ping($db, $alib, '6.1', '102.28', '10', "$T 10:00:00");
+check($r1['tracking'] === true && $r1['inside'] === true && (int) $db->query('SELECT COUNT(*) FROM fm_v2_att_pings')->fetchColumn() === 1, 'ping dalam kawasan direkod');
+check(!empty(FmAttPro::ping($db, $alib, '6.1', '102.28', '10', "$T 10:00:20")['skipped']) && (int) $db->query('SELECT COUNT(*) FROM fm_v2_att_pings')->fetchColumn() === 1, 'ping: elak banjir (45 saat)');
+$r3 = FmAttPro::ping($db, $alib, '6.2', '102.28', '10', "$T 10:10:00");
+check($r3['inside'] === false && !empty(FmAttPro::ping($db, $alib, 'abc', '1', '1', "$T 10:30:00")['error']), 'ping luar kawasan; lokasi tidak sah ditolak');
+$lt = FmAttPro::liveTrack($db, $T, strtotime("$T 10:40:00"));
+check($lt[0]['working'] && $lt[0]['outside'] && $lt[0]['age'] === 30 && $lt[0]['stale'], 'jejak langsung: luar kawasan + hilang');
+check(count(FmAttPro::pingHistory($db, 2, $T)) === 2, 'sejarah ping');
+$db->exec("INSERT INTO fm_v2_attendance_events (user_id, kind, at_time) VALUES (2,'out','$T 17:00:00')");
+check(FmAttPro::ping($db, $alib, '6.1', '102.28', '10', "$T 17:30:00")['reason'] === 'not_clocked_in' && FmAttPro::ping($db, ['id' => 1, 'role' => 'owner', 'active' => 1], '6', '1', '1')['reason'] === 'not_staff', 'ping berhenti selepas Check Out; owner ditolak');
 echo "ALL OK\n";

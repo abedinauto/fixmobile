@@ -161,3 +161,7 @@ No new public files (tabs live in the existing `public/attendance.php`: owner `?
 ## V2.191 Kehadiran Pro fasa 2 (Papan, Kalendar, Grafik, KPI)
 
 Code-only: no new files, no SQL, no runner change (V2.190 SQL already holds every table). New owner tabs `attendance.php?t=papan|kalendar|grafik` and a "KPI Kehadiran Saya" section on the staff `?t=rekod` tab; approved `fm_v2_leaves` rows now count as leave instead of absence. Charts are inline SVG (no `style=` attributes, CSP unchanged). The cron deploys it after the pin PR is merged.
+
+## V2.192 Kehadiran Pro fasa 3 (Gaji, Jejak lokasi)
+
+Code-only: no new files, no SQL (V2.190 SQL already holds `fm_v2_att_pay` and `fm_v2_att_pings`), no runner change. New owner tabs `attendance.php?t=gaji` (monthly payroll from attendance, OT, late, leave, plus advance/loan deductions read from `fm_v2_staff_requests` with status `paid`; claims are paid separately and are not included) and `?t=jejak` (latest location per working staff, out-of-area and stale flags, per-staff history). Staff phones ping `attendance.php` (POST `ping=1`, CSRF protected) from `fm.js` only after Check In and before Check Out, at the owner's interval, while the site is open and visible; the first call is a status probe without location so no browser permission prompt appears before Check In. **CSP change:** `connect-src 'self'` added in `private/auth.php` (previously `default-src 'none'` blocked fetch). Pings older than 90 days are purged at random. The cron deploys it after the pin PR is merged.

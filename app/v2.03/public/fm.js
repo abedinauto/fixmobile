@@ -1003,3 +1003,33 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   setInterval(function () { var d = new Date(); t.textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }, 20000);
   cam(); gps();
 })();
+
+// V2.192 Jejak lokasi staf: selepas Check In hingga Check Out, hantar lokasi mengikut sela yang ditetapkan owner.
+// Semakan status tanpa lokasi dahulu supaya pelayar tidak minta kebenaran lokasi sebelum staf Check In.
+(function () {
+  var el = document.querySelector('[data-fm-track]');
+  if (!el || !window.fetch || !navigator.geolocation) return;
+  var csrf = el.getAttribute('data-csrf') || '';
+  var iv = 5, working = null, lastSent = 0, lastCheck = 0, busy = false;
+  function post(f) {
+    f.append('ping', '1'); f.append('csrf', csrf);
+    return fetch('attendance.php', { method: 'POST', body: f, credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) { return r.ok ? r.json() : { tracking: false }; });
+  }
+  function reply(d) { working = !!(d && d.tracking); if (d && d.interval_min) iv = d.interval_min; if (working && d && !d.probe) lastSent = Date.now(); }
+  function tick(force) {
+    if (busy || document.visibilityState !== 'visible') return;
+    var now = Date.now();
+    if (!working && !force && now - lastCheck < 5 * 60000) return;
+    if (working && !force && now - lastSent < iv * 60000 - 5000) return;
+    busy = true; lastCheck = now;
+    var done = function () { busy = false; };
+    if (!working) { post(new FormData()).then(function (d) { reply(d); if (working) { busy = false; tick(true); } else done(); }).catch(done); return; }
+    navigator.geolocation.getCurrentPosition(function (p) {
+      var f = new FormData(); f.append('lat', String(p.coords.latitude)); f.append('lng', String(p.coords.longitude)); f.append('acc', String(p.coords.accuracy || 0));
+      post(f).then(reply).catch(function () {}).then(done);
+    }, done, { enableHighAccuracy: true, timeout: 25000, maximumAge: 60000 });
+  }
+  setInterval(function () { tick(false); }, 30000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') tick(false); });
+  tick(true);
+})();
