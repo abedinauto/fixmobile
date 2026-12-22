@@ -1129,14 +1129,14 @@ final class FmInventoryPages
             . '<div class="fm-form-grid"><label>Jumlah deposit (RM)<input name="deposit" inputmode="decimal" required value="' . $dep . '" placeholder="cth. 2430.00">' . $err('deposit') . '</label>'
             . '<label>Baki (RM)<input name="balance" inputmode="decimal" value="' . $bal . '" placeholder="0.00">' . $err('balance') . '</label></div>' . $match
             . '<label>Nota<input name="note" maxlength="' . FmCashDeposits::NOTE_MAX . '" value="' . $note . '" placeholder="cth. nama staf / catatan"></label>'
-            . '<div class="fm-form-grid">' . $file('Resit bank', 'bank', 'bank_receipt', $row, 'bank') . $file('Resit CDM', 'cdm', 'cdm_receipt', $row, 'cdm') . '</div>'
+            . '<div class="fm-form-grid">' . $file('Resit', 'bank', 'bank_receipt', $row, 'bank') . $file('Resit CDM', 'cdm', 'cdm_receipt', $row, 'cdm') . '</div>'
             . '<p class="muted small">JPG, PNG, WEBP atau PDF, maks 5 MB setiap satu. Satu rekod sehari: simpan semula tarikh yang sama untuk kemas kini.</p>'
             . '<button type="submit" class="fm-big-btn">' . ($row ? 'Simpan perubahan' : 'Hantar deposit') . '</button></form></section>';
         $list = '';
         foreach ($recent as $r) {
             $sys = $r['_sys'] ?? null;
             $ok = $sys !== null && (int) $r['deposit_sen'] + (int) $r['balance_sen'] === (int) $sys;
-            $links = ($r['bank_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=bank" target="_blank" rel="noopener">&#128206; bank</a> ' : '') . ($r['cdm_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=cdm" target="_blank" rel="noopener">&#128206; CDM</a>' : '');
+            $links = ($r['bank_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=bank" target="_blank" rel="noopener">&#128206; resit</a> ' : '') . ($r['cdm_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=cdm" target="_blank" rel="noopener">&#128206; CDM</a>' : '');
             $list .= '<tr><td><a href="inventory.php?view=cash_deposit&amp;date=' . fe((string) $r['sales_date']) . '"><strong>' . fe(date('d/m/Y', strtotime((string) $r['sales_date']))) . '</strong></a><span class="muted small">' . fe((string) $r['note']) . '</span></td>'
                 . '<td class="fm-num"><strong>RM ' . number_format((int) $r['deposit_sen'] / 100, 2) . '</strong><span class="muted small">Baki RM ' . number_format((int) $r['balance_sen'] / 100, 2) . '</span></td>'
                 . '<td>' . ($sys === null ? '' : '<span class="fm-pill ' . ($ok ? 'fm-ok' : 'fm-warn') . '">' . ($ok ? 'Padan' : 'Beza') . '</span>') . '<span class="muted small">' . $links . '</span></td></tr>';
