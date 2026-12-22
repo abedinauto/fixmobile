@@ -1116,6 +1116,7 @@ final class FmCashDeposits
         return $x !== false && $x->format('Y-m-d') === $d && $d <= date('Y-m-d') && $d >= date('Y-m-d', strtotime('-' . $maxDays . ' days'));
     }
     public const OWNER_BACK_DAYS = 400;
+    public const OWNER_PER_PAGE = 10;
     public static function isOwner(array $u): bool { return ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1; }
     /** Kaunter atau owner boleh mengakses halaman/fail. */
     public static function canView(array $u): bool { return self::allowed($u) || self::isOwner($u); }
@@ -1262,9 +1263,9 @@ final class FmCashDeposits
         $q = $this->db->prepare("SELECT COUNT(*), COALESCE(SUM(d.deposit_sen),0) FROM fm_v2_cash_deposits d WHERE $where");
         $q->execute($a);
         [$total, $sum] = array_map('intval', $q->fetch(PDO::FETCH_NUM));
-        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $pages = max(1, (int) ceil($total / self::OWNER_PER_PAGE));
         $page = max(1, min($pages, $page));
-        $q = $this->db->prepare("SELECT d.id,d.branch_id,d.sales_date,d.deposit_sen,d.balance_sen,d.note,d.bank_receipt,d.cdm_receipt,b.name AS branch_name FROM fm_v2_cash_deposits d JOIN fm_v2_branches b ON b.id = d.branch_id WHERE $where ORDER BY d.sales_date DESC, d.id DESC LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $q = $this->db->prepare("SELECT d.id,d.branch_id,d.sales_date,d.deposit_sen,d.balance_sen,d.note,d.bank_receipt,d.cdm_receipt,b.name AS branch_name FROM fm_v2_cash_deposits d JOIN fm_v2_branches b ON b.id = d.branch_id WHERE $where ORDER BY d.sales_date DESC, d.id DESC LIMIT " . self::OWNER_PER_PAGE . ' OFFSET ' . (($page - 1) * self::OWNER_PER_PAGE));
         $q->execute($a);
         $rows = $q->fetchAll();
         foreach ($rows as $i => $r) $rows[$i]['_sys'] = $this->sysFor((int) $r['branch_id'], (string) $r['sales_date']);
