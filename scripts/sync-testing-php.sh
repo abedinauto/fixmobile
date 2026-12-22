@@ -61,7 +61,7 @@ base=app/v2.03
 expected_public=$(printf '%s\n' "${public[@]}" | sort)
 actual_public=$(git ls-tree -r --name-only "$release" "$base/public/" | sed "s|^$base/public/||" | sort)
 [[ "$actual_public" == "$expected_public" ]] || stop 'public file set changed; review runner'
-expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php | sort)
+expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php attendance.php attendance-pages.php | sort)
 actual_private=$(git ls-tree -r --name-only "$release" "$base/private/" | sed "s|^$base/private/||" | sort)
 [[ "$actual_private" == "$expected_private" ]] || stop 'private file set changed; review runner'
 # SQL is never run by this runner. Only these reviewed files (applied manually) are accepted.
@@ -88,6 +88,7 @@ expected_pv_sql=$(printf '%s\n' "$expected_expenses_sql" "7cf6506550bf1527cda3e6
 expected_cashdep_sql=$(printf '%s\n' "$expected_pv_sql" "16b793b84f0ebd9bbc7647fdc06b15434ccdac02a2b0d23afaf2d44b4edc7436  testing-cash-deposit.sql" | sort -k2)
 expected_attendance_sql=$(printf '%s\n' "$expected_cashdep_sql" "3d10547d6f766dde6dfc3b00e73e73db8882bd4a6cad346daa3939d08e2fc203  testing-attendance.sql" | sort -k2)
 expected_clock_sql=$(printf '%s\n' "$expected_attendance_sql" "5c37ef3f866a52db0b5bbdee4a4310e147602c69936c9abb1bcbc0c0223883bf  testing-attendance-clock.sql" | sort -k2)
+expected_pro_sql=$(printf '%s\n' "$expected_clock_sql" "19eb03b0521fab8f80b6728c97d01e269cb7a2e923799e2fdc0c8bf4860d8b1b  testing-attendance-pro.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -108,7 +109,30 @@ pv_schema=0
 cashdep_schema=0
 attendance_schema=0
 clock_schema=0
-if [[ "$actual_sql" == "$expected_clock_sql" ]]; then
+pro_schema=0
+if [[ "$actual_sql" == "$expected_pro_sql" ]]; then
+  pro_schema=1
+  clock_schema=1
+  attendance_schema=1
+  cashdep_schema=1
+  pv_schema=1
+  expenses_schema=1
+  leaves_schema=1
+  names_schema=1
+  complaints_schema=1
+  setup_schema=1
+  bankreceipt_schema=1
+  itemrefund_schema=1
+  cashier_schema=1
+  receipt_schema=1
+  claims_schema=1
+  purchasenote_schema=1
+  purchasecost_schema=1
+  branchprofile_schema=1
+  partwarranty_schema=1
+  supplier_schema=1
+  intake_schema=1
+elif [[ "$actual_sql" == "$expected_clock_sql" ]]; then
   clock_schema=1
   attendance_schema=1
   cashdep_schema=1
@@ -361,7 +385,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -370,7 +394,7 @@ for f in "${files[@]}"; do
   [[ -s "$work/app/$f" ]] || stop "empty release file $f"
   if [[ "$f" == *.php ]]; then "$php" -l "$work/app/$f" >/dev/null; fi
 done
-for f in unit staff navigation repair inventory pos setup; do "$php" "$work/app/tests/$f.php"; done
+for f in unit staff navigation repair inventory pos setup attendance-pro; do "$php" "$work/app/tests/$f.php"; done
 # Read-only DB preflight using current local secrets; never copy them into release.
 "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id FROM fm_v2_users LIMIT 0"); $p->query("SELECT bucket FROM fm_v2_login_limits LIMIT 0"); $p->query("SELECT branch_id FROM fm_v2_users LIMIT 0"); foreach (["fm_v2_branches","fm_v2_repairs","fm_v2_repair_history","fm_v2_parts","fm_v2_part_movements","fm_v2_repair_parts","fm_v2_repair_payments","fm_v2_service_packages","fm_v2_passcode_views","fm_v2_transfers","fm_v2_transfer_items","fm_v2_staff_profiles","fm_v2_positions","fm_v2_staff_requests","fm_v2_repair_assignments","fm_v2_sales","fm_v2_sale_items","fm_v2_sale_payments","fm_v2_items"] as $t) $p->query("SELECT 1 FROM $t LIMIT 0"); $p->query("SELECT package_id, assigned_to, due_at, customer_note, tech_notes, passcode_type, passcode_enc FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT deducted FROM fm_v2_repair_parts LIMIT 0"); $p->query("SELECT kind, parent_id, warranty_days, warranty_extra_days, warranty_extra_sen, collected_at FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT item_id, min_qty, defect_qty FROM fm_v2_parts LIMIT 0"); $p->query("SELECT sku, barcode, name, category, cost_sen, price_sen, brand, colour, point, pointshop, warranty_months, promo_sen, image, active FROM fm_v2_items LIMIT 0"); $p->query("SELECT postcode, state, appointed_date, allowance_sen, attendance_allowance_sen FROM fm_v2_staff_profiles LIMIT 0"); echo "DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 # The new schema is checked read-only; never import or alter it from the runner.
@@ -452,6 +476,10 @@ fi
 # Attendance clock table must already be applied manually; validate without modifying data.
 if (( clock_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,branch_id,kind,at_time,lat,lng,accuracy_m,distance_m,photo FROM fm_v2_attendance_events LIMIT 0"); echo "ATTENDANCE CLOCK DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE CLOCK DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Attendance Pro tables must already be applied manually; validate without modifying data.
+if (( pro_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); foreach (["fm_v2_att_settings","fm_v2_att_shifts","fm_v2_att_staff","fm_v2_att_roster","fm_v2_att_holidays","fm_v2_att_flags","fm_v2_att_requests","fm_v2_att_audit","fm_v2_att_pay","fm_v2_att_pings"] as $t) $p->query("SELECT * FROM $t LIMIT 0"); $p->query("SELECT manual,note,edited_by,edited_at FROM fm_v2_attendance_events LIMIT 0"); if ($p->query("SELECT id FROM fm_v2_att_settings WHERE id = 1")->fetchColumn() === false) throw new RuntimeException("settings row missing"); echo "ATTENDANCE PRO DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE PRO DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

@@ -3,17 +3,105 @@ declare(strict_types=1);
 // V2.185 Kedatangan saya: Check In / Check Out + Rest In / Rest Out dengan selfie dan GPS. Owner: lihat gambar.
 require dirname(__DIR__) . '/private/staff.php';
 require_once dirname(__DIR__) . '/private/repair-pages.php';
+require_once dirname(__DIR__) . '/private/attendance.php';
+require_once dirname(__DIR__) . '/private/attendance-pages.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
-function ck_page(array $u, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kedatangan saya | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.186-edit"><script src="fm.js?v=2.185-kedatangan" defer></script></head><body>
-<?php fm_shell_start($u, 'attendance', 'Kedatangan saya'); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.186-edit"><script src="fm.js?v=2.190-kehadiran" defer></script></head><body>
+<?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
 function ck_time(string $t): string { return date('H:i', strtotime($t)); }
+
+function att_back(string $t, array $extra = []): never {
+    $q = ['t' => $t] + array_filter($extra, static fn ($v) => $v !== '' && $v !== 0 && $v !== null);
+    redirect('attendance.php?' . http_build_query($q));
+}
+function att_owner(PDO $pdo, array $u, string $t, string $method): never {
+    $err = '';
+    $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
+    $post = array_map(static fn ($v) => is_array($v) ? $v : (is_string($v) ? $v : ''), $_POST);
+    $keep = [];
+    if ($method === 'POST') {
+        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        $do = (string) ($post['do'] ?? '');
+        $uid = ctype_digit((string) ($post['uid'] ?? '')) ? (int) $post['uid'] : 0;
+        $id = ctype_digit((string) ($post['id'] ?? '')) ? (int) $post['id'] : 0;
+        $day = (string) ($post['day'] ?? '');
+        $res = ['ok' => false, 'error' => 'Tindakan tidak sah.'];
+        $msg = 'Disimpan.';
+        if ($do === 'settings') { $res = FmAttPro::saveSettings($pdo, $u, $post); $msg = 'Tetapan disimpan.'; }
+        elseif ($do === 'shift') { $res = FmAttPro::saveShift($pdo, $u, $id, $post); $msg = 'Syif disimpan.'; }
+        elseif ($do === 'shift_del') { $res = FmAttPro::deleteShift($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Syif tidak dijumpai.']; $msg = 'Syif dipadam.'; }
+        elseif ($do === 'staff_sched') { $res = FmAttPro::saveStaffSched($pdo, $u, $uid, ctype_digit((string) ($post['shift'] ?? '')) ? (int) $post['shift'] : 0, (array) ($post['work_days'] ?? [])); $msg = 'Jadual staf disimpan.'; }
+        elseif ($do === 'holiday') { $res = FmAttPro::saveHoliday($pdo, $u, $day, (string) ($post['name'] ?? ''), (string) ($post['kind'] ?? 'umum')); $msg = 'Cuti disimpan.'; }
+        elseif ($do === 'holiday_del') { $res = FmAttPro::deleteHoliday($pdo, $u, $day) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Cuti tidak dijumpai.']; $msg = 'Cuti dipadam.'; }
+        elseif ($do === 'roster') { $sh = (string) ($post['shift'] ?? '-1'); $res = FmAttPro::saveRoster($pdo, $u, $uid, $day, preg_match('/^(-1|\d+)$/D', $sh) === 1 ? (int) $sh : -1, (string) ($post['note'] ?? '')); $msg = 'Jadual harian disimpan.'; $keep = ['d' => $day, 'branch' => (int) ($post['branch'] ?? 0)]; }
+        elseif ($do === 'flag') {
+            $patch = [];
+            if (isset($post['ot_status'])) $patch['ot_status'] = (string) $post['ot_status'];
+            if (array_key_exists('ot_min', $post)) $patch['ot_min'] = trim((string) $post['ot_min']) === '' ? null : trim((string) $post['ot_min']);
+            if (array_key_exists('note', $post)) $patch['note'] = (string) $post['note'];
+            if (isset($post['d'])) $patch['late_excused'] = isset($post['late_excused']);
+            $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
+        }
+        elseif ($do === 'req') { $res = FmAttPro::decideRequest($pdo, $u, $id, (string) ($post['decision'] ?? '') === 'approve', (string) ($post['note'] ?? '')); $msg = 'Tuntutan diputuskan.'; }
+        if ($res['ok']) { $_SESSION['att_notice'] = $msg; att_back($t, $keep); }
+        $err = $res['error'];
+        http_response_code(422);
+    }
+    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll();
+    $pending = FmAttPro::pendingCount($pdo);
+    $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
+    if ($t === 'harian') {
+        $d = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null);
+        if ($d === null || $d > date('Y-m-d')) $d = date('Y-m-d');
+        $b = ctype_digit((string) ($_GET['branch'] ?? $_POST['branch'] ?? '')) ? (int) ($_GET['branch'] ?? $_POST['branch']) : 0;
+        $next = FmAttPro::nextDay($d);
+        $body = FmAttPages::harian(FmAttPro::staff($pdo, $b), FmAttPro::context($pdo, $d, $next), FmAttPro::events($pdo, $d, $next), $d, $b, $branches, $notice, $err);
+    } elseif ($t === 'lulus') {
+        $from = date('Y-m-d', strtotime('-31 days')); $next = FmAttPro::nextDay(date('Y-m-d'));
+        $ctx = FmAttPro::context($pdo, $from, $next);
+        $ev = FmAttPro::events($pdo, $from, $next);
+        $pend = [];
+        foreach (FmAttPro::staff($pdo) as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) if ($d['otStatus'] === 'pending') $pend[] = ['day' => $d['key'], 'uid' => (int) $s['id'], 'name' => (string) $s['name'], 'kind' => $d['otKind'], 'ot' => $d['ot']];
+        usort($pend, static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
+        $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err);
+    } else {
+        $from = date('Y-m-01'); $to = date('Y-m-d', strtotime($from . ' +1 year'));
+        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err);
+    }
+    ck_page($u, $tabs . $body, 'staff_attendance', 'Kehadiran');
+}
+function att_staff(PDO $pdo, array $u, string $t, string $method): never {
+    if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);
+    $err = '';
+    $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
+    $in = [];
+    if ($method === 'POST') {
+        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        if ((string) ($_POST['do'] ?? '') !== 'req_new') fail_page(403);
+        $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
+        $res = FmAttPro::createRequest($pdo, $u, (string) ($in['kind'] ?? ''), (string) ($in['day'] ?? ''), (string) ($in['time'] ?? ''), (string) ($in['reason'] ?? ''));
+        if ($res['ok']) { $_SESSION['att_notice'] = 'Tuntutan dihantar. Menunggu kelulusan owner.'; att_back('tuntut'); }
+        $err = $res['error'];
+        http_response_code(422);
+    }
+    $uid = (int) $u['id'];
+    if ($t === 'rekod') {
+        $m = FmAttPro::validMonth($_GET['m'] ?? null);
+        [$from, $to] = FmAttPro::monthRange($m);
+        $days = FmAttPro::computeDays(FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to, $uid), $uid, $from, $to);
+        $body = FmAttPages::rekod($days, FmAttPro::summarize($days), $m, $notice, $err);
+    } else {
+        $body = FmAttPages::tuntut(FmAttPro::requests($pdo, '', $uid, 50), $notice, $err, $in);
+    }
+    ck_page($u, FmAttPages::tabs(FmAttPages::STAFF_TABS, $t) . $body, 'attendance', 'Kedatangan saya');
+}
 
 try {
     $pdo = db();
@@ -29,9 +117,14 @@ try {
         readfile($f['path']);
         exit;
     }
-    if ($owner) redirect('staff.php?view=attendance');
+    $tab = is_string($_GET['t'] ?? $_POST['t'] ?? null) ? (string) ($_GET['t'] ?? $_POST['t']) : '';
+    if ($owner) {
+        if (!isset(FmAttPages::OWNER_TABS[$tab])) redirect('staff.php?view=attendance');
+        att_owner($pdo, $u, $tab, $method);
+    }
     if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);
     $err = '';
+    if (isset(FmAttPages::STAFF_TABS[$tab]) && $tab !== 'punch') att_staff($pdo, $u, $tab, $method);
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
         $res = FmClock::record($pdo, $u, array_map(static fn ($v) => is_string($v) ? $v : '', $_POST));
@@ -57,7 +150,7 @@ try {
         $on = $geo !== null && in_array($kind, $st['allowed'], true);
         return '<button type="button" class="fm-clock-btn ' . $cls . '" data-fm-clock-act="' . $kind . '"' . (in_array($kind, FmClock::PHOTO_KINDS, true) ? ' data-photo="1"' : '') . ($on ? '' : ' disabled') . '>' . fe(FmClock::KINDS[$kind]) . '</button>';
     };
-    $h = '<div class="row"><h2>Kedatangan saya</h2></div>';
+    $h = FmAttPages::tabs(FmAttPages::STAFF_TABS, 'punch') . '<div class="row"><h2>Kedatangan saya</h2></div>';
     if ($notice !== null && isset(FmClock::KINDS[(string) $notice['kind']])) {
         $remind = [
             'in' => 'Peringatan: jangan lupa tekan Check Out bila habis kerja, dan Rest In / Rest Out semasa rehat (minimum ' . FmClock::REST_FREE_MIN . ' minit, lebihan tidak dibayar).',
