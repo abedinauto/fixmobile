@@ -58,6 +58,11 @@ try {
     $rw = array_replace($row, ['bank_receipt' => str_repeat('a', 32) . '.png', 'cdm_receipt' => str_repeat('b', 32) . '.pdf', '_sys' => 45000]);
     $ph = FmInventoryPages::cashDeposit('tok', 'ZZ CD A', $strip, $yest, 45000, $rw, [], [], [$rw], false);
     cdc('resit gambar = pop-up <dialog> di halaman sama; PDF = pautan tab baharu', str_contains($ph, 'data-fm-open="cdr-' . (int) $rw['id'] . '-bank"') && str_contains($ph, '<dialog class="fm-modal fm-rc-modal" id="cdr-' . (int) $rw['id'] . '-bank"') && str_contains($ph, 'data-src="inventory.php?cash_file=') && !str_contains($ph, 'data-fm-open="cdr-' . (int) $rw['id'] . '-cdm"') && str_contains($ph, 'target="_blank"') && !preg_match('/\sstyle=/', $ph));
+    $at = $svc->attach($ca, (int) $row['id'], []);
+    cdc('upload tanpa gambar ditolak; cawangan lain tidak jumpa rekod', !$at['ok'] && str_contains($at['error'], 'Pilih gambar') && !$svc->attach($cb, (int) $row['id'], [])['ok'] && $svc->attach($cb, (int) $row['id'], [])['error'] === 'Rekod tidak dijumpai.');
+    $none = array_replace($row, ['bank_receipt' => null, 'cdm_receipt' => null, '_sys' => 45000]);
+    $pn = FmInventoryPages::cashDeposit('tok', 'ZZ CD A', $strip, $yest, 45000, $none, [], [], [$none], false, 'Gambar dimuat naik.', 'Ralat ujian');
+    cdc('senarai: butang upload + pop-up bagi rekod tanpa gambar; tiada jika lengkap', str_contains($pn, 'data-fm-open="cdu-' . (int) $none['id'] . '"') && str_contains($pn, 'name="do" value="cash_deposit_upload"') && str_contains($pn, 'Gambar dimuat naik.') && str_contains($pn, 'Ralat ujian') && !str_contains($ph, 'cdu-'));
     $x = FmInventoryPages::cashDeposit('tok', '<u>ZZ', $strip, $yest, 0, null, ['note' => '"><script>'], ['deposit' => 'salah'], [], false);
     cdc('halaman escape input dan tunjuk ralat', !str_contains($x, '<script>') && !str_contains($x, '<u>ZZ') && str_contains($x, 'salah'));
 } finally { $clean(); }

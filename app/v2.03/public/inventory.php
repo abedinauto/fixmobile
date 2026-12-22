@@ -125,6 +125,17 @@ try {
                 http_response_code(422);
                 $dt = FmCashDeposits::validDate((string) ($input['sales_date'] ?? '')) ? (string) $input['sales_date'] : date('Y-m-d');
                 inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), $input, $res['errors'], $cd->recent($u), false), 'cash_deposit');
+            case 'cash_deposit_upload':
+                if (!FmCashDeposits::allowed($u)) fail_page(403);
+                date_default_timezone_set('Asia/Kuala_Lumpur');
+                $cd = new FmCashDeposits($pdo);
+                $res = $cd->attach($u, $id, ['bank' => $_FILES['bank'] ?? null, 'cdm' => $_FILES['cdm'] ?? null]);
+                if ($res['ok']) redirect('inventory.php?view=cash_deposit&saved=2');
+                http_response_code(422);
+                $recent = $cd->recent($u);
+                foreach ($recent as $i => $r) $recent[$i]['_sys'] = $cd->systemCash($u, (string) $r['sales_date']);
+                $dt = date('Y-m-d');
+                inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, $dt), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), [], [], $recent, false, '', $res['error']), 'cash_deposit');
             case 'expense_pv':
                 fm_require($u,'expense.manage');
                 $r = $exp->savePv($u,$id,$input['pv_no'] ?? '');
@@ -341,7 +352,7 @@ try {
         if (!FmCashDeposits::validDate($dt)) $dt = date('Y-m-d');
         $recent = $cd->recent($u);
         foreach ($recent as $i => $r) $recent[$i]['_sys'] = $cd->systemCash($u, (string) $r['sales_date']);
-        inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), [], [], $recent, q_str($_GET, 'saved', 1) === '1'), 'cash_deposit');
+        inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), [], [], $recent, q_str($_GET, 'saved', 1) === '1', q_str($_GET, 'saved', 1) === '2' ? 'Gambar dimuat naik.' : ''), 'cash_deposit');
     }
     if ($view==='expense_add' && FmRepair::isAdmin($u)) { fm_require($u,'expense.manage'); inv_page($u,'Tambah Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),['rows'=>[],'total'=>0,'page'=>1,'pages'=>1,'sum_sen'=>0],[],[],'',false,true,'form'),'expenses'); }
     if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::isAdmin($u); $ef=['branch'=>q_int($_GET,'branch'),'category'=>q_str($_GET,'category',40),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10)]; inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page')),$ef),[],[],$eq,q_str($_GET,'saved',1)==='1',$own,$own?'list':'both',$ef,$own?$exp->stats($u,$ef['branch']):[],'',$own?'inventory.php?'.http_build_query(array_filter(['view'=>'expense_new','q'=>$eq,'branch'=>$ef['branch']?:null,'category'=>$ef['category'],'from'=>$ef['from'],'to'=>$ef['to'],'page'=>q_int($_GET,'page')>1?q_int($_GET,'page'):null],static fn($x)=>$x!==null&&$x!=='')):'inventory.php?view=expense_new'),'expenses'); }

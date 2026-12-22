@@ -1197,6 +1197,31 @@ final class FmCashDeposits
         }
         return ['ok' => true, 'errors' => [], 'date' => $date];
     }
+    /** Muat naik gambar yang belum ada (resit / CDM) pada rekod sedia ada. Gambar sedia ada tidak diganti. @return array{ok:bool,error:string} */
+    public function attach(array $u, int $id, array $files): array
+    {
+        $b = self::must($u);
+        $q = $this->db->prepare('SELECT id,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE id = ? AND branch_id = ?');
+        $q->execute([$id, $b]);
+        $row = $q->fetch();
+        if (!$row) return ['ok' => false, 'error' => 'Rekod tidak dijumpai.'];
+        $stored = [];
+        $err = '';
+        foreach (self::KINDS as $k => $col) {
+            if ((string) ($row[$col] ?? '') !== '') continue; // sudah ada: tidak diganti di sini
+            $f = $files[$k] ?? null;
+            $f = is_array($f) && is_int($f['error'] ?? null) && is_string($f['tmp_name'] ?? null) ? $f : null;
+            $r = FmExpenses::storeReceipt($f, self::dir());
+            if ($r['error'] !== null) { $err = $r['error']; break; }
+            if ($r['name'] !== null) $stored[$col] = $r['name'];
+        }
+        if ($err === '' && !$stored) $err = 'Pilih gambar untuk dimuat naik.';
+        if ($err !== '') { foreach ($stored as $n) @unlink(self::dir() . '/' . $n); return ['ok' => false, 'error' => $err]; }
+        foreach ($stored as $col => $name) {
+            $this->db->prepare("UPDATE fm_v2_cash_deposits SET $col = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND branch_id = ? AND ($col IS NULL OR $col = '')")->execute([$name, $id, $b]);
+        }
+        return ['ok' => true, 'error' => ''];
+    }
     /** Fail resit/CDM (hanya cawangan sendiri). @return array{path:string,mime:string}|null */
     public function file(array $u, int $id, string $kind): ?array
     {
