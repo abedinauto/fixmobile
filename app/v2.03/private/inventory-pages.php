@@ -1213,12 +1213,9 @@ final class FmInventoryPages
         }
         $table = $rows === '' ? '<p class="muted">Tiada rekod deposit.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Cawangan</th><th class="fm-num">Deposit</th><th class="fm-num">Jualan sistem</th><th>Status</th><th>Resit</th></tr></thead><tbody>' . $rows . '</tbody></table></div>';
         $q = ['view' => 'cash_deposit'] + ($branchSel > 0 ? ['branch' => (string) $branchSel] : []) + ($month !== '' ? ['month' => $month] : []);
-        $pager = '';
-        if ($pg['pages'] > 1) {
-            $pager = '<nav class="fm-pager" aria-label="Halaman">';
-            for ($i = 1; $i <= $pg['pages']; $i++) $pager .= '<a' . ($i === $pg['page'] ? ' class="is-on" aria-current="page"' : '') . ' href="inventory.php?' . fe(http_build_query($q + ['page' => $i])) . '">' . $i . '</a>';
-            $pager .= '</nav>';
-        }
+        $pager = $pg['pages'] > 1
+            ? FmRepairPages::roundPager((int) $pg['page'], (int) $pg['pages'], (int) $pg['total'], 'rekod', static fn (int $n): string => 'inventory.php?' . http_build_query($q + ['page' => $n]))
+            : '';
         return '<div class="fm-cd-ohead"><h2>Cash Deposit</h2><button type="button" class="fm-cd-addbtn" data-fm-open="cd-add">+ Tambah deposit</button></div>'
             . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($problem !== '' ? '<p class="error" role="alert">' . fe($problem) . '</p>' : '')
             . '<section class="panel fm-card fm-cd-otable"><form method="get" action="inventory.php" class="fm-cd-ofilter"><input type="hidden" name="view" value="cash_deposit">'
