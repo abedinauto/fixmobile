@@ -341,22 +341,22 @@ function st_positions(array $rows, string $notice, string $error): string {
 }
 
 /** V2.186 Kedatangan staf (owner): Check In/Out staf dan sejarah kedatangan, semua tindakan dalam pop-up. */
-function st_att_url(string $date, int $branch, int $pg = 1): string {
-    return 'staff.php?view=attendance&d=' . $date . ($branch > 0 ? '&branch=' . $branch : '') . ($pg > 1 ? '&pg=' . $pg : '');
+function st_att_url(string $date, int $branch, int $pg = 1, string $q = ''): string {
+    return 'staff.php?view=attendance&d=' . $date . ($branch > 0 ? '&branch=' . $branch : '') . ($q !== '' ? '&q=' . rawurlencode($q) : '') . ($pg > 1 ? '&pg=' . $pg : '');
 }
 function st_att_dlg(string $id, string $title, string $body): string {
     return '<dialog class="fm-modal fm-rc-modal" id="' . $id . '" aria-label="' . fe($title) . '"><div class="fm-thead"><h3>' . fe($title) . '</h3></div>' . $body . '</dialog>';
 }
-function st_attendance(array $counts, array $events, array $recs, int $total, array $roster, array $branches, string $date, int $branch, int $pg, string $notice, string $error = ''): string {
+function st_attendance(array $counts, array $events, array $recs, int $total, array $roster, array $branches, string $date, int $branch, int $pg, string $notice, string $error = '', string $q = ''): string {
     $today = date('Y-m-d');
     $per = 15;
     $pages = max(1, (int) ceil($total / $per));
-    $back = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="d" value="' . fe($date) . '"><input type="hidden" name="branch" value="' . $branch . '"><input type="hidden" name="pg" value="' . $pg . '">';
+    $back = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="d" value="' . fe($date) . '"><input type="hidden" name="branch" value="' . $branch . '"><input type="hidden" name="q" value="' . fe($q) . '"><input type="hidden" name="pg" value="' . $pg . '">';
     $close = '<button type="button" class="ghost" data-fm-close>Tutup</button>';
     $bo = '<option value="0">Semua cawangan</option>';
     foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
     $h = '<div class="row"><h2>Kedatangan staf</h2></div>' . ($notice !== '' ? '<p class="notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-        . '<form class="panel fm-card inline" method="get" action="staff.php"><input type="hidden" name="view" value="attendance"><label>Tarikh<input type="date" name="d" value="' . fe($date) . '" max="' . $today . '" required></label><label>Cawangan<select name="branch">' . $bo . '</select></label><button type="submit" class="ghost">Papar</button></form>'
+        . '<form class="panel fm-card inline" method="get" action="staff.php"><input type="hidden" name="view" value="attendance"><label>Tarikh<input type="date" name="d" value="' . fe($date) . '" max="' . $today . '" required></label><label>Cawangan<select name="branch">' . $bo . '</select></label><label class="grow">Cari nama staf<input type="search" name="q" value="' . fe($q) . '" maxlength="60" placeholder="Taip nama staf" autocomplete="off"></label><button type="submit">Papar</button></form>'
         . '<p class="fm-chips"><span class="fm-chip">Hadir (' . fe(date('d/m/Y', strtotime($date))) . '): <strong>' . $counts['present'] . '</strong></span><span class="fm-chip">Tidak hadir: <strong>' . $counts['absent'] . '</strong></span></p>';
     // Check In / Check Out
     $h .= '<h3>Check In / Check Out staf</h3>';
@@ -396,7 +396,7 @@ function st_attendance(array $counts, array $events, array $recs, int $total, ar
         }
         $h .= '</tbody></table></div>';
         if ($pages > 1) {
-            $h .= '<nav class="fm-pager" aria-label="Halaman">' . ($pg > 1 ? '<a class="btn ghost" href="' . fe(st_att_url($date, $branch, $pg - 1)) . '">&lsaquo; Sebelum</a>' : '') . '<span class="muted">Halaman ' . $pg . ' / ' . $pages . '</span>' . ($pg < $pages ? '<a class="btn ghost" href="' . fe(st_att_url($date, $branch, $pg + 1)) . '">Seterusnya &rsaquo;</a>' : '') . '</nav>';
+            $h .= '<nav class="fm-pager" aria-label="Halaman">' . ($pg > 1 ? '<a class="btn ghost" href="' . fe(st_att_url($date, $branch, $pg - 1, $q)) . '">&lsaquo; Sebelum</a>' : '') . '<span class="muted">Halaman ' . $pg . ' / ' . $pages . '</span>' . ($pg < $pages ? '<a class="btn ghost" href="' . fe(st_att_url($date, $branch, $pg + 1, $q)) . '">Seterusnya &rsaquo;</a>' : '') . '</nav>';
         }
     }
     $so = '';
@@ -428,6 +428,7 @@ try {
             $ad = FmAttendance::validDate(st_str($_POST, 'd', 10)) ?? date('Y-m-d');
             $ab = ctype_digit(st_str($_POST, 'branch', 9)) ? (int) $_POST['branch'] : 0;
             $apg = ctype_digit(st_str($_POST, 'pg', 5)) ? max(1, (int) $_POST['pg']) : 1;
+            $aq = st_str($_POST, 'q', 60);
             $rid = ctype_digit(st_str($_POST, 'id', 12)) ? (int) $_POST['id'] : 0;
             $ok = true; $emsg = '';
             if ($do === 'att_add') $res = FmAttendance::saveRecord($pdo, $actor, 0, st_str($_POST, 'work_date', 10), ctype_digit(st_str($_POST, 'user_id', 12)) ? (int) $_POST['user_id'] : 0, st_str($_POST, 'status', 8), st_str($_POST, 'reason', 255));
@@ -436,7 +437,7 @@ try {
             elseif ($do === 'att_del') $res = FmAttendance::deleteRecord($pdo, $actor, $rid) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Rekod tidak dijumpai.'];
             else $res = FmClock::deleteEvent($pdo, $actor, $rid) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Rekod tidak dijumpai.'];
             if (!$res['ok']) { $_SESSION['staff_notice'] = 'Ralat: ' . $res['error']; } else { $_SESSION['staff_notice'] = ['att_add' => 'Rekod kedatangan disimpan.', 'att_edit' => 'Rekod kedatangan dikemas kini.', 'att_del' => 'Rekod kedatangan dipadam.', 'ev_edit' => 'Rekod Check In/Out dikemas kini.', 'ev_del' => 'Rekod Check In/Out dipadam.'][$do]; }
-            redirect(st_att_url($ad, $ab, $apg));
+            redirect(st_att_url($ad, $ab, $apg, $aq));
         }
         if ($do === 'create') {
             $res = $svc->create($actor, $in);
@@ -491,8 +492,9 @@ try {
         $ad = FmAttendance::validDate(st_str($_GET, 'd', 10)) ?? date('Y-m-d');
         $ab = ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0;
         $apg = ctype_digit(st_str($_GET, 'pg', 5)) ? max(1, (int) $_GET['pg']) : 1;
-        $recs = FmAttendance::records($pdo, $ab, $apg);
-        st_page($actor, 'Kedatangan staf', st_attendance(FmAttendance::counts($pdo, $ad, $ab), FmClock::dayAll($pdo, $ad, $ab), $recs['rows'], $recs['total'], FmAttendance::roster($pdo, $ad, 0), $branches, $ad, $ab, $apg, $notice), 'staff_attendance');
+        $aq = st_str($_GET, 'q', 60);
+        $recs = FmAttendance::records($pdo, $ab, $apg, 15, $aq);
+        st_page($actor, 'Kedatangan staf', st_attendance(FmAttendance::counts($pdo, $ad, $ab, $aq), FmClock::dayAll($pdo, $ad, $ab, $aq), $recs['rows'], $recs['total'], FmAttendance::roster($pdo, $ad, 0), $branches, $ad, $ab, $apg, $notice, '', $aq), 'staff_attendance');
     }
     if (st_str($_GET, 'view', 20) === 'positions') st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), $notice, ''));
     if (isset($_GET['new']) && isset($_GET['kaunter'])) st_page($actor, 'Akaun kaunter', st_counter($branches, ['branch_id' => st_str($_GET, 'branch', 9)]));

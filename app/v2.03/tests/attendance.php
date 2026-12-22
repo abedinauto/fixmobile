@@ -29,6 +29,7 @@ check(FmAttendance::saveRecord($db, $owner, $rid, '', 0, 'absent', 'cuti')['ok']
 check(!FmAttendance::saveRecord($db, ['id' => 2, 'role' => 'admin'], 0, $today, 2, 'absent', '')['ok'] && !FmAttendance::saveRecord($db, $owner, 0, 'bad', 2, 'absent', '')['ok'] && !FmAttendance::saveRecord($db, $owner, 0, $today, 2, 'maybe', '')['ok'], 'bukan owner / tarikh buruk / status tidak sah ditolak');
 $rc = FmAttendance::records($db, 0, 1, 15);
 check($rc['total'] === 2 && count($rc['rows']) === 2 && FmAttendance::records($db, 2)['total'] === 1, 'sejarah rekod: jumlah dan tapis cawangan');
+check(FmAttendance::records($db, 0, 1, 15, 'ali')['total'] === 1 && FmAttendance::records($db, 0, 1, 15, 'zzz')['total'] === 0 && FmAttendance::records($db, 0, 1, 15, '%')['total'] === 0 && FmAttendance::counts($db, $today, 0, 'ali')['present'] + FmAttendance::counts($db, $today, 0, 'ali')['absent'] === 1, 'carian nama staf (wildcard dilepaskan)');
 $ct = FmAttendance::counts($db, $today);
 check($ct['present'] === 1 && $ct['absent'] === 1, 'kiraan hadir / tidak hadir');
 check(!FmAttendance::deleteRecord($db, ['role' => 'admin'], $rid) && FmAttendance::deleteRecord($db, $owner, $rid) && !FmAttendance::deleteRecord($db, $owner, $rid), 'padam rekod: owner sahaja, sekali');
@@ -69,7 +70,7 @@ check(FmClock::record($db, $u, ['kind' => 'restin'] + $base, '2026-12-22 13:00:0
 $files = glob($tmp . '/uploads/attendance/*');
 check(count($files) === 3 && (fileperms($files[0]) & 0777) === 0600, 'selfie disimpan 0600 di luar awam (3 fail)');
 check(FmClock::photoPath(basename($files[0])) !== null && FmClock::photoPath('../x.jpg') === null, 'laluan gambar selamat');
-check(count(FmClock::dayAll($db, '2026-12-22')) === 4, 'owner papar peristiwa');
+check(count(FmClock::dayAll($db, '2026-12-22')) === 4 && count(FmClock::dayAll($db, '2026-12-22', 0, 'ali')) === 4 && count(FmClock::dayAll($db, '2026-12-22', 0, 'xyz')) === 0, 'owner papar peristiwa + carian nama');
 $ev1 = (int) $db->query("SELECT id FROM fm_v2_attendance_events WHERE kind = 'in' AND photo IS NOT NULL ORDER BY id LIMIT 1")->fetchColumn();
 $d1 = substr((string) $db->query("SELECT at_time FROM fm_v2_attendance_events WHERE id = $ev1")->fetchColumn(), 0, 10);
 check(FmClock::editEvent($db, $owner, $ev1, 'in', '08:45')['ok'] && $db->query("SELECT at_time FROM fm_v2_attendance_events WHERE id = $ev1")->fetchColumn() === $d1 . ' 08:45:00', 'edit masa peristiwa, tarikh kekal');

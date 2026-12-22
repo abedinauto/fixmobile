@@ -1824,29 +1824,38 @@ final class FmAttendance
         return $q->rowCount() > 0;
     }
 
-    /** Rekod harian (sejarah), terbaru dahulu, dengan halaman. @return array{rows:list<array<string,mixed>>,total:int} */
-    public static function records(PDO $db, int $branch = 0, int $page = 1, int $per = 15): array
+    /** Tapis cawangan + nama staf (nama penuh atau ID). @return array{0:string,1:list<mixed>} */
+    private static function nameFilter(int $branch, string $q, string $lead): array
     {
-        $w = $branch > 0 ? ' WHERE u.branch_id = ?' : '';
-        $p = $branch > 0 ? [$branch] : [];
-        $c = $db->prepare("SELECT COUNT(*) FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id{$w}");
+        $c = []; $p = [];
+        if ($branch > 0) { $c[] = 'u.branch_id = ?'; $p[] = $branch; }
+        $q = trim(mb_substr($q, 0, 60));
+        if ($q !== '') { $like = '%' . addcslashes($q, '\\%_') . '%'; $c[] = "(pr.full_name LIKE ? OR u.username LIKE ?)"; array_push($p, $like, $like); }
+        return [$c ? $lead . implode(' AND ', $c) : '', $p];
+    }
+
+    /** Rekod harian (sejarah), terbaru dahulu, dengan halaman. @return array{rows:list<array<string,mixed>>,total:int} */
+    public static function records(PDO $db, int $branch = 0, int $page = 1, int $per = 15, string $q = ''): array
+    {
+        [$w, $p] = self::nameFilter($branch, $q, ' WHERE ');
+        $c = $db->prepare("SELECT COUNT(*) FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id{$w}");
         $c->execute($p);
         $total = (int) $c->fetchColumn();
-        $q = $db->prepare("SELECT a.id, a.work_date, a.user_id, a.status, a.reason, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
+        $st = $db->prepare("SELECT a.id, a.work_date, a.user_id, a.status, a.reason, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
             FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id{$w}
             ORDER BY a.work_date DESC, name LIMIT " . (int) $per . ' OFFSET ' . (max(1, $page) - 1) * (int) $per);
-        $q->execute($p);
-        return ['rows' => $q->fetchAll(), 'total' => $total];
+        $st->execute($p);
+        return ['rows' => $st->fetchAll(), 'total' => $total];
     }
 
     /** Kiraan hadir / tidak hadir bagi satu tarikh (ikut cawangan jika dipilih). @return array{present:int,absent:int} */
-    public static function counts(PDO $db, string $date, int $branch = 0): array
+    public static function counts(PDO $db, string $date, int $branch = 0, string $q = ''): array
     {
-        $w = $branch > 0 ? ' AND u.branch_id = ?' : '';
-        $q = $db->prepare("SELECT a.status, COUNT(*) FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id WHERE a.work_date = ?{$w} GROUP BY a.status");
-        $q->execute($branch > 0 ? [$date, $branch] : [$date]);
+        [$w, $p] = self::nameFilter($branch, $q, ' AND ');
+        $st = $db->prepare("SELECT a.status, COUNT(*) FROM fm_v2_attendance a JOIN fm_v2_users u ON u.id = a.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id WHERE a.work_date = ?{$w} GROUP BY a.status");
+        $st->execute(array_merge([$date], $p));
         $o = ['present' => 0, 'absent' => 0];
-        foreach ($q->fetchAll(PDO::FETCH_NUM) as $r) if (isset($o[$r[0]])) $o[$r[0]] = (int) $r[1];
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as $r) if (isset($o[$r[0]])) $o[$r[0]] = (int) $r[1];
         return $o;
     }
 }
@@ -2063,11 +2072,13 @@ final class FmClock
     }
 
     /** Peristiwa semua staf pada satu tarikh (paparan owner). */
-    public static function dayAll(PDO $db, string $date, int $branch = 0): array
+    public static function dayAll(PDO $db, string $date, int $branch = 0, string $name = ''): array
     {
         $p = [$date . ' 00:00:00', date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00'];
         $w = '';
         if ($branch > 0) { $w = ' AND e.branch_id = ?'; $p[] = $branch; }
+        $name = trim(mb_substr($name, 0, 60));
+        if ($name !== '') { $like = '%' . addcslashes($name, '\\%_') . '%'; $w .= ' AND (pr.full_name LIKE ? OR u.username LIKE ?)'; array_push($p, $like, $like); }
         $q = $db->prepare("SELECT e.id, e.kind, e.at_time, e.distance_m, e.accuracy_m, e.photo, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
             FROM fm_v2_attendance_events e JOIN fm_v2_users u ON u.id = e.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = e.branch_id
             WHERE e.at_time >= ? AND e.at_time < ?{$w} ORDER BY e.at_time, e.id");
