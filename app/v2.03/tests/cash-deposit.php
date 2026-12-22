@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+// V2.180 Cash Deposit kaunter: akses kaunter sahaja, satu rekod sehari, skop cawangan, jualan tunai sistem. Data rekaan "ZZ CD", dibuang semula.
+ob_start();
+require dirname(__DIR__) . '/private/inventory-pages.php';
+$fail = 0;
+function cdc(string $name, bool $ok): void { global $fail; echo ($ok ? 'PASS ' : 'FAIL ') . $name . "\n"; if (!$ok) $fail++; }
+cdc('tarikh: hari ini sah, esok dan 1 tahun lepas tidak', FmCashDeposits::validDate(date('Y-m-d')) && !FmCashDeposits::validDate(date('Y-m-d', strtotime('+1 day'))) && !FmCashDeposits::validDate(date('Y-m-d', strtotime('-400 days'))) && !FmCashDeposits::validDate('2026-02-30') && !FmCashDeposits::validDate('x'));
+cdc('bukan kaunter ditolak (owner/admin/staf biasa tiada id)', !FmCashDeposits::allowed(['role' => 'owner', 'id' => 1, 'branch_id' => 1, 'active' => 1]) && !FmCashDeposits::allowed(['role' => 'admin', 'id' => 1, 'branch_id' => 1, 'active' => 1]) && !FmCashDeposits::allowed([]));
+try { $db = db(); } catch (RuntimeException $e) { echo "SKIP integrasi: tiada config DB testing\n"; exit($fail === 0 ? 0 : 1); }
+$clean = static function () use ($db): void {
+    foreach (["DELETE FROM fm_v2_cash_deposits WHERE branch_id IN (SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ CD%')",
+              "DELETE FROM fm_v2_repair_payments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ CD%')",
+              "DELETE FROM fm_v2_repair_history WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ CD%')",
+              "DELETE FROM fm_v2_repairs WHERE customer_name LIKE 'ZZ CD%'",
+              "DELETE FROM fm_v2_staff_profiles WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz_cd_%')",
+              "DELETE FROM fm_v2_users WHERE username LIKE 'zz_cd_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ CD%'"] as $sql) $db->exec($sql);
+};
+try {
+    $clean();
+    $db->exec("INSERT INTO fm_v2_branches(name) VALUES ('ZZ CD A'),('ZZ CD B')");
+    $A = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name='ZZ CD A'")->fetchColumn();
+    $B = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name='ZZ CD B'")->fetchColumn();
+    $mk = static function (string $n, string $role, int $br, ?string $pos) use ($db): array {
+        $db->prepare('INSERT INTO fm_v2_users(username,password_hash,role,branch_id) VALUES(?,?,?,?)')->execute([$n, 'x', $role, $br]);
+        $id = (int) $db->lastInsertId();
+        if ($pos !== null) $db->prepare('INSERT INTO fm_v2_staff_profiles(user_id,full_name,position) VALUES(?,?,?)')->execute([$id, $n, $pos]);
+        return ['id' => $id, 'role' => $role, 'branch_id' => $br, 'active' => 1];
+    };
+    $ca = $mk('zz_cd_ca', 'staff', $A, 'counter'); $cb = $mk('zz_cd_cb', 'staff', $B, 'counter'); $tech = $mk('zz_cd_t', 'staff', $A, 'technician'); $adm = $mk('zz_cd_ad', 'admin', $A, null);
+    cdc('kaunter dibenarkan; staf teknisyen dan admin tidak', FmCashDeposits::allowed($ca) && !FmCashDeposits::allowed($tech) && !FmCashDeposits::allowed($adm));
+    $svc = new FmCashDeposits($db);
+    $today = date('Y-m-d'); $yest = date('Y-m-d', strtotime('-1 day'));
+    $bad = $svc->save($ca, ['sales_date' => $today, 'deposit' => 'abc'], []);
+    cdc('jumlah tidak sah ditolak', !$bad['ok'] && isset($bad['errors']['deposit']));
+    cdc('tarikh akan datang ditolak', isset($svc->save($ca, ['sales_date' => date('Y-m-d', strtotime('+2 days')), 'deposit' => '10'], [])['errors']['sales_date']));
+    cdc('baki tidak sah ditolak', isset($svc->save($ca, ['sales_date' => $yest, 'deposit' => '10', 'balance' => '-3'], [])['errors']['balance']));
+    $ok = $svc->save($ca, ['sales_date' => $yest, 'deposit' => '2,430.00', 'balance' => '0', 'note' => 'AFIQ'], []);
+    $row = $svc->find($ca, $yest);
+    cdc('simpan deposit semalam', $ok['ok'] && $row !== null && (int) $row['deposit_sen'] === 243000 && (int) $row['balance_sen'] === 0 && $row['note'] === 'AFIQ');
+    $up = $svc->save($ca, ['sales_date' => $yest, 'deposit' => '2500', 'balance' => '10.50', 'note' => 'ubah'], []);
+    $n = (int) $db->query("SELECT COUNT(*) FROM fm_v2_cash_deposits WHERE branch_id=$A AND sales_date='$yest'")->fetchColumn();
+    $row = $svc->find($ca, $yest);
+    cdc('simpan semula tarikh sama = kemas kini, bukan duplikat', $up['ok'] && $n === 1 && (int) $row['deposit_sen'] === 250000 && (int) $row['balance_sen'] === 1050);
+    cdc('cawangan lain tidak nampak rekod', $svc->find($cb, $yest) === null && $svc->recent($cb) === []);
+    cdc('fail resit tiada = null; kind tidak sah = null', $svc->file($ca, (int) $row['id'], 'bank') === null && $svc->file($ca, (int) $row['id'], 'x') === null && $svc->file($cb, (int) $row['id'], 'bank') === null);
+    try { $svc->save($adm, ['sales_date' => $today, 'deposit' => '1'], []); cdc('admin tidak boleh simpan', false); } catch (FmForbidden $e) { cdc('admin tidak boleh simpan', true); }
+    $strip = $svc->strip($ca, $today);
+    cdc('jalur 7 hari, semalam ditanda siap, hari lain belum', count($strip) === 7 && $strip[6]['date'] === $today && $strip[5]['date'] === $yest && $strip[5]['done'] && !$strip[6]['done'] && !$strip[0]['done']);
+    // Jualan tunai sistem: bayaran tunai tiket cawangan A semalam (tolak refund tunai); bayaran kad tidak dikira.
+    $db->prepare("INSERT INTO fm_v2_repairs(ticket_no,branch_id,customer_name,customer_phone,device_brand,device_model,issue,status,created_by) VALUES('ZZ-CD-1',?,?,?,?,?,?,?,?)")->execute([$A, 'ZZ CD pelanggan', '0123450000', 'Apple', 'ZZ', 'x', 'paid', $ca['id']]);
+    $rid = (int) $db->lastInsertId();
+    $ins = $db->prepare('INSERT INTO fm_v2_repair_payments(repair_id,type,method,amount_sen,created_by,created_at) VALUES(?,?,?,?,?,?)');
+    $ins->execute([$rid, 'payment', 'cash', 50000, $ca['id'], "$yest 10:00:00"]); $ins->execute([$rid, 'payment', 'card', 70000, $ca['id'], "$yest 11:00:00"]); $ins->execute([$rid, 'refund', 'cash', 5000, $ca['id'], "$yest 12:00:00"]);
+    cdc('jualan tunai sistem = tunai tolak refund tunai (kad dikecualikan)', $svc->systemCash($ca, $yest) === 45000 && $svc->systemCash($cb, $yest) === 0);
+    $html = FmInventoryPages::cashDeposit('tok', 'ZZ CD A', $strip, $yest, 45000, $row, [], [], [$row + ['_sys' => 45000]], true);
+    cdc('halaman: jalur, borang 2 gambar, senarai terkini, escape', str_contains($html, 'name="bank"') && str_contains($html, 'name="cdm"') && str_contains($html, 'Deposit terkini') && str_contains($html, 'name="balance"') && str_contains($html, 'enctype="multipart/form-data"') && !preg_match('/\sstyle=/', $html));
+    $x = FmInventoryPages::cashDeposit('tok', '<u>ZZ', $strip, $yest, 0, null, ['note' => '"><script>'], ['deposit' => 'salah'], [], false);
+    cdc('halaman escape input dan tunjuk ralat', !str_contains($x, '<script>') && !str_contains($x, '<u>ZZ') && str_contains($x, 'salah'));
+} finally { $clean(); }
+exit($fail === 0 ? 0 : 1);
