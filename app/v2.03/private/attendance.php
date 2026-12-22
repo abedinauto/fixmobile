@@ -696,13 +696,15 @@ final class FmAttPay
 
     public static function defaults(): array
     {
-        return ['pay_type' => 'daily', 'rate_sen' => 0, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4];
+        return ['pay_type' => 'daily', 'rate_sen' => 0, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4, 'commission_type' => 'none', 'commission_rate_sen' => 0];
     }
+
+    public const COMM = ['none' => 'Tiada komisen', 'percent' => 'Peratus jualan', 'per_unit' => 'Seunit', 'manual' => 'Manual'];
 
     public static function profiles(PDO $db): array
     {
         $o = [];
-        foreach ($db->query('SELECT user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day FROM fm_v2_att_pay')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
+        foreach ($db->query('SELECT user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day, commission_type, commission_rate_sen FROM fm_v2_att_pay')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
         return $o;
     }
 
@@ -723,14 +725,16 @@ final class FmAttPay
         $rate = self::sen($in['rate'] ?? null); $ot = self::sen($in['ot_rate'] ?? null); $lr = self::sen($in['late_rate'] ?? null); $al = self::sen($in['allowance'] ?? null);
         $md = is_string($in['monthly_workdays'] ?? null) && preg_match('/^\d{1,2}$/D', $in['monthly_workdays']) === 1 ? (int) $in['monthly_workdays'] : 0;
         $pd = is_string($in['pay_day'] ?? null) && preg_match('/^[0-6]$/D', $in['pay_day']) === 1 ? (int) $in['pay_day'] : -1;
+        $ct = (string) ($in['commission_type'] ?? 'none'); $cr = self::sen($in['commission_rate'] ?? '0');
+        if (!isset(self::COMM[$ct]) || $cr === null) return ['ok' => false, 'error' => 'Jenis atau kadar komisen tidak sah.'];
         if (in_array(null, [$rate, $ot, $lr, $al], true)) return ['ok' => false, 'error' => 'Jumlah wang tidak sah (RM, maksimum 2 perpuluhan).'];
         if ($md < 1 || $md > 31 || $pd < 0) return ['ok' => false, 'error' => 'Hari kerja sebulan 1 hingga 31 dan hari bayaran mesti sah.'];
         $old = self::profiles($db)[$uid] ?? null;
-        $data = ['pay_type' => $type, 'rate_sen' => $rate, 'ot_rate_sen' => $ot, 'late_mode' => $late, 'late_rate_sen' => $lr, 'monthly_workdays' => $md, 'allowance_sen' => $al, 'pay_day' => $pd];
+        $data = ['pay_type' => $type, 'rate_sen' => $rate, 'ot_rate_sen' => $ot, 'late_mode' => $late, 'late_rate_sen' => $lr, 'monthly_workdays' => $md, 'allowance_sen' => $al, 'pay_day' => $pd, 'commission_type' => $ct, 'commission_rate_sen' => $cr];
         $q = $db->prepare('SELECT COUNT(*) FROM fm_v2_att_pay WHERE user_id = ?');
         $q->execute([$uid]);
-        if ((int) $q->fetchColumn() > 0) $db->prepare('UPDATE fm_v2_att_pay SET pay_type=?, rate_sen=?, ot_rate_sen=?, late_mode=?, late_rate_sen=?, monthly_workdays=?, allowance_sen=?, pay_day=? WHERE user_id = ?')->execute([...array_values($data), $uid]);
-        else $db->prepare('INSERT INTO fm_v2_att_pay (user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day) VALUES (?,?,?,?,?,?,?,?,?)')->execute([$uid, ...array_values($data)]);
+        if ((int) $q->fetchColumn() > 0) $db->prepare('UPDATE fm_v2_att_pay SET pay_type=?, rate_sen=?, ot_rate_sen=?, late_mode=?, late_rate_sen=?, monthly_workdays=?, allowance_sen=?, pay_day=?, commission_type=?, commission_rate_sen=? WHERE user_id = ?')->execute([...array_values($data), $uid]);
+        else $db->prepare('INSERT INTO fm_v2_att_pay (user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day, commission_type, commission_rate_sen) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$uid, ...array_values($data)]);
         FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'pay', 'upsert', $uid, null, $old, $data);
         return ['ok' => true, 'error' => ''];
     }
@@ -775,10 +779,15 @@ final class FmAttPay
      * Kira gaji sebulan. $days = FmAttPro::computeDays(), $p = baris fm_v2_att_pay (atau null), $adv = senarai advances().
      * Semua nilai wang dalam RM (float); bulatkan ke sen pada paparan.
      */
-    public static function compute(array $days, ?array $p, array $settings, array $adv, string $month): array
+    public static function compute(array $days, ?array $p, array $settings, array $adv, string $month, array $opt = []): array
     {
+        $week = $opt['week'] ?? null; $manual = $opt['manual'] ?? []; $commSum = (float) ($opt['comm'] ?? 0.0);
         $pay = $p === null ? null : ['type' => $p['pay_type'], 'rate' => (int) $p['rate_sen'] / 100, 'ot' => (int) $p['ot_rate_sen'] / 100, 'late_mode' => $p['late_mode'], 'late_rate' => (int) $p['late_rate_sen'] / 100, 'md' => max(1, (int) $p['monthly_workdays']), 'allow' => (int) $p['allowance_sen'] / 100, 'pay_day' => (int) $p['pay_day']];
         $pay ??= ['type' => 'daily', 'rate' => 0.0, 'ot' => 0.0, 'late_mode' => 'none', 'late_rate' => 0.0, 'md' => 26, 'allow' => 0.0, 'pay_day' => 4];
+        if ($pay['type'] === 'weekly' && $manual) {
+            $weekOf = static function (string $k) use ($pay): string { while ((int) date('w', strtotime($k)) !== $pay['pay_day']) $k = FmAttPro::nextDay($k); return $k; };
+            $days = array_values(array_filter($days, static fn (array $d): bool => !isset($manual[$weekOf($d['key'])])));
+        }
         $paidLeave = 0; $unpaidLeave = 0; $absent = 0; $leaveMin = 0;
         foreach ($days as $d) {
             $L = $d['leave'];
@@ -808,7 +817,8 @@ final class FmAttPay
             $leavePay = $leaveMin / 60 * $rate; $holidayPay = array_sum(array_map(fn (array $d): int => self::schedMin($d['sched']), $phDays)) / 60 * $rate;
         } elseif ($pay['type'] === 'weekly') {
             $ks = self::paydays($month, $pay['pay_day']);
-            $base = count($ks) * $rate; $note = count($ks) . ' × ' . FmAttPro::DAYS[$pay['pay_day']] . ' × RM' . number_format($rate, 2);
+            if ($week !== null) { $base = $manual[$week] ?? $rate; $note = isset($manual[$week]) ? 'Gaji manual minggu ini' : 'Gaji seminggu (bayar ' . FmAttPro::DAYS[$pay['pay_day']] . ' ' . date('d/m', strtotime($week)) . ')'; }
+            else { $base = array_sum(array_map(static fn (string $k): float => $manual[$k] ?? $rate, $ks)); $note = count($ks) . ' × ' . FmAttPro::DAYS[$pay['pay_day']] . ' × RM' . number_format($rate, 2) . ($manual ? ' (' . count($manual) . ' manual)' : ''); }
             $absentDeduct = $absent * $rate / $wd; $unpaidDeduct = $unpaidLeave * $rate / $wd;
         } else {
             $base = $rate; $note = 'Gaji bulanan'; $absentDeduct = $absent * $rate / $pay['md']; $unpaidDeduct = $unpaidLeave * $rate / $pay['md'];
@@ -825,11 +835,94 @@ final class FmAttPay
             $shortMin += $sm; $shortDays++; $latePayRate += $sm * $dayRate / self::FULL;
         }
         $lateDeduct = match ($pay['late_mode']) { 'pay_rate' => $latePayRate, 'per_minute' => $lateMin * $pay['late_rate'], 'per_late' => $lateCount * $pay['late_rate'], default => 0.0 };
+        $lastWk = true;
+        if ($week !== null) { $pds = self::paydays(substr($week, 0, 7), $pay['pay_day']); $lastWk = $pds !== [] && end($pds) === $week; if (!$lastWk) { $adv = []; $pay['allow'] = 0.0; } }
         $advDeduct = array_sum(array_column($adv, 'amt'));
-        $net = $base + $leavePay + $holidayPay + $otPay + $pay['allow'] - $lateDeduct - $absentDeduct - $unpaidDeduct - $advDeduct;
+        $net = $commSum + $base + $leavePay + $holidayPay + $otPay + $pay['allow'] - $lateDeduct - $absentDeduct - $unpaidDeduct - $advDeduct;
         return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
-            'advDeduct' => $advDeduct, 'adv' => $adv, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
+            'advDeduct' => $advDeduct, 'adv' => $adv, 'comm' => $commSum, 'lastWk' => $lastWk, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
             'lateMin' => (int) $lateMin, 'lateCount' => $lateCount, 'shortMin' => $shortMin, 'shortDays' => $shortDays, 'openDays' => $openDays];
+    }
+
+    /** Komisen dan gaji manual dalam julat tarikh bayaran. @return array{sum:float,manual:array<string,float>,rows:list<array>} */
+    public static function commissions(PDO $db, int $uid, string $from, string $toExcl): array
+    {
+        try {
+            $q = $db->prepare('SELECT id, pay_date, kind, amount_sen, basis, note FROM fm_v2_att_comm WHERE user_id = ? AND pay_date >= ? AND pay_date < ? ORDER BY pay_date, id');
+            $q->execute([$uid, $from, $toExcl]);
+            $rows = $q->fetchAll();
+        } catch (Throwable $e) {
+            return ['sum' => 0.0, 'manual' => [], 'rows' => []];
+        }
+        $sum = 0.0; $man = [];
+        foreach ($rows as $r) {
+            if ($r['kind'] === 'salary') $man[(string) $r['pay_date']] = ($man[(string) $r['pay_date']] ?? 0.0) + (int) $r['amount_sen'] / 100;
+            else $sum += (int) $r['amount_sen'] / 100;
+        }
+        return ['sum' => $sum, 'manual' => $man, 'rows' => $rows];
+    }
+
+    /** Tambah komisen ($kind 'comm') atau gaji manual ($kind 'salary', menggantikan yang sedia ada pada tarikh itu). */
+    public static function addComm(PDO $db, array $actor, int $uid, string $payDate, string $kind, mixed $amount, mixed $basis, string $note): array
+    {
+        if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!in_array($kind, ['comm', 'salary'], true) || FmAttPro::validDay($payDate) === null || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Tarikh atau staf tidak sah.'];
+        $sen = self::sen($amount);
+        if ($sen === null || ($sen === 0 && $kind === 'comm')) return ['ok' => false, 'error' => 'Jumlah RM tidak sah.'];
+        $b = null;
+        if (is_string($basis) && trim($basis) !== '') { if (preg_match('/^\d{1,9}(\.\d{1,2})?$/D', trim($basis)) !== 1) return ['ok' => false, 'error' => 'Asas jualan/unit tidak sah.']; $b = trim($basis); }
+        $note = mb_substr(trim($note), 0, 120);
+        if (preg_match('/[\x00-\x1F]/', $note) === 1) return ['ok' => false, 'error' => 'Catatan tidak sah.'];
+        $aid = (int) ($actor['id'] ?? 0) ?: null;
+        if ($kind === 'salary') $db->prepare("DELETE FROM fm_v2_att_comm WHERE user_id = ? AND pay_date = ? AND kind = 'salary'")->execute([$uid, $payDate]);
+        $db->prepare('INSERT INTO fm_v2_att_comm (user_id, pay_date, kind, amount_sen, basis, note, created_by) VALUES (?,?,?,?,?,?,?)')->execute([$uid, $payDate, $kind, $sen, $b, $note === '' ? null : $note, $aid]);
+        FmAttPro::audit($db, $aid, 'comm', 'insert', $uid, $payDate, null, ['kind' => $kind, 'amount_sen' => $sen]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    public static function deleteComm(PDO $db, array $actor, int $id): bool
+    {
+        if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return false;
+        $q = $db->prepare('SELECT user_id, pay_date, kind, amount_sen FROM fm_v2_att_comm WHERE id = ?');
+        $q->execute([$id]);
+        $r = $q->fetch();
+        if (!is_array($r)) return false;
+        $db->prepare('DELETE FROM fm_v2_att_comm WHERE id = ?')->execute([$id]);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'comm', 'delete', (int) $r['user_id'], (string) $r['pay_date'], $r, null);
+        return true;
+    }
+
+    /** Bayaran satu hari bayaran $wk: staf bergaji mingguan (hari bayaran sepadan) dan staf berkomisen. */
+    public static function week(PDO $db, string $wk, ?int $nowTs = null): array
+    {
+        $from = date('Y-m-d', strtotime($wk . ' -6 days')); $to = FmAttPro::nextDay($wk);
+        $ctx = FmAttPro::context($db, $from, $to);
+        $ev = FmAttPro::events($db, $from, $to);
+        $dow = (int) date('w', strtotime($wk));
+        $pp = self::profiles($db);
+        $out = [];
+        foreach (FmAttPro::staff($db) as $s) {
+            $uid = (int) $s['id']; $p = $pp[$uid] ?? null;
+            if ($p === null) continue;
+            $weekly = $p['pay_type'] === 'weekly' && (int) $p['pay_day'] === $dow;
+            if (!$weekly && $p['commission_type'] === 'none') continue;
+            $cm = self::commissions($db, $uid, $wk, $to);
+            $c = null;
+            if ($weekly) {
+                $days = FmAttPro::computeDays($ctx, $ev, $uid, $from, $to, $nowTs);
+                $c = self::compute($days, $p, $ctx['settings'], self::advances($db, $uid, substr($wk, 0, 7)), substr($wk, 0, 7), ['week' => $wk, 'manual' => $cm['manual'], 'comm' => $cm['sum']]);
+            }
+            $out[] = ['s' => $s, 'p' => $p, 'weekly' => $weekly, 'c' => $c, 'comm' => $cm, 'total' => $weekly ? $c['net'] : $cm['sum']];
+        }
+        return $out;
+    }
+
+    /** Hari bayaran seterusnya (termasuk hari ini) bagi hari dalam minggu $pd. */
+    public static function nextPayday(int $pd, ?string $from = null): string
+    {
+        $k = $from ?? date('Y-m-d');
+        for ($i = 0; $i < 7 && (int) date('w', strtotime($k)) !== $pd; $i++) $k = FmAttPro::nextDay($k);
+        return $k;
     }
 
     /** Gaji sebulan semua staf. @return list<array{s:array,c:array,days:array}> */
@@ -843,7 +936,8 @@ final class FmAttPay
         foreach (FmAttPro::staff($db) as $s) {
             $uid = (int) $s['id'];
             $days = FmAttPro::computeDays($ctx, $ev, $uid, $a, $b, $nowTs);
-            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month)];
+            $cm = self::commissions($db, $uid, $a, $b);
+            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month, ['manual' => $cm['manual'], 'comm' => $cm['sum']])];
         }
         return $out;
     }

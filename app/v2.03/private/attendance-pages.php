@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class FmAttPages
 {
-    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'mingguan' => 'Mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
     public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch'];
@@ -390,7 +390,7 @@ final class FmAttPages
             $det = static fn (string $l, string $v): string => '<tr><td>' . fe($l) . '</td><td class="num">' . $v . '</td></tr>';
             $dl .= self::dlg('gj-' . $uid, 'Gaji ' . $r['s']['name'] . ' · ' . $month, '<div class="fm-table-wrap"><table class="fm-list"><tbody>'
                 . $det('Asas (' . $c['baseNote'] . ')', self::rm($c['base'])) . ($c['leavePay'] > 0 ? $det('Cuti berbayar (' . $c['paidLeave'] . ' hari)', self::rm($c['leavePay'])) : '') . ($c['holidayPay'] > 0 ? $det('Cuti umum berbayar (' . $c['phDays'] . ' hari)', self::rm($c['holidayPay'])) : '')
-                . $det('OT dibayar (' . FmAttPro::fmtMin($c['otMin']) . ')', self::rm($c['otPay'])) . $det('Elaun tetap', self::rm($c['allowance']))
+                . ($c['comm'] > 0 ? $det('Komisen', self::rm($c['comm'])) : '') . $det('OT dibayar (' . FmAttPro::fmtMin($c['otMin']) . ')', self::rm($c['otPay'])) . $det('Elaun tetap', self::rm($c['allowance']))
                 . ($c['lateDeduct'] > 0 ? $det('Potongan lewat (' . $c['lateCount'] . ' kali, ' . FmAttPro::fmtMin($c['lateMin']) . ($c['shortMin'] ? '; kurang jam ' . FmAttPro::fmtMin($c['shortMin']) : '') . ')', '-' . self::rm($c['lateDeduct'])) : '')
                 . ($c['absentDeduct'] > 0 ? $det('Tidak hadir (' . $c['absent'] . ' hari)', '-' . self::rm($c['absentDeduct'])) : '') . ($c['unpaidDeduct'] > 0 ? $det('Cuti tanpa gaji (' . $c['unpaidLeave'] . ' hari)', '-' . self::rm($c['unpaidDeduct'])) : '')
                 . implode('', array_map(fn (array $a): string => $det(($a['kind'] === 'loan' ? 'Ansuran pinjaman ' : 'Advance ') . $a['n'] . '/' . $a['of'], '-' . self::rm($a['amt'])), $c['adv']))
@@ -402,6 +402,7 @@ final class FmAttPages
                 . '<div class="fm-btn-row"><label>Kadar (RM sehari / sejam / seminggu / sebulan)<input name="rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['rate_sen'] / 100, 2, '.', '')) . '" required></label><label>Kadar OT (RM sejam)<input name="ot_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['ot_rate_sen'] / 100, 2, '.', '')) . '" required></label></div>'
                 . '<label>Potongan lewat<select name="late_mode">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . ($p['late_mode'] === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::LATE), FmAttPay::LATE)) . '</select></label>'
                 . '<div class="fm-btn-row"><label>Kadar potongan lewat (RM seminit / sekali)<input name="late_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['late_rate_sen'] / 100, 2, '.', '')) . '" required></label><label>Elaun tetap sebulan (RM)<input name="allowance" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['allowance_sen'] / 100, 2, '.', '')) . '" required></label></div>'
+                . '<div class="fm-btn-row"><label>Komisen<select name="commission_type">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . (($p['commission_type'] ?? 'none') === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::COMM), FmAttPay::COMM)) . '</select></label><label>Kadar komisen (% atau RM seunit)<input name="commission_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) ($p['commission_rate_sen'] ?? 0) / 100, 2, '.', '')) . '"></label></div>'
                 . '<div class="fm-btn-row"><label>Hari kerja sebulan (gaji bulanan)<input name="monthly_workdays" inputmode="numeric" maxlength="2" value="' . (int) $p['monthly_workdays'] . '" required></label><label>Hari bayaran (gaji mingguan)<select name="pay_day">' . implode('', array_map(static fn (int $i): string => '<option value="' . $i . '"' . ((int) $p['pay_day'] === $i ? ' selected' : '') . '>' . fe(FmAttPro::DAYS[$i]) . '</option>', range(0, 6))) . '</select></label></div>'
                 . '<div class="fm-btn-row"><button type="submit">Simpan kadar</button>' . self::CLOSE . '</div></form>');
         }
@@ -435,5 +436,44 @@ final class FmAttPages
             }
         }
         return $h;
+    }
+
+    // ---------- Owner: Bayaran mingguan ----------
+    public static function mingguan(array $rows, string $wk, string $notice, string $error): string
+    {
+        $from = date('Y-m-d', strtotime($wk . ' -6 days'));
+        $h = '<div class="row"><h2>Bayaran mingguan</h2></div>' . self::notice($notice, $error)
+            . '<form class="panel fm-card inline" method="get" action="attendance.php"><input type="hidden" name="t" value="mingguan"><label>Tarikh bayaran<input type="date" name="d" value="' . fe($wk) . '" required></label><button type="submit">Papar</button></form>'
+            . '<p class="muted small">Gaji mingguan dan komisen untuk ' . fe(date('d/m/Y', strtotime($from))) . ' hingga ' . fe(date('d/m/Y', strtotime($wk))) . ' (bayar ' . fe(FmAttPro::DAYS[(int) date('w', strtotime($wk))]) . '). Pilih tarikh hari bayaran yang betul. Elaun bulanan dan potongan advance dikira pada hari bayaran terakhir bulan.</p>';
+        if ($wk > date('Y-m-d')) $h .= '<p class="notice">Minggu ini belum habis; jumlah berubah ikut punch sehingga ' . fe(date('d/m/Y', strtotime($wk))) . '.</p>';
+        if (!$rows) return $h . '<p class="muted">Tiada staf bergaji mingguan pada hari bayaran ini atau berkomisen. Tetapkan di tab Gaji, butang Kadar.</p>';
+        $total = array_sum(array_column($rows, 'total'));
+        $h .= '<p class="fm-chips"><span class="fm-chip">Jumlah perlu dibayar: <strong>' . self::rm($total) . '</strong></span></p>';
+        $dl = '';
+        foreach ($rows as $r) {
+            $uid = (int) $r['s']['id']; $p = $r['p']; $c = $r['c'];
+            $line = static fn (string $l, string $v): string => '<tr><td>' . fe($l) . '</td><td class="num">' . $v . '</td></tr>';
+            $t = '';
+            if ($r['weekly']) {
+                $t .= $line(($r['comm']['manual'][$wk] ?? null) !== null ? 'Gaji manual' : 'Gaji asas', self::rm($c['base']));
+                if ($c['absentDeduct'] > 0) $t .= $line('Potongan tidak hadir (' . $c['absent'] . ' hari)', '-' . self::rm($c['absentDeduct']));
+                if ($c['unpaidDeduct'] > 0) $t .= $line('Cuti tanpa gaji (' . $c['unpaidLeave'] . ' hari)', '-' . self::rm($c['unpaidDeduct']));
+                if ($c['otPay'] > 0) $t .= $line('OT (' . FmAttPro::fmtMin($c['otMin']) . ')', self::rm($c['otPay']));
+                if ($c['lateDeduct'] > 0) $t .= $line('Potongan lewat / kurang jam', '-' . self::rm($c['lateDeduct']));
+                if ($c['allowance'] > 0) $t .= $line('Elaun bulanan', self::rm($c['allowance']));
+                foreach ($c['adv'] as $a) $t .= $line('Potongan ' . ($a['kind'] === 'loan' ? 'pinjaman ' : 'advance ') . $a['n'] . '/' . $a['of'], '-' . self::rm($a['amt']));
+            }
+            foreach ($r['comm']['rows'] as $x) if ($x['kind'] === 'comm') $t .= '<tr><td>Komisen' . ($x['note'] ? ' · ' . fe((string) $x['note']) : '') . ($x['basis'] !== null ? ' · asas ' . fe((string) $x['basis']) : '') . '</td><td class="num">' . self::rm((int) $x['amount_sen'] / 100) . ' <form class="fm-inline-form" method="post" action="attendance.php">' . self::hid('mingguan', ['do' => 'comm_del', 'id' => (int) $x['id'], 'd' => $wk]) . '<button type="submit" class="ghost fm-att-b" aria-label="Padam komisen">Padam</button></form></td></tr>';
+            $h .= '<section class="panel fm-card"><div class="row"><h3>' . fe((string) $r['s']['name']) . '</h3><span class="fm-chip">' . ($r['weekly'] ? 'Mingguan ' . self::rm((int) $p['rate_sen'] / 100) : 'Komisen sahaja') . '</span></div>'
+                . '<div class="fm-table-wrap"><table class="fm-list"><tbody>' . $t . '<tr><td><strong>Bayar ' . fe(date('d/m/Y', strtotime($wk))) . '</strong></td><td class="num"><strong>' . self::rm($r['total']) . '</strong></td></tr></tbody></table></div>'
+                . ($r['weekly'] && $c['openDays'] > 0 ? '<p class="error">' . $c['openDays'] . ' hari tiada Check Out minggu ini.</p>' : '')
+                . '<div class="fm-att-acts">' . ($r['weekly'] ? self::btn('wm-' . $uid, 'Gaji manual') : '') . ($p['commission_type'] !== 'none' ? self::btn('wc-' . $uid, '+ Komisen') : '') . '</div></section>';
+            if ($r['weekly']) $dl .= self::dlg('wm-' . $uid, 'Gaji manual ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('mingguan', ['do' => 'wk_manual', 'uid' => $uid, 'pay_date' => $wk, 'd' => $wk])
+                . '<label>Gaji minggu ini (RM)<input name="amount" inputmode="decimal" maxlength="9" value="' . fe(isset($r['comm']['manual'][$wk]) ? number_format($r['comm']['manual'][$wk], 2, '.', '') : '') . '" required></label><label>Catatan<input name="note" maxlength="120"></label><p class="muted small">Bila diisi, potongan tidak hadir, lewat dan OT minggu ini diabaikan. Isi semula untuk menggantikan.</p><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+            if ($p['commission_type'] !== 'none') $dl .= self::dlg('wc-' . $uid, 'Komisen ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('mingguan', ['do' => 'comm_add', 'uid' => $uid, 'pay_date' => $wk, 'd' => $wk])
+                . ($p['commission_type'] === 'manual' ? '' : '<label>' . ($p['commission_type'] === 'percent' ? 'Jumlah jualan (RM) × ' . rtrim(rtrim(number_format((int) $p['commission_rate_sen'] / 100, 2), '0'), '.') . '%' : 'Bilangan unit × ' . self::rm((int) $p['commission_rate_sen'] / 100)) . '<input name="basis" inputmode="decimal" maxlength="12"></label>')
+                . '<label>Komisen (RM)<input name="amount" inputmode="decimal" maxlength="9" required></label><label>Catatan<input name="note" maxlength="120" placeholder="cth. Axia ABC1234"></label><div class="fm-btn-row"><button type="submit">Tambah</button>' . self::CLOSE . '</div></form>');
+        }
+        return $h . $dl;
     }
 }

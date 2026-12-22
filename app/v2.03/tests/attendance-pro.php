@@ -115,7 +115,8 @@ $bd = FmAttPro::board($db, '2026-12-23', 0, strtotime('2026-12-23 12:00:00'));
 check($bd[0]['st'] === 'cuti', 'papan: cuti');
 
 // ---- fasa 3: gaji ----
-$db->exec("CREATE TABLE fm_v2_att_pay (user_id INT PRIMARY KEY, pay_type TEXT, rate_sen INT, ot_rate_sen INT, late_mode TEXT, late_rate_sen INT, monthly_workdays INT, allowance_sen INT, pay_day INT)");
+$db->exec("CREATE TABLE fm_v2_att_pay (user_id INT PRIMARY KEY, pay_type TEXT, rate_sen INT, ot_rate_sen INT, late_mode TEXT, late_rate_sen INT, monthly_workdays INT, allowance_sen INT, pay_day INT, commission_type TEXT, commission_rate_sen INT)");
+$db->exec("CREATE TABLE fm_v2_att_comm (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, pay_date TEXT, kind TEXT DEFAULT 'comm', amount_sen INT, basis TEXT, note TEXT, created_by INT, created_at TEXT)");
 $db->exec("CREATE TABLE fm_v2_staff_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, kind TEXT, amount_sen INT, months INT, monthly_sen INT, status TEXT, paid_at TEXT)");
 check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '50.00', 'ot_rate' => '10', 'late_mode' => 'per_minute', 'late_rate' => '0.50', 'allowance' => '100', 'monthly_workdays' => '26', 'pay_day' => '4'])['ok'] && FmAttPay::profiles($db)[2]['rate_sen'] == 5000, 'simpan kadar gaji');
 check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '60', 'ot_rate' => '10', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4'])['ok'] && FmAttPay::profiles($db)[2]['rate_sen'] == 6000, 'kadar gaji dikemas kini');
@@ -157,4 +158,22 @@ check($lt[0]['working'] && $lt[0]['outside'] && $lt[0]['age'] === 30 && $lt[0]['
 check(count(FmAttPro::pingHistory($db, 2, $T)) === 2, 'sejarah ping');
 $db->exec("INSERT INTO fm_v2_attendance_events (user_id, kind, at_time) VALUES (2,'out','$T 17:00:00')");
 check(FmAttPro::ping($db, $alib, '6.1', '102.28', '10', "$T 17:30:00")['reason'] === 'not_clocked_in' && FmAttPro::ping($db, ['id' => 1, 'role' => 'owner', 'active' => 1], '6', '1', '1')['reason'] === 'not_staff', 'ping berhenti selepas Check Out; owner ditolak');
+
+// ---- komisen + gaji mingguan manual ----
+check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'weekly', 'rate' => '300', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '80', 'monthly_workdays' => '26', 'pay_day' => '4', 'commission_type' => 'percent', 'commission_rate' => '2'])['ok'] && FmAttPay::profiles($db)[2]['commission_type'] === 'percent' && FmAttPay::profiles($db)[2]['commission_rate_sen'] == 200, 'kadar mingguan + komisen disimpan');
+check(!FmAttPay::save($db, $owner, 2, ['pay_type' => 'weekly', 'rate' => '1', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4', 'commission_type' => 'zzz', 'commission_rate' => '0'])['ok'], 'jenis komisen tidak sah ditolak');
+check(FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'comm', '12.50', '625', 'Axia')['ok'] && FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'comm', '7.50', '', '')['ok'], 'tambah komisen');
+check(!FmAttPay::addComm($db, $ali, 2, '2026-12-03', 'comm', '1', '', '')['ok'] && !FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'comm', '0', '', '')['ok'] && !FmAttPay::addComm($db, $owner, 2, 'bad', 'comm', '1', '', '')['ok'] && !FmAttPay::addComm($db, $owner, 3, '2026-12-03', 'comm', '1', '', '')['ok'], 'komisen: bukan owner / sifar / tarikh / kaunter ditolak');
+$w1 = FmAttPay::week($db, '2026-12-03', strtotime('2026-12-28 10:00:00'));
+check(count($w1) === 1 && $w1[0]['weekly'] && abs($w1[0]['comm']['sum'] - 20.0) < 0.001 && $w1[0]['c']['base'] == 300.0 && $w1[0]['c']['lastWk'] === false && $w1[0]['c']['allowance'] == 0.0, 'minggu: asas + komisen, elaun bukan minggu terakhir');
+check(FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'salary', '250', '', 'manual')['ok'] && FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'salary', '260', '', 'manual2')['ok'], 'gaji manual (ganti sedia ada)');
+$w2 = FmAttPay::week($db, '2026-12-03', strtotime('2026-12-28 10:00:00'));
+check(abs($w2[0]['c']['base'] - 260.0) < 0.001 && abs($w2[0]['total'] - 280.0) < 0.001 && (int) $db->query("SELECT COUNT(*) FROM fm_v2_att_comm WHERE kind = 'salary'")->fetchColumn() === 1, 'gaji manual diutamakan: 260 + komisen 20');
+$w3 = FmAttPay::week($db, '2026-12-31', strtotime('2026-12-31 20:00:00'));
+check($w3[0]['c']['lastWk'] === true && abs($w3[0]['c']['allowance'] - 80.0) < 0.001, 'minggu terakhir bulan: elaun dikira');
+$mrow = FmAttPay::month($db, '2026-12', strtotime('2026-12-31 20:00:00'))[0]['c'];
+check(abs($mrow['comm'] - 20.0) < 0.001 && str_contains($mrow['baseNote'], '1 manual'), 'gaji bulanan: komisen + manual mingguan');
+$cid = (int) $db->query("SELECT id FROM fm_v2_att_comm WHERE kind = 'comm' LIMIT 1")->fetchColumn();
+check(!FmAttPay::deleteComm($db, $ali, $cid) && FmAttPay::deleteComm($db, $owner, $cid) && !FmAttPay::deleteComm($db, $owner, $cid), 'padam komisen: owner sahaja, sekali');
+check(FmAttPay::nextPayday(4, '2026-12-28') === '2026-12-31' && FmAttPay::nextPayday(4, '2026-12-31') === '2026-12-31', 'hari bayaran seterusnya');
 echo "ALL OK\n";
