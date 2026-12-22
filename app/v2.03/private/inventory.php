@@ -1143,6 +1143,45 @@ final class FmCashDeposits
         $q->execute([$b, $date]);
         return max(0, $a + (int) $q->fetchColumn());
     }
+    /**
+     * V2.182 Cash Harian (owner): jualan tunai setiap cawangan pada satu hari + deposit (cash in hand) + beza.
+     * Servis = bayaran tunai tiket biasa, Waranti = tiket waranti, Opay = jualan tunai, Refund = refund tunai,
+     * Belanja = rekod dibayar dari "Tunai kaunter", Cash in hand = deposit + baki dari Cash Deposit.
+     * @return array{date:string,rows:list<array<string,mixed>>,tot:array<string,int>}
+     */
+    public function daily(array $u, string $date): array
+    {
+        if (!self::isOwner($u)) throw new FmForbidden('cash.deposit');
+        if (!self::validDate($date, self::OWNER_BACK_DAYS)) $date = date('Y-m-d');
+        $g = static function (PDO $db, string $sql, string $date): array {
+            $q = $db->prepare($sql);
+            $q->execute([$date]);
+            $o = [];
+            foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $o[(int) $x[0]] = (int) $x[1];
+            return $o;
+        };
+        $rp = "FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id WHERE p.method = 'cash' AND DATE(p.created_at) = ? ";
+        $sv = $g($this->db, "SELECT r.branch_id, COALESCE(SUM(p.amount_sen),0) $rp AND p.type <> 'refund' AND r.kind <> 'warranty' GROUP BY r.branch_id", $date);
+        $wr = $g($this->db, "SELECT r.branch_id, COALESCE(SUM(p.amount_sen),0) $rp AND p.type <> 'refund' AND r.kind = 'warranty' GROUP BY r.branch_id", $date);
+        $rfr = $g($this->db, "SELECT r.branch_id, COALESCE(SUM(p.amount_sen),0) $rp AND p.type = 'refund' GROUP BY r.branch_id", $date);
+        $sp = "FROM fm_v2_sale_payments p JOIN fm_v2_sales s ON s.id = p.sale_id WHERE p.method = 'cash' AND DATE(p.created_at) = ? ";
+        $op = $g($this->db, "SELECT s.branch_id, COALESCE(SUM(p.amount_sen),0) $sp AND p.type <> 'refund' GROUP BY s.branch_id", $date);
+        $rfs = $g($this->db, "SELECT s.branch_id, COALESCE(SUM(p.amount_sen),0) $sp AND p.type = 'refund' GROUP BY s.branch_id", $date);
+        $ex = $g($this->db, "SELECT branch_id, COALESCE(SUM(amount_sen),0) FROM fm_v2_expenses WHERE exp_date = ? AND status = 'paid' AND money_from = 'Tunai kaunter' GROUP BY branch_id", $date);
+        $cs = $g($this->db, "SELECT branch_id, deposit_sen + balance_sen FROM fm_v2_cash_deposits WHERE sales_date = ?", $date);
+        $rows = [];
+        $tot = ['sv' => 0, 'w' => 0, 'o' => 0, 'rf' => 0, 'ex' => 0, 'net' => 0, 'cash' => 0, 'diff' => 0, 'bad' => 0];
+        foreach ($this->branches() as $b) {
+            $id = (int) $b['id'];
+            $r = ['name' => (string) $b['name'], 'sv' => $sv[$id] ?? 0, 'w' => $wr[$id] ?? 0, 'o' => $op[$id] ?? 0, 'rf' => ($rfr[$id] ?? 0) + ($rfs[$id] ?? 0), 'ex' => $ex[$id] ?? 0, 'cash' => $cs[$id] ?? 0, 'has' => isset($cs[$id])];
+            $r['net'] = $r['sv'] + $r['w'] + $r['o'] - $r['rf'] - $r['ex'];
+            $r['diff'] = $r['cash'] - $r['net'];
+            foreach (['sv', 'w', 'o', 'rf', 'ex', 'net', 'cash', 'diff'] as $k) $tot[$k] += $r[$k];
+            if ($r['diff'] < 0) $tot['bad']++;
+            $rows[] = $r;
+        }
+        return ['date' => $date, 'rows' => $rows, 'tot' => $tot];
+    }
     /** Jalur tarikh: 7 hari terakhir (lama ke baru) dengan penanda sudah/belum deposit. @return array<int,array{date:string,done:bool}> */
     public function strip(array $u, string $end): array
     {

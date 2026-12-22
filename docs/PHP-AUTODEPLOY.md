@@ -141,3 +141,7 @@ No new runtime files (class `FmCashDeposits` in `private/inventory.php`, route `
 No new runtime files, SQL or runner change. `inventory.php?view=cash_deposit` shows owners a table of all branches (filter branch + month, paging) with a "+ Tambah deposit" pop-up form (branch chosen by owner, sales date up to 400 days back, same receipt/CDM upload rules). Counters keep the own-branch view. Receipt files (`cash_file`) are readable by counters of the own branch and by owners only. Admin and other staff still get 403.
 
 V2.181.1: owner Cash Deposit list shows 10 records per page with a round-number pager (FmRepairPages::roundPager) and the filter bar spans the full table width. Code and CSS only.
+
+## V2.182 Cash Harian (owner)
+
+`inventory.php?view=cash_daily` (owner only, menu Kewangan > Cash Harian): per-branch cash for one day (servis, waranti, Opay, refund, belanja tunai, jualan bersih) against Cash Deposit (deposit + baki). Read-only, code and CSS only: no new SQL, runner change or public file.
