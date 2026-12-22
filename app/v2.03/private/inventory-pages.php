@@ -1220,14 +1220,14 @@ final class FmInventoryPages
         $tot = 0;
         foreach ($pg['stats'] as $sr) {
             $tot += (int) $sr['sen'];
-            $stat .= '<tr><td>' . fe((string) $sr['name']) . '</td><td class="fm-num">' . number_format((int) $sr['sen'] / 100, 2) . '</td></tr>';
+            $stat .= '<div class="fm-exp-sr"><span>' . fe((string) $sr['name']) . '</span><span>' . self::m((int) $sr['sen']) . '</span></div>';
         }
-        $stat = '<div class="fm-cd-stat"><table class="fm-list"><caption>Statistik deposit ' . fe(date('m/Y', strtotime($pg['stat_month'] . '-01'))) . '</caption><thead><tr><th>Cawangan</th><th class="fm-num">Jumlah (RM)</th></tr></thead><tbody>' . $stat
-            . '</tbody><tfoot><tr><td>Jumlah bulanan</td><td class="fm-num">' . number_format($tot / 100, 2) . '</td></tr></tfoot></table></div>';
+        $stat = '<aside class="panel fm-card fm-exp-stats"><div class="fm-section-head"><h3>Statistik deposit</h3></div><h4>Bulanan (' . fe(date('m/Y', strtotime($pg['stat_month'] . '-01'))) . ')</h4><div class="fm-exp-stat">' . $stat
+            . '<div class="fm-exp-sr fm-exp-stot"><span>Jumlah</span><strong>' . self::m($tot) . '</strong></div></div></aside>';
         return '<div class="fm-cd-ohead"><h2>Cash Deposit</h2><button type="button" class="fm-cd-addbtn" data-fm-open="cd-add">+ Tambah deposit</button></div>'
             . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($problem !== '' ? '<p class="error" role="alert">' . fe($problem) . '</p>' : '')
-            . '<section class="panel fm-card fm-cd-otable"><form method="get" action="inventory.php" class="fm-cd-ofilter"><input type="hidden" name="view" value="cash_deposit">'
+            . '<section class="panel fm-card fm-cd-fbar"><form method="get" action="inventory.php" class="fm-cd-ofilter"><input type="hidden" name="view" value="cash_deposit">'
             . '<label>Cawangan<select name="branch">' . $fopts . '</select></label><label>Bulan<input type="month" name="month" value="' . fe($month) . '"></label><button type="submit" class="ghost">Tapis</button>'
-            . '<span class="fm-cd-osum muted small">' . (int) $pg['total'] . ' rekod · Jumlah deposit <strong>RM ' . number_format($pg['sum'] / 100, 2) . '</strong></span></form>' . $table . $pager . $stat . '</section>' . $add . $dialogs;
+            . '<span class="fm-cd-osum muted small">' . (int) $pg['total'] . ' rekod · Jumlah deposit <strong>RM ' . number_format($pg['sum'] / 100, 2) . '</strong></span></form></section><div class="fm-exp-wrap"><section class="panel fm-card fm-cd-otable">' . $table . $pager . '</section>' . $stat . '</div>' . $add . $dialogs;
     }
 }
