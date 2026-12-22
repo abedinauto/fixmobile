@@ -89,6 +89,7 @@ expected_cashdep_sql=$(printf '%s\n' "$expected_pv_sql" "16b793b84f0ebd9bbc7647f
 expected_attendance_sql=$(printf '%s\n' "$expected_cashdep_sql" "3d10547d6f766dde6dfc3b00e73e73db8882bd4a6cad346daa3939d08e2fc203  testing-attendance.sql" | sort -k2)
 expected_clock_sql=$(printf '%s\n' "$expected_attendance_sql" "5c37ef3f866a52db0b5bbdee4a4310e147602c69936c9abb1bcbc0c0223883bf  testing-attendance-clock.sql" | sort -k2)
 expected_pro_sql=$(printf '%s\n' "$expected_clock_sql" "19eb03b0521fab8f80b6728c97d01e269cb7a2e923799e2fdc0c8bf4860d8b1b  testing-attendance-pro.sql" | sort -k2)
+expected_comm_sql=$(printf '%s\n' "$expected_pro_sql" "5930b8c5cde54b0965539433a8265d81c54ea96c8b5421f55e87d03b02ad8ed5  testing-attendance-comm.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -110,7 +111,9 @@ cashdep_schema=0
 attendance_schema=0
 clock_schema=0
 pro_schema=0
-if [[ "$actual_sql" == "$expected_pro_sql" ]]; then
+comm_schema=0
+if [[ "$actual_sql" == "$expected_comm_sql" ]]; then
+  comm_schema=1
   pro_schema=1
   clock_schema=1
   attendance_schema=1
@@ -480,6 +483,10 @@ fi
 # Attendance Pro tables must already be applied manually; validate without modifying data.
 if (( pro_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); foreach (["fm_v2_att_settings","fm_v2_att_shifts","fm_v2_att_staff","fm_v2_att_roster","fm_v2_att_holidays","fm_v2_att_flags","fm_v2_att_requests","fm_v2_att_audit","fm_v2_att_pay","fm_v2_att_pings"] as $t) $p->query("SELECT * FROM $t LIMIT 0"); $p->query("SELECT manual,note,edited_by,edited_at FROM fm_v2_attendance_events LIMIT 0"); if ($p->query("SELECT id FROM fm_v2_att_settings WHERE id = 1")->fetchColumn() === false) throw new RuntimeException("settings row missing"); echo "ATTENDANCE PRO DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE PRO DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Attendance commission table + pay columns must already be applied manually.
+if (( comm_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,pay_date,kind,amount_sen,basis,note,created_by,created_at FROM fm_v2_att_comm LIMIT 0"); $p->query("SELECT commission_type,commission_rate_sen FROM fm_v2_att_pay LIMIT 0"); echo "ATTENDANCE COMM DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE COMM DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

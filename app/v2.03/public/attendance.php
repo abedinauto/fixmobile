@@ -50,6 +50,9 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
         }
         elseif ($do === 'pay') { $res = FmAttPay::save($pdo, $u, $uid, $post); $msg = 'Kadar gaji disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
+        elseif ($do === 'comm_add') { $res = FmAttPay::addComm($pdo, $u, $uid, (string) ($post['pay_date'] ?? ''), 'comm', $post['amount'] ?? '', $post['basis'] ?? '', (string) ($post['note'] ?? '')); $msg = 'Komisen ditambah.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
+        elseif ($do === 'wk_manual') { $res = FmAttPay::addComm($pdo, $u, $uid, (string) ($post['pay_date'] ?? ''), 'salary', $post['amount'] ?? '', '', (string) ($post['note'] ?? '')); $msg = 'Gaji manual disimpan.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
+        elseif ($do === 'comm_del') { $res = FmAttPay::deleteComm($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Rekod tidak dijumpai.']; $msg = 'Komisen dipadam.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
         elseif ($do === 'kpi') { $res = FmAttPro::saveKpi($pdo, $u, $post); $msg = 'Penanda aras KPI disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'req') { $res = FmAttPro::decideRequest($pdo, $u, $id, (string) ($post['decision'] ?? '') === 'approve', (string) ($post['note'] ?? '')); $msg = 'Tuntutan diputuskan.'; }
         if ($res['ok']) { $_SESSION['att_notice'] = $msg; att_back($t, $keep); }
@@ -69,6 +72,9 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     } elseif ($t === 'gaji') {
         $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
         $body = FmAttPages::gaji(FmAttPay::month($pdo, $m), $m, $notice, $err);
+    } elseif ($t === 'mingguan') {
+        $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);
+        $body = FmAttPages::mingguan(FmAttPay::week($pdo, $wk), $wk, $notice, $err);
     } elseif ($t === 'jejak') {
         $day = date('Y-m-d');
         $uq = ctype_digit((string) ($_GET['u'] ?? '')) ? (int) $_GET['u'] : 0;

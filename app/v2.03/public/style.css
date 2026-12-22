@@ -1441,3 +1441,4 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 /* V2.192 Gaji kehadiran */
 .fm-gaji .num{text-align:right;white-space:nowrap}.fm-gaji tfoot th{text-align:left;border-top:2px solid var(--line)}
 @media print{body:has(.fm-gaji) .fm-sidebar,body:has(.fm-gaji) .fm-noprint,body:has(.fm-gaji) .fm-topbar{display:none!important}body:has(.fm-gaji){background:#fff;color:#000}body:has(.fm-gaji) .fm-shell{display:block}}
+.fm-inline-form{display:inline}
