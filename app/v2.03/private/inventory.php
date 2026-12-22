@@ -1169,7 +1169,7 @@ final class FmCashDeposits
         $rfs = $g($this->db, "SELECT s.branch_id, COALESCE(SUM(p.amount_sen),0) $sp AND p.type = 'refund' GROUP BY s.branch_id", $date);
         $ex = $g($this->db, "SELECT branch_id, COALESCE(SUM(amount_sen),0) FROM fm_v2_expenses WHERE exp_date = ? AND status = 'paid' AND money_from = 'Tunai kaunter' GROUP BY branch_id", $date);
         $cs = $g($this->db, "SELECT branch_id, deposit_sen + balance_sen FROM fm_v2_cash_deposits WHERE sales_date = ?", $date);
-        $dq = $this->db->prepare('SELECT branch_id,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE sales_date = ?');
+        $dq = $this->db->prepare('SELECT id,branch_id,deposit_sen,balance_sen,note,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE sales_date = ?');
         $dq->execute([$date]);
         $dep = [];
         foreach ($dq->fetchAll() as $x) $dep[(int) $x['branch_id']] = $x;
