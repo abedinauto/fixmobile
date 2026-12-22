@@ -1320,3 +1320,26 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-cd-match{color:#9fdcbc;font-size:13px;margin:4px 0 10px}
 .fm-cd-diff{color:#ecd08a;font-size:13px;margin:4px 0 10px}
 .fm-cd-file input[type=file]{padding:14px 8px;border:2px dashed #3a3a3e;border-radius:10px;background:#09090a}
+/* V2.180.2 Cash Deposit padat */
+.fm-cd-title{margin:0 0 8px}
+.fm-cd-top{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;margin-bottom:6px}
+.fm-cd-strip{gap:4px;padding:0}
+.fm-cd-chip{min-width:44px;padding:4px 4px;gap:0;border-radius:9px;font-size:11px}
+.fm-cd-chip b{font-size:14px}
+.fm-cd-pick{margin:0;gap:6px}
+.fm-cd-pick label{flex:0 1 auto;font-size:11px}
+.fm-cd-pick input{padding:6px 8px}
+.fm-cd-pick button{padding:7px 12px}
+.fm-cd-warn{margin:0 0 8px;font-size:12px}
+.fm-cd-form{padding:12px 14px}
+.fm-cd-h{margin:0 0 8px;font-size:15px}
+.fm-cd-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 12px;align-items:end}
+.fm-cd-grid label{margin:0}
+.fm-cd-grid .fm-cd-sys{margin:0}
+.fm-cd-big{font-size:24px;line-height:1.1}
+.fm-cd-grid>*{grid-column:span 2}
+.fm-cd-grid .fm-cd-file input[type=file]{padding:7px 8px}
+.fm-cd-grid>.fm-cd-go{grid-column:1/-1;padding:11px;font-weight:700}
+.fm-cd-form>p.muted{margin:6px 0 0}
+.fm-cd-form .fm-cd-match,.fm-cd-form .fm-cd-diff{margin:4px 0 0}
+@media(max-width:760px){.fm-cd-grid{grid-template-columns:1fr 1fr}.fm-cd-grid>*{grid-column:span 1}.fm-cd-grid>.fm-cd-file,.fm-cd-grid>.fm-cd-go{grid-column:1/-1}}
