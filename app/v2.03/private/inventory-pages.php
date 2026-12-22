@@ -1178,6 +1178,38 @@ final class FmInventoryPages
             . '<section class="panel fm-card"><div class="fm-section-head"><h3>Deposit terkini</h3></div>' . $table . '</section>' . $dialogs;
     }
     /** V2.181 Cash Deposit paparan owner: jadual semua cawangan, butang + Tambah (pop-up borang) di atas kanan. */
+    /** V2.182 Cash Harian owner: 4 kad ringkasan + jadual matriks (cawangan = lajur). @param array<string,mixed> $d */
+    public static function cashDaily(array $d): string
+    {
+        $date = (string) $d['date'];
+        $t = $d['tot'];
+        $prev = date('Y-m-d', strtotime($date . ' -1 day'));
+        $next = date('Y-m-d', strtotime($date . ' +1 day'));
+        $today = date('Y-m-d');
+        $nav = '<div class="fm-cdd-date"><a class="fm-cdd-nav" href="inventory.php?view=cash_daily&amp;date=' . fe($prev) . '" aria-label="Hari sebelum">&lsaquo;</a>'
+            . '<form method="get" action="inventory.php" data-fm-auto><input type="hidden" name="view" value="cash_daily"><input type="date" name="date" value="' . fe($date) . '" max="' . fe($today) . '" aria-label="Tarikh"></form>'
+            . ($date < $today ? '<a class="fm-cdd-nav" href="inventory.php?view=cash_daily&amp;date=' . fe($next) . '" aria-label="Hari berikut">&rsaquo;</a>' : '<span class="fm-cdd-nav fm-off">&rsaquo;</span>') . '</div>';
+        $kpi = static fn (string $l, string $v, string $c = ''): string => '<div class="panel fm-card fm-cdd-kpi"><small>' . fe($l) . '</small><strong class="' . $c . '">' . $v . '</strong></div>';
+        $cards = '<div class="fm-cdd-kpis">' . $kpi('Jualan bersih', 'RM ' . number_format($t['net'] / 100, 2)) . $kpi('Cash in hand (deposit)', 'RM ' . number_format($t['cash'] / 100, 2))
+            . $kpi('Beza keseluruhan', 'RM ' . number_format($t['diff'] / 100, 2), $t['diff'] < 0 ? 'fm-cdd-bad' : 'fm-cdd-ok') . $kpi('Cawangan belum padan', (int) $t['bad'] . ' / ' . count($d['rows'])) . '</div>';
+        $m = static fn (int $sen): string => number_format($sen / 100, 2);
+        $lines = [['Jualan servis', 'sv'], ['Jualan waranti', 'w'], ['Jualan Opay', 'o'], ['Refund', 'rf'], ['Belanja / pembelian (tunai)', 'ex'], ['Jualan bersih', 'net'], ['Cash in hand (deposit)', 'cash']];
+        $h = '<thead><tr><th></th>';
+        foreach ($d['rows'] as $r) $h .= '<th>' . fe($r['name']) . '</th>';
+        $h .= '<th>Jumlah</th></tr></thead><tbody>';
+        foreach ($lines as [$label, $k]) {
+            $h .= '<tr' . ($k === 'net' || $k === 'cash' ? ' class="fm-cdd-strong"' : '') . '><td>' . fe($label) . '</td>';
+            foreach ($d['rows'] as $r) $h .= '<td class="' . ($r[$k] === 0 ? 'muted' : '') . '">' . $m((int) $r[$k]) . '</td>';
+            $h .= '<td class="fm-cdd-tot">' . $m((int) $t[$k]) . '</td></tr>';
+        }
+        $h .= '<tr><td>Status</td>';
+        foreach ($d['rows'] as $r) $h .= '<td><span class="fm-pill ' . ($r['diff'] >= 0 ? 'fm-ok' : 'fm-warn') . '">' . ($r['diff'] >= 0 ? '&#10003; ' : '&#9660; ') . $m((int) $r['diff']) . '</span></td>';
+        $h .= '<td><span class="fm-pill ' . ($t['diff'] >= 0 ? 'fm-ok' : 'fm-warn') . '">' . $m((int) $t['diff']) . '</span></td></tr></tbody>';
+        return '<div class="fm-cdd"><div class="row"><h2>Cash Harian</h2>' . $nav . '</div>' . $cards
+            . '<section class="panel fm-card"><div class="fm-table-wrap"><table class="fm-list fm-cdd-table">' . $h . '</table></div>'
+            . '<p class="muted small">Tunai sahaja. Cash in hand = deposit + baki yang cawangan key in di Cash Deposit pada tarikh itu; beza = cash in hand tolak jualan bersih. Cawangan yang belum key in deposit menunjukkan 0.00.</p></section></div>';
+    }
+
     public static function cashDepositOwner(string $csrf, array $branches, array $pg, int $branchSel, string $month, array $old, array $errors, string $notice, string $problem, bool $openAdd): string
     {
         $err = static fn (string $k): string => isset($errors[$k]) ? '<span class="error">' . fe($errors[$k]) . '</span>' : '';

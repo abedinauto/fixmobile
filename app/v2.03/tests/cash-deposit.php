@@ -74,6 +74,14 @@ try {
     $os = $svc->ownerSave($own, ['branch_id' => (string) $B, 'sales_date' => $three, 'deposit' => '321.50', 'balance' => '1', 'note' => 'owner'], []);
     $orow = $svc->findIn($B, $three);
     cdc('owner simpan untuk cawangan B; kaunter A tidak nampak', $os['ok'] && $orow !== null && (int) $orow['deposit_sen'] === 32150 && $svc->find($ca, $three) === null && $svc->find($cb, $three) !== null);
+    $dl = $svc->daily($own, $three);
+    $dB = array_column($dl['rows'], null, 'name')['ZZ CD B'] ?? [];
+    $dy = array_column($svc->daily($own, $yest)['rows'], null, 'name')['ZZ CD A'] ?? [];
+    $dh = FmInventoryPages::cashDaily($dl);
+    $thrown = false;
+    try { $svc->daily($ca, $three); } catch (FmForbidden $e) { $thrown = true; }
+    cdc('Cash Harian: cash in hand = deposit + baki; jualan bersih padan jualan tunai sistem; kaunter ditolak', (int) ($dB['cash'] ?? -1) === 32250 && ($dB['has'] ?? false) === true && (int) ($dy['net'] ?? -1) === $svc->systemCash($ca, $yest) && $thrown);
+    cdc('Cash Harian: halaman ada kad ringkasan, jadual, navigasi tarikh, tiada style inline', str_contains($dh, 'fm-cdd-kpis') && str_contains($dh, 'ZZ CD B') && str_contains($dh, 'view=cash_daily&amp;date=') && !preg_match('/\sstyle=/', $dh));
     $pgo = $svc->ownerPage($own, 0, '', 1);
     $pgb = $svc->ownerPage($own, $B, date('Y-m', strtotime($three)), 1);
     $stB = array_column($pgb['stats'], 'sen', 'name');
