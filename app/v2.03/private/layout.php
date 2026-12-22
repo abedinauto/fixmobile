@@ -206,13 +206,16 @@ function fm_settings_page(array $u): string {
             else { $sel = $id; try { $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?')->execute([$a === '' ? null : $a, $t === '' ? null : $t, $id]); } catch (Throwable $ex) { error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
         } elseif ($act === 'geo') {
             require_once __DIR__ . '/staff.php';
-            $id = (int) ($_POST['branch_id'] ?? 0);
-            if (!isset($byId[$id])) $err = 'Cawangan tidak sah.';
-            else {
-                $sel = $id;
-                try { $res = FmClock::saveGeo($db, $u, $id, (string) ($_POST['map'] ?? ''), (string) ($_POST['radius'] ?? '')); $err = $res['ok'] ? '' : $res['error']; } catch (Throwable $ex) { error_log('Fix Mobile geo save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
-                if ($err === '') { header('Location: dashboard.php?module=settings&tab=cawangan&cawangan=' . $id . '&saved=geo', true, 303); exit; }
+            $maps = is_array($_POST['map'] ?? null) ? $_POST['map'] : []; $rads = is_array($_POST['radius'] ?? null) ? $_POST['radius'] : [];
+            $errs = []; $saved = 0;
+            foreach ($byId as $id => $br) {
+                $m = is_string($maps[$id] ?? null) ? trim($maps[$id]) : ''; $r = is_string($rads[$id] ?? null) ? trim($rads[$id]) : '';
+                $g = FmClock::geo($db, $id);
+                if ($m === '' && ($g === null || $r === '' || (int) $r === $g['radius'])) continue; // tiada perubahan
+                try { $res = FmClock::saveGeo($db, $u, $id, $m, $r); if ($res['ok']) $saved++; else $errs[] = $br['name'] . ': ' . $res['error']; } catch (Throwable $ex) { error_log('Fix Mobile geo save failed'); $errs[] = $br['name'] . ': gagal menyimpan.'; }
             }
+            $err = implode(' ', $errs);
+            if ($err === '') { header('Location: dashboard.php?module=settings&tab=cawangan&cawangan=' . $sel . '&saved=geo', true, 303); exit; }
         } elseif ($act === 'pointrules' || $act === 'pointreset') {
             require_once __DIR__ . '/staff.php';
             if ($act === 'pointreset') { try { FmStaffPoints::resetRules($db); } catch (Throwable $ex) { error_log('Fix Mobile point rules reset failed'); $err = 'Gagal menetap semula.'; } }
@@ -258,14 +261,18 @@ function fm_settings_page(array $u): string {
         . '<label>No. telefon<input name="phone" maxlength="30" inputmode="tel" value="' . e($tel) . '" data-fm-prev-src="phone"></label>'
         . '<p class="muted small">Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p><button type="submit">Simpan</button></form>'
         . '<div class="fm-set-prev"><span>Pratonton resit</span><div class="fm-pr"><header class="fm-pr-brand fm-pr-logo"><img class="fm-pr-img" src="dashboard.php?logo=1" alt="" width="53" height="51"><div class="fm-pr-txt"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : <i data-fm-prev="reg">' . e($reg) . '</i></span><span>Cawangan : ' . e((string) $cur['name']) . '</span><span class="fm-pr-addr" data-fm-prev="address"' . (trim($addr) === '' ? ' hidden' : '') . '>' . e(trim($addr)) . '</span><span class="fm-pr-tel" data-fm-prev="phone"' . (trim($tel) === '' ? ' hidden' : '') . '>' . e(trim($tel)) . '</span></div></header></div></div></div></section>';
-    if ($isOwner && $cur['id'] > 0) {
+    if ($isOwner) {
         require_once __DIR__ . '/staff.php';
-        $g = FmClock::geo($db, (int) $cur['id']);
-        $h .= '<section class="panel fm-repair fm-settings"><h3>Lokasi kedatangan (' . e((string) $cur['name']) . ')</h3><p class="muted small">Staf hanya boleh Check In dalam radius lokasi ini. Tampal pautan Google Maps panjang (ada @lat,long) atau taip "lat, long". Pautan pendek maps.app.goo.gl tidak boleh dibaca; buka dahulu dalam pelayar dan salin alamat penuh.</p>'
-            . '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="geo"><input type="hidden" name="branch_id" value="' . (int) $cur['id'] . '">'
-            . '<label>Pautan Google Maps / koordinat<input name="map" maxlength="500" autocomplete="off" placeholder="' . ($g ? e(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) : 'https://www.google.com/maps/@6.0967,102.2722,17z') . '"></label>'
-            . '<label>Radius (meter)<input name="radius" inputmode="numeric" maxlength="4" value="' . (int) ($g['radius'] ?? FmClock::DEFAULT_RADIUS) . '"></label>'
-            . '<p class="muted small">' . ($g ? 'Sekarang: ' . e(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) . ', radius ' . (int) $g['radius'] . 'm. Kosongkan pautan untuk kekalkan; ' : 'Belum ditetapkan. ') . 'Radius dikemas kini bersama pautan.</p><button type="submit">Simpan lokasi</button></form></section>';
+        $h .= '<section class="panel fm-repair fm-settings"><h3>Lokasi kedatangan semua cawangan</h3><p class="muted small">Staf hanya boleh Check In dalam radius lokasi cawangan masing-masing. Tampal pautan Google Maps panjang (ada pin) atau taip "lat, long". Pautan pendek maps.app.goo.gl tidak boleh dibaca. Kosongkan pautan untuk kekalkan lokasi sedia ada.</p>'
+            . '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="geo">'
+            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th>Lokasi sekarang</th><th>Pautan Google Maps / koordinat baharu</th><th>Radius (m)</th></tr></thead><tbody>';
+        foreach ($rows as $r) {
+            $bid = (int) $r['id']; $g = FmClock::geo($db, $bid);
+            $h .= '<tr><td><strong>' . e((string) $r['name']) . '</strong></td><td>' . ($g ? e(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) : '<span class="muted">Belum ditetapkan</span>') . '</td>'
+                . '<td><input name="map[' . $bid . ']" maxlength="500" autocomplete="off" aria-label="Lokasi ' . e((string) $r['name']) . '"></td>'
+                . '<td><input name="radius[' . $bid . ']" class="fm-qty" inputmode="numeric" maxlength="4" value="' . (int) ($g['radius'] ?? FmClock::DEFAULT_RADIUS) . '" aria-label="Radius ' . e((string) $r['name']) . '"></td></tr>';
+        }
+        $h .= '</tbody></table></div><button type="submit">Simpan semua lokasi</button></form></section>';
     }
     $h .= '<section class="panel fm-repair fm-settings fm-newbranch"><h3>Tambah cawangan</h3><p class="muted small">Cawangan baharu terus muncul dalam pilihan cawangan, stok dan pindah stok. Baris stok (qty 0) dicipta untuk semua item aktif. Selepas itu cipta akaun kaunter di Staf &amp; HR.</p>'
         . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="newbranch">'
