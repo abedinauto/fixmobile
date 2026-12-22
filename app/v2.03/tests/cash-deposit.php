@@ -76,6 +76,8 @@ try {
     cdc('owner simpan untuk cawangan B; kaunter A tidak nampak', $os['ok'] && $orow !== null && (int) $orow['deposit_sen'] === 32150 && $svc->find($ca, $three) === null && $svc->find($cb, $three) !== null);
     $pgo = $svc->ownerPage($own, 0, '', 1);
     $pgb = $svc->ownerPage($own, $B, date('Y-m', strtotime($three)), 1);
+    $stB = array_column($pgb['stats'], 'sen', 'name');
+    cdc('statistik bulanan: semua cawangan disenarai, jumlah cawangan B betul', isset($stB['ZZ CD B']) && $stB['ZZ CD B'] >= 32150 && count($pgb['stats']) >= 2 && $pgb['stat_month'] === date('Y-m', strtotime($three)) && $svc->ownerPage($own, 0, '', 1)['stat_month'] === date('Y-m'));
     cdc('owner lihat semua cawangan; tapis cawangan + bulan', $pgo['total'] >= 2 && $pgb['total'] >= 1 && $pgb['rows'][0]['branch_name'] === 'ZZ CD B' && $pgb['sum'] >= 32150 && $svc->ownerPage($own, $A, '', 1)['total'] >= 1);
     try { $svc->ownerSave($ca, ['branch_id' => (string) $A, 'sales_date' => $yest, 'deposit' => '1'], []); cdc('kaunter tidak boleh guna ownerSave', false); } catch (FmForbidden $e) { cdc('kaunter tidak boleh guna ownerSave', true); }
     try { $svc->ownerPage($ca, 0, '', 1); cdc('kaunter tidak boleh guna ownerPage', false); } catch (FmForbidden $e) { cdc('kaunter tidak boleh guna ownerPage', true); }

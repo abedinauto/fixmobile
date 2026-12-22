@@ -1216,10 +1216,18 @@ final class FmInventoryPages
         $pager = $pg['pages'] > 1
             ? FmRepairPages::roundPager((int) $pg['page'], (int) $pg['pages'], (int) $pg['total'], 'rekod', static fn (int $n): string => 'inventory.php?' . http_build_query($q + ['page' => $n]))
             : '';
+        $stat = '';
+        $tot = 0;
+        foreach ($pg['stats'] as $sr) {
+            $tot += (int) $sr['sen'];
+            $stat .= '<tr><td>' . fe((string) $sr['name']) . '</td><td class="fm-num">' . number_format((int) $sr['sen'] / 100, 2) . '</td></tr>';
+        }
+        $stat = '<div class="fm-cd-stat"><table class="fm-list"><caption>Statistik deposit ' . fe(date('m/Y', strtotime($pg['stat_month'] . '-01'))) . '</caption><thead><tr><th>Cawangan</th><th class="fm-num">Jumlah (RM)</th></tr></thead><tbody>' . $stat
+            . '</tbody><tfoot><tr><td>Jumlah bulanan</td><td class="fm-num">' . number_format($tot / 100, 2) . '</td></tr></tfoot></table></div>';
         return '<div class="fm-cd-ohead"><h2>Cash Deposit</h2><button type="button" class="fm-cd-addbtn" data-fm-open="cd-add">+ Tambah deposit</button></div>'
             . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($problem !== '' ? '<p class="error" role="alert">' . fe($problem) . '</p>' : '')
             . '<section class="panel fm-card fm-cd-otable"><form method="get" action="inventory.php" class="fm-cd-ofilter"><input type="hidden" name="view" value="cash_deposit">'
             . '<label>Cawangan<select name="branch">' . $fopts . '</select></label><label>Bulan<input type="month" name="month" value="' . fe($month) . '"></label><button type="submit" class="ghost">Tapis</button>'
-            . '<span class="fm-cd-osum muted small">' . (int) $pg['total'] . ' rekod · Jumlah deposit <strong>RM ' . number_format($pg['sum'] / 100, 2) . '</strong></span></form>' . $table . $pager . '</section>' . $add . $dialogs;
+            . '<span class="fm-cd-osum muted small">' . (int) $pg['total'] . ' rekod · Jumlah deposit <strong>RM ' . number_format($pg['sum'] / 100, 2) . '</strong></span></form>' . $table . $pager . $stat . '</section>' . $add . $dialogs;
     }
 }

@@ -1269,7 +1269,14 @@ final class FmCashDeposits
         $q->execute($a);
         $rows = $q->fetchAll();
         foreach ($rows as $i => $r) $rows[$i]['_sys'] = $this->sysFor((int) $r['branch_id'], (string) $r['sales_date']);
-        return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum' => $sum];
+        $sm = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) ? $month : date('Y-m');
+        $st = $this->db->prepare("SELECT branch_id, COALESCE(SUM(deposit_sen),0) FROM fm_v2_cash_deposits WHERE DATE_FORMAT(sales_date,'%Y-%m') = ? GROUP BY branch_id");
+        $st->execute([$sm]);
+        $by = [];
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as $x) $by[(int) $x[0]] = (int) $x[1];
+        $stats = [];
+        foreach ($this->branches() as $b) $stats[] = ['name' => (string) $b['name'], 'sen' => $by[(int) $b['id']] ?? 0];
+        return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'sum' => $sum, 'stats' => $stats, 'stat_month' => $sm];
     }
     /** Fail resit/CDM (hanya cawangan sendiri). @return array{path:string,mime:string}|null */
     public function file(array $u, int $id, string $kind): ?array
