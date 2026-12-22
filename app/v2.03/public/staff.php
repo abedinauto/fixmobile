@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.183-laporan-tahunan"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.185-kedatangan"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.136.0-opay-edit-a"></script></body></html><?php
     exit;
 }
@@ -319,7 +319,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.183-laporan-tahunan"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.185-kedatangan"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -341,7 +341,7 @@ function st_positions(array $rows, string $notice, string $error): string {
 }
 
 /** V2.184 Kedatangan staf: tanda hadir / tidak hadir mengikut tarikh. */
-function st_attendance(array $rows, array $hist, array $branches, string $date, int $branch, string $notice, string $error = ''): string {
+function st_attendance(array $rows, array $hist, array $branches, string $date, int $branch, string $notice, string $error = '', array $events = []): string {
     $today = date('Y-m-d');
     $cnt = ['present' => 0, 'absent' => 0, 'none' => 0];
     foreach ($rows as $r) $cnt[$r['status'] ?: 'none']++;
@@ -350,7 +350,7 @@ function st_attendance(array $rows, array $hist, array $branches, string $date, 
     $h = '<div class="row"><h2>Kedatangan staf</h2></div>' . ($notice !== '' ? '<p class="notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<form class="panel fm-card inline" method="get" action="staff.php"><input type="hidden" name="view" value="attendance"><label>Tarikh<input type="date" name="d" value="' . fe($date) . '" max="' . $today . '" required></label><label>Cawangan<select name="branch">' . $bo . '</select></label><button type="submit" class="ghost">Papar</button></form>'
         . '<p class="fm-chips"><span class="fm-chip">Hadir: <strong>' . $cnt['present'] . '</strong></span><span class="fm-chip">Tidak hadir: <strong>' . $cnt['absent'] . '</strong></span><span class="fm-chip">Belum direkod: <strong>' . $cnt['none'] . '</strong></span></p>';
-    if (!$rows) return $h . '<p class="muted">Tiada staf aktif.</p>' . st_att_hist($hist);
+    if (!$rows) return $h . '<p class="muted">Tiada staf aktif.</p>' . st_att_events($events) . st_att_hist($hist);
     $h .= '<form method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="attendance"><input type="hidden" name="d" value="' . fe($date) . '"><input type="hidden" name="branch" value="' . $branch . '">'
         . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>No.</th><th>Nama staf</th><th>Cawangan</th><th>Kedatangan</th><th>Sebab (jika tidak hadir)</th></tr></thead><tbody>';
     foreach ($rows as $i => $r) {
@@ -359,7 +359,15 @@ function st_attendance(array $rows, array $hist, array $branches, string $date, 
         $h .= '<tr><td>' . ($i + 1) . '</td><td><strong>' . fe($r['name']) . '</strong></td><td>' . fe((string) ($r['branch_name'] ?? '-')) . '</td><td><div class="fm-btn-row">' . $radio('present', 'Hadir') . $radio('absent', 'Tidak hadir') . '</div></td>'
             . '<td><input name="r[' . $id . ']" maxlength="255" value="' . fe((string) ($r['reason'] ?? '')) . '" aria-label="Sebab ' . fe($r['name']) . '"></td></tr>';
     }
-    return $h . '</tbody></table></div><p class="muted small">Hanya staf yang dipilih akan disimpan. Simpan semula untuk betulkan rekod hari yang sama.</p><button type="submit" class="fm-big-btn">Simpan kedatangan</button></form>' . st_att_hist($hist);
+    return $h . '</tbody></table></div><p class="muted small">Hanya staf yang dipilih akan disimpan. Simpan semula untuk betulkan rekod hari yang sama.</p><button type="submit" class="fm-big-btn">Simpan kedatangan</button></form>' . st_att_events($events) . st_att_hist($hist);
+}
+/** Check In/Out + Rehat oleh staf (selfie + GPS) pada tarikh dipilih. */
+function st_att_events(array $ev): string {
+    $h = '<h3>Check In / Check Out staf</h3>';
+    if (!$ev) return $h . '<p class="muted">Tiada rekod Check In pada tarikh ini.</p>';
+    $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Masa</th><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Jarak</th><th>Gambar</th></tr></thead><tbody>';
+    foreach ($ev as $e) $h .= '<tr><td>' . fe(date('H:i', strtotime((string) $e['at_time']))) . '</td><td><strong>' . fe($e['name']) . '</strong></td><td>' . fe((string) ($e['branch_name'] ?? '-')) . '</td><td>' . fe(FmClock::KINDS[$e['kind']] ?? $e['kind']) . '</td><td>' . (int) $e['distance_m'] . 'm (±' . (int) $e['accuracy_m'] . ')</td><td>' . ($e['photo'] ? '<a class="btn ghost fm-ev-photo" href="attendance.php?photo=' . (int) $e['id'] . '" target="_blank" rel="noopener">Lihat</a>' : '-') . '</td></tr>';
+    return $h . '</tbody></table></div>';
 }
 function st_att_hist(array $hist): string {
     if (!$hist) return '';
@@ -388,7 +396,7 @@ try {
             $ad = FmAttendance::validDate(st_str($_POST, 'd', 10));
             $ab = ctype_digit(st_str($_POST, 'branch', 9)) ? (int) $_POST['branch'] : 0;
             $res = $ad === null ? ['ok' => false, 'saved' => 0, 'error' => 'Tarikh tidak sah.'] : FmAttendance::save($pdo, $actor, $ad, is_array($_POST['s'] ?? null) ? $_POST['s'] : [], is_array($_POST['r'] ?? null) ? $_POST['r'] : []);
-            if (!$res['ok']) { http_response_code(422); $ad ??= date('Y-m-d'); st_page($actor, 'Kedatangan staf', st_attendance(FmAttendance::roster($pdo, $ad, $ab), FmAttendance::history($pdo), $branches, $ad, $ab, '', $res['error']), 'staff_attendance'); }
+            if (!$res['ok']) { http_response_code(422); $ad ??= date('Y-m-d'); st_page($actor, 'Kedatangan staf', st_attendance(FmAttendance::roster($pdo, $ad, $ab), FmAttendance::history($pdo), $branches, $ad, $ab, '', $res['error'], FmClock::dayAll($pdo, $ad, $ab)), 'staff_attendance'); }
             $_SESSION['staff_notice'] = 'Kedatangan ' . date('d/m/Y', strtotime($ad)) . ' disimpan (' . $res['saved'] . ' staf).';
             redirect('staff.php?view=attendance&d=' . $ad . ($ab > 0 ? '&branch=' . $ab : ''));
         }
@@ -444,7 +452,7 @@ try {
     if (st_str($_GET, 'view', 20) === 'attendance') {
         $ad = FmAttendance::validDate(st_str($_GET, 'd', 10)) ?? date('Y-m-d');
         $ab = ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0;
-        st_page($actor, 'Kedatangan staf', st_attendance(FmAttendance::roster($pdo, $ad, $ab), FmAttendance::history($pdo), $branches, $ad, $ab, $notice), 'staff_attendance');
+        st_page($actor, 'Kedatangan staf', st_attendance(FmAttendance::roster($pdo, $ad, $ab), FmAttendance::history($pdo), $branches, $ad, $ab, $notice, '', FmClock::dayAll($pdo, $ad, $ab)), 'staff_attendance');
     }
     if (st_str($_GET, 'view', 20) === 'positions') st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), $notice, ''));
     if (isset($_GET['new']) && isset($_GET['kaunter'])) st_page($actor, 'Akaun kaunter', st_counter($branches, ['branch_id' => st_str($_GET, 'branch', 9)]));

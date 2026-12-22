@@ -7,16 +7,17 @@ function fm_navigation(string $role, bool $counter = false): array {
     $all = [
         'repair'=>['Repair','Operasi'], 'pos'=>['Opay','Operasi'], 'inventory'=>['Inventori','Operasi'],
         'customers'=>['Pelanggan','Operasi'], 'warranty'=>['Waranti','Operasi'],
-        'staff'=>['Staf & HR','Pengurusan'], 'advance'=>['Advance & pinjaman', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'claim'=>['Overtime & claim', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'leave'=>['Cuti staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'complaint'=>['Aduan staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'sop'=>['SOP', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'tnc'=>['Terma & Syarat', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'finance'=>['Kewangan','Pengurusan'],
+        'staff'=>['Staf & HR','Pengurusan'], 'attendance'=>['Kedatangan saya','Saya'], 'advance'=>['Advance & pinjaman', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'claim'=>['Overtime & claim', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'leave'=>['Cuti staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'complaint'=>['Aduan staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'sop'=>['SOP', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'tnc'=>['Terma & Syarat', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'finance'=>['Kewangan','Pengurusan'],
         'reports'=>[$role === 'admin' ? 'Laporan operasi' : 'Laporan','Pengurusan'], 'settings'=>['Tetapan','Pengurusan'],
     ];
     // Advance & pinjaman: semua peranan; bagi owner ia sub-menu di bawah Staf & HR.
     if ($role !== 'owner') unset($all['advance'][2], $all['claim'][2], $all['leave'][2], $all['complaint'][2], $all['sop'][2], $all['tnc'][2]);
+    if ($role === 'owner') unset($all['attendance']);
     if ($counter) $all['finance'] = ['Kewangan', 'Pengurusan'];
-    $saya = ['advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'];
+    $saya = ['attendance', 'advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'];
     // Akaun kaunter tidak perlu kumpulan menu Saya.
     if ($counter) { $all = array_diff_key($all, array_flip($saya)); }
-    return array_filter($all, static fn(array $item, string $id): bool => in_array($item[0], $allowed, true) || (!$counter && in_array($id, ['advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'], true) && in_array($role, ['owner', 'admin', 'staff'], true)), ARRAY_FILTER_USE_BOTH);
+    return array_filter($all, static fn(array $item, string $id): bool => in_array($item[0], $allowed, true) || (!$counter && in_array($id, ['attendance', 'advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'], true) && in_array($role, ['owner', 'admin', 'staff'], true)), ARRAY_FILTER_USE_BOTH);
 }
 function fm_section(mixed $key, array $allowed, string $default): ?string {
     if ($key === null) return $default;
@@ -203,6 +204,15 @@ function fm_settings_page(array $u): string {
             if (!isset($byId[$id])) $err = 'Cawangan tidak sah.';
             elseif ($a === null || $t === null || mb_strlen($a) > 255 || mb_strlen($t) > 30 || ($t !== '' && !preg_match('/^[0-9+ -]{7,30}$/', $t))) { $err = 'Semak alamat (maksimum 255 aksara) dan telefon (nombor sahaja, 7-30 aksara).'; $sel = $id; }
             else { $sel = $id; try { $db->prepare('UPDATE fm_v2_branches SET address=?, phone=? WHERE id=?')->execute([$a === '' ? null : $a, $t === '' ? null : $t, $id]); } catch (Throwable $ex) { error_log('Fix Mobile settings save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; } }
+        } elseif ($act === 'geo') {
+            require_once __DIR__ . '/staff.php';
+            $id = (int) ($_POST['branch_id'] ?? 0);
+            if (!isset($byId[$id])) $err = 'Cawangan tidak sah.';
+            else {
+                $sel = $id;
+                try { $res = FmClock::saveGeo($db, $u, $id, (string) ($_POST['map'] ?? ''), (string) ($_POST['radius'] ?? '')); $err = $res['ok'] ? '' : $res['error']; } catch (Throwable $ex) { error_log('Fix Mobile geo save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
+                if ($err === '') { header('Location: dashboard.php?module=settings&tab=cawangan&cawangan=' . $id . '&saved=geo', true, 303); exit; }
+            }
         } elseif ($act === 'pointrules' || $act === 'pointreset') {
             require_once __DIR__ . '/staff.php';
             if ($act === 'pointreset') { try { FmStaffPoints::resetRules($db); } catch (Throwable $ex) { error_log('Fix Mobile point rules reset failed'); $err = 'Gagal menetap semula.'; } }
@@ -234,7 +244,7 @@ function fm_settings_page(array $u): string {
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><nav class="fm-rtabs fm-set-tabs" aria-label="Kategori tetapan">';
     foreach ($tabs as $k => $lbl) $h .= '<a class="' . ($k === $tab ? ' is-on' : '') . '" href="dashboard.php?module=settings&amp;tab=' . $k . '&amp;cawangan=' . $sel . '"' . ($k === $tab ? ' aria-current="page"' : '') . '>' . e($lbl) . '</a>';
     $h .= '</nav>';
-    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'menus' ? 'Menu disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.')))))  . '</p>';
+    if ($ok) $h .= '<p class="fm-notice">' . ($_GET['saved'] === 'geo' ? 'Lokasi kedatangan disimpan.' : ($_GET['saved'] === 'reg' ? 'Reg No disimpan.' : ($_GET['saved'] === 'menus' ? 'Menu disimpan.' : ($_GET['saved'] === 'techcap' ? 'Had point technician disimpan.' : ($_GET['saved'] === 'point' ? 'Point & komisen disimpan.' : ($_GET['saved'] === 'newbranch' ? 'Cawangan baharu ditambah (stok 0 bagi semua item). <a href="staff.php?new=1&amp;kaunter=1&amp;branch=' . $sel . '">Seterusnya: cipta akaun kaunter &rarr;</a>' : 'Alamat dan telefon disimpan.'))))))  . '</p>';
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     if ($tab === 'staf') return $h . fm_tech_cap_section() . fm_point_rules_section();
     if ($tab === 'menu') return $h . fm_menu_section();
@@ -248,6 +258,15 @@ function fm_settings_page(array $u): string {
         . '<label>No. telefon<input name="phone" maxlength="30" inputmode="tel" value="' . e($tel) . '" data-fm-prev-src="phone"></label>'
         . '<p class="muted small">Kosongkan alamat dan telefon jika tidak mahu dipaparkan (cth. Stor Utama).</p><button type="submit">Simpan</button></form>'
         . '<div class="fm-set-prev"><span>Pratonton resit</span><div class="fm-pr"><header class="fm-pr-brand fm-pr-logo"><img class="fm-pr-img" src="dashboard.php?logo=1" alt="" width="53" height="51"><div class="fm-pr-txt"><b>FIX MOBILE SALE &amp; SERVICE</b><span>Reg No : <i data-fm-prev="reg">' . e($reg) . '</i></span><span>Cawangan : ' . e((string) $cur['name']) . '</span><span class="fm-pr-addr" data-fm-prev="address"' . (trim($addr) === '' ? ' hidden' : '') . '>' . e(trim($addr)) . '</span><span class="fm-pr-tel" data-fm-prev="phone"' . (trim($tel) === '' ? ' hidden' : '') . '>' . e(trim($tel)) . '</span></div></header></div></div></div></section>';
+    if ($isOwner && $cur['id'] > 0) {
+        require_once __DIR__ . '/staff.php';
+        $g = FmClock::geo($db, (int) $cur['id']);
+        $h .= '<section class="panel fm-repair fm-settings"><h3>Lokasi kedatangan (' . e((string) $cur['name']) . ')</h3><p class="muted small">Staf hanya boleh Check In dalam radius lokasi ini. Tampal pautan Google Maps panjang (ada @lat,long) atau taip "lat, long". Pautan pendek maps.app.goo.gl tidak boleh dibaca; buka dahulu dalam pelayar dan salin alamat penuh.</p>'
+            . '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="geo"><input type="hidden" name="branch_id" value="' . (int) $cur['id'] . '">'
+            . '<label>Pautan Google Maps / koordinat<input name="map" maxlength="500" autocomplete="off" placeholder="' . ($g ? e(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) : 'https://www.google.com/maps/@6.0967,102.2722,17z') . '"></label>'
+            . '<label>Radius (meter)<input name="radius" inputmode="numeric" maxlength="4" value="' . (int) ($g['radius'] ?? FmClock::DEFAULT_RADIUS) . '"></label>'
+            . '<p class="muted small">' . ($g ? 'Sekarang: ' . e(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) . ', radius ' . (int) $g['radius'] . 'm. Kosongkan pautan untuk kekalkan; ' : 'Belum ditetapkan. ') . 'Radius dikemas kini bersama pautan.</p><button type="submit">Simpan lokasi</button></form></section>';
+    }
     $h .= '<section class="panel fm-repair fm-settings fm-newbranch"><h3>Tambah cawangan</h3><p class="muted small">Cawangan baharu terus muncul dalam pilihan cawangan, stok dan pindah stok. Baris stok (qty 0) dicipta untuk semua item aktif. Selepas itu cipta akaun kaunter di Staf &amp; HR.</p>'
         . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="newbranch">'
         . '<label>Nama cawangan<input name="name" required minlength="2" maxlength="100" autocomplete="off"' . (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['act'] ?? '') === 'newbranch' ? ' value="' . e((string) ($_POST['name'] ?? '')) . '"' : '') . '></label>'
@@ -322,7 +341,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
     ?>
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
-<p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id)))))))))); ?>
+<p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id))))))))))); ?>
 <?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
 <?php
 $children=null; $label=$item[0];

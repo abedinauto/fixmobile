@@ -1405,3 +1405,18 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-cdy-title{margin:2px 0 2px;font-size:15px}.fm-cdy-table th,.fm-cdy-table td{font-size:11.5px}
 @media(min-width:1100px){.fm-cdy-table{table-layout:fixed}.fm-cdy-table th:first-child,.fm-cdy-table td:first-child{width:120px}.fm-cdy-table th:last-child,.fm-cdy-table td:last-child{width:96px}}
 .fm-cdd-yr{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}.fm-cdd-yr h3{margin:0;font-size:14px}.fm-cdd-yr .btn{width:auto;margin:0;text-decoration:none}
+
+/* V2.185 Kedatangan saya (telefon): satu butang satu baris, Check In hijau, Check Out merah. */
+.fm-clock .fm-clock-cam{aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:#101114;border:1px solid var(--line);margin:10px 0}
+.fm-clock .fm-clock-cam video,.fm-clock .fm-clock-cam img{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.fm-clock .fm-clock-cam img{transform:none}
+.fm-clock .fm-clock-loc{padding:10px 12px;border-radius:10px;background:#1b1c20;border:1px solid var(--line);font-size:13px}
+.fm-clock .fm-clock-loc.is-ok{background:#0f2a1f;border-color:#2c6b4f;color:#8fe3b8}
+.fm-clock .fm-clock-loc.is-bad{background:#2d1515;border-color:#7a3030;color:#f0a0a0}
+.fm-clock .fm-clock-note{padding:10px 12px;border-radius:10px;background:#2b2412;border:1px solid #6b5a22;color:#f3dc95;font-size:13px}
+.fm-clock .fm-clock-btns{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.fm-clock .fm-clock-btn{width:100%;font-size:16px;font-weight:700;padding:14px;border-radius:12px}
+.fm-clock .fm-clock-btn[disabled]{opacity:.4;cursor:not-allowed}
+.fm-clock .fm-clock-in{background:#2f9e6e;border:0;color:#fff}
+.fm-clock .fm-clock-out{background:#d9534f;border:0;color:#fff}
+.fm-ev-photo{display:inline-block;padding:2px 8px}

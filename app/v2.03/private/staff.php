@@ -1827,3 +1827,201 @@ final class FmAttendance
         return $q->fetchAll();
     }
 }
+
+/** V2.185 Check In / Check Out + Rest In / Rest Out: selfie + GPS dalam radius cawangan. */
+final class FmClock
+{
+    public const KINDS = ['in' => 'Check In', 'out' => 'Check Out', 'restin' => 'Rest In', 'restout' => 'Rest Out'];
+    public const PHOTO_KINDS = ['in', 'out'];
+    public const DEFAULT_RADIUS = 40;
+    public const MAX_ACCURACY = 100;
+    public const REST_FREE_MIN = 60;
+    public const PHOTO_MAX = 1500000;
+
+    public static function dir(): string
+    {
+        return (defined('FM_RUNTIME_DIR') ? FM_RUNTIME_DIR : dirname(__DIR__) . '/private') . '/uploads/attendance';
+    }
+
+    public static function distance(float $lat1, float $lng1, float $lat2, float $lng2): float
+    {
+        $r = 6371000.0;
+        $a = deg2rad($lat2 - $lat1);
+        $b = deg2rad($lng2 - $lng1);
+        $h = sin($a / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($b / 2) ** 2;
+        return 2 * $r * asin(min(1.0, sqrt($h)));
+    }
+
+    /** Terima pautan Google Maps panjang atau "lat,long". @return array{lat:float,lng:float}|null */
+    public static function parseMap(string $s): ?array
+    {
+        $s = trim(urldecode($s));
+        $pats = ['/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/', '/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/', '/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+)[ ,+]+(-?\d{1,3}\.\d+)/', '/^(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)$/'];
+        foreach ($pats as $p) {
+            if (preg_match($p, $s, $m)) {
+                $lat = (float) $m[1]; $lng = (float) $m[2];
+                if ($lat >= -90 && $lat <= 90 && $lng >= -180 && $lng <= 180) return ['lat' => $lat, 'lng' => $lng];
+            }
+        }
+        return null;
+    }
+
+    /** @return array{lat:float,lng:float,radius:int}|null */
+    public static function geo(PDO $db, int $branchId): ?array
+    {
+        $q = $db->prepare('SELECT value FROM fm_v2_settings WHERE name = ?');
+        $q->execute(['geo:' . $branchId]);
+        $v = $q->fetchColumn();
+        if (!is_string($v) || !preg_match('/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+),(\d{1,4})$/D', $v, $m)) return null;
+        return ['lat' => (float) $m[1], 'lng' => (float) $m[2], 'radius' => (int) $m[3]];
+    }
+
+    /** @return array{ok:bool,error:string} */
+    public static function saveGeo(PDO $db, array $actor, int $branchId, string $map, string $radius): array
+    {
+        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $q = $db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ?');
+        $q->execute([$branchId]);
+        if (!$q->fetchColumn()) return ['ok' => false, 'error' => 'Cawangan tidak sah.'];
+        $radius = trim($radius);
+        if ($radius === '') $radius = (string) self::DEFAULT_RADIUS;
+        if (!preg_match('/^\d{2,4}$/D', $radius) || (int) $radius < 10 || (int) $radius > 1000) return ['ok' => false, 'error' => 'Radius mesti 10 hingga 1000 meter.'];
+        if (trim($map) === '') {
+            $g = self::geo($db, $branchId);
+            if ($g === null) return ['ok' => false, 'error' => 'Tampal pautan Google Maps atau koordinat.'];
+            $p = ['lat' => $g['lat'], 'lng' => $g['lng']];
+        } else $p = self::parseMap($map);
+        if ($p === null) return ['ok' => false, 'error' => 'Koordinat tidak dijumpai. Tampal pautan Google Maps panjang (yang ada @lat,long), atau taip "lat, long". Pautan pendek (maps.app.goo.gl) tidak boleh dibaca.'];
+        $val = sprintf('%.6f,%.6f,%d', $p['lat'], $p['lng'], (int) $radius);
+        $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['geo:' . $branchId, $val]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Rekod hari itu bagi seorang staf (lama ke baru). */
+    public static function day(PDO $db, int $userId, string $date): array
+    {
+        $q = $db->prepare('SELECT id, kind, at_time, distance_m, accuracy_m, photo FROM fm_v2_attendance_events WHERE user_id = ? AND at_time >= ? AND at_time < ? ORDER BY at_time, id');
+        $q->execute([$userId, $date . ' 00:00:00', date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00']);
+        return $q->fetchAll();
+    }
+
+    /** @return array{open:bool,rest:bool,allowed:list<string>} */
+    public static function state(array $events): array
+    {
+        $open = false; $rest = false;
+        foreach ($events as $e) {
+            if ($e['kind'] === 'in') { $open = true; $rest = false; }
+            elseif ($e['kind'] === 'out') { $open = false; $rest = false; }
+            elseif ($e['kind'] === 'restin') $rest = true;
+            elseif ($e['kind'] === 'restout') $rest = false;
+        }
+        $allowed = !$open ? ['in'] : ($rest ? ['restout'] : ['out', 'restin']);
+        return ['open' => $open, 'rest' => $rest, 'allowed' => $allowed];
+    }
+
+    /** Minit rehat bagi pasangan Rest In/Out. @return list<array{from:string,to:?string,min:int}> */
+    public static function rests(array $events): array
+    {
+        $o = []; $from = null;
+        foreach ($events as $e) {
+            if ($e['kind'] === 'restin') $from = (string) $e['at_time'];
+            elseif ($e['kind'] === 'restout' && $from !== null) { $o[] = ['from' => $from, 'to' => (string) $e['at_time'], 'min' => (int) round((strtotime((string) $e['at_time']) - strtotime($from)) / 60)]; $from = null; }
+        }
+        if ($from !== null) $o[] = ['from' => $from, 'to' => null, 'min' => 0];
+        return $o;
+    }
+
+    /** Simpan gambar (data URL JPEG/PNG/WEBP) di luar folder awam. @return array{name:?string,error:?string} */
+    public static function storePhoto(string $data, ?string $dir = null): array
+    {
+        if (!preg_match('~^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$~D', $data, $m)) return ['name' => null, 'error' => 'Gambar selfie diperlukan.'];
+        $bin = base64_decode($m[2], true);
+        if ($bin === false || $bin === '' || strlen($bin) > self::PHOTO_MAX) return ['name' => null, 'error' => 'Gambar terlalu besar atau rosak.'];
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bin);
+        $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
+        $info = @getimagesizefromstring($bin);
+        if ($ext === null || !is_array($info) || ($info['mime'] ?? '') !== $mime || $info[0] < 100 || $info[1] < 100 || $info[0] > 4000 || $info[1] > 4000) return ['name' => null, 'error' => 'Gambar tidak sah.'];
+        $dir ??= self::dir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Cannot create attendance dir');
+        if (is_link($dir)) throw new RuntimeException('Unsafe attendance dir');
+        $name = bin2hex(random_bytes(16)) . '.' . $ext;
+        if (file_put_contents($dir . '/' . $name, $bin) === false) throw new RuntimeException('Cannot store photo');
+        chmod($dir . '/' . $name, 0600);
+        return ['name' => $name, 'error' => null];
+    }
+
+    public static function photoPath(string $name): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/D', $name, $m)) return null;
+        $path = self::dir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) return null;
+        return ['path' => $path, 'mime' => ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'][$m[1]]];
+    }
+
+    /**
+     * Rekod satu peristiwa. $in: kind, lat, lng, acc, photo (data URL). Pelayan semak urutan, radius dan gambar.
+     * @return array{ok:bool,error:string}
+     */
+    public static function record(PDO $db, array $user, array $in, ?string $now = null): array
+    {
+        $uid = (int) ($user['id'] ?? 0);
+        if ($uid < 1 || (int) ($user['active'] ?? 0) !== 1 || !in_array($user['role'] ?? '', ['staff', 'admin'], true)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $branch = (int) ($user['branch_id'] ?? 0);
+        if ($branch < 1) return ['ok' => false, 'error' => 'Akaun anda belum ada cawangan.'];
+        $kind = is_string($in['kind'] ?? null) ? $in['kind'] : '';
+        if (!isset(self::KINDS[$kind])) return ['ok' => false, 'error' => 'Tindakan tidak sah.'];
+        $geo = self::geo($db, $branch);
+        if ($geo === null) return ['ok' => false, 'error' => 'Lokasi cawangan belum ditetapkan. Minta owner isi dalam Tetapan.'];
+        $num = static fn (mixed $v): ?float => is_string($v) && preg_match('/^-?\d{1,3}(\.\d{1,12})?$/D', $v) ? (float) $v : null;
+        $lat = $num($in['lat'] ?? null); $lng = $num($in['lng'] ?? null); $acc = $num($in['acc'] ?? null);
+        if ($lat === null || $lng === null || $acc === null || abs($lat) > 90 || abs($lng) > 180) return ['ok' => false, 'error' => 'Lokasi GPS belum diperoleh. Tekan Muat semula lokasi.'];
+        if ($acc > self::MAX_ACCURACY) return ['ok' => false, 'error' => 'Ketepatan GPS terlalu rendah (±' . (int) round($acc) . 'm). Cuba lagi di tempat terbuka.'];
+        $dist = self::distance($lat, $lng, $geo['lat'], $geo['lng']);
+        if ($dist > $geo['radius']) return ['ok' => false, 'error' => 'Anda di luar kawasan cawangan (' . (int) round($dist) . 'm, had ' . $geo['radius'] . 'm).'];
+        $now ??= date('Y-m-d H:i:s');
+        $date = substr($now, 0, 10);
+        $st = self::state(self::day($db, $uid, $date));
+        if (!in_array($kind, $st['allowed'], true)) {
+            return ['ok' => false, 'error' => match (true) { $kind === 'in' => 'Anda sudah Check In. Sila Check Out sebelum Check In semula.', $st['rest'] => 'Anda sedang berehat. Tekan Rest Out dahulu.', !$st['open'] => 'Sila Check In dahulu.', default => 'Tindakan ini tidak dibenarkan sekarang.'}];
+        }
+        $photo = null;
+        if (in_array($kind, self::PHOTO_KINDS, true)) {
+            $res = self::storePhoto(is_string($in['photo'] ?? null) ? $in['photo'] : '');
+            if ($res['name'] === null) return ['ok' => false, 'error' => (string) $res['error']];
+            $photo = $res['name'];
+        }
+        $own = !$db->inTransaction();
+        if ($own) $db->beginTransaction();
+        try {
+            $db->prepare('INSERT INTO fm_v2_attendance_events (user_id, branch_id, kind, at_time, lat, lng, accuracy_m, distance_m, photo) VALUES (?,?,?,?,?,?,?,?,?)')
+                ->execute([$uid, $branch, $kind, $now, round($lat, 6), round($lng, 6), (int) round($acc), (int) round($dist), $photo]);
+            if ($kind === 'in') {
+                $s = $db->prepare('SELECT id FROM fm_v2_attendance WHERE work_date = ? AND user_id = ?');
+                $s->execute([$date, $uid]);
+                $id = $s->fetchColumn();
+                if ($id !== false) $db->prepare("UPDATE fm_v2_attendance SET status = 'present', reason = NULL, recorded_by = ? WHERE id = ?")->execute([$uid, (int) $id]);
+                else $db->prepare("INSERT INTO fm_v2_attendance (work_date, user_id, status, reason, recorded_by) VALUES (?, ?, 'present', NULL, ?)")->execute([$date, $uid, $uid]);
+            }
+            if ($own) $db->commit();
+        } catch (Throwable $e) {
+            if ($own && $db->inTransaction()) $db->rollBack();
+            if ($photo !== null) @unlink(self::dir() . '/' . $photo);
+            error_log('Fix Mobile attendance clock failed');
+            return ['ok' => false, 'error' => 'Gagal menyimpan. Cuba lagi.'];
+        }
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Peristiwa semua staf pada satu tarikh (paparan owner). */
+    public static function dayAll(PDO $db, string $date, int $branch = 0): array
+    {
+        $p = [$date . ' 00:00:00', date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00'];
+        $w = '';
+        if ($branch > 0) { $w = ' AND e.branch_id = ?'; $p[] = $branch; }
+        $q = $db->prepare("SELECT e.id, e.kind, e.at_time, e.distance_m, e.accuracy_m, e.photo, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
+            FROM fm_v2_attendance_events e JOIN fm_v2_users u ON u.id = e.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = e.branch_id
+            WHERE e.at_time >= ? AND e.at_time < ?{$w} ORDER BY e.at_time, e.id");
+        $q->execute($p);
+        return $q->fetchAll();
+    }
+}

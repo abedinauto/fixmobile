@@ -4,8 +4,8 @@ require dirname(__DIR__).'/private/auth.php';
 function verify(bool $v,string $name):void {if(!$v)throw new RuntimeException($name);echo "PASS $name\n";}
 $o=fm_navigation('owner');$a=fm_navigation('admin');$s=fm_navigation('staff');
 verify(count($o)===15 && $o['advance'][1]==='Pengurusan' && array_search('advance',array_keys($o))===array_search('staff',array_keys($o))+1 && isset($o['advance'][2]) && !isset($a['advance'][2]) && isset($o['staff'],$o['finance'],$o['settings']),'owner navigation');
-verify(count($a)===12 && $a['advance'][1]==='Saya' && !isset($a['staff'],$a['finance'],$a['settings']) && $a['reports'][0]==='Laporan operasi','admin navigation');
-verify(array_keys($s)===['repair','pos','inventory','advance','claim','leave','complaint','sop','tnc'],'staff navigation restricted');
+verify(count($a)===13 && $a['advance'][1]==='Saya' && !isset($a['staff'],$a['finance'],$a['settings']) && $a['reports'][0]==='Laporan operasi','admin navigation');
+verify(array_keys($s)===['repair','pos','inventory','attendance','advance','claim','leave','complaint','sop','tnc'],'staff navigation restricted');
 $k=fm_navigation('staff',true);verify(array_keys($k)===['repair','pos','inventory','finance'] && $k['finance'][0]==='Kewangan','counter navigation: no Saya, adds Kewangan');
 verify(fm_menu_child_key('repair','repair.php?view=paid')==='r2' && fm_menu_child_key('finance','repair.php?view=paid')==='f1' && fm_menu_child_key('inventory','inventory.php?view=expense_new')==='i7' && fm_menu_child_key('repair','nope')===null && fm_menu_group(['role'=>'owner'])===null && fm_menu_group(['role'=>'admin'])==='admin','menu access keys');
 verify(fm_menu_child_key('finance','inventory.php?view=cash_deposit')==='f3','Cash Deposit menu key for counter');

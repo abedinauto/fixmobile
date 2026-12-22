@@ -943,3 +943,63 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   var ds = document.querySelectorAll('dialog[data-fm-showopen]');
   for (var i = 0; i < ds.length; i++) { if (typeof ds[i].showModal === 'function' && !ds[i].open) ds[i].showModal(); }
 })();
+
+// V2.185 Kedatangan saya: kamera selfie + GPS, kemudian hantar borang biasa (CSP tidak benarkan fetch).
+(function () {
+  var box = document.querySelector('[data-fm-clock]');
+  if (!box) return;
+  var form = box.querySelector('[data-fm-clock-form]');
+  var video = box.querySelector('[data-fm-clock-video]');
+  var canvas = box.querySelector('[data-fm-clock-canvas]');
+  var shot = box.querySelector('[data-fm-clock-shot]');
+  var camMsg = box.querySelector('[data-fm-clock-cam-msg]');
+  var locEl = box.querySelector('[data-fm-clock-loc]');
+  var radius = parseInt(box.getAttribute('data-radius'), 10) || 0;
+  var pos = null, photo = '', stream = null;
+  function loc(t, ok) { locEl.textContent = t; locEl.className = 'fm-clock-loc' + (ok === true ? ' is-ok' : ok === false ? ' is-bad' : ''); }
+  function gps() {
+    if (!navigator.geolocation) { loc('Lokasi: pelayar tidak menyokong GPS.', false); return; }
+    loc('Lokasi: mencari GPS...');
+    navigator.geolocation.getCurrentPosition(function (p) {
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+      loc('GPS: ' + pos.lat.toFixed(6) + ', ' + pos.lng.toFixed(6) + ' (±' + Math.round(pos.acc) + 'm). Jarak dari cawangan disemak semasa tekan butang (had ' + radius + 'm).', pos.acc <= 100);
+    }, function (e) {
+      pos = null;
+      loc('Lokasi gagal: ' + (e && e.code === 1 ? 'kebenaran lokasi ditolak. Benarkan lokasi untuk laman ini.' : 'tidak dapat GPS. Cuba lagi.'), false);
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+  function cam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camMsg.textContent = 'Kamera tidak disokong pelayar ini.'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }).then(function (s) {
+      stream = s; video.srcObject = s; video.hidden = false; shot.hidden = true; camMsg.textContent = 'Kamera sedia. Tekan Ambil gambar.';
+    }, function () { camMsg.textContent = 'Kamera ditolak. Benarkan kamera untuk laman ini, kemudian tekan Ambil gambar.'; });
+  }
+  function snap() {
+    if (!stream || !video.videoWidth) { cam(); return false; }
+    var w = 480, h = Math.round(w * video.videoHeight / video.videoWidth);
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+    photo = canvas.toDataURL('image/jpeg', 0.7);
+    shot.src = photo; shot.hidden = false; video.hidden = true; camMsg.textContent = 'Gambar diambil. Tekan Ambil gambar untuk ambil semula.';
+    return true;
+  }
+  box.querySelector('[data-fm-clock-snap]').addEventListener('click', function () {
+    if (!shot.hidden) { shot.hidden = true; video.hidden = false; photo = ''; if (!stream) cam(); return; }
+    snap();
+  });
+  box.querySelector('[data-fm-clock-gps]').addEventListener('click', gps);
+  var btns = box.querySelectorAll('[data-fm-clock-act]');
+  for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', function () {
+    var b = this;
+    if (!pos) { loc('Lokasi: belum diperoleh. Tekan Muat semula lokasi.', false); gps(); return; }
+    if (b.getAttribute('data-photo') === '1' && !photo && !snap()) { camMsg.textContent = 'Ambil gambar selfie dahulu.'; return; }
+    form.elements.kind.value = b.getAttribute('data-fm-clock-act');
+    form.elements.lat.value = String(pos.lat); form.elements.lng.value = String(pos.lng); form.elements.acc.value = String(Math.round(pos.acc));
+    form.elements.photo.value = b.getAttribute('data-photo') === '1' ? photo : '';
+    for (var j = 0; j < btns.length; j++) btns[j].disabled = true;
+    form.submit();
+  });
+  var t = box.querySelector('[data-fm-clock-time]');
+  setInterval(function () { var d = new Date(); t.textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }, 20000);
+  cam(); gps();
+})();
