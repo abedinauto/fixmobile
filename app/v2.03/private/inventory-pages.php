@@ -1239,7 +1239,35 @@ final class FmInventoryPages
             . '<div class="fm-cdd-actions">' . ($edit
                 ? '<a class="btn ghost" href="inventory.php?view=cash_daily&amp;date=' . fe($date) . '">Batal</a><button type="submit">Simpan</button>'
                 : '<a class="btn ghost fm-cdd-editbtn" href="inventory.php?view=cash_daily&amp;date=' . fe($date) . '&amp;edit=1">&#9998; Edit</a>') . '</div>' . ($edit ? '</form>' : '')
-            . '<p class="muted small">Tunai sahaja. Cash in hand = deposit + baki yang cawangan key in di Cash Deposit pada tarikh itu; beza = cash in hand tolak jualan bersih. Cawangan yang belum key in deposit menunjukkan 0.00. ' . ($edit ? 'Mod edit: ubah jumlah deposit setiap cawangan lalu tekan Simpan; kosong = tiada perubahan.' : 'Tekan Edit di bawah kanan jadual untuk ubah cash in hand.') . '</p></section>' . $dialogs . '</div>';
+            . '<p class="muted small">Tunai sahaja. Cash in hand = deposit + baki yang cawangan key in di Cash Deposit pada tarikh itu; beza = cash in hand tolak jualan bersih. Cawangan yang belum key in deposit menunjukkan 0.00. ' . ($edit ? 'Mod edit: ubah jumlah deposit setiap cawangan lalu tekan Simpan; kosong = tiada perubahan.' : 'Tekan Edit di bawah kanan jadual untuk ubah cash in hand.') . '</p></section>' . '<section class="panel fm-card fm-cdd-yr"><h3>Laporan Tahunan</h3><a class="btn ghost" href="inventory.php?view=cash_yearly&amp;year=' . (int) substr($date, 0, 4) . '">Lihat laporan</a></section>' . $dialogs . '</div>';
+    }
+
+    /** V2.183 Laporan tahunan owner: dua jadual (cash deposit, jualan) cawangan x bulan. @param array<string,mixed> $d */
+    public static function cashYearly(array $d): string
+    {
+        $y = (int) $d['year'];
+        $cur = (int) date('Y');
+        $mn = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+        $m = static fn (int $sen): string => number_format($sen / 100, 2);
+        $nav = '<div class="fm-cdd-date"><a class="fm-cdd-nav" href="inventory.php?view=cash_yearly&amp;year=' . ($y - 1) . '" aria-label="Tahun sebelum">&lsaquo;</a><span class="fm-cdd-year">' . $y . '</span>'
+            . ($y < $cur ? '<a class="fm-cdd-nav" href="inventory.php?view=cash_yearly&amp;year=' . ($y + 1) . '" aria-label="Tahun berikut">&rsaquo;</a>' : '<span class="fm-cdd-nav fm-off">&rsaquo;</span>') . '</div>';
+        $table = static function (string $title, string $note, string $key, string $tkey) use ($d, $mn, $m): string {
+            $h = '<h3 class="fm-cdy-title">' . fe($title) . '</h3><p class="muted small">' . fe($note) . '</p><div class="fm-table-wrap"><table class="fm-list fm-cdd-table fm-cdy-table"><thead><tr><th>Cawangan</th>';
+            foreach ($mn as $x) $h .= '<th>' . $x . ' (RM)</th>';
+            $h .= '<th>Jumlah</th></tr></thead><tbody>';
+            foreach ($d['rows'] as $r) {
+                $h .= '<tr><td>' . fe($r['name']) . '</td>';
+                foreach ($r[$key] as $v) $h .= '<td class="' . ($v === 0 ? 'muted' : '') . '">' . $m((int) $v) . '</td>';
+                $h .= '<td class="fm-cdd-tot">' . $m((int) array_sum($r[$key])) . '</td></tr>';
+            }
+            $h .= '<tr class="fm-cdd-strong"><td>Jumlah</td>';
+            foreach ($d[$tkey] as $v) $h .= '<td>' . $m((int) $v) . '</td>';
+            return $h . '<td class="fm-cdd-tot">' . $m((int) array_sum($d[$tkey])) . '</td></tr></tbody></table></div>';
+        };
+        return '<div class="fm-cdd"><div class="row"><h2>Laporan Tahunan ' . $y . '</h2>' . $nav . '</div>'
+            . '<p><a class="fm-back" href="inventory.php?view=cash_daily">&larr; Cash Harian</a></p>'
+            . '<section class="panel fm-card">' . $table('Cash Balancing ' . $y, 'Jumlah cash deposit setiap cawangan mengikut bulan (daripada Cash Deposit).', 'dep', 'tdep') . '</section>'
+            . '<section class="panel fm-card">' . $table('Jualan ' . $y, 'Jumlah jualan setiap cawangan mengikut bulan: bayaran repair dan Opay (semua kaedah) tolak refund.', 'sale', 'tsale') . '</section></div>';
     }
 
     public static function cashDepositOwner(string $csrf, array $branches, array $pg, int $branchSel, string $month, array $old, array $errors, string $notice, string $problem, bool $openAdd): string
