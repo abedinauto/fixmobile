@@ -1112,8 +1112,23 @@ final class FmInventoryPages
         $dep = $val('deposit', $row ? $rm((int) $row['deposit_sen']) : '');
         $bal = $val('balance', $row ? $rm((int) $row['balance_sen']) : '0.00');
         $note = $val('note', $row ? (string) $row['note'] : '');
-        $file = static function (string $label, string $name, string $col, ?array $row, string $kind) use ($err): string {
-            $cur = $row && (string) ($row[$col] ?? '') !== '' ? '<span class="muted small">Sudah ada: <a href="inventory.php?cash_file=' . (int) $row['id'] . '&amp;k=' . $kind . '" target="_blank" rel="noopener">&#128206; lihat</a>. Pilih fail baharu untuk ganti.</span>' : '';
+        $dialogs = '';
+        $rcLink = static function (array $r, string $kind, string $label) use (&$dialogs): string {
+            $col = $kind === 'cdm' ? 'cdm_receipt' : 'bank_receipt';
+            $name = (string) ($r[$col] ?? '');
+            if ($name === '') return '';
+            $url = 'inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=' . $kind;
+            if (str_ends_with($name, '.pdf')) return '<a href="' . $url . '" target="_blank" rel="noopener">&#128206; ' . $label . '</a>';
+            $id = 'cdr-' . (int) $r['id'] . '-' . $kind;
+            $title = $kind === 'cdm' ? 'Resit CDM' : 'Resit';
+            if (!str_contains($dialogs, 'id="' . $id . '"')) {
+                $dialogs .= '<dialog class="fm-modal fm-rc-modal" id="' . $id . '" aria-label="' . $title . '"><div class="fm-thead"><h3>' . $title . ' ' . fe(date('d/m/Y', strtotime((string) $r['sales_date']))) . '</h3></div>'
+                    . '<img class="fm-rc-img" data-src="' . $url . '" alt="' . $title . '"><div class="fm-btn-row"><a class="btn ghost" href="' . $url . '" target="_blank" rel="noopener">Buka penuh</a><button type="button" class="ghost" data-fm-close>Tutup</button></div></dialog>';
+            }
+            return '<a href="' . $url . '" data-fm-open="' . $id . '">&#128206; ' . $label . '</a>';
+        };
+        $file = static function (string $label, string $name, string $col, ?array $row, string $kind) use ($err, $rcLink): string {
+            $cur = $row && (string) ($row[$col] ?? '') !== '' ? '<span class="muted small">Sudah ada: ' . $rcLink($row, $kind, 'lihat') . '. Pilih fail baharu untuk ganti.</span>' : '';
             return '<label class="fm-cd-file">' . fe($label) . '<input type="file" name="' . $name . '" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" capture="environment">' . $err($name) . $cur . '</label>';
         };
         $match = '';
@@ -1135,13 +1150,13 @@ final class FmInventoryPages
         foreach ($recent as $r) {
             $sys = $r['_sys'] ?? null;
             $ok = $sys !== null && (int) $r['deposit_sen'] + (int) $r['balance_sen'] === (int) $sys;
-            $links = ($r['bank_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=bank" target="_blank" rel="noopener">&#128206; resit</a> ' : '') . ($r['cdm_receipt'] ? '<a href="inventory.php?cash_file=' . (int) $r['id'] . '&amp;k=cdm" target="_blank" rel="noopener">&#128206; CDM</a>' : '');
+            $links = $rcLink($r, 'bank', 'resit') . ' ' . $rcLink($r, 'cdm', 'CDM');
             $list .= '<tr><td><a href="inventory.php?view=cash_deposit&amp;date=' . fe((string) $r['sales_date']) . '"><strong>' . fe(date('d/m/Y', strtotime((string) $r['sales_date']))) . '</strong></a><span class="muted small">' . fe((string) $r['note']) . '</span></td>'
                 . '<td class="fm-num"><strong>RM ' . number_format((int) $r['deposit_sen'] / 100, 2) . '</strong><span class="muted small">Baki RM ' . number_format((int) $r['balance_sen'] / 100, 2) . '</span></td>'
                 . '<td>' . ($sys === null ? '' : '<span class="fm-pill ' . ($ok ? 'fm-ok' : 'fm-warn') . '">' . ($ok ? 'Padan' : 'Beza') . '</span>') . '<span class="muted small">' . $links . '</span></td></tr>';
         }
         $table = $list === '' ? '<p class="muted">Belum ada deposit.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th class="fm-num">Deposit</th><th>Status / resit</th></tr></thead><tbody>' . $list . '</tbody></table></div>';
         return '<h2 class="fm-cd-title">Cash Deposit <span class="muted small">' . fe($branch) . '</span></h2><div class="fm-cd-top"><nav class="fm-cd-strip" aria-label="Pilih tarikh jualan">' . $chips . '</nav>' . $pick . '</div>' . $warn . $form
-            . '<section class="panel fm-card"><div class="fm-section-head"><h3>Deposit terkini</h3></div>' . $table . '</section>';
+            . '<section class="panel fm-card"><div class="fm-section-head"><h3>Deposit terkini</h3></div>' . $table . '</section>' . $dialogs;
     }
 }

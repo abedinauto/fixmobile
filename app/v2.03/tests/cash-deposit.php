@@ -55,6 +55,9 @@ try {
     cdc('jualan tunai sistem = tunai tolak refund tunai (kad dikecualikan)', $svc->systemCash($ca, $yest) === 45000 && $svc->systemCash($cb, $yest) === 0);
     $html = FmInventoryPages::cashDeposit('tok', 'ZZ CD A', $strip, $yest, 45000, $row, [], [], [$row + ['_sys' => 45000]], true);
     cdc('halaman: jalur, borang 2 gambar, senarai terkini, escape', str_contains($html, 'name="bank"') && str_contains($html, 'name="cdm"') && str_contains($html, 'Deposit terkini') && str_contains($html, 'name="balance"') && str_contains($html, 'enctype="multipart/form-data"') && !preg_match('/\sstyle=/', $html));
+    $rw = array_replace($row, ['bank_receipt' => str_repeat('a', 32) . '.png', 'cdm_receipt' => str_repeat('b', 32) . '.pdf', '_sys' => 45000]);
+    $ph = FmInventoryPages::cashDeposit('tok', 'ZZ CD A', $strip, $yest, 45000, $rw, [], [], [$rw], false);
+    cdc('resit gambar = pop-up <dialog> di halaman sama; PDF = pautan tab baharu', str_contains($ph, 'data-fm-open="cdr-' . (int) $rw['id'] . '-bank"') && str_contains($ph, '<dialog class="fm-modal fm-rc-modal" id="cdr-' . (int) $rw['id'] . '-bank"') && str_contains($ph, 'data-src="inventory.php?cash_file=') && !str_contains($ph, 'data-fm-open="cdr-' . (int) $rw['id'] . '-cdm"') && str_contains($ph, 'target="_blank"') && !preg_match('/\sstyle=/', $ph));
     $x = FmInventoryPages::cashDeposit('tok', '<u>ZZ', $strip, $yest, 0, null, ['note' => '"><script>'], ['deposit' => 'salah'], [], false);
     cdc('halaman escape input dan tunjuk ralat', !str_contains($x, '<script>') && !str_contains($x, '<u>ZZ') && str_contains($x, 'salah'));
 } finally { $clean(); }
