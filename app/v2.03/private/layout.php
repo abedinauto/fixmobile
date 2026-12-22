@@ -346,6 +346,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
     $mg = fm_menu_group($user); $menuOff = $mg !== null ? fm_menu_off($mg) : [];
     if ($menuOff) $menu = array_filter($menu, static fn($item, $id) => !in_array(FM_MENU_IDS[$id] ?? '', $menuOff, true), ARRAY_FILTER_USE_BOTH);
     ?>
+<?php if (in_array($user['role'] ?? '', ['staff', 'admin'], true) && !fm_is_counter($user)): ?><div hidden data-fm-track data-csrf="<?=e(csrf())?>"></div><?php endif; ?>
 <div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
 <p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id))))))))))); ?>

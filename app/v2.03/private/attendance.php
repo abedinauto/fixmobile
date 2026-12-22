@@ -583,6 +583,67 @@ final class FmAttPro
         return ['present' => $present, 'absent' => $absent, 'workdays' => $workdays, 'lateCount' => $late, 'lateMin' => $lateMin, 'otMin' => $ot, 'otPaidMin' => $otPaid, 'otPendingMin' => $otPending, 'workedMin' => (int) round($worked), 'openCount' => $open];
     }
 
+    // ---------- jejak lokasi ----------
+    /**
+     * Staf hantar lokasi. Hanya direkod selagi sudah Check In dan belum Check Out hari ini.
+     * @return array{tracking:bool,inside?:?bool,interval_min?:int,skipped?:bool,reason?:string,error?:string}
+     */
+    public static function ping(PDO $db, array $user, mixed $lat, mixed $lng, mixed $acc, ?string $now = null): array
+    {
+        $uid = (int) ($user['id'] ?? 0);
+        if ($uid < 1 || (int) ($user['active'] ?? 0) !== 1 || !in_array($user['role'] ?? '', ['staff', 'admin'], true)) return ['tracking' => false, 'reason' => 'not_staff'];
+        $st = self::settings($db);
+        if ((int) $st['track_enabled'] !== 1) return ['tracking' => false, 'reason' => 'disabled'];
+        $now ??= date('Y-m-d H:i:s');
+        $today = substr($now, 0, 10);
+        $state = FmClock::state(FmClock::day($db, $uid, $today));
+        if (!$state['open']) return ['tracking' => false, 'reason' => 'not_clocked_in'];
+        if ($lat === null || $lat === '') return ['tracking' => true, 'interval_min' => (int) $st['track_interval_min'], 'probe' => true];
+        $num = static fn (mixed $v): ?float => is_string($v) && preg_match('/^-?\d{1,3}(\.\d{1,20})?$/D', $v) === 1 ? (float) $v : null;
+        $la = $num($lat); $lo = $num($lng); $ac = $num($acc);
+        if ($la === null || $lo === null || abs($la) > 90 || abs($lo) > 180) return ['tracking' => true, 'error' => 'Lokasi tidak sah.', 'interval_min' => (int) $st['track_interval_min']];
+        $pq = $db->prepare('SELECT at_time, inside FROM fm_v2_att_pings WHERE user_id = ? ORDER BY at_time DESC, id DESC LIMIT 1');
+        $pq->execute([$uid]);
+        $prev = $pq->fetch();
+        if (is_array($prev) && strtotime((string) $prev['at_time']) > strtotime($now) - 45) return ['tracking' => true, 'skipped' => true, 'interval_min' => (int) $st['track_interval_min']];
+        $branch = (int) ($user['branch_id'] ?? 0);
+        $geo = $branch > 0 ? FmClock::geo($db, $branch) : null;
+        $dist = null; $inside = null;
+        if ($geo !== null) {
+            $dist = FmClock::distance($la, $lo, $geo['lat'], $geo['lng']);
+            $inside = $dist <= $geo['radius'] + min($ac ?? 0.0, 50.0);
+        }
+        $db->prepare('INSERT INTO fm_v2_att_pings (user_id, branch_id, at_time, lat, lng, accuracy_m, distance_m, inside) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$uid, $branch > 0 ? $branch : null, $now, round($la, 6), round($lo, 6), $ac === null ? null : (int) min(65535, round($ac)), $dist === null ? null : (int) round($dist), $inside === null ? null : ($inside ? 1 : 0)]);
+        if (random_int(1, 100) === 1) $db->prepare('DELETE FROM fm_v2_att_pings WHERE at_time < ?')->execute([date('Y-m-d H:i:s', strtotime($now . ' -90 days'))]);
+        return ['tracking' => true, 'inside' => $inside, 'interval_min' => (int) $st['track_interval_min']];
+    }
+
+    /** Ping terakhir setiap staf yang sedang bekerja hari ini (Check In belum Check Out). */
+    public static function liveTrack(PDO $db, string $today, ?int $nowTs = null): array
+    {
+        $nowTs ??= time();
+        $st = self::settings($db);
+        $out = [];
+        foreach (self::staff($db) as $s) {
+            $uid = (int) $s['id'];
+            $state = FmClock::state(FmClock::day($db, $uid, $today));
+            $q = $db->prepare('SELECT at_time, lat, lng, accuracy_m, distance_m, inside FROM fm_v2_att_pings WHERE user_id = ? AND at_time >= ? ORDER BY at_time DESC, id DESC LIMIT 1');
+            $q->execute([$uid, $today . ' 00:00:00']);
+            $p = $q->fetch() ?: null;
+            $age = $p === null ? null : (int) floor(($nowTs - strtotime((string) $p['at_time'])) / 60);
+            $out[] = ['s' => $s, 'working' => $state['open'], 'p' => $p, 'age' => $age, 'stale' => $state['open'] && ($age === null || $age > (int) $st['track_stale_min']), 'outside' => $p !== null && $p['inside'] !== null && (int) $p['inside'] === 0 && $state['open']];
+        }
+        return $out;
+    }
+
+    public static function pingHistory(PDO $db, int $uid, string $day, int $limit = 120): array
+    {
+        $q = $db->prepare('SELECT at_time, lat, lng, accuracy_m, distance_m, inside FROM fm_v2_att_pings WHERE user_id = ? AND at_time >= ? AND at_time < ? ORDER BY at_time DESC, id DESC LIMIT ' . max(1, min(500, $limit)));
+        $q->execute([$uid, $day . ' 00:00:00', self::nextDay($day) . ' 00:00:00']);
+        return $q->fetchAll();
+    }
+
     /** Laporan bulanan semua staf (untuk grafik). @return array{rows:list<array>,trend:list<array>,t:array} */
     public static function monthReport(PDO $db, string $month, ?int $nowTs = null): array
     {
@@ -623,5 +684,167 @@ final class FmAttPro
         $q = $db->prepare('SELECT id, user_id, branch_id, kind, at_time, distance_m, accuracy_m, photo, manual, note FROM fm_v2_attendance_events WHERE at_time >= ? AND at_time < ?' . ($uid > 0 ? ' AND user_id = ?' : '') . ' ORDER BY at_time, id');
         $q->execute($uid > 0 ? [$from . ' 00:00:00', $toExcl . ' 00:00:00', $uid] : [$from . ' 00:00:00', $toExcl . ' 00:00:00']);
         return $q->fetchAll();
+    }
+}
+
+/** V2.192 Gaji kehadiran: kadar gaji setiap staf dan kiraan gaji bulanan (port computePay Abe Din Auto). */
+final class FmAttPay
+{
+    public const TYPES = ['daily' => 'Harian', 'hourly' => 'Sejam', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan'];
+    public const LATE = ['none' => 'Tiada potongan', 'per_minute' => 'Ikut minit lewat', 'per_late' => 'Ikut bilangan lewat', 'pay_rate' => 'Ikut kadar gaji (maks 8 jam sehari)'];
+    private const FULL = 480;
+
+    public static function defaults(): array
+    {
+        return ['pay_type' => 'daily', 'rate_sen' => 0, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4];
+    }
+
+    public static function profiles(PDO $db): array
+    {
+        $o = [];
+        foreach ($db->query('SELECT user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day FROM fm_v2_att_pay')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
+        return $o;
+    }
+
+    private static function sen(mixed $v): ?int
+    {
+        if (!is_string($v)) return null;
+        $v = trim(str_replace(',', '', $v));
+        if ($v === '') return 0;
+        return preg_match('/^\d{1,6}(\.\d{1,2})?$/D', $v) === 1 ? (int) round((float) $v * 100) : null;
+    }
+
+    public static function save(PDO $db, array $actor, int $uid, array $in): array
+    {
+        if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
+        $type = (string) ($in['pay_type'] ?? ''); $late = (string) ($in['late_mode'] ?? 'none');
+        if (!isset(self::TYPES[$type]) || !isset(self::LATE[$late])) return ['ok' => false, 'error' => 'Jenis gaji atau potongan tidak sah.'];
+        $rate = self::sen($in['rate'] ?? null); $ot = self::sen($in['ot_rate'] ?? null); $lr = self::sen($in['late_rate'] ?? null); $al = self::sen($in['allowance'] ?? null);
+        $md = is_string($in['monthly_workdays'] ?? null) && preg_match('/^\d{1,2}$/D', $in['monthly_workdays']) === 1 ? (int) $in['monthly_workdays'] : 0;
+        $pd = is_string($in['pay_day'] ?? null) && preg_match('/^[0-6]$/D', $in['pay_day']) === 1 ? (int) $in['pay_day'] : -1;
+        if (in_array(null, [$rate, $ot, $lr, $al], true)) return ['ok' => false, 'error' => 'Jumlah wang tidak sah (RM, maksimum 2 perpuluhan).'];
+        if ($md < 1 || $md > 31 || $pd < 0) return ['ok' => false, 'error' => 'Hari kerja sebulan 1 hingga 31 dan hari bayaran mesti sah.'];
+        $old = self::profiles($db)[$uid] ?? null;
+        $data = ['pay_type' => $type, 'rate_sen' => $rate, 'ot_rate_sen' => $ot, 'late_mode' => $late, 'late_rate_sen' => $lr, 'monthly_workdays' => $md, 'allowance_sen' => $al, 'pay_day' => $pd];
+        $q = $db->prepare('SELECT COUNT(*) FROM fm_v2_att_pay WHERE user_id = ?');
+        $q->execute([$uid]);
+        if ((int) $q->fetchColumn() > 0) $db->prepare('UPDATE fm_v2_att_pay SET pay_type=?, rate_sen=?, ot_rate_sen=?, late_mode=?, late_rate_sen=?, monthly_workdays=?, allowance_sen=?, pay_day=? WHERE user_id = ?')->execute([...array_values($data), $uid]);
+        else $db->prepare('INSERT INTO fm_v2_att_pay (user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day) VALUES (?,?,?,?,?,?,?,?,?)')->execute([$uid, ...array_values($data)]);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'pay', 'upsert', $uid, null, $old, $data);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Potongan advance/pinjaman bagi bulan $month (Y-m): ikut fm_v2_staff_requests berstatus dibayar. @return list<array{amt:float,n:int,of:int,kind:string}> */
+    public static function advances(PDO $db, int $uid, string $month): array
+    {
+        try {
+            $q = $db->prepare("SELECT kind, amount_sen, months, monthly_sen, paid_at FROM fm_v2_staff_requests WHERE user_id = ? AND status = 'paid' AND paid_at IS NOT NULL");
+            $q->execute([$uid]);
+            $rows = $q->fetchAll();
+        } catch (Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $start = substr((string) $r['paid_at'], 0, 7);
+            $n = $r['kind'] === 'loan' ? max(1, (int) $r['months']) : 1;
+            if ($r['kind'] === 'loan') $start = date('Y-m', strtotime($start . '-01 +1 month'));
+            $i = ((int) substr($month, 0, 4) - (int) substr($start, 0, 4)) * 12 + (int) substr($month, 5) - (int) substr($start, 5);
+            if ($i < 0 || $i >= $n) continue;
+            $total = (int) $r['amount_sen'];
+            $monthly = $r['kind'] === 'loan' && (int) $r['monthly_sen'] > 0 ? (int) $r['monthly_sen'] : intdiv($total, $n);
+            $amt = $i === $n - 1 ? $total - $monthly * ($n - 1) : $monthly;
+            if ($amt > 0) $out[] = ['amt' => $amt / 100, 'n' => $i + 1, 'of' => $n, 'kind' => (string) $r['kind']];
+        }
+        return $out;
+    }
+
+    private static function schedMin(array $sc): int { return max(0, $sc['end'] - $sc['start'] - $sc['brk']); }
+
+    /** Hari dalam bulan yang jatuh pada hari bayaran mingguan. */
+    private static function paydays(string $month, int $pd): array
+    {
+        [$a, $b] = FmAttPro::monthRange($month);
+        $o = [];
+        for ($k = $a; $k < $b; $k = FmAttPro::nextDay($k)) if ((int) date('w', strtotime($k)) === $pd) $o[] = $k;
+        return $o;
+    }
+
+    /**
+     * Kira gaji sebulan. $days = FmAttPro::computeDays(), $p = baris fm_v2_att_pay (atau null), $adv = senarai advances().
+     * Semua nilai wang dalam RM (float); bulatkan ke sen pada paparan.
+     */
+    public static function compute(array $days, ?array $p, array $settings, array $adv, string $month): array
+    {
+        $pay = $p === null ? null : ['type' => $p['pay_type'], 'rate' => (int) $p['rate_sen'] / 100, 'ot' => (int) $p['ot_rate_sen'] / 100, 'late_mode' => $p['late_mode'], 'late_rate' => (int) $p['late_rate_sen'] / 100, 'md' => max(1, (int) $p['monthly_workdays']), 'allow' => (int) $p['allowance_sen'] / 100, 'pay_day' => (int) $p['pay_day']];
+        $pay ??= ['type' => 'daily', 'rate' => 0.0, 'ot' => 0.0, 'late_mode' => 'none', 'late_rate' => 0.0, 'md' => 26, 'allow' => 0.0, 'pay_day' => 4];
+        $paidLeave = 0; $unpaidLeave = 0; $absent = 0; $leaveMin = 0;
+        foreach ($days as $d) {
+            $L = $d['leave'];
+            if ($L !== null && $d['type'] !== 'work') continue;
+            if (!$d['workday'] || $d['future']) continue;
+            if ($L !== null && !$d['present']) { if ($L === 'tanpa') $unpaidLeave++; else { $paidLeave++; $leaveMin += self::schedMin($d['sched']); } }
+            elseif ($L === null && !$d['present']) $absent++;
+        }
+        $phDays = array_filter($days, static fn (array $d): bool => $d['type'] === 'ph' && $d['sched']['normallyWork'] && !$d['future']);
+        $workedMin = array_sum(array_column($days, 'worked')); $regMin = array_sum(array_column($days, 'regular'));
+        $otRaw = array_sum(array_column($days, 'ot')); $otMin = array_sum(array_column($days, 'otPaid'));
+        $otBy = ['normal' => 0, 'rest' => 0, 'ph' => 0];
+        foreach ($days as $d) $otBy[$d['otKind']] = ($otBy[$d['otKind']] ?? 0) + $d['otPaid'];
+        $otPending = array_sum(array_map(static fn (array $d): int => $d['otStatus'] === 'pending' ? $d['ot'] : 0, $days));
+        $lateMin = array_sum(array_column($days, 'late')); $lateCount = count(array_filter($days, static fn (array $d): bool => $d['late'] > 0));
+        $presentDays = count(array_filter($days, static fn (array $d): bool => $d['present']));
+        $openDays = count(array_filter($days, static fn (array $d): bool => $d['open'] && $d['key'] < date('Y-m-d')));
+        $rate = $pay['rate']; $base = 0.0; $note = ''; $absentDeduct = 0.0; $unpaidDeduct = 0.0; $leavePay = 0.0; $holidayPay = 0.0;
+        $wd = max(1, count(FmAttPro::parseDays((string) $settings['work_days'])));
+        if ($pay['type'] === 'daily') {
+            $n = count(array_filter($days, static fn (array $d): bool => $d['present'] && ($d['type'] === 'work' || ($d['type'] === 'rest' && (int) $settings['ot_offday_all'] !== 1))));
+            $base = $n * $rate; $note = $n . ' hari × RM' . number_format($rate, 2);
+            $leavePay = $paidLeave * $rate; $holidayPay = count($phDays) * $rate;
+        } elseif ($pay['type'] === 'hourly') {
+            $cap = $pay['late_mode'] === 'pay_rate' ? array_sum(array_map(static fn (array $d): float => min($d['regular'], self::FULL), $days)) : $regMin;
+            $base = $cap / 60 * $rate; $note = number_format($cap / 60, 2) . ' jam × RM' . number_format($rate, 2);
+            $leavePay = $leaveMin / 60 * $rate; $holidayPay = array_sum(array_map(fn (array $d): int => self::schedMin($d['sched']), $phDays)) / 60 * $rate;
+        } elseif ($pay['type'] === 'weekly') {
+            $ks = self::paydays($month, $pay['pay_day']);
+            $base = count($ks) * $rate; $note = count($ks) . ' × ' . FmAttPro::DAYS[$pay['pay_day']] . ' × RM' . number_format($rate, 2);
+            $absentDeduct = $absent * $rate / $wd; $unpaidDeduct = $unpaidLeave * $rate / $wd;
+        } else {
+            $base = $rate; $note = 'Gaji bulanan'; $absentDeduct = $absent * $rate / $pay['md']; $unpaidDeduct = $unpaidLeave * $rate / $pay['md'];
+        }
+        $rM = (float) $settings['ot_restday_mult']; $pM = (float) $settings['ot_ph_mult'];
+        $otPay = $otBy['normal'] / 60 * $pay['ot'] + $otBy['rest'] / 60 * $pay['ot'] * $rM + $otBy['ph'] / 60 * $pay['ot'] * $pM;
+        $dayRate = $pay['type'] === 'daily' ? $rate : ($pay['type'] === 'monthly' ? $rate / $pay['md'] : ($pay['type'] === 'weekly' ? $rate / $wd : $rate / 60 * self::FULL));
+        $shortMin = 0; $shortDays = 0; $latePayRate = 0.0;
+        if ($pay['late_mode'] === 'pay_rate') foreach ($days as $d) {
+            if (!$d['present'] || $d['type'] !== 'work' || $d['future'] || $d['open'] || $d['leave'] !== null) continue;
+            $sm = max(0, self::FULL - (int) min($d['worked'], self::FULL));
+            if ($d['lateExcused']) $sm = max(0, $sm - $d['lateRaw']);
+            $sm = (int) round($sm); if ($sm === 0) continue;
+            $shortMin += $sm; $shortDays++; $latePayRate += $sm * $dayRate / self::FULL;
+        }
+        $lateDeduct = match ($pay['late_mode']) { 'pay_rate' => $latePayRate, 'per_minute' => $lateMin * $pay['late_rate'], 'per_late' => $lateCount * $pay['late_rate'], default => 0.0 };
+        $advDeduct = array_sum(array_column($adv, 'amt'));
+        $net = $base + $leavePay + $holidayPay + $otPay + $pay['allow'] - $lateDeduct - $absentDeduct - $unpaidDeduct - $advDeduct;
+        return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
+            'advDeduct' => $advDeduct, 'adv' => $adv, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
+            'lateMin' => (int) $lateMin, 'lateCount' => $lateCount, 'shortMin' => $shortMin, 'shortDays' => $shortDays, 'openDays' => $openDays];
+    }
+
+    /** Gaji sebulan semua staf. @return list<array{s:array,c:array,days:array}> */
+    public static function month(PDO $db, string $month, ?int $nowTs = null): array
+    {
+        [$a, $b] = FmAttPro::monthRange($month);
+        $ctx = FmAttPro::context($db, $a, $b);
+        $ev = FmAttPro::events($db, $a, $b);
+        $pp = self::profiles($db);
+        $out = [];
+        foreach (FmAttPro::staff($db) as $s) {
+            $uid = (int) $s['id'];
+            $days = FmAttPro::computeDays($ctx, $ev, $uid, $a, $b, $nowTs);
+            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month)];
+        }
+        return $out;
     }
 }

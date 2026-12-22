@@ -1438,3 +1438,6 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-kp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.fm-kp-c{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:4px}.fm-kp-c strong{font-size:24px}.fm-kp-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .fm-kp-svg,.fm-gk-trend{width:100%;height:auto;display:block}.fm-kp-tg{stroke:#9aa0aa;stroke-width:.6;stroke-dasharray:3 2}.fm-kp-ok{fill:#3aa96a}.fm-kp-no{fill:#e5534b}.fm-kp-na{fill:transparent}.fm-kp-t{font-size:5px;fill:#d7d9de}.fm-kp-m{font-size:5px;fill:#8b909a}
 .fm-gk-row{display:grid;grid-template-columns:minmax(90px,160px) 1fr 70px;gap:8px;align-items:center;margin:6px 0}.fm-gk-bar{width:100%;height:14px;border-radius:5px}.fm-gk-bg{fill:#2b2e35}.fm-gk-ok{fill:#3aa96a}.fm-gk-cuti{fill:#5b93e6}.fm-gk-no{fill:#e5534b}.fm-gk-v{text-align:right;font-weight:700}
+/* V2.192 Gaji kehadiran */
+.fm-gaji .num{text-align:right;white-space:nowrap}.fm-gaji tfoot th{text-align:left;border-top:2px solid var(--line)}
+@media print{body:has(.fm-gaji) .fm-sidebar,body:has(.fm-gaji) .fm-noprint,body:has(.fm-gaji) .fm-topbar{display:none!important}body:has(.fm-gaji){background:#fff;color:#000}body:has(.fm-gaji) .fm-shell{display:block}}
