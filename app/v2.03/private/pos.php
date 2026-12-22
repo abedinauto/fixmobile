@@ -462,6 +462,58 @@ final class FmPos
         return true;
     }
 
+    /**
+     * Owner padam jualan Opay yang belum ada refund: stok setiap item dipulangkan ke bahagian stok asal (cawangan jualan),
+     * bayaran dan item dibuang. Jejak kekal pada log pergerakan stok (sebab + no resit).
+     * @return array{ok:bool,error?:string,sale_no?:string,date?:string}
+     */
+    public function ownerDelete(array $user, int $id, string $reason): array
+    {
+        if (($user['role'] ?? '') !== 'owner') {
+            return ['ok' => false, 'error' => 'Hanya owner boleh padam jualan.'];
+        }
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 80) {
+            return ['ok' => false, 'error' => 'Sebab padam wajib (maksimum 80 aksara).'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare('SELECT * FROM fm_v2_sales WHERE id = ? FOR UPDATE');
+            $st->execute([$id]);
+            $s = $st->fetch();
+            if (!$s) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
+            }
+            $items = $this->items($id);
+            $pr = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_sale_payments WHERE sale_id = ? AND type = 'refund'");
+            $pr->execute([$id]);
+            $refunded = (int) $pr->fetchColumn() > 0;
+            foreach ($items as $it) {
+                if ((int) ($it['refunded_qty'] ?? 0) > 0) {
+                    $refunded = true;
+                }
+            }
+            if ((string) $s['status'] !== 'paid' || $refunded) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Jualan yang sudah ada refund tidak boleh dipadam.'];
+            }
+            $mv = $this->db->prepare('INSERT INTO fm_v2_part_movements (part_id, qty_change, reason, note, created_by) VALUES (?, ?, ?, ?, ?)');
+            foreach ($items as $it) {
+                $this->db->prepare('UPDATE fm_v2_parts SET qty = qty + ? WHERE id = ?')->execute([(int) $it['qty'], (int) $it['part_id']]);
+                $mv->execute([(int) $it['part_id'], (int) $it['qty'], 'sale_refund', mb_substr('Padam ' . $s['sale_no'] . ': ' . $reason, 0, 120), (int) $user['id']]);
+            }
+            $this->db->prepare('DELETE FROM fm_v2_sale_payments WHERE sale_id = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM fm_v2_sale_items WHERE sale_id = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM fm_v2_sales WHERE id = ?')->execute([$id]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'sale_no' => (string) $s['sale_no'], 'date' => substr((string) $s['created_at'], 0, 10)];
+    }
+
     /** V2.129 Owner edit butiran jualan (tanpa ubah item/harga/stok): pelanggan, telefon, IMEI, kaedah bayar (jika satu bayaran), nota. Jejak ditambah pada nota. */
     public function ownerEdit(array $user, int $id, array $in): array
     {
@@ -998,9 +1050,11 @@ final class FmPosPages
                 . '<td>' . fe(($r['method'] ?? '') !== '' ? FmPos::methodLabel((string) $r['method']) : '-') . '</td><td class="nowrap"><b>' . self::m((int) $r['total_sen']) . '</b></td><td>' . fe($r['cashier']) . '</td><td>' . fe($r['branch_name']) . '</td>'
                 . '<td class="fm-sale-acts"><a class="fm-shortcut fm-sc-print" href="pos.php?id=' . (int) $r['id'] . '&amp;print=1" title="Lihat resit" aria-label="Lihat resit">' . FmRepairPages::actionIcon('receipt') . '</a>'
                 . (($user['role'] ?? '') === 'owner' ? ' <button type="button" class="fm-shortcut fm-sc-edit" data-fm-dlg="fm-se-' . (int) $r['id'] . '" title="Edit jualan" aria-label="Edit jualan">' . FmRepairPages::actionIcon('edit') . '</button>' : '')
+                . (($user['role'] ?? '') === 'owner' && $r['status'] === 'paid' && !self::hasRefund($r) ? ' <button type="button" class="fm-shortcut fm-sc-del" data-fm-dlg="fm-sd-' . (int) $r['id'] . '" title="Padam jualan" aria-label="Padam jualan">' . FmRepairPages::actionIcon('delete') . '</button>' : '')
                 . ($canRet && $r['status'] === 'paid' ? ' <a class="fm-shortcut fm-sc-return" href="pos.php?id=' . (int) $r['id'] . '&amp;return=1#fm-return" data-fm-dlg="fm-rq-' . (int) $r['id'] . '" title="Return / refund" aria-label="Return / refund">' . FmRepairPages::actionIcon('return') . '</a>' : '') . '</td><td class="fm-c-bank">' . self::bankReceiptCell($r, $date, $branch, $q, $page, $csrf) . '</td></tr>';
             $dialogs .= self::saleDialog($user, $r, $csrf, $canRet);
             if (($user['role'] ?? '') === 'owner') $dialogs .= self::editDialog($r, $csrf);
+            if (($user['role'] ?? '') === 'owner' && $r['status'] === 'paid' && !self::hasRefund($r)) $dialogs .= self::deleteDialog($r, $csrf);
             if ((string) ($r['bank_receipt'] ?? '') !== '' && (int) ($r['noncash_n'] ?? 0) > 0) {
                 $dialogs .= FmRepairPages::bankDialog('fm-bk-s' . (int) $r['id'], 'Bukti bayaran ' . (string) $r['sale_no'], 'pos.php?receipt=' . (int) $r['id']);
             }
@@ -1066,6 +1120,27 @@ final class FmPosPages
         return $h . '</tbody></table></div>'
             . '<div class="fm-se-foot"><label>Alasan ubahan<input name="reason" maxlength="80" required placeholder="Contoh: salah harga"></label><b class="fm-se-total">' . self::m((int) $r['total_sen']) . '</b><button type="submit">Simpan</button></div>'
             . '<p class="muted small">' . ($priceOk ? 'Harga, qty atau item baru melaraskan jumlah dan bayaran (satu bayaran sahaja) dan stok cawangan jualan.' : 'Harga, qty dan item dikunci: jualan ada refund.') . ' Tarikh baru memindahkan jualan ke hari itu. Ubahan dicatat pada nota.</p></form></dialog>';
+    }
+
+    /** @param array<string,mixed> $r */
+    private static function hasRefund(array $r): bool
+    {
+        if ((int) ($r['refunded_sen'] ?? 0) > 0) return true;
+        foreach ($r['items'] ?? [] as $it) { if ((int) ($it['refunded_qty'] ?? 0) > 0) return true; }
+        return false;
+    }
+
+    /** Pop-up sahkan padam jualan (owner): stok dipulangkan ke stok asal. @param array<string,mixed> $r */
+    private static function deleteDialog(array $r, string $csrf): string
+    {
+        $id = (int) $r['id'];
+        $list = '';
+        foreach ($r['items'] ?? [] as $it) $list .= '<li>' . fe($it['name']) . ' &times; ' . (int) $it['qty'] . '</li>';
+        return '<dialog class="fm-modal fm-rq-modal fm-sale-modal" id="fm-sd-' . $id . '" aria-labelledby="fm-sd-h' . $id . '"><div class="fm-section-head"><h3 id="fm-sd-h' . $id . '">Padam ' . fe($r['sale_no']) . '</h3><button type="button" class="ghost" data-fm-dlg-close>Tutup</button></div>'
+            . '<form method="post" action="pos.php"><input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="do" value="owner_delete"><input type="hidden" name="id" value="' . $id . '">'
+            . '<p>Jualan ' . self::m((int) $r['total_sen']) . ' akan dipadam. Stok dipulangkan ke stok asal cawangan:</p><ul>' . $list . '</ul>'
+            . '<label>Sebab padam<input name="reason" maxlength="80" required placeholder="Contoh: salah masuk jualan"></label>'
+            . '<p><button type="submit" class="fm-btn-del">Padam jualan</button></p></form></dialog>';
     }
 
     private static function saleDialog(array $user, array $r, string $csrf, bool $canRet): string

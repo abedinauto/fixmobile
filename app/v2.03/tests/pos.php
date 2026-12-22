@@ -79,6 +79,11 @@ check('laporan cari IMEI', count($pos->day($a, date('Y-m-d'), 0, '86123456')['ro
 $r2 = $pos->checkout($adm, $B1, [$case => 1], ['discount' => '5', 'method' => 'tng', 'tendered' => '20', 'reference' => 'TNG123'] + $base);
 check('admin potongan + e-wallet', $r2['ok'] && (int) $pos->find($adm, $r2['id'])['total_sen'] === 2000);
 check('potongan lebih dari jumlah ditolak', !$pos->checkout($adm, $B1, [$case => 1], ['discount' => '30'] + $base)['ok']);
+$qBefore = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn();
+$rd = $pos->checkout($adm, $B1, [$case => 1], ['method' => 'cash', 'tendered' => '50'] + $base);
+check('padam jualan: bukan owner ditolak', $rd['ok'] && !$pos->ownerDelete($adm, $rd['id'], 'x')['ok'] && $pos->find($adm, $rd['id']) !== null);
+check('padam jualan: sebab wajib', !$pos->ownerDelete($owner, $rd['id'], ' ')['ok']);
+check('padam jualan owner: stok kembali ke stok asal & jualan hilang', $pos->ownerDelete($owner, $rd['id'], 'Salah masuk')['ok'] && $pos->find($owner, $rd['id']) === null && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === $qBefore);
 check('staff cawangan lain tidak boleh refund jualan ini', !$pos->refund($b, $r2['id'], 'x', 'cash')['ok'] && $pos->find($adm, $r2['id'])['status'] === 'paid');
 check('refund perlu sebab', !$pos->refund($adm, $r2['id'], ' ', 'cash')['ok']);
 check('refund berjaya, unit masuk Stok Rosak (stok jualan tidak bertambah)', $pos->refund($adm, $r2['id'], 'Rosak', 'tng')['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 2 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === 1);

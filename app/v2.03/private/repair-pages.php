@@ -105,6 +105,7 @@ final class FmRepairPages
             'sticker' => '<path d="M4 4h16v10l-6 6H4zM14 20v-6h6M8 8h8"/>',
             'payment' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
             'edit' => '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+            'delete' => '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
         ];
         return '<svg class="fm-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $paths[$key] . '</svg>';
     }
