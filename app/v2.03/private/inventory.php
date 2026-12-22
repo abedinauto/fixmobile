@@ -1212,6 +1212,45 @@ final class FmCashDeposits
         }
         return ['date' => $date, 'saved' => $saved, 'errors' => $errors];
     }
+    /**
+     * V2.183 Laporan tahunan (owner): jumlah deposit (Cash Deposit) dan jumlah jualan (bayaran repair + Opay tolak refund, semua kaedah)
+     * setiap cawangan mengikut bulan. @return array{year:int,rows:list<array<string,mixed>>,tdep:list<int>,tsale:list<int>}
+     */
+    public function yearly(array $u, int $year): array
+    {
+        if (!self::isOwner($u)) throw new FmForbidden('cash.deposit');
+        $cur = (int) date('Y');
+        if ($year < 2020 || $year > $cur) $year = $cur;
+        $from = sprintf('%04d-01-01', $year);
+        $to = sprintf('%04d-01-01', $year + 1);
+        $g = function (string $sql) use ($from, $to): array {
+            $q = $this->db->prepare($sql);
+            $q->execute([$from, $to]);
+            $o = [];
+            foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $o[(int) $x[0]][(int) $x[1]] = ($o[(int) $x[0]][(int) $x[1]] ?? 0) + (int) $x[2];
+            return $o;
+        };
+        $dep = $g('SELECT branch_id, MONTH(sales_date), SUM(deposit_sen) FROM fm_v2_cash_deposits WHERE sales_date >= ? AND sales_date < ? GROUP BY branch_id, MONTH(sales_date)');
+        $amt = "SUM(CASE WHEN p.type = 'refund' THEN -p.amount_sen ELSE p.amount_sen END)";
+        $rs = $g("SELECT r.branch_id, MONTH(p.created_at), $amt FROM fm_v2_repair_payments p JOIN fm_v2_repairs r ON r.id = p.repair_id WHERE p.created_at >= ? AND p.created_at < ? GROUP BY r.branch_id, MONTH(p.created_at)");
+        $ss = $g("SELECT s.branch_id, MONTH(p.created_at), $amt FROM fm_v2_sale_payments p JOIN fm_v2_sales s ON s.id = p.sale_id WHERE p.created_at >= ? AND p.created_at < ? GROUP BY s.branch_id, MONTH(p.created_at)");
+        $rows = [];
+        $tdep = array_fill(1, 12, 0);
+        $tsale = array_fill(1, 12, 0);
+        foreach ($this->branches() as $b) {
+            if (strcasecmp((string) $b['name'], 'Management') === 0) continue;
+            $id = (int) $b['id'];
+            $r = ['name' => (string) $b['name'], 'dep' => [], 'sale' => []];
+            for ($m = 1; $m <= 12; $m++) {
+                $r['dep'][$m] = $dep[$id][$m] ?? 0;
+                $r['sale'][$m] = ($rs[$id][$m] ?? 0) + ($ss[$id][$m] ?? 0);
+                $tdep[$m] += $r['dep'][$m];
+                $tsale[$m] += $r['sale'][$m];
+            }
+            $rows[] = $r;
+        }
+        return ['year' => $year, 'rows' => $rows, 'tdep' => $tdep, 'tsale' => $tsale];
+    }
     /** Jalur tarikh: 7 hari terakhir (lama ke baru) dengan penanda sudah/belum deposit. @return array<int,array{date:string,done:bool}> */
     public function strip(array $u, string $end): array
     {

@@ -96,6 +96,14 @@ try {
     $db->exec("UPDATE fm_v2_cash_deposits SET bank_receipt='zz-test.png', cdm_receipt='zz-test.pdf' WHERE branch_id=$B AND sales_date='$three'");
     $dh2 = FmInventoryPages::cashDaily($svc->daily($own, $three), 'tok');
     cdc('Cash Harian: nilai cash in hand jadi pautan pop-up gambar (resit + CDM PDF); label tanpa (deposit)', str_contains($dh2, 'id="cdi-' . $B . '"') && str_contains($dh2, 'data-fm-open="cdi-' . $B . '"') && str_contains($dh2, 'k=cdm') && str_contains($dh2, 'k=bank') && !str_contains($dh2, 'Cash in hand (deposit)') && !str_contains($dh, 'id="cdi-' . $B . '"'));
+    $yr = $svc->yearly($own, (int) date('Y', strtotime($three)));
+    $yB = array_column($yr['rows'], null, 'name')['ZZ CD B'] ?? [];
+    $m3 = (int) date('n', strtotime($three));
+    $yh = FmInventoryPages::cashYearly($yr);
+    $thr3 = false;
+    try { $svc->yearly($ca, 2026); } catch (FmForbidden $e) { $thr3 = true; }
+    cdc('Laporan tahunan: jumlah deposit bulan B betul, Management tiada, jumlah ikut bulan, kaunter ditolak', (int) ($yB['dep'][$m3] ?? 0) >= 40000 && (int) $yr['tdep'][$m3] >= (int) $yB['dep'][$m3] && !array_key_exists('Management', array_column($yr['rows'], 'dep', 'name')) && $thr3);
+    cdc('Laporan tahunan: halaman ada dua jadual, navigasi tahun, tiada style inline; Cash Harian ada pautan laporan', str_contains($yh, 'Cash Balancing') && str_contains($yh, 'Jualan ') && str_contains($yh, 'view=cash_yearly&amp;year=') && !preg_match('/\sstyle=/', $yh) && str_contains($dh, 'view=cash_yearly'));
     $pgo = $svc->ownerPage($own, 0, '', 1);
     $pgb = $svc->ownerPage($own, $B, date('Y-m', strtotime($three)), 1);
     $stB = array_column($pgb['stats'], 'sen', 'name');
