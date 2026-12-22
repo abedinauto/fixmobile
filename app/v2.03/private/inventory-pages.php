@@ -1122,7 +1122,7 @@ final class FmInventoryPages
             $match = $entered < 0 ? '' : ($entered === $sysSen ? '<p class="fm-cd-match">&#10003; Deposit + baki padan dengan jualan tunai sistem.</p>' : '<p class="fm-cd-diff">Beza RM ' . $rm(abs($entered - $sysSen)) . ' dengan jualan tunai sistem.</p>');
         }
         $pick = '<form method="get" action="inventory.php" class="fm-cd-pick"><input type="hidden" name="view" value="cash_deposit"><label>Tarikh jualan<input type="date" name="date" value="' . fe($date) . '" min="' . fe(date('Y-m-d', strtotime('-' . FmCashDeposits::MAX_BACK_DAYS . ' days'))) . '" max="' . fe($today) . '" required></label><button type="submit" class="ghost">Pilih</button></form>';
-        $form = '<section class="panel fm-card fm-cd-form"><h3 class="fm-cd-h">' . ($row ? 'Kemas kini deposit' : 'Deposit baharu') . ' <span class="muted small">JPG, PNG, WEBP, PDF · maks 5 MB · satu rekod sehari (simpan semula tarikh sama = kemas kini)</span></h3>'
+        $form = '<section class="panel fm-card fm-cd-form"><h3 class="fm-cd-h">' . ($row ? 'Kemas kini deposit' : 'Deposit baharu') . '</h3>'
             . ($saved ? '<p class="fm-notice" role="status">Deposit disimpan.</p>' : '') . ($errors ? '<p class="error" role="alert">Semak medan bertanda merah.</p>' : '')
             . '<form method="post" action="inventory.php" enctype="multipart/form-data">' . self::hidden($csrf) . '<input type="hidden" name="do" value="cash_deposit_save"><input type="hidden" name="sales_date" value="' . fe($date) . '">' . $err('sales_date')
             . '<div class="fm-cd-grid">' . '<div class="fm-cd-sys"><span class="muted small">Jualan tunai sistem ' . fe(date('d/m/Y', strtotime($date))) . '</span><strong class="fm-cd-big">RM ' . number_format($sysSen / 100, 2) . '</strong></div>' . '<label>Jumlah deposit (RM)<input name="deposit" inputmode="decimal" required value="' . $dep . '" placeholder="cth. 2430.00">' . $err('deposit') . '</label>'
@@ -1130,7 +1130,7 @@ final class FmInventoryPages
             . '<label>Nota<input name="note" maxlength="' . FmCashDeposits::NOTE_MAX . '" value="' . $note . '" placeholder="cth. nama staf / catatan"></label>'
             . $file('Resit', 'bank', 'bank_receipt', $row, 'bank') . $file('Resit CDM', 'cdm', 'cdm_receipt', $row, 'cdm')
             . '<button type="submit" class="fm-big-btn fm-cd-go">' . ($row ? 'Simpan perubahan' : 'Hantar deposit') . '</button></div>' . $match
-            . '</form></section>';
+            . '<p class="muted small">JPG, PNG, WEBP atau PDF, maks 5 MB setiap satu. Satu rekod sehari: simpan semula tarikh sama untuk kemas kini.</p></form></section>';
         $list = '';
         foreach ($recent as $r) {
             $sys = $r['_sys'] ?? null;
