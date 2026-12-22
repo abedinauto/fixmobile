@@ -1190,8 +1190,15 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-st-dlg{white-space:normal;overflow-x:hidden;text-align:center}.fm-st-dlg p{white-space:normal;overflow-wrap:anywhere;margin-left:0;margin-right:0}
 
 /* V2.150 SOP dan Terma & Syarat */
-.fm-policy-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin-top:.5rem}
-.fm-complaint .fm-policy + form textarea{min-height:280px}
+.fm-policy-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;font-size:.86rem;margin-top:.35rem;max-height:70vh;overflow:auto}
+.fm-pol-grid{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
+.fm-pol-edit{grid-template-columns:1fr 1fr}
+.fm-pol-grid .fm-card{padding:10px 12px;margin:0}
+.fm-pol-grid h3{margin:0 0 6px;font-size:1rem}
+.fm-pol-grid label{font-size:.82rem}
+.fm-complaint .fm-pol-grid textarea{min-height:240px;font-size:.86rem;line-height:1.35}
+.fm-pol-grid .fm-big-btn{margin-top:8px;padding:8px 18px;font-size:.9rem}
+@media(max-width:860px){.fm-pol-edit{grid-template-columns:1fr}}
 
 /* V2.151 Cuti staf: borang di kiri, ringkasan + senarai di kanan */
 .fm-leave-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}

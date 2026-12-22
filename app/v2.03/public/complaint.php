@@ -37,16 +37,16 @@ function cp_mine(array $rows): string {
 function cp_policy(array $u, string $kind, array $pol, string $msg, string $error = '', ?string $draft = null): string {
     $title = FmPolicies::KINDS[$kind];
     $at = $pol['at'] !== null ? date('d/m/Y H:i', (int) strtotime($pol['at'])) : '';
-    $h = $msg . '<div class="fm-thead"><h2>' . fe($title) . '</h2></div>'
+    $h = $msg . '<div class="fm-thead"><h2>' . fe($title) . '</h2></div><div class="fm-pol-grid' . (FmPolicies::canEdit($u) ? ' fm-pol-edit' : '') . '">'
         . '<section class="panel fm-card fm-policy"><p class="muted small">' . ($at !== '' ? 'Dikemas kini ' . fe($at) : 'Belum ditetapkan') . ' &middot; untuk semua staf</p>'
         . ($pol['text'] !== '' ? '<div class="fm-policy-text">' . fe($pol['text']) . '</div>' : '<p class="muted">Belum ada ' . fe($title) . ' yang ditetapkan oleh owner.</p>') . '</section>';
     if (FmPolicies::canEdit($u)) {
         $h .= '<form class="panel fm-card" method="post" action="complaint.php?view=' . fe($kind) . '"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="policy"><input type="hidden" name="kind" value="' . fe($kind) . '">'
             . '<h3>Tetapkan ' . fe($title) . '</h3>' . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<label>Teks (staf akan baca teks ini)<textarea name="text" rows="14" maxlength="' . FmPolicies::MAX . '">' . fe($draft ?? $pol['text']) . '</textarea></label>'
+            . '<label>Teks (staf akan baca teks ini)<textarea name="text" rows="12" maxlength="' . FmPolicies::MAX . '">' . fe($draft ?? $pol['text']) . '</textarea></label>'
             . '<button type="submit" class="fm-big-btn">Simpan</button></form>';
     }
-    return $h;
+    return $h . '</div>';
 }
 function cp_back(string $b): string { return preg_match('/^complaint\.php(\?[A-Za-z0-9=&_%+.\-]*)?$/', $b) ? $b : 'complaint.php'; }
 function cp_owner_table(array $rows, string $back = 'complaint.php'): string {
