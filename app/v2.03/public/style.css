@@ -1343,23 +1343,6 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-cd-form>p.muted{margin:6px 0 0}
 .fm-cd-form .fm-cd-match,.fm-cd-form .fm-cd-diff{margin:4px 0 0}
 @media(max-width:760px){.fm-cd-grid{grid-template-columns:1fr 1fr}.fm-cd-grid>*{grid-column:span 1}.fm-cd-grid>.fm-cd-file,.fm-cd-grid>.fm-cd-go{grid-column:1/-1}}
-/* V2.180.3 Cash Deposit lebih padat */
-.fm-cd-form{padding:8px 12px}
-.fm-cd-h{margin:0 0 6px;font-size:14px}
-.fm-cd-h .muted{font-weight:400;margin-left:6px}
-.fm-cd-grid{grid-template-columns:repeat(12,1fr);gap:6px 10px}
-.fm-cd-grid>*{grid-column:span 4}
-.fm-cd-grid>.fm-cd-sys{grid-column:span 2}
-.fm-cd-grid>label:nth-of-type(1){grid-column:span 3}
-.fm-cd-grid>label:nth-of-type(2){grid-column:span 2}
-.fm-cd-grid>label:nth-of-type(3){grid-column:span 5}
-.fm-cd-grid label{font-size:11px;gap:2px}
-.fm-cd-grid input:not([type=file]){padding:6px 9px;font-size:13px}
-.fm-cd-grid .fm-cd-file input[type=file]{padding:3px 6px;font-size:12px;border-width:1px}
-.fm-cd-big{font-size:18px}
-.fm-cd-grid>.fm-cd-go{grid-column:span 4;padding:7px;font-size:14px;min-height:0}
-.fm-cd-form .fm-cd-match,.fm-cd-form .fm-cd-diff{margin:2px 0 0;font-size:12px}
-@media(max-width:760px){.fm-cd-grid{grid-template-columns:1fr 1fr}.fm-cd-grid>*,.fm-cd-grid>.fm-cd-sys,.fm-cd-grid>label:nth-of-type(n){grid-column:span 1}.fm-cd-grid>.fm-cd-file,.fm-cd-grid>.fm-cd-go{grid-column:1/-1}}
 .fm-cd-top{justify-content:flex-start;gap:14px}
 .fm-cd-pick{flex-direction:row;align-items:flex-end}
 .fm-cd-top{align-items:center}
