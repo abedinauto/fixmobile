@@ -1972,6 +1972,22 @@ final class FmClock
         return ['ok' => true, 'error' => ''];
     }
 
+    /** Simpan lokasi semua cawangan sekali gus; baris tanpa perubahan dilangkau. @return array{ok:bool,error:string,saved:int} */
+    public static function saveGeoAll(PDO $db, array $actor, array $branches, array $maps, array $rads): array
+    {
+        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.', 'saved' => 0];
+        $errs = []; $saved = 0;
+        foreach ($branches as $br) {
+            $id = (int) $br['id'];
+            $m = is_string($maps[$id] ?? null) ? trim($maps[$id]) : ''; $r = is_string($rads[$id] ?? null) ? trim($rads[$id]) : '';
+            $g = self::geo($db, $id);
+            if ($m === '' && ($g === null || $r === '' || $r === (string) $g['radius'])) continue; // tiada perubahan
+            try { $res = self::saveGeo($db, $actor, $id, $m, $r); if ($res['ok']) $saved++; else $errs[] = $br['name'] . ': ' . $res['error']; }
+            catch (Throwable $ex) { error_log('Fix Mobile geo save failed'); $errs[] = $br['name'] . ': gagal menyimpan.'; }
+        }
+        return ['ok' => !$errs, 'error' => implode(' ', $errs) . ($errs && $saved ? ' (' . $saved . ' cawangan lain sudah disimpan.)' : ''), 'saved' => $saved];
+    }
+
     /** Rekod hari itu bagi seorang staf (lama ke baru). */
     public static function day(PDO $db, int $userId, string $date): array
     {

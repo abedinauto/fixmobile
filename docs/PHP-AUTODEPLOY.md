@@ -223,3 +223,7 @@ Code-only: no new files, no SQL, no runner change. The menu sits on the left and
 ## V2.214 Kehadiran: menu Tetapan berikon
 
 Code-only: no new files, no SQL, no runner change. The Tetapan menu is now an icon bar directly under the attendance tabs, with the chosen section full width below it.
+
+## V2.215 Kehadiran: Lokasi cawangan dalam Tetapan
+
+Code-only: no new files, no SQL, no runner change. The branch Check In location form moved from the main Tetapan page (Syarikat & Cawangan) to Kehadiran > Tetapan > Lokasi tag (GPS), beside the map. Stored values (`geo:<branch id>` in fm_v2_settings) are unchanged.
