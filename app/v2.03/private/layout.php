@@ -604,9 +604,13 @@ function fm_finance_page(array $user, PDO $db): void {
 <?php
 }
 
+/** Cawangan untuk laporan: tanpa Management dan Stor Utama (tiada tiket / jualan servis di situ). */
+function fm_report_branches(PDO $db): array {
+    return $db->query("SELECT id, name FROM fm_v2_branches WHERE active = 1 AND LOWER(TRIM(name)) NOT IN ('management', 'stor utama') ORDER BY name")->fetchAll(PDO::FETCH_KEY_PAIR);
+}
 /** Laporan jualan servis: invois repair dibayar penuh, mengikut tarikh bayaran terakhir. Tiga paparan: heatmap, ranking, kad cawangan. */
 function fm_sales_report_data(PDO $db, array $user, int $year, int $month): array {
-    $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $branches = fm_report_branches($db);
     [$scope, $sp] = FmRepair::scope($user, 'x.branch_id');
     $from = sprintf('%04d-%02d-01', $year, $month);
     $to = date('Y-m-d', strtotime($from . ' +1 month'));
@@ -688,7 +692,7 @@ const FM_STATUS_REPORT_PENDING_WARN = 5;
 /** @return array{branches: array<int,string>, cells: array<int,array<int,array<string,int>>>, days: int} cells[hari][cawangan][status] = bilangan */
 function fm_status_report_data(PDO $db, array $user, int $year, int $month): array
 {
-    $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $branches = fm_report_branches($db);
     [$scope, $sp] = FmRepair::scope($user, 'r.branch_id');
     $from = sprintf('%04d-%02d-01', $year, $month);
     $to = date('Y-m-d', strtotime($from . ' +1 month'));

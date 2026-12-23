@@ -33,6 +33,7 @@ try {
     $t3 = $ticket('ZZ Sales 3', $B, 30000); $pay($t3, 'payment', 10000, '2030-03-02 09:00:00'); $pay($t3, 'payment', 20000, '2030-03-06 09:00:00'); // ikut bayaran terakhir
     $t4 = $ticket('ZZ Sales 4', $A, 10000); $pay($t4, 'payment', 10000, '2030-04-01 09:00:00');      // bulan lain
     $d = fm_sales_report_data($db, $owner, 2030, 3);
+    sr('Management dan Stor Utama tidak dalam laporan', !preg_grep('/^(management|stor utama)$/i', array_map('trim', $d['branches'])));
     sr('hari dalam bulan', $d['days'] === 31);
     sr('tiket penuh dikira', ($d['cells'][5][$A]['sen'] ?? 0) === 10000);
     sr('tiket separa tidak dikira', ($d['cells'][5][$A]['n'] ?? 0) === 1);

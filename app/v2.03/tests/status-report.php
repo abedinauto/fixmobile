@@ -31,6 +31,7 @@ try {
     $ticket($A, 'repairing', '2030-03-07 09:00:00', 'warranty');      // Return
     $ticket($B, 'ready', '2030-03-05 09:00:00'); $ticket($A, 'collected', '2030-04-01 09:00:00'); // bulan lain
     $d = fm_status_report_data($db, $owner, 2030, 3);
+    st('Management dan Stor Utama tidak dalam laporan', !preg_grep('/^(management|stor utama)$/i', array_map('trim', $d['branches'])));
     st('hari dalam bulan', $d['days'] === 31);
     st('delivered dikira', ($d['cells'][5][$A]['Delivered'] ?? 0) === 2);
     st('reject dikira', ($d['cells'][5][$A]['Reject'] ?? 0) === 1);
