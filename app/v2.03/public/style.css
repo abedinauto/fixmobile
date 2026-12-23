@@ -1675,3 +1675,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pl-tf{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px}.fm-pl-tf label{display:grid;gap:4px;font-size:12px;color:#8a8a8a}.fm-pl-tf input{min-width:200px;width:240px}.fm-pl-tf button{margin:0;width:auto;padding:11px 22px;background:#facc15;box-shadow:none}.fm-pl .fm-slr-btn{white-space:nowrap;background:none;font-weight:400;margin:0;width:auto}
 .fm-pl-chk{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #1c1c1f}.fm-pl-chk>b{width:18px;text-align:center}
 @media print{body:has(.fm-pl) .fm-sidebar,body:has(.fm-pl) .fm-noprint,body:has(.fm-pl) .fm-topbar{display:none!important}body:has(.fm-pl){background:#fff;color:#000}body:has(.fm-pl) .fm-shell{display:block}.fm-pl *{color:#000!important;background:none!important}.fm-pl .fm-slr-t th,.fm-pl .fm-slr-t td{font-size:10px;padding:2px 5px;border-color:#bbb}}
+
+/* V2.225 Laporan kewangan */
+.fm-fin-t{font-size:13px}.fm-fin-t th.fm-fin-c{text-align:center;color:#facc15}.fm-fin-sec td{background:#17150a;color:#facc15;font-size:11px;font-weight:800;letter-spacing:.08em}.fm-fin-tot td{background:#121214;font-weight:700}
+.fm-fin-p{display:block;color:#8a8a8a;font-size:10px;line-height:1.1}
