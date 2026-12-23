@@ -227,3 +227,7 @@ Code-only: no new files, no SQL, no runner change. The Tetapan menu is now an ic
 ## V2.215 Kehadiran: Lokasi cawangan dalam Tetapan
 
 Code-only: no new files, no SQL, no runner change. The branch Check In location form moved from the main Tetapan page (Syarikat & Cawangan) to Kehadiran > Tetapan > Lokasi tag (GPS), beside the map. Stored values (`geo:<branch id>` in fm_v2_settings) are unchanged.
+
+## V2.216 Kehadiran: peta ikut cawangan yang dipilih
+
+Code-only: no new files, no SQL, no runner change (fm-map.js content changes). Selecting a branch row in Lokasi tag (GPS) moves the map to that branch; "Papar semua di peta" shows all again.
