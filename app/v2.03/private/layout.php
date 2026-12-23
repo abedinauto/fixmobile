@@ -647,7 +647,7 @@ function fm_sales_report_page(array $user, PDO $db): void {
     $pm = $month === 1 ? [$year - 1, 12] : [$year, $month - 1]; $nm = $month === 12 ? [$year + 1, 1] : [$year, $month + 1];
     $today = ($year === (int)date('Y') && $month === (int)date('n')) ? (int)date('j') : 0;
     ?>
-<section class="fm-slr">
+<section class="fm-slr<?= $view === 'cards' ? ' fm-slr-roomy' : '' ?>">
 <div class="fm-slr-top"><div><h2>Laporan jualan servis</h2><span class="muted small">Invois repair dibayar penuh, ikut tarikh bayaran</span></div>
 <form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
 <a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
@@ -735,7 +735,7 @@ function fm_status_report_page(array $user, PDO $db): void
     $today = ($year === (int)date('Y') && $month === (int)date('n')) ? (int)date('j') : 0;
     $pct = static fn (int $a, int $b): string => $b > 0 ? number_format($a * 100 / $b, 1) . '%' : '0%';
     ?>
-<section class="fm-slr fm-sts">
+<section class="fm-slr fm-sts<?= $view === 'heat' ? '' : ' fm-slr-roomy' ?>">
 <div class="fm-slr-top"><div><h2>Laporan status tiket</h2><span class="muted small">Tiket diterima bulan ini, ikut status semasa (Delivered, Complete, Repair, Reject, Pending, Return)</span></div>
 <form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="r" value="status"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>"><?php if ($sel): ?><input type="hidden" name="s" value="<?= e($sel) ?>"><?php endif; ?>
 <a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
