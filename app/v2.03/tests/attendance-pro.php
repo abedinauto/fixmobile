@@ -207,4 +207,8 @@ $db->exec('ALTER TABLE fm_v2_staff_profiles ADD COLUMN first_name TEXT');
 $db->exec("UPDATE fm_v2_staff_profiles SET first_name = 'Aliff' WHERE user_id = 2");
 $db->exec("INSERT INTO fm_v2_staff_profiles VALUES (8,'MOHD ALI CONTOH','technician','aliff'),(9,'ABU CONTOH','technician','')");
 check(FmAttPro::staffFirst($db, $sf) === [2 => 'Aliff (ali)', 8 => 'aliff (ali2)', 9 => 'ABU'] && FmAttPro::staffFirst($db, []) === [], 'nama pertama: ikut rekod staf, nama sama tambah username, kosong guna nama penuh');
+$b4 = FmAttPro::settings($db);
+check(FmAttPro::saveSettingsPart($db, $owner, 'rehat', ['break_min' => '45'])['ok'] && array_diff_assoc(array_diff_key(FmAttPro::settings($db), ['updated_at' => 1]), $b4) === ['break_min' => FmAttPro::settings($db)['break_min']] && (int) FmAttPro::settings($db)['break_min'] === 45, 'tetapan sebahagian: medan lain kekal');
+check(FmAttPro::saveSettingsPart($db, $owner, 'ot', ['ot_min_minutes' => '30', 'ot_restday_mult' => '1.5', 'ot_ph_mult' => '2'])['ok'] && (int) FmAttPro::settings($db)['ot_require_approval'] === 0 && FmAttPro::settings($db)['work_days'] === $b4['work_days'], 'tetapan sebahagian: kotak semak dikosongkan');
+check(!FmAttPro::saveSettingsPart($db, $owner, 'zzz', [])['ok'] && !FmAttPro::saveSettingsPart($db, $owner, 'rehat', [])['ok'] && !FmAttPro::saveSettingsPart($db, $ali, 'rehat', ['break_min' => '10'])['ok'], 'tetapan sebahagian: bahagian / nilai / peranan tidak sah');
 echo "ALL OK\n";

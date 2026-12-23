@@ -215,3 +215,7 @@ Code-only: no new files, no SQL, no runner change. Trend harian and Penanda aras
 ## V2.212 Kehadiran: susun atur Kelulusan
 
 Code-only: no new files, no SQL, no runner change. Four panels with a count bar on top. Record issues are grouped by day (latest open, first names link to that staff on Harian) and are no longer cut off at 100 rows. The late list fits without sideways scrolling.
+
+## V2.213 Kehadiran: susun atur Tetapan
+
+Code-only: no new files, no SQL, no runner change. The menu sits on the left and only the chosen section shows on the right (`attendance.php?t=tetapan&s=...`). Each settings form saves its own fields (`FmAttPro::saveSettingsPart`) and leaves the others as stored. The OpenStreetMap map now loads only in Lokasi tag (GPS). Staff tables have a name search.
