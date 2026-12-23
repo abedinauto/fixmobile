@@ -201,4 +201,10 @@ check($near !== null && $near['name'] === 'Showroom' && $near['inside'], 'lokasi
 check(FmAttPro::deleteLoc($db, $owner, (int) $ids[1]) && !FmAttPro::deleteLoc($db, $ali, (int) $ids[0]) && count(FmAttPro::locs($db)) === 1, 'padam lokasi: owner sahaja');
 $fn = FmAttPro::firstNames([1 => 'ABDUL AZIM CONTOH', 2 => 'AIDIL CONTOH', 3 => 'AHMAD FAIZ BIN CONTOH', 4 => 'ALI BIN HASSAN', 5 => 'ALI BIN OMAR', 6 => 'doni', 7 => 'SAMA NAMA', 8 => 'SAMA NAMA', 9 => '']);
 check($fn === [1 => 'ABDUL AZIM', 2 => 'AIDIL', 3 => 'AHMAD FAIZ', 4 => 'ALI HASSAN', 5 => 'ALI OMAR', 6 => 'doni', 7 => 'SAMA NAMA', 8 => 'SAMA NAMA', 9 => ''] && FmAttPro::firstNames([]) === [], 'nama pertama: kata depan, nama serupa, kosong');
+$sf = [['id' => 2, 'username' => 'ali', 'name' => 'ALI BIN CONTOH'], ['id' => 8, 'username' => 'ali2', 'name' => 'MOHD ALI CONTOH'], ['id' => 9, 'username' => 'abu', 'name' => 'ABU CONTOH']];
+check(FmAttPro::staffFirst($db, $sf) === [2 => 'ALI', 8 => 'MOHD ALI', 9 => 'ABU'], 'nama pertama: lajur first_name belum ada, guna nama penuh');
+$db->exec('ALTER TABLE fm_v2_staff_profiles ADD COLUMN first_name TEXT');
+$db->exec("UPDATE fm_v2_staff_profiles SET first_name = 'Aliff' WHERE user_id = 2");
+$db->exec("INSERT INTO fm_v2_staff_profiles VALUES (8,'MOHD ALI CONTOH','technician','aliff'),(9,'ABU CONTOH','technician','')");
+check(FmAttPro::staffFirst($db, $sf) === [2 => 'Aliff (ali)', 8 => 'aliff (ali2)', 9 => 'ABU'] && FmAttPro::staffFirst($db, []) === [], 'nama pertama: ikut rekod staf, nama sama tambah username, kosong guna nama penuh');
 echo "ALL OK\n";

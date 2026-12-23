@@ -194,6 +194,30 @@ final class FmAttPro
         return $out;
     }
 
+    /**
+     * Nama pertama ikut rekod staf (fm_v2_staff_profiles.first_name). Rekod kosong guna firstNames(); nama yang sama ditambah username.
+     * @param list<array<string,mixed>> $staff baris daripada staff()
+     * @return array<int,string>
+     */
+    public static function staffFirst(PDO $db, array $staff): array
+    {
+        $first = [];
+        try {
+            foreach ($db->query("SELECT user_id, first_name FROM fm_v2_staff_profiles WHERE first_name IS NOT NULL AND first_name <> ''")->fetchAll() as $r) $first[(int) $r['user_id']] = trim((string) $r['first_name']);
+        } catch (Throwable $e) {
+            // lajur first_name belum ada: guna nama penuh yang dipendekkan
+        }
+        $full = [];
+        foreach ($staff as $s) $full[(int) $s['id']] = (string) $s['name'];
+        $out = []; $n = [];
+        foreach (self::firstNames($full) as $id => $short) {
+            $out[$id] = ($first[$id] ?? '') !== '' ? $first[$id] : $short;
+            $k = mb_strtolower($out[$id]); $n[$k] = ($n[$k] ?? 0) + 1;
+        }
+        foreach ($staff as $s) if ($n[mb_strtolower($out[(int) $s['id']])] > 1) $out[(int) $s['id']] .= ' (' . $s['username'] . ')';
+        return $out;
+    }
+
     public static function staffSched(PDO $db): array
     {
         $o = [];
