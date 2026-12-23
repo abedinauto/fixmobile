@@ -332,7 +332,7 @@ $children=null; $label=$item[0];
 if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
 elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit']];
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit'],['inventory.php?view=cash_daily','Cash Harian',$active==='inventory'&&$inventoryTab==='cash_daily']];
-elseif ($id==='reports') { $stt=$active==='reports'&&($_GET['r'] ?? '')==='status'; $stc=$active==='reports'&&($_GET['r'] ?? '')==='tech'; $sto=$active==='reports'&&($_GET['r'] ?? '')==='opay'; $sth=$active==='reports'&&($_GET['t'] ?? '')==='laporan'; $children=[['dashboard.php?module=reports','Laporan jualan servis',$active==='reports'&&!$stt&&!$stc&&!$sto&&!$sth],['dashboard.php?module=reports&r=status','Laporan status tiket',$stt],['dashboard.php?module=reports&r=tech','Laporan tiket technician',$stc],['dashboard.php?module=reports&r=opay','Laporan jualan Opay',$sto]]; if ($user['role']==='owner') $children[]=['attendance.php?t=laporan','Laporan HR',$sth]; }
+elseif ($id==='reports') { $stt=$active==='reports'&&($_GET['r'] ?? '')==='status'; $stc=$active==='reports'&&($_GET['r'] ?? '')==='tech'; $sto=$active==='reports'&&($_GET['r'] ?? '')==='opay'; $sth=$active==='reports'&&($_GET['t'] ?? '')==='laporan'; $stp=$active==='reports'&&($_GET['r'] ?? '')==='profit'; $children=[['dashboard.php?module=reports','Laporan jualan servis',$active==='reports'&&!$stt&&!$stc&&!$sto&&!$sth&&!$stp],['dashboard.php?module=reports&r=status','Laporan status tiket',$stt],['dashboard.php?module=reports&r=tech','Laporan tiket technician',$stc],['dashboard.php?module=reports&r=opay','Laporan jualan Opay',$sto]]; if ($user['role']==='owner') { $children[]=['dashboard.php?module=reports&r=profit','Laporan untung rugi',$stp]; $children[]=['attendance.php?t=laporan','Laporan HR',$sth]; } }
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner') $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
@@ -922,6 +922,214 @@ endfor; ?>
 <svg width="100%" height="36" viewBox="0 0 220 36" preserveAspectRatio="none" role="img" aria-label="Graf harian <?= e($g) ?>"><polyline points="<?= e(implode(' ', $pts)) ?>" fill="none" stroke="<?= FM_STATUS_REPORT_COLORS[$g] ?>" stroke-width="2"/></svg>
 <span class="muted small"><?= $top ? e($topN) . ' ' . $top . ' · terbanyak' : 'Tiada' ?></span>
 <span class="small" style="color:<?= $diff === 0 ? '#8a8a8a' : ($worse ? '#f87171' : '#4ade80') ?>"><?= $diff === 0 ? '= sama seperti bulan lepas' : ($diff > 0 ? '▲ +' : '▼ ') . $diff . ' berbanding bulan lepas (' . $ptot[$g] . ')' ?></span></div><?php endforeach; ?></div>
+<?php endif; ?>
+</section>
+<?php
+}
+
+/**
+ * Laporan untung rugi (owner sahaja). Satu bulan, setiap cawangan:
+ * hasil = servis dibayar penuh (tarikh bayaran) + Opay (tarikh jualan, tolak refund);
+ * kos jualan = kos item alat ganti pada invois + kos item Opay (tolak refund);
+ * perbelanjaan = gaji, komisen dan caruman majikan (Kehadiran), claim staf diluluskan/dibayar, perbelanjaan cawangan dibayar (bukan "Pembelian", kerana kosnya sudah dalam kos jualan).
+ * Sasaran disimpan di fm_v2_settings 'profit_target' (sen); tiada SQL baharu.
+ */
+const FM_PL_FIELDS = ['svc', 'svc_n', 'svc_cost', 'opay', 'opay_n', 'opay_cost', 'exp', 'claim', 'wage', 'comm', 'er'];
+/** @return array{rows: array<int,array<string,int>>, cats: array<string,int>, notes: list<string>} rows[cawangan] dalam sen */
+function fm_profit_report_data(PDO $db, int $year, int $month): array
+{
+    require_once __DIR__ . '/staff.php'; require_once __DIR__ . '/attendance.php';
+    $from = sprintf('%04d-%02d-01', $year, $month);
+    $to = date('Y-m-d', strtotime($from . ' +1 month'));
+    $rows = []; $cats = []; $notes = [];
+    foreach ($db->query('SELECT id FROM fm_v2_branches')->fetchAll(PDO::FETCH_COLUMN) as $id) $rows[(int) $id] = array_fill_keys(FM_PL_FIELDS, 0);
+    $add = static function (int $b, string $k, int $v) use (&$rows): void { $rows[$b] ??= array_fill_keys(FM_PL_FIELDS, 0); $rows[$b][$k] += $v; };
+    $st = $db->prepare("SELECT x.branch_id, SUM(pay.paid_sen), COUNT(*), SUM(COALESCE(pp.cost, 0))
+        FROM fm_v2_repairs x
+        JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = x.id
+        LEFT JOIN (SELECT rp.repair_id, SUM(rp.qty * rp.unit_price_sen) AS parts, SUM(rp.qty * it.cost_sen) AS cost FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id GROUP BY rp.repair_id) pp ON pp.repair_id = x.id
+        WHERE pay.paid_sen > 0 AND pay.paid_sen >= COALESCE(pp.parts, 0) + x.labour_sen + x.warranty_extra_sen AND pay.last_paid >= ? AND pay.last_paid < ? GROUP BY x.branch_id");
+    $st->execute([$from, $to]);
+    foreach ($st->fetchAll(PDO::FETCH_NUM) as [$b, $sen, $n, $cost]) { $add((int) $b, 'svc', (int) $sen); $add((int) $b, 'svc_n', (int) $n); $add((int) $b, 'svc_cost', (int) $cost); }
+    $st = $db->prepare("SELECT s.branch_id, SUM((si.qty - si.refunded_qty) * si.unit_price_sen), SUM(GREATEST(si.qty - si.refunded_qty, 0)), SUM((si.qty - si.refunded_qty) * si.unit_cost_sen)
+        FROM fm_v2_sale_items si JOIN fm_v2_sales s ON s.id = si.sale_id WHERE s.status = 'paid' AND s.created_at >= ? AND s.created_at < ? GROUP BY s.branch_id");
+    $st->execute([$from, $to]);
+    foreach ($st->fetchAll(PDO::FETCH_NUM) as [$b, $sen, $n, $cost]) { $add((int) $b, 'opay', (int) $sen); $add((int) $b, 'opay_n', (int) $n); $add((int) $b, 'opay_cost', (int) $cost); }
+    try {
+        $st = $db->prepare("SELECT branch_id, category, SUM(amount_sen) FROM fm_v2_expenses WHERE kind = 'expense' AND status = 'paid' AND exp_date >= ? AND exp_date < ? GROUP BY branch_id, category");
+        $st->execute([$from, $to]);
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$b, $c, $sen]) { $add((int) $b, 'exp', (int) $sen); $cats[(string) $c] = ($cats[(string) $c] ?? 0) + (int) $sen; }
+    } catch (Throwable $ex) { error_log('Fix Mobile profit report: expenses unavailable'); $notes[] = 'Perbelanjaan cawangan tidak dapat dibaca.'; }
+    try {
+        $st = $db->prepare("SELECT u.branch_id, SUM(c.amount_sen) FROM fm_v2_claims c JOIN fm_v2_users u ON u.id = c.user_id WHERE c.status IN ('approved', 'paid') AND c.amount_sen IS NOT NULL AND c.claim_date >= ? AND c.claim_date < ? GROUP BY u.branch_id");
+        $st->execute([$from, $to]);
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$b, $sen]) $add((int) $b, 'claim', (int) $sen);
+    } catch (Throwable $ex) { error_log('Fix Mobile profit report: claims unavailable'); $notes[] = 'Claim staf tidak dapat dibaca.'; }
+    $ym = sprintf('%04d-%02d', $year, $month);
+    if ($ym >= FmStatutory::FIRST_MONTH) {
+        try {
+            foreach (FmHrReport::payroll($db, $ym, 0, '', false) as $r) {
+                $b = (int) ($r['s']['branch_id'] ?? 0); $c = $r['c'];
+                $comm = (int) round($c['comm'] * 100); $wage = (int) round(($r['gross'] - $r['ded']) * 100) - $comm;
+                $add($b, 'comm', $comm); $add($b, 'wage', max(0, $wage)); $add($b, 'er', (int) $r['st']['er']);
+            }
+        } catch (Throwable $ex) { error_log('Fix Mobile profit report: payroll unavailable'); $notes[] = 'Gaji staf tidak dapat dikira.'; }
+    }
+    arsort($cats);
+    return ['rows' => $rows, 'cats' => $cats, 'notes' => $notes];
+}
+/** @param array<int,array<string,int>> $rows @param list<int>|null $ids null = semua cawangan */
+function fm_profit_sum(array $rows, ?array $ids = null): array
+{
+    $t = array_fill_keys(FM_PL_FIELDS, 0);
+    foreach ($rows as $b => $r) { if ($ids !== null && !in_array($b, $ids, true)) continue; foreach (FM_PL_FIELDS as $k) $t[$k] += $r[$k]; }
+    $t['rev'] = $t['svc'] + $t['opay']; $t['cogs'] = $t['svc_cost'] + $t['opay_cost']; $t['gross'] = $t['rev'] - $t['cogs'];
+    $t['opex'] = $t['exp'] + $t['claim'] + $t['wage'] + $t['comm'] + $t['er']; $t['net'] = $t['gross'] - $t['opex'];
+    return $t;
+}
+function fm_profit_rm(int $sen, bool $cost = false): string
+{
+    $s = number_format(abs($sen) / 100);
+    if ($cost) return $sen === 0 ? '<span class="fm-slr-z">–</span>' : '(RM ' . $s . ')';
+    return ($sen < 0 ? '−' : '') . 'RM ' . $s;
+}
+function fm_profit_target(PDO $db): int
+{
+    try { $v = $db->query("SELECT value FROM fm_v2_settings WHERE name = 'profit_target'")->fetchColumn(); } catch (Throwable $ex) { return 0; }
+    return is_string($v) && ctype_digit($v) ? (int) $v : 0;
+}
+/** Simpan sasaran (owner, POST). Dipanggil sebelum sebarang output. */
+function fm_profit_target_post(array $user): never
+{
+    if ($user['role'] !== 'owner' || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+    $raw = str_replace(',', '', trim((string) ($_POST['target'] ?? '')));
+    $back = 'dashboard.php?module=reports&r=profit&v=goal&y=' . (int) ($_POST['y'] ?? date('Y')) . '&m=' . (int) ($_POST['m'] ?? date('n'));
+    if (preg_match('/^\d{1,9}$/D', $raw) !== 1) redirect($back . '&err=1');
+    $sen = (int) $raw * 100;
+    $db = db();
+    if ($sen === 0) $db->prepare("DELETE FROM fm_v2_settings WHERE name = 'profit_target'")->execute();
+    else $db->prepare("INSERT INTO fm_v2_settings (name, value) VALUES ('profit_target', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([(string) $sen]);
+    redirect($back . '&saved=1');
+}
+/** CSV bulan semasa laporan, satu baris setiap cawangan (owner sahaja). */
+function fm_profit_csv(array $user): never
+{
+    if ($user['role'] !== 'owner') fail_page(403);
+    $year = (int) ($_GET['y'] ?? date('Y')); $month = (int) ($_GET['m'] ?? date('n'));
+    if ($year < 2020 || $year > 2100 || $month < 1 || $month > 12) fail_page(404);
+    $db = db(); $d = fm_profit_report_data($db, $year, $month); $names = $db->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="untung-rugi-' . sprintf('%04d-%02d', $year, $month) . '.csv"'); header('X-Content-Type-Options: nosniff');
+    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
+    fputcsv($o, ['Cawangan', 'Hasil servis', 'Hasil Opay', 'Kos alat ganti', 'Kos item Opay', 'Untung kasar', 'Gaji', 'Komisen', 'Caruman majikan', 'Claim staf', 'Perbelanjaan cawangan', 'Untung bersih'], ',', '"', '');
+    $rm = static fn (int $s): string => number_format($s / 100, 2, '.', '');
+    foreach ($names as $id => $n) { $t = fm_profit_sum($d['rows'], [(int) $id]); if (!array_filter($t)) continue;
+        fputcsv($o, [ltrim((string) $n, "=+-@\t\r"), $rm($t['svc']), $rm($t['opay']), $rm($t['svc_cost']), $rm($t['opay_cost']), $rm($t['gross']), $rm($t['wage']), $rm($t['comm']), $rm($t['er']), $rm($t['claim']), $rm($t['exp']), $rm($t['net'])], ',', '"', ''); }
+    $t = fm_profit_sum($d['rows']);
+    fputcsv($o, ['JUMLAH', $rm($t['svc']), $rm($t['opay']), $rm($t['svc_cost']), $rm($t['opay_cost']), $rm($t['gross']), $rm($t['wage']), $rm($t['comm']), $rm($t['er']), $rm($t['claim']), $rm($t['exp']), $rm($t['net'])], ',', '"', '');
+    fclose($o); exit;
+}
+function fm_profit_report_page(array $user, PDO $db): void
+{
+    if ($user['role'] !== 'owner') { echo '<p class="muted">Laporan ini untuk owner sahaja.</p>'; return; }
+    $year = (int) ($_GET['y'] ?? date('Y')); $month = (int) ($_GET['m'] ?? date('n'));
+    if ($year < 2020 || $year > 2100) $year = (int) date('Y');
+    if ($month < 1 || $month > 12) $month = (int) date('n');
+    $view = in_array($_GET['v'] ?? '', ['br', 'goal'], true) ? $_GET['v'] : 'pnl';
+    $all = fm_report_branches($db);
+    $only = (int) ($_GET['b'] ?? 0); if (!isset($all[$only])) $only = 0;
+    $pm = $month === 1 ? [$year - 1, 12] : [$year, $month - 1]; $nm = $month === 12 ? [$year + 1, 1] : [$year, $month + 1];
+    $d = fm_profit_report_data($db, $year, $month); $pd = fm_profit_report_data($db, $pm[0], $pm[1]);
+    $ids = $only ? [$only] : null; $T = fm_profit_sum($d['rows'], $ids); $P = fm_profit_sum($pd['rows'], $ids);
+    $mn = ['', 'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+    $q = static fn (array $o): string => 'dashboard.php?' . http_build_query(array_merge(['module' => 'reports', 'r' => 'profit'], $o));
+    $base = ['y' => $year, 'm' => $month, 'v' => $view] + ($only && $view === 'pnl' ? ['b' => $only] : []);
+    $pct = static fn (int $a, int $b): string => $b > 0 ? number_format($a * 100 / $b, 1) . '%' : '–';
+    $delta = static function (int $now, int $prev, bool $goodUp = true): string {
+        $x = $now - $prev; if ($x === 0) return '<span class="muted">–</span>';
+        $good = ($x > 0) === $goodUp;
+        return '<span class="' . ($good ? 'fm-pl-g' : 'fm-pl-r') . '">' . ($x > 0 ? '▲' : '▼') . ' RM ' . number_format(abs($x) / 100) . '</span>';
+    };
+    $isNow = $year === (int) date('Y') && $month === (int) date('n');
+    ?>
+<section class="fm-slr fm-slr-roomy fm-pl">
+<div class="fm-slr-top"><div><h2>Laporan untung rugi</h2><span class="muted small">Semua cawangan termasuk pejabat · hasil ikut tarikh bayaran / jualan · bulan ini setakat hari ini</span></div>
+<form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="r" value="profit"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
+<a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
+<?php if ($view === 'pnl'): ?><select name="b" aria-label="Cawangan"><option value="0">Semua cawangan</option><?php foreach ($all as $id => $nme): ?><option value="<?= (int) $id ?>"<?= $id === $only ? ' selected' : '' ?>><?= e($nme) ?></option><?php endforeach; ?></select><?php endif; ?>
+<a class="fm-slr-btn fm-noprint" href="<?= e($q(['y' => $year, 'm' => $month, 'csv' => 1])) ?>">⬇ CSV</a><button type="button" class="fm-slr-btn fm-noprint" data-fm-print hidden>Cetak / PDF</button></form></div>
+<div class="fm-slr-tabs fm-noprint"><?php foreach (['pnl' => 'Penyata', 'br' => 'Ikut cawangan', 'goal' => 'Sasaran bulanan'] as $k => $lbl): ?><a class="<?= $k === $view ? 'is-on' : '' ?>" href="<?= e($q(array_merge($base, ['v' => $k]))) ?>"><?= e($lbl) ?></a><?php endforeach; ?></div>
+<?php foreach ($d['notes'] as $n): ?><p class="error" role="alert"><?= e($n) ?></p><?php endforeach; ?>
+<?php if ($view === 'pnl'): ?>
+<div class="fm-slr-kpi">
+<div><span>Hasil jualan</span><b class="y"><?= fm_profit_rm($T['rev']) ?></b><span class="small">Servis <?= fm_profit_rm($T['svc']) ?> · Opay <?= fm_profit_rm($T['opay']) ?></span></div>
+<div><span>Untung kasar</span><b><?= fm_profit_rm($T['gross']) ?></b><span class="small">Margin <?= $pct($T['gross'], $T['rev']) ?></span></div>
+<div><span>Perbelanjaan operasi</span><b><?= fm_profit_rm($T['opex']) ?></b><span class="small">gaji, komisen, claim, belanja</span></div>
+<div><span>Untung bersih</span><b class="<?= $T['net'] >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($T['net']) ?></b><span class="small">Margin <?= $pct($T['net'], $T['rev']) ?> · bulan lepas <?= fm_profit_rm($P['net']) ?></span></div></div>
+<?php
+    $row = static function (string $label, int $v, int $p, int $rev, bool $cost, string $sub = '', bool $indent = false) use ($delta, $pct): string {
+        return '<tr><td' . ($indent ? ' class="fm-pl-in"' : '') . '>' . e($label) . ($sub !== '' ? '<div class="muted small">' . e($sub) . '</div>' : '') . '</td><td class="fm-num">' . fm_profit_rm($v, $cost) . '</td><td class="fm-num">' . $pct($v, $rev) . '</td><td class="fm-num muted">' . fm_profit_rm($p, $cost) . '</td><td class="fm-num">' . $delta($v, $p, !$cost) . '</td></tr>';
+    };
+    $tot = static function (string $label, int $v, int $p, int $rev, bool $green = false) use ($delta, $pct): string {
+        return '<tr class="fm-slr-wk' . ($green ? ' fm-pl-tot' : '') . '"><td>' . e($label) . '</td><td class="fm-num">' . fm_profit_rm($v) . '</td><td class="fm-num">' . $pct($v, $rev) . '</td><td class="fm-num">' . fm_profit_rm($p) . '</td><td class="fm-num">' . $delta($v, $p) . '</td></tr>';
+    };
+    $sec = static fn (string $t): string => '<tr class="fm-pl-sec"><td colspan="5">' . e($t) . '</td></tr>';
+    ?>
+<div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t"><thead><tr><th></th><th><?= e(strtoupper(substr($mn[$month], 0, 3)) . ' ' . $year) ?></th><th>% hasil</th><th><?= e(strtoupper(substr($mn[$pm[1]], 0, 3)) . ' ' . $pm[0]) ?></th><th>Beza</th></tr></thead><tbody>
+<?= $sec('A. Hasil jualan') ?><?= $row('Servis (invois dibayar penuh)', $T['svc'], $P['svc'], $T['rev'], false, number_format($T['svc_n']) . ' tiket') ?><?= $row('Jualan Opay', $T['opay'], $P['opay'], $T['rev'], false, number_format($T['opay_n']) . ' item, tolak refund') ?><?= $tot('Jumlah hasil', $T['rev'], $P['rev'], $T['rev']) ?>
+<?= $sec('B. Kos jualan') ?><?= $row('Kos alat ganti (servis)', $T['svc_cost'], $P['svc_cost'], $T['rev'], true, 'kos semasa item pada invois') ?><?= $row('Kos item Opay', $T['opay_cost'], $P['opay_cost'], $T['rev'], true) ?><?= $tot('Untung kasar', $T['gross'], $P['gross'], $T['rev'], true) ?>
+<?= $sec('C. Perbelanjaan operasi') ?><?= $row('Gaji dan elaun staf', $T['wage'], $P['wage'], $T['rev'], true, 'dari Kehadiran, ditolak potongan lewat / tiada') ?><?= $row('Komisen dan point', $T['comm'], $P['comm'], $T['rev'], true) ?><?= $row('Caruman majikan', $T['er'], $P['er'], $T['rev'], true, 'KWSP, SOCSO, EIS') ?><?= $row('Claim staf', $T['claim'], $P['claim'], $T['rev'], true, 'diluluskan atau dibayar') ?><?= $row('Perbelanjaan cawangan', $T['exp'], $P['exp'], $T['rev'], true, 'status dibayar, tidak termasuk Pembelian') ?>
+<?php if (!$only): foreach (array_slice($d['cats'], 0, 6, true) as $c => $v): ?><?= $row((string) $c, $v, $pd['cats'][$c] ?? 0, $T['rev'], true, '', true) ?><?php endforeach; endif; ?>
+<?= $tot('Jumlah perbelanjaan', $T['opex'], $P['opex'], $T['rev']) ?><?= $tot('Untung bersih', $T['net'], $P['net'], $T['rev'], true) ?></tbody></table></div>
+<p class="fm-pl-note">Cara kira: hasil servis = invois dibayar penuh ikut tarikh bayaran terakhir; Opay = jualan paid ikut tarikh jualan tolak refund. Kos guna kos item semasa. Gaji, komisen dan caruman dikira daripada Kehadiran (kadar gaji belum diisi = RM 0). Perbelanjaan jenis Pembelian tidak dikira kerana kos stoknya sudah dalam kos jualan. Laporan pengurusan, bukan penyata beraudit.</p>
+<?php elseif ($view === 'br'):
+    $bt = []; foreach ($all as $id => $nme) { $bt[$id] = fm_profit_sum($d['rows'], [(int) $id]); }
+    $hq = fm_profit_sum(array_diff_key($d['rows'], $all));
+    uasort($bt, static fn (array $a, array $b): int => $b['net'] <=> $a['net']);
+    $active = array_filter($bt, static fn (array $t): bool => $t['rev'] > 0 || $t['opex'] > 0);
+    $best = $active ? array_key_first($active) : 0; $loss = array_filter($active, static fn (array $t): bool => $t['net'] < 0);
+    $mx = max(1, ...array_map(static fn (array $t): int => abs($t['net']), $active ?: [['net' => 1]]));
+    ?>
+<div class="fm-slr-kpi">
+<div><span>Untung bersih keseluruhan</span><b class="<?= $T['net'] >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($T['net']) ?></b><span class="small"><?= count($active) ?> cawangan aktif</span></div>
+<div><span>Cawangan terbaik</span><b><?= $best ? e($all[$best]) : '–' ?></b><span class="small"><?= $best ? fm_profit_rm($active[$best]['net']) . ' bersih' : '' ?></span></div>
+<div><span>Margin bersih keseluruhan</span><b><?= $pct($T['net'], $T['rev']) ?></b><span class="small">bulan lepas <?= $pct($P['net'], $P['rev']) ?></span></div>
+<div><span>Cawangan rugi</span><b class="<?= $loss ? 'fm-pl-r' : '' ?>"><?= count($loss) ?></b><span class="small"><?= e(implode(', ', array_slice(array_map(static fn ($i) => $all[$i], array_keys($loss)), 0, 2))) ?></span></div></div>
+<div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t"><thead><tr><th>Cawangan</th><th>Hasil</th><th>Untung kasar</th><th>Perbelanjaan</th><th>Untung bersih</th><th>Margin</th><th style="width:150px"></th></tr></thead><tbody>
+<?php foreach ($active as $id => $t): ?><tr><td><b><?= e($all[$id]) ?></b></td><td class="fm-num"><?= fm_profit_rm($t['rev']) ?></td><td class="fm-num"><?= fm_profit_rm($t['gross']) ?></td><td class="fm-num"><?= fm_profit_rm($t['opex']) ?></td><td class="fm-num"><b class="<?= $t['net'] >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($t['net']) ?></b></td><td class="fm-num"><?= $pct($t['net'], $t['rev']) ?></td><td><div class="fm-slr-bar"><span style="width:<?= (int) round(abs($t['net']) * 100 / $mx) ?>%;<?= $t['net'] < 0 ? 'background:#f87171' : '' ?>"></span></div></td></tr><?php endforeach; ?>
+<?php if ($hq['rev'] > 0 || $hq['opex'] > 0): ?><tr><td><b>Pejabat (Management &amp; Stor Utama)</b></td><td class="fm-num"><?= fm_profit_rm($hq['rev']) ?></td><td class="fm-num"><?= fm_profit_rm($hq['gross']) ?></td><td class="fm-num"><?= fm_profit_rm($hq['opex']) ?></td><td class="fm-num"><b class="<?= $hq['net'] >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($hq['net']) ?></b></td><td class="fm-num">–</td><td></td></tr><?php endif; ?>
+<tr class="fm-slr-wk fm-slr-all"><td>JUMLAH</td><td class="fm-num"><?= fm_profit_rm($T['rev']) ?></td><td class="fm-num"><?= fm_profit_rm($T['gross']) ?></td><td class="fm-num"><?= fm_profit_rm($T['opex']) ?></td><td class="fm-num"><?= fm_profit_rm($T['net']) ?></td><td class="fm-num"><?= $pct($T['net'], $T['rev']) ?></td><td></td></tr></tbody></table></div>
+<?php if (!$active): ?><p class="muted">Tiada hasil atau perbelanjaan dalam bulan ini.</p><?php endif; ?>
+<?php else:
+    $target = fm_profit_target($db); $net = $T['net'];
+    $dim = (int) date('t', strtotime(sprintf('%04d-%02d-01', $year, $month)));
+    $elapsed = $isNow ? (int) date('j') : ($year * 12 + $month < (int) date('Y') * 12 + (int) date('n') ? $dim : 0);
+    $remain = max(0, $dim - $elapsed);
+    $due = $target > 0 && $elapsed > 0 ? (int) round($target * $elapsed / $dim) : 0;
+    $proj = $isNow && $elapsed > 0 ? (int) round($net * $dim / $elapsed) : $net;
+    $daily = $target > 0 && $remain > 0 ? (int) max(0, round(($target - $net) / $remain)) : 0;
+    $reach = $target > 0 ? max(0, (int) round($net * 100 / $target)) : 0;
+    $bt = []; foreach ($all as $id => $nme) { $t = fm_profit_sum($d['rows'], [(int) $id]); if ($t['rev'] > 0 || $t['opex'] > 0) $bt[$id] = $t; }
+    uasort($bt, static fn (array $a, array $b): int => $a['net'] <=> $b['net']);
+    $lossN = count(array_filter($bt, static fn (array $t): bool => $t['net'] < 0));
+    ?>
+<div class="fm-slr-card"><h3>Sasaran untung bersih <?= $target > 0 ? fm_profit_rm($target) : '' ?> sebulan</h3>
+<?php if ($target > 0): ?><p class="muted small"><?= $isNow ? 'Hari ke-' . $elapsed . ' daripada ' . $dim . ' hari. Garis putih = patut berada setakat hari ini.' : 'Bulan lengkap.' ?></p>
+<div class="fm-pl-prog"><span style="width:<?= max(0, min(100, $reach)) ?>%;background:<?= $net >= $due ? '#4ade80' : '#facc15' ?>"></span><?php if ($due > 0 && $isNow): ?><i style="left:<?= min(100, (int) round($due * 100 / $target)) ?>%"></i><?php endif; ?></div>
+<div class="fm-pl-prog-l"><span><?= $reach ?>% dicapai</span><?php if ($due > 0 && $isNow): ?><span>Patut setakat hari ini: <?= fm_profit_rm($due) ?></span><?php endif; ?><span class="<?= $net >= $target ? 'fm-pl-g' : '' ?>"><?= $net >= $target ? 'Lebih ' . fm_profit_rm($net - $target) : 'Baki ' . fm_profit_rm($target - $net) ?></span></div>
+<?php else: ?><p class="muted">Sasaran belum ditetapkan. Isi jumlah di bawah.</p><?php endif; ?>
+<?php if (isset($_GET['saved'])): ?><p class="fm-notice" role="status">Sasaran disimpan.</p><?php endif; ?><?php if (isset($_GET['err'])): ?><p class="error" role="alert">Jumlah sasaran tidak sah (nombor bulat RM).</p><?php endif; ?>
+<form method="post" action="dashboard.php?module=reports&amp;r=profit" class="fm-pl-tf fm-noprint"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>"><label>Sasaran untung bersih sebulan (RM, kosong = padam)<input name="target" inputmode="numeric" maxlength="11" value="<?= $target > 0 ? (int) ($target / 100) : '' ?>"></label><button type="submit">Simpan</button></form></div>
+<div class="fm-slr-kpi">
+<div><span>Untung bersih bulan ini</span><b class="<?= $net >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($net) ?></b><span class="small">hasil <?= fm_profit_rm($T['rev']) ?></span></div>
+<div><span><?= $isNow ? 'Unjuran hujung bulan' : 'Bulan lepas' ?></span><b class="y"><?= fm_profit_rm($isNow ? $proj : $P['net']) ?></b><span class="small"><?= $isNow ? 'jika rentak sama (hari kalendar)' : 'untung bersih' ?></span></div>
+<div><span>Sasaran harian baki</span><b><?= $target > 0 ? fm_profit_rm($daily) : '–' ?></b><span class="small"><?= $remain ?> hari lagi</span></div>
+<div><span>Cawangan rugi</span><b class="<?= $lossN ? 'fm-pl-r' : '' ?>"><?= $lossN ?></b><span class="small">daripada <?= count($bt) ?> aktif</span></div></div>
+<div class="fm-slr-split"><div class="fm-slr-card"><h3>Semakan</h3>
+<?php $chk = [['Untung bersih ikut sasaran', $target > 0 ? $net >= ($isNow ? $due : $target) : null, $target > 0 ? fm_profit_rm($net) . ' berbanding patut ' . fm_profit_rm($isNow ? $due : $target) : 'Sasaran belum ditetapkan'], ['Unjuran capai sasaran', $target > 0 ? $proj >= $target : null, $target > 0 ? 'Unjuran ' . fm_profit_rm($proj) : '–'], ['Tiada cawangan rugi', $lossN === 0, $lossN ? $lossN . ' cawangan rugi' : 'Semua cawangan untung'], ['Untung lebih tinggi daripada bulan lepas', $net >= $P['net'], 'Bulan lepas ' . fm_profit_rm($P['net'])]];
+foreach ($chk as [$l, $ok, $sub]): ?><div class="fm-pl-chk"><b class="<?= $ok === null ? 'muted' : ($ok ? 'fm-pl-g' : 'fm-pl-r') ?>"><?= $ok === null ? '–' : ($ok ? '✓' : '!') ?></b><div><?= e($l) ?><div class="muted small"><?= e($sub) ?></div></div></div><?php endforeach; ?></div>
+<div class="fm-slr-card fm-slr-scroll"><h3>Cawangan ikut untung bersih (terendah dahulu)</h3><table class="fm-slr-t"><thead><tr><th>Cawangan</th><th>Hasil</th><th>Untung bersih</th><?php if ($target > 0): ?><th>Sumbangan sasaran</th><?php endif; ?></tr></thead><tbody>
+<?php foreach ($bt as $id => $t): ?><tr><td><?= e($all[$id]) ?></td><td class="fm-num"><?= fm_profit_rm($t['rev']) ?></td><td class="fm-num"><b class="<?= $t['net'] >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($t['net']) ?></b></td><?php if ($target > 0): ?><td class="fm-num"><?= (int) round($t['net'] * 100 / $target) ?>%</td><?php endif; ?></tr><?php endforeach; ?>
+<?php if (!$bt): ?><tr><td colspan="4" class="muted">Tiada data bulan ini.</td></tr><?php endif; ?></tbody></table></div></div>
 <?php endif; ?>
 </section>
 <?php
