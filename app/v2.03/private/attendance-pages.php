@@ -275,11 +275,11 @@ final class FmAttPages
         }
         if ($sec === 'lokasi') {
             $h .= $top('<button type="button" class="btn" data-fm-open="lc-0">+ Lokasi baru</button>') . '<div class="fm-gl-2"><div class="fm-gl-m">';
-            $h .= '<div class="fm-map" data-fm-map data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p></div>'
-                . '<form method="post" action="attendance.php"><h3>Lokasi cawangan</h3>' . self::hid('tetapan', ['do' => 'geo', 's' => $sec]) . '<div class="fm-gl"><div class="fm-gl-r fm-gl-h" aria-hidden="true"><span>Cawangan</span><span>Lokasi sekarang</span><span>Pautan Google Maps baharu</span><span>Radius (m)</span></div>';
+            $h .= '<div class="fm-map" data-fm-map data-goto data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p><p class="small" data-fm-map-msg role="status"></p></div>'
+                . '<form method="post" action="attendance.php"><div class="fm-gl-t"><h3>Lokasi cawangan</h3><button type="button" class="fm-gl-n" data-fm-goto-all hidden>Papar semua di peta</button></div>' . self::hid('tetapan', ['do' => 'geo', 's' => $sec]) . '<div class="fm-gl"><div class="fm-gl-r fm-gl-h" aria-hidden="true"><span>Cawangan</span><span>Lokasi sekarang</span><span>Pautan Google Maps baharu</span><span>Radius (m)</span></div>';
             foreach ($geos as $b) {
                 $id = $b['id']; $g = $b['geo']; $om = $old['map'][$id] ?? ''; $or = $old['radius'][$id] ?? null;
-                $h .= '<div class="fm-gl-r"><strong>' . fe($b['name']) . '</strong><span class="' . ($g ? 'fm-gl-c' : 'fm-gl-c muted') . '">' . ($g ? fe(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) : 'Belum ditetapkan') . '</span>'
+                $h .= '<div class="fm-gl-r" data-fm-goto' . ($g ? ' data-lat="' . $g['lat'] . '" data-lng="' . $g['lng'] . '" data-r="' . (int) $g['radius'] . '"' : '') . ' data-n="' . fe($b['name']) . '"><button type="button" class="fm-gl-n" title="Tunjuk di peta">' . fe($b['name']) . '</button><span class="' . ($g ? 'fm-gl-c' : 'fm-gl-c muted') . '">' . ($g ? fe(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) : 'Belum ditetapkan') . '</span>'
                     . '<input name="map[' . $id . ']" maxlength="500" autocomplete="off" placeholder="Pautan atau lat, long" value="' . fe(is_string($om) ? $om : '') . '" aria-label="Lokasi ' . fe($b['name']) . '">'
                     . '<input name="radius[' . $id . ']" inputmode="numeric" maxlength="4" value="' . fe(is_string($or) ? $or : (string) ($g['radius'] ?? FmClock::DEFAULT_RADIUS)) . '" aria-label="Radius ' . fe($b['name']) . ' (meter)"></div>';
             }
