@@ -122,7 +122,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     } elseif ($t === 'grafik') {
         $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
         $rep = FmAttPro::monthReport($pdo, $m);
-        $body = FmAttPages::grafik($rep['rows'], $rep['trend'], $rep['t'], $m, $notice, $err);
+        $body = FmAttPages::grafik($rep['rows'], $rep['trend'], $rep['t'], $m, $notice, $err, FmAttPro::staffFirst($pdo, array_column($rep['rows'], 's')));
     } elseif ($t === 'harian') {
         $d = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null);
         if ($d === null || $d > date('Y-m-d')) $d = date('Y-m-d');

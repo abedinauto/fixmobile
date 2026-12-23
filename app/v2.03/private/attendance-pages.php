@@ -459,7 +459,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Grafik ----------
-    public static function grafik(array $rows, array $trend, array $t, string $month, string $notice, string $error): string
+    public static function grafik(array $rows, array $trend, array $t, string $month, string $notice, string $error, array $short): string
     {
         $base = array_sum(array_column($rows, 'base')); $hadir = array_sum(array_column($rows, 'hadir')); $tiada = array_sum(array_column($rows, 'tiada'));
         $lateN = array_sum(array_map(static fn (array $r): int => $r['sum']['lateCount'], $rows)); $lateM = array_sum(array_map(static fn (array $r): int => $r['sum']['lateMin'], $rows)); $otM = array_sum(array_map(static fn (array $r): int => $r['sum']['otPaidMin'], $rows));
@@ -468,7 +468,6 @@ final class FmAttPages
         $h = '<div class="row"><h2>Grafik kehadiran</h2></div>' . self::notice($notice, $error)
             . '<div class="fm-hbar"><form method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="grafik"><input type="month" name="m" aria-label="Bulan" value="' . fe($month) . '" max="' . date('Y-m') . '" required><button type="submit">Papar</button></form>'
             . '<p class="fm-chips"><span class="fm-chip">Kadar kehadiran: <strong>' . ($base ? $rate . '%' : '–') . '</strong> (' . $hadir . '/' . $base . ' hari)</span><span class="fm-chip">Tidak hadir: <strong>' . $tiada . '</strong> hari</span><span class="fm-chip">Lewat: <strong>' . $lateN . '</strong> kali · ' . fe(FmAttPro::fmtMin($lateM)) . '</span><span class="fm-chip">OT dibayar: <strong>' . fe(FmAttPro::fmtMin($otM)) . '</strong></span></p></div>';
-        $short = FmAttPro::firstNames(array_combine(array_map(static fn (array $r): int => (int) $r['s']['id'], $rows), array_map(static fn (array $r): string => (string) $r['s']['name'], $rows)));
         $h .= '<section class="panel fm-card"><h3>Kehadiran ikut staf</h3><p class="fm-chips fm-legend"><span class="c-ok">Hadir</span><span class="c-cuti">Cuti</span><span class="c-abs">Tidak hadir</span></p>';
         if (!$rows) $h .= '<p class="muted">Belum ada staf.</p>';
         foreach ($rows as $r) {
