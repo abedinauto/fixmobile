@@ -203,3 +203,7 @@ Code-only: no new files, no SQL, no runner change. The Papan staff cards show th
 ## V2.209 Kehadiran: Kalendar padat
 
 Code-only: no new files, no SQL, no runner change. One line per staff, the whole month fits a desktop screen, the date row and staff names stay visible while scrolling, and the month picker and legend share one bar. `data-fm-auto` in `fm.js` now also submits when a month input changes.
+
+## V2.210 Kehadiran: Grafik nama pertama
+
+Code-only: no new files, no SQL, no runner change. Grafik shows first names only (`FmAttPro::firstNames`): common prefixes such as Abdul or Ahmad keep the next word, and staff who would share a name get one more word. The full name is in the tooltip. Month picker and totals share one bar.
