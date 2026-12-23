@@ -438,7 +438,7 @@ function fm_dashboard_home(array $user, array $menu, array $facts = []): void {
 <div class="fm-row3">
 <?php if (isset($b['branches'])): $max = max(array_column($d['branches'],1)); ?><section class="panel fm-card"><div class="fm-section-head"><h3>Cawangan terlaris</h3></div><div class="fm-center"><span class="fm-mini-icon"><?=fm_icon('reports')?></span><strong class="fm-big">RM <?=number_format($d['branches'][0][1])?></strong><span class="muted small"><?=e($d['branches'][0][0])?></span></div><?php foreach ($d['branches'] as $i=>[$name,$v]): ?><div class="fm-meter-row"><?=fm_meter($v,$max,$i)?><strong>RM <?=number_format($v)?></strong><span class="muted small"><?=e($name)?></span></div><?php endforeach; ?></section><?php endif; ?>
 <section class="panel fm-card"><div class="fm-section-head"><h3>Aktiviti terkini</h3></div><ol class="fm-timeline"><?php foreach ($d['activity'] as [$when,$what]): ?><li><span><?=e($what)?></span><b><?=e($when)?></b></li><?php endforeach; ?></ol></section>
-<?php if (isset($b['sources'])): $tot = array_sum(array_column($d['sources'],1)); ?><section class="panel fm-card"><div class="fm-section-head"><h3>Sumber jualan</h3><span class="muted small">Bulan ini</span></div><div class="fm-center"><strong class="fm-big"><?=$tot?> jualan</strong><span class="muted small">Walk-in paling banyak</span></div><div class="fm-sources"><?php foreach ($d['sources'] as $i=>[$name,$n]): ?><div><span class="fm-src fm-bg<?=$i?>"><?=e(substr($name,0,1))?></span><strong><?=e($name)?></strong><span class="muted small"><?=$n?> jualan</span></div><?php endforeach; ?></div></section><?php endif; ?>
+<?php if (isset($b['sources'])): $tot = array_sum(array_column($d['sources'],1)); ?><section class="panel fm-card"><div class="fm-section-head"><h3>Sumber jualan</h3><span class="muted small">Bulan ini</span></div><div class="fm-center"><strong class="fm-big"><?=$tot?> jualan</strong><span class="muted small">Walk-in paling banyak</span></div><div class="fm-sources"><?php foreach ($d['sources'] as $i=>[$name,$n]): ?><div><span class="fm-slrc fm-bg<?=$i?>"><?=e(substr($name,0,1))?></span><strong><?=e($name)?></strong><span class="muted small"><?=$n?> jualan</span></div><?php endforeach; ?></div></section><?php endif; ?>
 </div>
 <?php if (isset($b['tx'])): ?><section class="panel fm-card fm-tx"><div class="fm-section-head"><h3>Transaksi terkini</h3></div><div class="fm-table-wrap"><table><thead><tr><th>No. rujukan</th><th>Pelanggan</th><th>Kaedah bayaran</th><th>Status</th><th>Jumlah</th><th>Tarikh</th></tr></thead><tbody><?php foreach ($d['tx'] as [$id,$cust,$pay,$st,$amt,$date]): ?><tr><td><strong><?=e($id)?></strong></td><td><?=e($cust)?></td><td><?=e($pay)?></td><td><span class="fm-pill fm-<?=$status[$st]?>"><?=e($st)?></span></td><td><?=e($amt)?></td><td class="muted"><?=e($date)?></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
 <?php
@@ -599,5 +599,80 @@ function fm_finance_page(array $user, PDO $db): void {
 </div>
 <section class="panel fm-card"><div class="fm-section-head"><h3>Ikut cawangan</h3></div><?php if (!$rows): ?><p class="muted">Tiada transaksi dalam tempoh ini.</p><?php else: ?><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th class="fm-num">Jualan</th><th class="fm-num">Kos</th><th class="fm-num">Untung</th><th class="fm-num">Margin</th></tr></thead><tbody><?php foreach ($rows as [$n, $sv, $cv, $pv]): $mg = $sv > 0 ? (int)round($pv * 100 / $sv) : 0; ?><tr><td><?= e($n) ?></td><td class="fm-num"><?= e(number_format($sv / 100)) ?></td><td class="fm-num"><?= e(number_format($cv / 100)) ?></td><td class="fm-num"><?= e(number_format($pv / 100)) ?></td><td class="fm-num"><span class="fm-pill <?= $mg >= 40 ? 'fm-ok' : ($mg >= 25 ? 'fm-warn' : 'fm-bad') ?>"><?= $mg ?>%</span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 </div>
+<?php
+}
+
+/** Laporan jualan tiket: invois repair dibayar penuh, mengikut tarikh bayaran terakhir. Tiga paparan: heatmap, ranking, kad cawangan. */
+function fm_sales_report_data(PDO $db, array $user, int $year, int $month): array {
+    $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
+    [$scope, $sp] = FmRepair::scope($user, 'x.branch_id');
+    $from = sprintf('%04d-%02d-01', $year, $month);
+    $to = date('Y-m-d', strtotime($from . ' +1 month'));
+    $sql = "SELECT DAY(pay.last_paid) AS d, x.branch_id AS b, SUM(pay.paid_sen) AS sen, COUNT(*) AS n
+        FROM fm_v2_repairs x
+        JOIN (SELECT repair_id, SUM(CASE WHEN type = 'refund' THEN -amount_sen ELSE amount_sen END) AS paid_sen, MAX(CASE WHEN type <> 'refund' THEN created_at END) AS last_paid FROM fm_v2_repair_payments GROUP BY repair_id) pay ON pay.repair_id = x.id
+        LEFT JOIN (SELECT repair_id, SUM(qty * unit_price_sen) AS parts FROM fm_v2_repair_parts GROUP BY repair_id) pp ON pp.repair_id = x.id
+        WHERE {$scope} AND pay.paid_sen > 0 AND pay.paid_sen >= COALESCE(pp.parts, 0) + x.labour_sen + x.warranty_extra_sen
+          AND pay.last_paid >= ? AND pay.last_paid < ? GROUP BY DAY(pay.last_paid), x.branch_id";
+    $st = $db->prepare($sql); $st->execute(array_merge($sp, [$from, $to]));
+    $cells = [];
+    foreach ($st->fetchAll(PDO::FETCH_NUM) as [$d, $b, $sen, $n]) $cells[(int)$d][(int)$b] = ['sen' => (int)$sen, 'n' => (int)$n];
+    return ['branches' => $branches, 'cells' => $cells, 'days' => (int)date('t', strtotime($from))];
+}
+function fm_sales_rm(int $sen, bool $dash = true): string { return $sen === 0 && $dash ? '<span class="fm-slr-z">–</span>' : 'RM ' . number_format($sen / 100); }
+function fm_sales_report_page(array $user, PDO $db): void {
+    $year = (int)($_GET['y'] ?? date('Y')); $month = (int)($_GET['m'] ?? date('n'));
+    if ($year < 2020 || $year > 2100) $year = (int)date('Y');
+    if ($month < 1 || $month > 12) $month = (int)date('n');
+    $view = in_array($_GET['v'] ?? '', ['rank', 'cards'], true) ? $_GET['v'] : 'heat';
+    $d = fm_sales_report_data($db, $user, $year, $month);
+    $all = $d['branches'];
+    $only = (int)($_GET['b'] ?? 0); $br = ($view !== 'cards' && isset($all[$only])) ? [$only => $all[$only]] : $all;
+    $days = $d['days']; $cells = $d['cells'];
+    $val = static fn (int $day, int $b): int => $cells[$day][$b]['sen'] ?? 0;
+    $dayTot = []; $brTot = array_fill_keys(array_keys($br), 0); $brBest = array_fill_keys(array_keys($br), 0); $brDays = array_fill_keys(array_keys($br), 0);
+    for ($i = 1; $i <= $days; $i++) { $dayTot[$i] = 0; foreach ($br as $b => $_) { $v = $val($i, $b); $dayTot[$i] += $v; $brTot[$b] += $v; $brBest[$b] = max($brBest[$b], $v); if ($v > 0) $brDays[$b]++; } }
+    $grand = array_sum($brTot); $maxCell = 1; foreach ($br as $b => $_) $maxCell = max($maxCell, $brBest[$b]);
+    $active = count(array_filter($dayTot)); $bestDay = $grand > 0 ? array_search(max($dayTot), $dayTot, true) : 0;
+    $bestBr = $grand > 0 ? array_search(max($brTot), $brTot, true) : 0;
+    $mn = ['', 'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+    $q = static fn (array $o): string => 'dashboard.php?' . http_build_query(array_merge(['module' => 'reports'], $o));
+    $base = ['y' => $year, 'm' => $month, 'v' => $view] + ($only ? ['b' => $only] : []);
+    $pm = $month === 1 ? [$year - 1, 12] : [$year, $month - 1]; $nm = $month === 12 ? [$year + 1, 1] : [$year, $month + 1];
+    $today = ($year === (int)date('Y') && $month === (int)date('n')) ? (int)date('j') : 0;
+    ?>
+<section class="fm-slr">
+<div class="fm-slr-top"><div><h2>Laporan jualan tiket</h2><span class="muted small">Invois repair dibayar penuh, ikut tarikh bayaran</span></div>
+<form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
+<a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
+<select name="b" aria-label="Cawangan"><option value="0">Semua cawangan</option><?php foreach ($all as $id => $nme): ?><option value="<?= (int)$id ?>"<?= $id === $only ? ' selected' : '' ?>><?= e($nme) ?></option><?php endforeach; ?></select></form></div>
+<div class="fm-slr-tabs"><?php foreach (['heat' => 'Jadual heatmap', 'rank' => 'Ranking', 'cards' => 'Kad cawangan'] as $k => $lbl): ?><a class="<?= $k === $view ? 'is-on' : '' ?>" href="<?= e($q(array_merge($base, ['v' => $k]))) ?>"><?= e($lbl) ?></a><?php endforeach; ?></div>
+<div class="fm-slr-kpi">
+<div><span>Jumlah bulan ini</span><b class="y">RM <?= number_format($grand / 100) ?></b></div>
+<div><span>Purata sehari</span><b>RM <?= number_format($active ? $grand / $active / 100 : 0) ?></b></div>
+<div><span>Cawangan terbaik</span><b><?= $bestBr ? e($br[$bestBr]) . ' · RM ' . number_format($brTot[$bestBr] / 100) : '–' ?></b></div>
+<div><span>Hari terbaik</span><b><?= $bestDay ? $bestDay . ' ' . e($mn[$month]) . ' · RM ' . number_format($dayTot[$bestDay] / 100) : '–' ?></b></div></div>
+<?php if ($grand === 0): ?><p class="muted">Tiada invois dibayar penuh dalam bulan ini.</p><?php endif; ?>
+<?php if ($view === 'heat'): ?>
+<div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t"><thead><tr><th>Tarikh</th><?php foreach ($br as $nme): ?><th><?= e($nme) ?></th><?php endforeach; ?><th>Jumlah</th></tr></thead><tbody>
+<?php $wk = array_fill_keys(array_keys($br), 0); $wkSum = 0; $wn = 0;
+for ($i = 1; $i <= $days; $i++):
+    echo '<tr' . ($i === $today ? ' class="fm-slr-today"' : '') . '><td>' . $i . ' ' . e(substr($mn[$month], 0, 3)) . '</td>';
+    foreach ($br as $b => $_) { $v = $val($i, $b); $wk[$b] += $v; $a = $v > 0 ? round(min(1, $v / $maxCell) * 0.55, 2) : 0; echo '<td class="fm-num"' . ($a ? ' style="background:rgba(250,204,21,' . $a . ')"' : '') . '>' . fm_sales_rm($v) . '</td>'; }
+    $wkSum += $dayTot[$i];
+    echo '<td class="fm-num"><b>' . fm_sales_rm($dayTot[$i]) . '</b></td></tr>';
+    if ($i % 7 === 0 || $i === $days) { $wn++; echo '<tr class="fm-slr-wk"><td>Minggu ' . $wn . '</td>'; foreach ($br as $b => $_) echo '<td class="fm-num">' . fm_sales_rm($wk[$b], false) . '</td>'; echo '<td class="fm-num">' . fm_sales_rm($wkSum, false) . '</td></tr>'; $wk = array_fill_keys(array_keys($br), 0); $wkSum = 0; }
+endfor; ?>
+<tr class="fm-slr-wk fm-slr-all"><td>JUMLAH</td><?php foreach ($br as $b => $_): ?><td class="fm-num"><?= fm_sales_rm($brTot[$b], false) ?></td><?php endforeach; ?><td class="fm-num"><?= fm_sales_rm($grand, false) ?></td></tr></tbody></table></div>
+<?php elseif ($view === 'rank'): $mxB = max(1, max($brTot ?: [1])); $mxD = max(1, max($dayTot ?: [1])); arsort($brTot); ?>
+<div class="fm-slr-split"><div class="fm-slr-card"><h3>Ranking cawangan</h3><?php foreach ($brTot as $b => $v): ?><div class="fm-slr-rk"><div><b><?= e($br[$b]) ?></b><span>RM <?= number_format($v / 100) ?> <i><?= $grand ? (int)round($v * 100 / $grand) : 0 ?>%</i></span></div><div class="fm-slr-bar"><span style="width:<?= (int)round($v * 100 / $mxB) ?>%"></span></div></div><?php endforeach; ?></div>
+<div class="fm-slr-card"><h3>Jualan harian</h3><table class="fm-slr-t"><?php for ($i = 1; $i <= $days; $i++): ?><tr<?= $i === $today ? ' class="fm-slr-today"' : '' ?>><td><?= $i ?> <?= e(substr($mn[$month], 0, 3)) ?></td><td class="fm-slr-w"><div class="fm-slr-bar"><span style="width:<?= (int)round($dayTot[$i] * 100 / $mxD) ?>%"></span></div></td><td class="fm-num"><b><?= fm_sales_rm($dayTot[$i]) ?></b></td></tr><?php endfor; ?></table></div></div>
+<?php else: ?>
+<div class="fm-slr-cards"><?php foreach ($br as $b => $nme):
+    $pts = []; for ($i = 1; $i <= $days; $i++) $pts[] = round(($i - 1) * 220 / max(1, $days - 1)) . ',' . round(34 - $val($i, $b) * 32 / max(1, $brBest[$b]));
+    ?><a class="fm-slr-card fm-slr-bc<?= $only === $b ? ' is-on' : '' ?>" href="<?= e($q(['y' => $year, 'm' => $month, 'v' => 'cards', 'b' => $only === $b ? 0 : $b])) ?>"><div><b><?= e($nme) ?></b><span class="muted"><?= $grand ? (int)round($brTot[$b] * 100 / $grand) : 0 ?>%</span></div><strong>RM <?= number_format($brTot[$b] / 100) ?></strong><svg width="220" height="36" viewBox="0 0 220 36" role="img" aria-label="Graf jualan harian"><polyline points="<?= e(implode(' ', $pts)) ?>" fill="none" stroke="#facc15" stroke-width="2"/></svg><span class="muted small">Hari terbaik RM <?= number_format($brBest[$b] / 100) ?> · purata RM <?= number_format($brDays[$b] ? $brTot[$b] / $brDays[$b] / 100 : 0) ?></span></a><?php endforeach; ?></div>
+<?php if ($only): ?><div class="fm-slr-card fm-slr-scroll"><h3>Jadual harian · <?= e($all[$only]) ?></h3><table class="fm-slr-t"><thead><tr><th>Tarikh</th><th>Tiket</th><th>Jualan</th></tr></thead><tbody><?php for ($i = 1; $i <= $days; $i++): ?><tr<?= $i === $today ? ' class="fm-slr-today"' : '' ?>><td><?= $i ?> <?= e(substr($mn[$month], 0, 3)) ?></td><td class="fm-num"><?= (int)($cells[$i][$only]['n'] ?? 0) ?></td><td class="fm-num"><b><?= fm_sales_rm($val($i, $only)) ?></b></td></tr><?php endfor; ?></tbody></table></div><?php else: ?><p class="muted small">Klik kad cawangan untuk lihat jadual hariannya.</p><?php endif; ?>
+<?php endif; ?>
+</section>
 <?php
 }
