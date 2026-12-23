@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.218-penapis"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.219-gambar"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.218-penapis"></script></body></html><?php
     exit;
 }
@@ -319,7 +319,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.218-penapis"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.219-gambar"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -367,12 +367,13 @@ function st_attendance(array $counts, array $events, array $recs, int $total, ar
     $events = array_slice($events, ($epg - 1) * $per, $per);
     if (!$evTotal) $h .= '<p class="muted">Tiada rekod Check In pada tarikh ini.</p>';
     else {
-        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Masa</th><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Jarak</th><th>Tindakan</th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-att-ev"><thead><tr><th>Gambar</th><th>Masa</th><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Jarak</th><th>Tindakan</th></tr></thead><tbody>';
         foreach ($events as $e) {
             $id = (int) $e['id'];
             $btn = static fn (string $dlg, string $label) => '<button type="button" class="ghost fm-att-b" data-fm-open="' . $dlg . '-' . $id . '">' . $label . '</button>';
-            $h .= '<tr><td>' . fe(date('H:i', strtotime((string) $e['at_time']))) . '</td><td><strong>' . fe($e['name']) . '</strong></td><td>' . fe((string) ($e['branch_name'] ?? '-')) . '</td><td>' . fe(FmClock::KINDS[$e['kind']] ?? $e['kind']) . '</td><td>' . (int) $e['distance_m'] . 'm (±' . (int) $e['accuracy_m'] . ')</td>'
-                . '<td><div class="fm-att-acts">' . ($e['photo'] ? $btn('evp', 'Gambar') : '') . $btn('eve', 'Edit') . $btn('evx', 'Padam') . '</div></td></tr>';
+            $pic = $e['photo'] ? '<button type="button" class="fm-att-pic" data-fm-open="evp-' . $id . '" title="Besarkan gambar" aria-label="Besarkan gambar ' . fe((string) $e['name']) . '"><img src="attendance.php?photo=' . $id . '" width="52" height="52" loading="lazy" alt=""></button>' : '<span class="fm-att-pic fm-att-nopic">Tiada</span>';
+            $h .= '<tr><td>' . $pic . '</td><td>' . fe(date('H:i', strtotime((string) $e['at_time']))) . '</td><td><strong>' . fe($e['name']) . '</strong></td><td>' . fe((string) ($e['branch_name'] ?? '-')) . '</td><td>' . fe(FmClock::KINDS[$e['kind']] ?? $e['kind']) . '</td><td>' . (int) $e['distance_m'] . 'm (±' . (int) $e['accuracy_m'] . ')</td>'
+                . '<td><div class="fm-att-acts">' . $btn('eve', 'Edit') . $btn('evx', 'Padam') . '</div></td></tr>';
             $title = ($e['name']) . ' · ' . (FmClock::KINDS[$e['kind']] ?? $e['kind']) . ' ' . date('H:i', strtotime((string) $e['at_time']));
             if ($e['photo']) $dl .= st_att_dlg('evp-' . $id, $title, '<img class="fm-att-img" data-src="attendance.php?photo=' . $id . '" alt="Gambar selfie ' . fe((string) $e['name']) . '"><div class="fm-btn-row">' . $close . '</div>');
             $ks = '';

@@ -239,3 +239,7 @@ Code-only: no new files, no SQL, no runner change. The holiday list (Tetapan > L
 ## V2.218 Kehadiran: penapis Papan dan Harian
 
 Code-only: no new files, no SQL, no runner change. Papan and Harian filter by branch, staff name and status (the summary cards / chips are the status filter). Filters live in the URL, so Papan keeps them on its one-minute refresh.
+
+## V2.219 Kedatangan: gambar punch dalam jadual
+
+Code-only: no new files, no SQL, no runner change. The Check In / Check Out table shows each punch selfie as a small square; pressing it opens the large picture. Photos are still served to the owner only.
