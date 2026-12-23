@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.218-penapis"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.219-dua"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.218-penapis"></script></body></html><?php
     exit;
 }
@@ -319,7 +319,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.218-penapis"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.219-dua"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -347,6 +347,27 @@ function st_att_url(string $date, int $branch, int $pg = 1, string $q = '', int 
 function st_att_dlg(string $id, string $title, string $body): string {
     return '<dialog class="fm-modal fm-rc-modal" id="' . $id . '" aria-label="' . fe($title) . '"><div class="fm-thead"><h3>' . fe($title) . '</h3></div>' . $body . '</dialog>';
 }
+function st_att_icon(string $dlg, string $icon, string $label): string {
+    $p = ['edit' => '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', 'del' => '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'];
+    return '<button type="button" class="fm-kc-i fm-kc-' . $icon . '" data-fm-open="' . fe($dlg) . '" title="' . fe($label) . '" aria-label="' . fe($label) . '"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $p[$icon] . '</svg></button>';
+}
+/** Susun punch satu hari ikut staf. 'in' = Check In pertama, 'out' = Check Out terakhir jika staf tidak Check In semula selepasnya, 'more' = rehat dan punch lain. */
+function st_att_group(array $events): array {
+    $g = [];
+    foreach ($events as $e) $g[(int) $e['user_id']][] = $e;
+    $out = [];
+    foreach ($g as $list) {
+        $in = $end = null;
+        foreach ($list as $i => $e) {
+            if ($e['kind'] === 'in') { $in ??= $i; $end = null; }
+            elseif ($e['kind'] === 'out') $end = $i;
+        }
+        $more = [];
+        foreach ($list as $i => $e) if ($i !== $in && $i !== $end) $more[] = $e;
+        $out[] = ['name' => (string) $list[0]['name'], 'in' => $in === null ? null : $list[$in], 'out' => $end === null ? null : $list[$end], 'more' => $more];
+    }
+    return $out;
+}
 function st_attendance(array $counts, array $events, array $recs, int $total, array $roster, array $branches, string $date, int $branch, int $pg, string $notice, string $error = '', string $q = '', int $epg = 1): string {
     $today = date('Y-m-d');
     $per = 10;
@@ -361,18 +382,39 @@ function st_attendance(array $counts, array $events, array $recs, int $total, ar
     // Check In / Check Out
     $h .= '<h3>Check In / Check Out staf</h3>';
     $dl = '';
-    $evTotal = count($events);
-    $evPages = max(1, (int) ceil($evTotal / $per));
+    $cards = st_att_group($events);
+    $evTotal = count($cards);
+    $evPages = max(1, (int) ceil($evTotal / 12));
     $epg = min(max(1, $epg), $evPages);
-    $events = array_slice($events, ($epg - 1) * $per, $per);
+    $cards = array_slice($cards, ($epg - 1) * 12, 12);
     if (!$evTotal) $h .= '<p class="muted">Tiada rekod Check In pada tarikh ini.</p>';
     else {
-        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Masa</th><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Jarak</th><th>Tindakan</th></tr></thead><tbody>';
-        foreach ($events as $e) {
+        $time = static fn (array $e): string => date('H:i', strtotime((string) $e['at_time']));
+        $acts = static fn (array $e): string => '<span class="fm-kc-acts">' . st_att_icon('eve-' . (int) $e['id'], 'edit', 'Edit ' . (FmClock::KINDS[$e['kind']] ?? $e['kind']) . ' ' . $time($e)) . st_att_icon('evx-' . (int) $e['id'], 'del', 'Padam ' . (FmClock::KINDS[$e['kind']] ?? $e['kind']) . ' ' . $time($e)) . '</span>';
+        $row = static function (?array $e, string $kind) use ($time, $acts): string {
+            $label = FmClock::KINDS[$kind];
+            $short = $kind === 'in' ? 'IN' : 'OUT';
+            if ($e === null) return '<div class="fm-kc-r"><div class="fm-kc-t"><span>' . $label . ':</span> <em>Tiada data</em></div><span class="fm-kc-p fm-kc-no">Tiada ' . $short . '</span></div>';
             $id = (int) $e['id'];
-            $btn = static fn (string $dlg, string $label) => '<button type="button" class="ghost fm-att-b" data-fm-open="' . $dlg . '-' . $id . '">' . $label . '</button>';
-            $h .= '<tr><td>' . fe(date('H:i', strtotime((string) $e['at_time']))) . '</td><td><strong>' . fe($e['name']) . '</strong></td><td>' . fe((string) ($e['branch_name'] ?? '-')) . '</td><td>' . fe(FmClock::KINDS[$e['kind']] ?? $e['kind']) . '</td><td>' . (int) $e['distance_m'] . 'm (±' . (int) $e['accuracy_m'] . ')</td>'
-                . '<td><div class="fm-att-acts">' . ($e['photo'] ? $btn('evp', 'Gambar') : '') . $btn('eve', 'Edit') . $btn('evx', 'Padam') . '</div></td></tr>';
+            $loc = is_numeric($e['lat']) && is_numeric($e['lng'])
+                ? '<a href="https://www.google.com/maps?q=' . rawurlencode($e['lat'] . ',' . $e['lng']) . '" target="_blank" rel="noopener noreferrer" aria-label="Buka peta ' . $label . ' ' . fe((string) $e['name']) . '">Peta</a>' . ($e['distance_m'] !== null ? '<span>' . (int) $e['distance_m'] . 'm (±' . (int) $e['accuracy_m'] . ')</span>' : '')
+                : '<span>Tiada lokasi</span>';
+            $pic = $e['photo'] ? '<button type="button" class="fm-kc-p" data-fm-open="evp-' . $id . '" title="Besarkan gambar" aria-label="Besarkan gambar ' . $label . ' ' . fe((string) $e['name']) . '"><img src="attendance.php?photo=' . $id . '" loading="lazy" alt=""></button>' : '<span class="fm-kc-p fm-kc-no">Tiada gambar</span>';
+            return '<div class="fm-kc-r"><div class="fm-kc-t"><span>' . $label . ':</span> <b>' . $time($e) . '</b>' . $acts($e) . '</div><div class="fm-kc-l"><span class="fm-kc-b">' . fe((string) ($e['branch_name'] ?? '-')) . '</span>' . $loc . '</div>' . $pic . '</div>';
+        };
+        $h .= '<div class="fm-kc-g">';
+        foreach ($cards as $c) {
+            $h .= '<article class="fm-kc"><h4 title="' . fe($c['name']) . '">' . fe($c['name']) . '</h4>' . '<div class="fm-kc-d">' . $row($c['in'], 'in') . $row($c['out'], 'out') . '</div>';
+            if ($c['more']) {
+                $h .= '<div class="fm-kc-m">';
+                foreach ($c['more'] as $e) $h .= '<span class="fm-kc-x">' . fe(FmClock::KINDS[$e['kind']] ?? $e['kind']) . ' <b>' . $time($e) . '</b>' . ($e['photo'] ? '<button type="button" class="fm-kc-v" data-fm-open="evp-' . (int) $e['id'] . '">Gambar</button>' : '') . $acts($e) . '</span>';
+                $h .= '</div>';
+            }
+            $h .= '</article>';
+        }
+        $h .= '</div>';
+        foreach ($cards as $c) foreach (array_filter([$c['in'], $c['out'], ...$c['more']]) as $e) {
+            $id = (int) $e['id'];
             $title = ($e['name']) . ' · ' . (FmClock::KINDS[$e['kind']] ?? $e['kind']) . ' ' . date('H:i', strtotime((string) $e['at_time']));
             if ($e['photo']) $dl .= st_att_dlg('evp-' . $id, $title, '<img class="fm-att-img" data-src="attendance.php?photo=' . $id . '" alt="Gambar selfie ' . fe((string) $e['name']) . '"><div class="fm-btn-row">' . $close . '</div>');
             $ks = '';
@@ -380,8 +422,7 @@ function st_attendance(array $counts, array $events, array $recs, int $total, ar
             $dl .= st_att_dlg('eve-' . $id, 'Edit ' . $title, '<form method="post" action="staff.php">' . $back . '<input type="hidden" name="do" value="ev_edit"><input type="hidden" name="id" value="' . $id . '"><label>Jenis<select name="kind">' . $ks . '</select></label><label>Masa<input type="time" name="time" value="' . fe(date('H:i', strtotime((string) $e['at_time']))) . '" required></label><p class="muted small">Tarikh kekal ' . fe(date('d/m/Y', strtotime((string) $e['at_time']))) . '.</p><div class="fm-btn-row"><button type="submit">Simpan</button>' . $close . '</div></form>');
             $dl .= st_att_dlg('evx-' . $id, 'Padam ' . $title, '<form method="post" action="staff.php">' . $back . '<input type="hidden" name="do" value="ev_del"><input type="hidden" name="id" value="' . $id . '"><p>Padam rekod ini' . ($e['photo'] ? ' dan gambar selfienya' : '') . '? Tindakan ini tidak boleh diundur.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . $close . '</div></form>');
         }
-        $h .= '</tbody></table></div>';
-        if ($evPages > 1) $h .= FmRepairPages::roundPager($epg, $evPages, $evTotal, 'rekod', static fn (int $n): string => st_att_url($date, $branch, $pg, $q, $n));
+        if ($evPages > 1) $h .= FmRepairPages::roundPager($epg, $evPages, $evTotal, 'staf', static fn (int $n): string => st_att_url($date, $branch, $pg, $q, $n));
     }
     // Sejarah kedatangan
     $h .= '<div class="row"><h3>Sejarah kedatangan</h3><button type="button" class="btn" data-fm-open="att-add">+ Tambah rekod</button></div>';
