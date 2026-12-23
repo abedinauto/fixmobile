@@ -191,3 +191,7 @@ Behaviour: `FmClock::geos()` returns the allowed punch locations of a staff memb
 ## V2.206 Kehadiran: pembetulan susun atur Papan
 
 Code-only: no new files, no SQL, no runner change. The Papan wrapper reused the class `fm-board` (the four-column Repair board), which scattered the page. V2.202 had also restyled the shared classes `fm-menu` (sidebar) and `fm-dot` (dashboard). All three are renamed to attendance-only classes (`fm-abd`, `fm-amenu`, `fm-adot`). Papan now follows the Abe Din Auto layout, the attendance tabs share one bar, and spacing is fixed in the Harian and Gaji cards, the Kelulusan rows and the Tetapan form.
+
+## V2.207 Kehadiran: Harian padat
+
+Code-only: no new files, no SQL, no runner change. The date and branch filter, day navigation and day totals share one bar (changing the date or branch submits by itself). Staff with a punch come first in smaller cards; staff without one follow in short cards without the empty boxes.
