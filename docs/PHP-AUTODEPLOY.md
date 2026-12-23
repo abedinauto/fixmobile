@@ -199,3 +199,7 @@ Code-only: no new files, no SQL, no runner change. The date and branch filter, d
 ## V2.208 Kehadiran: Papan tiga staf sebaris
 
 Code-only: no new files, no SQL, no runner change. The Papan staff cards show three per row above 1100 px, two on tablets and one on phones.
+
+## V2.209 Kehadiran: Kalendar padat
+
+Code-only: no new files, no SQL, no runner change. One line per staff, the whole month fits a desktop screen, the date row and staff names stay visible while scrolling, and the month picker and legend share one bar. `data-fm-auto` in `fm.js` now also submits when a month input changes.
