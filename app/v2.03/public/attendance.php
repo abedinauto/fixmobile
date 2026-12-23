@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.211-trend"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=1" defer></script><?php endif; ?><script src="fm.js?v=2.209-bulan" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.212-lulus"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=1" defer></script><?php endif; ?><script src="fm.js?v=2.209-bulan" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -134,14 +134,15 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $ctx = FmAttPro::context($pdo, $from, $next);
         $ev = FmAttPro::events($pdo, $from, $next);
         $pend = []; $iss = ['late' => [], 'rec' => []];
-        foreach (FmAttPro::staff($pdo) as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) {
+        $staff = FmAttPro::staff($pdo); $short = FmAttPro::staffFirst($pdo, $staff);
+        foreach ($staff as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) {
             $nm = (string) $s['name']; $uid = (int) $s['id'];
             if ($d['otStatus'] === 'pending') $pend[] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'kind' => $d['otKind'], 'ot' => $d['ot'], 'span' => ($d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-') . ' – ' . ($d['lastOut'] !== null ? date('h:i A', strtotime((string) $d['lastOut']['at_time'])) : '-')];
-            if ($d['lateRaw'] > 0 && !$d['lateExcused']) $iss['late'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'late' => $d['lateRaw'], 'in' => $d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-', 'sched' => 'syif ' . FmAttPro::schedText($d['sched'])];
-            if (!$d['future'] && $d['workday'] && !$d['present'] && $d['leave'] === null) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'issue' => 'Tidak hadir tanpa cuti'];
-            elseif ($d['open'] && $d['key'] < date('Y-m-d')) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'issue' => 'Tiada punch balik'];
+            if ($d['lateRaw'] > 0 && !$d['lateExcused']) $iss['late'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'late' => $d['lateRaw'], 'in' => $d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-', 'sched' => 'syif ' . FmAttPro::schedText($d['sched'])];
+            if (!$d['future'] && $d['workday'] && !$d['present'] && $d['leave'] === null) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'issue' => 'Tidak hadir tanpa cuti'];
+            elseif ($d['open'] && $d['key'] < date('Y-m-d')) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'issue' => 'Tiada punch balik'];
         }
-        foreach (['late', 'rec'] as $k) { usort($iss[$k], static fn (array $a, array $b): int => strcmp($b['day'], $a['day'])); $iss[$k] = array_slice($iss[$k], 0, 100); }
+        foreach (['late', 'rec'] as $k) usort($iss[$k], static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
         usort($pend, static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
         $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err, $iss);
     } else {

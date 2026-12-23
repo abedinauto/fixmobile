@@ -211,3 +211,7 @@ Code-only: no new files, no SQL, no runner change. Grafik shows first names only
 ## V2.211 Kehadiran: Grafik trend dan KPI padat
 
 Code-only: no new files, no SQL, no runner change. Trend harian and Penanda aras KPI sit side by side in shorter panels on desktop, and the data table has tighter rows. Grafik names now come from the staff record field Nama pertama (`FmAttPro::staffFirst`); an empty field falls back to the shortened full name, and two staff with the same first name get their username added.
+
+## V2.212 Kehadiran: susun atur Kelulusan
+
+Code-only: no new files, no SQL, no runner change. Four panels with a count bar on top. Record issues are grouped by day (latest open, first names link to that staff on Harian) and are no longer cut off at 100 rows. The late list fits without sideways scrolling.
