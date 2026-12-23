@@ -1033,3 +1033,15 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') tick(false); });
   tick(true);
 })();
+
+// V2.202: papan kehadiran muat semula sendiri setiap N saat selagi tab kelihatan dan tiada dialog dibuka.
+(function () {
+  var el = document.querySelector('[data-fm-reload]');
+  if (!el) return;
+  var sec = parseInt(el.getAttribute('data-fm-reload'), 10);
+  if (!(sec >= 15 && sec <= 600)) return;
+  setInterval(function () {
+    if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+    window.location.reload();
+  }, sec * 1000);
+})();

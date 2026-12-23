@@ -11,7 +11,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.199-laporan-longgar"><script src="fm.js?v=2.192-jejak" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.202-papan"><script src="fm.js?v=2.202-papan" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -48,6 +48,15 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if (array_key_exists('note', $post)) $patch['note'] = (string) $post['note'];
             if (isset($post['d'])) $patch['late_excused'] = isset($post['late_excused']);
             $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
+        }
+        elseif ($do === 'ot_all') {
+            $okN = 0; $res = ['ok' => true, 'error' => ''];
+            foreach (array_slice(array_filter((array) ($_POST['ot'] ?? []), 'is_string'), 0, 200) as $pair) {
+                if (preg_match('/^(\d{1,9})\|(\d{4}-\d{2}-\d{2})$/D', $pair, $mm) !== 1) continue;
+                $r1 = FmAttPro::saveFlag($pdo, $u, (int) $mm[1], $mm[2], ['ot_status' => 'approved']);
+                if ($r1['ok']) $okN++;
+            }
+            $msg = $okN . ' OT diluluskan.';
         }
         elseif ($do === 'pay') { $res = FmAttPay::save($pdo, $u, $uid, $post); $msg = 'Kadar gaji disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'comm_add') { $res = FmAttPay::addComm($pdo, $u, $uid, (string) ($post['pay_date'] ?? ''), 'comm', $post['amount'] ?? '', $post['basis'] ?? '', (string) ($post['note'] ?? '')); $msg = 'Komisen ditambah.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
@@ -90,15 +99,22 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         if ($d === null || $d > date('Y-m-d')) $d = date('Y-m-d');
         $b = ctype_digit((string) ($_GET['branch'] ?? $_POST['branch'] ?? '')) ? (int) ($_GET['branch'] ?? $_POST['branch']) : 0;
         $next = FmAttPro::nextDay($d);
-        $body = FmAttPages::harian(FmAttPro::staff($pdo, $b), FmAttPro::context($pdo, $d, $next), FmAttPro::events($pdo, $d, $next), $d, $b, $branches, $notice, $err);
+        $body = FmAttPages::harian(FmAttPro::staff($pdo, $b), FmAttPro::context($pdo, $d, $next), FmAttPro::events($pdo, $d, $next), $d, $b, $branches, $notice, $err, FmAttPay::profiles($pdo));
     } elseif ($t === 'lulus') {
         $from = date('Y-m-d', strtotime('-31 days')); $next = FmAttPro::nextDay(date('Y-m-d'));
         $ctx = FmAttPro::context($pdo, $from, $next);
         $ev = FmAttPro::events($pdo, $from, $next);
-        $pend = [];
-        foreach (FmAttPro::staff($pdo) as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) if ($d['otStatus'] === 'pending') $pend[] = ['day' => $d['key'], 'uid' => (int) $s['id'], 'name' => (string) $s['name'], 'kind' => $d['otKind'], 'ot' => $d['ot']];
+        $pend = []; $iss = ['late' => [], 'rec' => []];
+        foreach (FmAttPro::staff($pdo) as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) {
+            $nm = (string) $s['name']; $uid = (int) $s['id'];
+            if ($d['otStatus'] === 'pending') $pend[] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'kind' => $d['otKind'], 'ot' => $d['ot'], 'span' => ($d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-') . ' – ' . ($d['lastOut'] !== null ? date('h:i A', strtotime((string) $d['lastOut']['at_time'])) : '-')];
+            if ($d['lateRaw'] > 0 && !$d['lateExcused']) $iss['late'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'late' => $d['lateRaw'], 'in' => $d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-', 'sched' => 'syif ' . FmAttPro::schedText($d['sched'])];
+            if (!$d['future'] && $d['workday'] && !$d['present'] && $d['leave'] === null) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'issue' => 'Tidak hadir tanpa cuti'];
+            elseif ($d['open'] && $d['key'] < date('Y-m-d')) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'issue' => 'Tiada punch balik'];
+        }
+        foreach (['late', 'rec'] as $k) { usort($iss[$k], static fn (array $a, array $b): int => strcmp($b['day'], $a['day'])); $iss[$k] = array_slice($iss[$k], 0, 100); }
         usort($pend, static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
-        $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err);
+        $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err, $iss);
     } else {
         $from = date('Y-m-01'); $to = date('Y-m-d', strtotime($from . ' +1 year'));
         $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err);
