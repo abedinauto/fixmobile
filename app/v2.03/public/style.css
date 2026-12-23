@@ -1501,3 +1501,9 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-slr:not(.fm-slr-roomy) .fm-sts-th b{font-size:18px}
 .fm-slr:not(.fm-slr-roomy) .fm-sts-trend svg{height:26px}
 }
+
+/* V2.200 Laporan tiket technician */
+.fm-tch-split{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:12px;align-items:start}.fm-tch-t th,.fm-tch-t td{padding:4px 6px;text-align:center}.fm-tch-t .fm-num{text-align:center}.fm-tch-bh{text-align:center!important;font-weight:800;color:#000!important;font-size:12px}.fm-tch-bh.is-a{background:#facc15}.fm-tch-bh.is-b{background:#3a3a3a;color:#fff!important}
+.fm-tch-side{margin:8px 0}.fm-tch-side>div{display:flex;justify-content:space-between;font-size:13px;padding:1px 0}.fm-tch-sum{background:#1c1805;color:#facc15;font-weight:800;padding:2px 6px!important;border-radius:4px}
+.fm-tch-bhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.fm-tch-bhead b{color:#facc15;font-size:16px}.fm-tch-bhead strong{font-size:22px;margin-right:8px}.fm-tch-bhead em{font-style:normal;font-size:13px}.fm-tch-bt{margin:12px 0 2px;color:#facc15}
+@media(max-width:900px){.fm-tch-split{grid-template-columns:minmax(0,1fr)}}
