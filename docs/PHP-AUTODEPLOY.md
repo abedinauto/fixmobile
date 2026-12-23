@@ -259,3 +259,7 @@ Code-only (CSS): no new files, no SQL, no runner change. Tetapan icon buttons ke
 ## V2.223 Semua tab atas seperti Kehadiran
 
 Code-only (CSS): no new files, no SQL, no runner change. Every top tab bar (`fm-rtabs`, `fm-slr-tabs`, `fm-tabbar`: Repair, Waranti, Opay, Cuti, Advance, Claim, staff profile, Tetapan, item page, sales reports) uses the same pill bar and hover as the Kehadiran tabs. Status filters and date pickers keep their own style.
+
+## V2.227 Ringkasan kewangan: butang tempoh seperti tab Kehadiran
+
+Code-only: no new files, no SQL, no runner change. The period buttons use the shared pill bar and hover. The branch dropdown now applies by itself through `fm.js` (its inline `onchange` was blocked by the CSP).

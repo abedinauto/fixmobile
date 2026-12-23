@@ -1304,6 +1304,8 @@ a.fm-rp:hover{border-color:#facc15;color:#facc15}
 .fm-repair .fm-exp-unpaid .fm-list .fm-num{white-space:nowrap}
 /* V2.179 Ringkasan kewangan */
 .fm-fin-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.fm-chip{padding:6px 13px;border:1px solid #333;border-radius:20px;font-size:12px;color:#bbb;text-decoration:none}.fm-chip.is-on{background:var(--yellow);color:#111;border-color:var(--yellow);font-weight:800}.fm-fin-bar select{width:auto;padding:6px 10px;font-size:12px}
+/* V2.227 butang tempoh Ringkasan kewangan ikut bar tab Kehadiran */
+.fm-main .fm-fin-bar .fm-rtabs{flex:1 1 420px;width:auto;min-width:0;margin:0}.fm-fin-bar select{flex:0 0 auto;height:51px;padding:0 14px;border-radius:26px}@media(max-width:700px){.fm-main .fm-fin-bar .fm-rtabs{flex:1 1 100%}.fm-shell .fm-main .fm-fin-bar .fm-rtabs a{flex:1 1 auto;padding:9px 8px}.fm-fin-bar select{width:100%;height:42px}}
 .fm-fin-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}.fm-yel{color:var(--yellow)}.fm-down{color:#f87171}
 .fm-fin-mid{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:12px;margin-bottom:12px}.fm-fin .panel.fm-card{margin-top:0}
 .fm-fin-bars{display:flex;gap:10px;align-items:flex-end;height:170px}.fm-fin-bars>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center}.fm-fin-pair{flex:1;display:flex;gap:3px;align-items:flex-end}.fm-fin-pair i{flex:1;display:block;min-height:1px}.fm-fin-bars small{color:var(--muted);font-size:10px;margin-top:4px}
