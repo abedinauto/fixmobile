@@ -37,7 +37,7 @@ foreach([$owner,$staff,$admin] as $actor){
 ob_start();fm_shell_start($owner,'staff','Staf & HR');fm_shell_end();$out=ob_get_clean();
 verify(str_contains($out,'<details class="fm-inventory-menu" open><summary class="fm-link is-parent">Staf &amp; HR') && str_contains($out,'href="advance.php" class="fm-link fm-sub"') && str_contains($out,'href="staff.php" class="fm-link fm-sub is-active"'),'Staf & HR collapsible submenu with Advance');
 ob_start();fm_shell_start($owner,'repair_paid','Repair');fm_shell_end();$out=ob_get_clean();
-verify(str_contains($out,'<summary class="fm-link is-parent">Repair') && str_contains($out,'href="repair.php?view=paid" class="fm-link fm-sub is-active"') && substr_count($out,'<details class="fm-inventory-menu"')===4,'Repair collapsible submenu');
+verify(str_contains($out,'<summary class="fm-link is-parent">Repair') && str_contains($out,'href="repair.php?view=paid" class="fm-link fm-sub is-active"') && substr_count($out,'<details class="fm-inventory-menu"')===5 && str_contains($out,'Laporan status tiket'),'Repair collapsible submenu');
 ob_start();fm_shell_start($owner,'inventory','Pembelian & Belanja','expenses');fm_shell_end();$out=ob_get_clean();
 verify(str_contains($out,'<summary class="fm-link is-parent">Kewangan') && str_contains($out,'href="inventory.php?view=expense_new" class="fm-link fm-sub is-active"') && substr_count($out,'inventory.php?view=expense_new')===1,'Pembelian & Belanja under Kewangan for owner');
 ob_start();fm_shell_start($owner,'inventory','Payment Voucher','pv');fm_shell_end();$out=ob_get_clean();
