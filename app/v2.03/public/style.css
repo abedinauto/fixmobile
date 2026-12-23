@@ -1656,3 +1656,5 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-att a.fm-set-a.is-on:hover,.fm-chips.fm-atabs a.fm-chip-on:hover{box-shadow:0 0 20px rgba(255,210,31,.45)}}
 .fm-att a.fm-set-a:not(.is-on):focus-visible::before{-webkit-mask-size:53% 53%;mask-size:53% 53%;opacity:1}.fm-chips.fm-atabs a.fm-chip:focus-visible::before{opacity:1;clip-path:inset(0 0 0 0 round 999px)}
 @media(prefers-reduced-motion:reduce){.fm-att a.fm-set-a,.fm-att a.fm-set-a::before,.fm-set-a .fm-icon,.fm-chips.fm-atabs a.fm-chip,.fm-chips.fm-atabs a.fm-chip::before{transition:none!important}.fm-att a.fm-set-a:hover .fm-icon{transform:none!important}}
+/* V2.223 tab Repair ikut bar tab Kehadiran */
+.fm-rtabs.fm-atabs a.fm-chip{font-size:12px}

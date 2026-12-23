@@ -255,3 +255,7 @@ Code-only: no new files, no SQL, no runner change. Owner-only, read-only page `a
 ## V2.222 Kehadiran: kesan hover pada menu
 
 Code-only (CSS): no new files, no SQL, no runner change. Tetapan icon buttons keep their normal shape; only the hovered one gets corners in the icon's colour that close into a full glowing frame; the Kehadiran and Laporan HR tab bars close a yellow frame around the tab. Respects reduced motion.
+
+## V2.223 Repair: tab seperti Kehadiran
+
+Code-only: no new files, no SQL, no runner change. The Repair tabs (Tiket aktif to Pakej servis) use the same pill bar and hover as the Kehadiran tabs.
