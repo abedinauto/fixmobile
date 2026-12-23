@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.214-ikon"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=1" defer></script><?php endif; ?><script src="fm.js?v=2.209-bulan" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.215-lokasi"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=1" defer></script><?php endif; ?><script src="fm.js?v=2.209-bulan" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -56,6 +56,10 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if (array_key_exists('note', $post)) $patch['note'] = (string) $post['note'];
             if (isset($post['d'])) $patch['late_excused'] = isset($post['late_excused']);
             $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
+        }
+        elseif ($do === 'geo') {
+            $res = FmClock::saveGeoAll($pdo, $u, $pdo->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll(), (array) ($post['map'] ?? []), (array) ($post['radius'] ?? []));
+            $msg = $res['saved'] > 0 ? 'Lokasi ' . $res['saved'] . ' cawangan disimpan.' : 'Tiada perubahan lokasi.';
         }
         elseif ($do === 'loc') { $res = FmAttPro::saveLoc($pdo, $u, $id, (string) ($post['name'] ?? ''), (string) ($post['map'] ?? ''), (string) ($post['radius'] ?? ''), ctype_digit((string) ($post['branch'] ?? '')) ? (int) $post['branch'] : 0, isset($post['active'])); $msg = 'Lokasi disimpan.'; }
         elseif ($do === 'loc_del') { $res = FmAttPro::deleteLoc($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Lokasi tidak dijumpai.']; $msg = 'Lokasi dipadam.'; }
@@ -147,7 +151,9 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err, $iss);
     } else {
         $from = date('Y-m-01'); $to = date('Y-m-d', strtotime($from . ' +1 year'));
-        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err, FmAttPro::locs($pdo), FmAttPro::staffLocs($pdo), $branches, att_map_locs($pdo), is_string($_GET['s'] ?? $_POST['s'] ?? null) ? (string) ($_GET['s'] ?? $_POST['s']) : 'waktu');
+        $geos = [];
+        foreach ($pdo->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) $geos[] = ['id' => (int) $b['id'], 'name' => (string) $b['name'], 'geo' => FmClock::geo($pdo, (int) $b['id'])];
+        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err, FmAttPro::locs($pdo), FmAttPro::staffLocs($pdo), $branches, att_map_locs($pdo), is_string($_GET['s'] ?? $_POST['s'] ?? null) ? (string) ($_GET['s'] ?? $_POST['s']) : 'waktu', $geos, $err !== '' && ($post['do'] ?? '') === 'geo' ? $post : []);
     }
     ck_page($u, $tabs . $body, 'staff_attendance', 'Kehadiran');
 }
@@ -244,7 +250,7 @@ try {
     if ($err !== '') $h .= '<p class="error" role="alert">' . fe($err) . '</p>';
     $h .= '<section class="panel fm-card" data-fm-clock data-radius="' . ($geo['radius'] ?? 0) . '">'
         . '<h3>' . fe($days[(int) date('w')] . ', ' . date('d/m/Y')) . ' · <span data-fm-clock-time>' . date('H:i') . '</span></h3><p class="muted small">' . fe($u['full_name'] !== '' ? $u['full_name'] : (string) $u['username']) . ' · ' . fe($bname) . '</p>'
-        . ($geo === null ? '<p class="error" role="alert">Lokasi cawangan belum ditetapkan. Minta owner isi dalam Tetapan &rarr; Syarikat &amp; Cawangan.</p>' : '')
+        . ($geo === null ? '<p class="error" role="alert">Lokasi cawangan belum ditetapkan. Minta owner isi dalam Kehadiran &rarr; Tetapan &rarr; Lokasi tag (GPS).</p>' : '')
         . '<div class="fm-clock-cam"><video data-fm-clock-video autoplay playsinline muted></video><canvas data-fm-clock-canvas hidden></canvas><img data-fm-clock-shot alt="Gambar selfie" hidden></div>'
         . '<p class="muted small" data-fm-clock-cam-msg>Kamera belum dihidupkan.</p>'
         . '<p class="fm-clock-loc" data-fm-clock-loc>Lokasi: belum diperoleh.</p>'

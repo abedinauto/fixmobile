@@ -194,7 +194,7 @@ final class FmAttPages
     private const SET_MENU = [
         'waktu' => ['Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue'], 'syif' => ['Syif & jadual', 'Syif staf dan tempoh rehatnya.', 'teal'], 'staf' => ['Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue'], 'rehat' => ['Rehat', 'Tempoh rehat lalai.', 'green'],
         'peraturan' => ['Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber'], 'ot' => ['Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur'], 'kpi' => ['Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo'],
-        'lokasi' => ['Lokasi tag (GPS)', 'Urus lokasi, radius dan zon punch.', 'red'], 'lokasi-staf' => ['Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue'], 'jejak' => ['Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red'], 'cuti' => ['Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey'],
+        'lokasi' => ['Lokasi tag (GPS)', 'Lokasi Check In setiap cawangan dan lokasi tambahan.', 'red'], 'lokasi-staf' => ['Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue'], 'jejak' => ['Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red'], 'cuti' => ['Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey'],
     ];
 
     /** Ikon garis 24x24 bagi setiap menu Tetapan. */
@@ -212,7 +212,7 @@ final class FmAttPages
         'cuti' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 11.5l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
     ];
 
-    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu'): string
+    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu', array $geos = [], array $old = []): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
         $days = FmAttPro::parseDays((string) $st['work_days']);
@@ -274,8 +274,17 @@ final class FmAttPages
             }
         }
         if ($sec === 'lokasi') {
-            $h .= $top('<button type="button" class="btn" data-fm-open="lc-0">+ Lokasi baru</button>') . '<p class="muted small">Lokasi cawangan (Tetapan &gt; Cawangan) kekal digunakan. Lokasi di sini ditambah kepada lokasi cawangan staf berkenaan, atau semua staf jika tiada cawangan dipilih.</p>';
-            $h .= '<div class="fm-map" data-fm-map data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p>';
+            $h .= $top('<button type="button" class="btn" data-fm-open="lc-0">+ Lokasi baru</button>') . '<div class="fm-gl-2"><div class="fm-gl-m">';
+            $h .= '<div class="fm-map" data-fm-map data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p></div>'
+                . '<form method="post" action="attendance.php"><h3>Lokasi cawangan</h3>' . self::hid('tetapan', ['do' => 'geo', 's' => $sec]) . '<div class="fm-gl"><div class="fm-gl-r fm-gl-h" aria-hidden="true"><span>Cawangan</span><span>Lokasi sekarang</span><span>Pautan Google Maps baharu</span><span>Radius (m)</span></div>';
+            foreach ($geos as $b) {
+                $id = $b['id']; $g = $b['geo']; $om = $old['map'][$id] ?? ''; $or = $old['radius'][$id] ?? null;
+                $h .= '<div class="fm-gl-r"><strong>' . fe($b['name']) . '</strong><span class="' . ($g ? 'fm-gl-c' : 'fm-gl-c muted') . '">' . ($g ? fe(sprintf('%.6f, %.6f', $g['lat'], $g['lng'])) : 'Belum ditetapkan') . '</span>'
+                    . '<input name="map[' . $id . ']" maxlength="500" autocomplete="off" placeholder="Pautan atau lat, long" value="' . fe(is_string($om) ? $om : '') . '" aria-label="Lokasi ' . fe($b['name']) . '">'
+                    . '<input name="radius[' . $id . ']" inputmode="numeric" maxlength="4" value="' . fe(is_string($or) ? $or : (string) ($g['radius'] ?? FmClock::DEFAULT_RADIUS)) . '" aria-label="Radius ' . fe($b['name']) . ' (meter)"></div>';
+            }
+            $h .= '</div><p class="muted small">Staf hanya boleh Check In dalam radius cawangan sendiri. Guna pautan panjang yang ada pin; pautan pendek maps.app.goo.gl tidak boleh dibaca. Kosongkan untuk kekalkan lokasi sedia ada.</p><div class="fm-gk-save"><button type="submit">Simpan semua lokasi</button></div></form></div>'
+                . '<h3>Lokasi tag tambahan</h3><p class="muted small">Ditambah kepada lokasi cawangan staf berkenaan, atau semua staf jika tiada cawangan dipilih.</p>';
             $bo = static function (array $branches, int $sel): string { $o = '<option value="0">Semua cawangan</option>'; foreach ($branches as $b) $o .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $sel ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>'; return $o; };
             $locForm = static function (array $l) use ($chk, $bo, $branches, $sec): string {
                 $id = (int) ($l['id'] ?? 0);
