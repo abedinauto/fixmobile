@@ -356,7 +356,7 @@ $children=null; $label=$item[0];
 if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
 elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit']];
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit'],['inventory.php?view=cash_daily','Cash Harian',$active==='inventory'&&$inventoryTab==='cash_daily']];
-elseif ($id==='reports') { $stt=$active==='reports'&&($_GET['r'] ?? '')==='status'; $children=[['dashboard.php?module=reports','Laporan jualan servis',$active==='reports'&&!$stt],['dashboard.php?module=reports&r=status','Laporan status tiket',$stt]]; }
+elseif ($id==='reports') { $stt=$active==='reports'&&($_GET['r'] ?? '')==='status'; $stc=$active==='reports'&&($_GET['r'] ?? '')==='tech'; $children=[['dashboard.php?module=reports','Laporan jualan servis',$active==='reports'&&!$stt&&!$stc],['dashboard.php?module=reports&r=status','Laporan status tiket',$stt],['dashboard.php?module=reports&r=tech','Laporan tiket technician',$stc]]; }
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner') $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
@@ -464,7 +464,7 @@ function fm_menu_catalog(): array {
         'i4' => ['Minta Stok', 'i', $all, 'inventory.php?view=transfers'], 'i5' => ['Stok Rosak', 'i', $all, 'inventory.php?view=rosak'], 'i6' => ['Supplier', 'i', ['admin'], 'inventory.php?view=supplier_new'],
         'i7' => ['Pembelian & Belanja', 'i', ['admin'], 'inventory.php?view=expense_new'],
         'c' => ['Pelanggan', null, ['admin'], null], 'w' => ['Waranti', null, ['admin'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
-        'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'],
+        'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'], 'l3' => ['Laporan tiket technician', 'l', ['admin'], 'dashboard.php?module=reports&r=tech'],
         'f' => ['Kewangan', null, ['counter'], null],
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
         'a' => ['Advance & pinjaman', null, $saya, null], 'm' => ['Overtime & claim', null, $saya, null], 'v' => ['Cuti staf', null, $saya, null],
@@ -678,6 +678,79 @@ endfor; ?>
     $pts = []; for ($i = 1; $i <= $days; $i++) $pts[] = round(($i - 1) * 220 / max(1, $days - 1)) . ',' . round(34 - $val($i, $b) * 32 / max(1, $brBest[$b]));
     ?><a class="fm-slr-card fm-slr-bc<?= $only === $b ? ' is-on' : '' ?>" href="<?= e($q(['y' => $year, 'm' => $month, 'v' => 'cards', 'b' => $only === $b ? 0 : $b])) ?>"><div><b><?= e($nme) ?></b><span class="muted"><?= $grand ? (int)round($brTot[$b] * 100 / $grand) : 0 ?>%</span></div><strong>RM <?= number_format($brTot[$b] / 100) ?></strong><svg width="220" height="36" viewBox="0 0 220 36" role="img" aria-label="Graf jualan harian"><polyline points="<?= e(implode(' ', $pts)) ?>" fill="none" stroke="#facc15" stroke-width="2"/></svg><span class="muted small">Hari terbaik RM <?= number_format($brBest[$b] / 100) ?> · purata RM <?= number_format($brDays[$b] ? $brTot[$b] / $brDays[$b] / 100 : 0) ?></span></a><?php endforeach; ?></div>
 <?php if ($only): ?><div class="fm-slr-card fm-slr-scroll"><h3>Jadual harian · <?= e($all[$only]) ?></h3><table class="fm-slr-t"><thead><tr><th>Tarikh</th><th>Tiket</th><th>Jualan</th></tr></thead><tbody><?php for ($i = 1; $i <= $days; $i++): ?><tr<?= $i === $today ? ' class="fm-slr-today"' : '' ?>><td><?= $i ?> <?= e(substr($mn[$month], 0, 3)) ?></td><td class="fm-num"><?= (int)($cells[$i][$only]['n'] ?? 0) ?></td><td class="fm-num"><b><?= fm_sales_rm($val($i, $only)) ?></b></td></tr><?php endfor; ?></tbody></table></div><?php else: ?><p class="muted small">Klik kad cawangan untuk lihat jadual hariannya.</p><?php endif; ?>
+<?php endif; ?>
+</section>
+<?php
+}
+
+/** Laporan tiket technician: tiket diterima (tarikh terima) ikut technician yang ditugaskan, dikumpul ikut cawangan technician. Cancelled tidak dikira; tiket tanpa technician tidak dikira. */
+/** @return array{branches: array<int,string>, techs: array<int,array{name:string,branch:int}>, cells: array<int,array<int,int>>, days: int} cells[hari][technician] = bilangan */
+function fm_tech_report_data(PDO $db, array $user, int $year, int $month): array
+{
+    $branches = fm_report_branches($db);
+    [$scope, $sp] = FmRepair::scope($user, 'r.branch_id');
+    $from = sprintf('%04d-%02d-01', $year, $month);
+    $to = date('Y-m-d', strtotime($from . ' +1 month'));
+    $st = $db->prepare("SELECT DAY(r.created_at), r.assigned_to, u.username, COALESCE(u.branch_id, r.branch_id), COUNT(*) FROM fm_v2_repairs r JOIN fm_v2_users u ON u.id = r.assigned_to WHERE {$scope} AND r.status <> 'cancelled' AND r.assigned_to IS NOT NULL AND r.created_at >= ? AND r.created_at < ? GROUP BY DAY(r.created_at), r.assigned_to, u.username, COALESCE(u.branch_id, r.branch_id)");
+    $st->execute(array_merge($sp, [$from, $to]));
+    $cells = []; $techs = [];
+    foreach ($st->fetchAll(PDO::FETCH_NUM) as [$d, $t, $name, $b, $n]) {
+        if (!isset($branches[(int)$b])) continue; // Management / Stor Utama dikecualikan
+        $techs[(int)$t] = ['name' => (string)$name, 'branch' => (int)$b];
+        $cells[(int)$d][(int)$t] = ($cells[(int)$d][(int)$t] ?? 0) + (int)$n;
+    }
+    uasort($techs, static fn (array $a, array $c): int => [$a['branch'], strtolower($a['name'])] <=> [$c['branch'], strtolower($c['name'])]);
+    return ['branches' => $branches, 'techs' => $techs, 'cells' => $cells, 'days' => (int)date('t', strtotime($from))];
+}
+
+function fm_tech_report_page(array $user, PDO $db): void
+{
+    $year = (int)($_GET['y'] ?? date('Y')); $month = (int)($_GET['m'] ?? date('n'));
+    if ($year < 2020 || $year > 2100) $year = (int)date('Y');
+    if ($month < 1 || $month > 12) $month = (int)date('n');
+    $view = in_array($_GET['v'] ?? '', ['week', 'cards'], true) ? $_GET['v'] : 'daily';
+    $d = fm_tech_report_data($db, $user, $year, $month);
+    $pm = $month === 1 ? [$year - 1, 12] : [$year, $month - 1]; $nm = $month === 12 ? [$year + 1, 1] : [$year, $month + 1];
+    $prev = fm_tech_report_data($db, $user, $pm[0], $pm[1]);
+    $B = $d['branches']; $T = $d['techs']; $days = $d['days']; $cells = $d['cells'];
+    $tt = []; foreach ($T as $t => $_) { $tt[$t] = 0; for ($i = 1; $i <= $days; $i++) $tt[$t] += $cells[$i][$t] ?? 0; }
+    $pt = []; foreach ($prev['cells'] as $row) foreach ($row as $t => $v) $pt[$t] = ($pt[$t] ?? 0) + $v;
+    $byB = []; foreach ($T as $t => $x) $byB[$x['branch']][] = $t;
+    $bt = []; foreach ($byB as $b => $ts) $bt[$b] = array_sum(array_map(static fn (int $t): int => $tt[$t], $ts));
+    $mn = ['', 'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+    $q = static fn (array $o): string => 'dashboard.php?' . http_build_query(array_merge(['module' => 'reports', 'r' => 'tech'], $o));
+    $base = ['y' => $year, 'm' => $month, 'v' => $view];
+    $today = ($year === (int)date('Y') && $month === (int)date('n')) ? (int)date('j') : 0;
+    $z = '<span class="fm-slr-z">–</span>';
+    ?>
+<section class="fm-slr fm-tch<?= $view === 'daily' ? '' : ' fm-slr-roomy' ?>">
+<div class="fm-slr-top"><div><h2>Laporan tiket technician</h2><span class="muted small">Tiket diterima bulan ini ikut technician yang ditugaskan (tarikh terima, tanpa Cancelled)</span></div>
+<div class="fm-slr-nav"><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a></div></div>
+<div class="fm-slr-tabs"><?php foreach (['daily' => 'Jadual harian', 'week' => 'Minggu demi minggu', 'cards' => 'Kad technician'] as $k => $lbl): ?><a class="<?= $k === $view ? 'is-on' : '' ?>" href="<?= e($q(array_merge($base, ['v' => $k]))) ?>"><?= e($lbl) ?></a><?php endforeach; ?></div>
+<?php if (!$T): ?><p class="muted">Tiada tiket bertugas kepada technician dalam bulan ini.</p>
+<?php elseif ($view === 'daily'): ?>
+<div class="fm-tch-split"><div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t fm-tch-t"><thead><tr><th rowspan="2">Tarikh</th><?php $k = 0; foreach ($byB as $b => $ts): ?><th colspan="<?= count($ts) ?>" class="fm-tch-bh <?= $k++ % 2 ? 'is-b' : 'is-a' ?>"><?= e($B[$b]) ?></th><?php endforeach; ?></tr><tr><?php foreach ($byB as $ts) foreach ($ts as $t): ?><th><?= e($T[$t]['name']) ?></th><?php endforeach; ?></tr></thead><tbody>
+<?php $wk = []; $wn = 0;
+for ($i = 1; $i <= $days; $i++):
+    echo '<tr' . ($i === $today ? ' class="fm-slr-today"' : '') . '><td>' . $i . ' ' . e(substr($mn[$month], 0, 3)) . '</td>';
+    foreach ($byB as $ts) foreach ($ts as $t) { $v = $cells[$i][$t] ?? 0; $wk[$t] = ($wk[$t] ?? 0) + $v; echo '<td class="fm-num">' . ($v ?: $z) . '</td>'; }
+    echo '</tr>';
+    if ($i % 7 === 0 || $i === $days) { $wn++; echo '<tr class="fm-slr-wk"><td>Minggu ' . $wn . '</td>'; foreach ($byB as $ts) foreach ($ts as $t) echo '<td class="fm-num">' . ($wk[$t] ?? 0) . '</td>'; echo '</tr>'; $wk = []; }
+endfor; ?>
+<tr class="fm-slr-wk fm-slr-all"><td>JUMLAH</td><?php foreach ($byB as $ts) foreach ($ts as $t): ?><td class="fm-num"><?= $tt[$t] ?></td><?php endforeach; ?></tr></tbody></table></div>
+<div class="fm-slr-card"><h3>Jumlah unit sebulan</h3><?php foreach ($byB as $b => $ts): ?><div class="fm-tch-side"><span class="muted small"><?= e($B[$b]) ?></span><?php foreach ($ts as $t): ?><div><span><?= e($T[$t]['name']) ?></span><b><?= $tt[$t] ?></b></div><?php endforeach; ?><div class="fm-tch-sum"><span>Jumlah</span><b><?= $bt[$b] ?></b></div></div><?php endforeach; ?></div></div>
+<?php elseif ($view === 'week'): $nw = (int)ceil($days / 7); ?>
+<?php foreach ($byB as $b => $ts): $pb = 0; foreach ($ts as $t) $pb += $pt[$t] ?? 0; $diff = $bt[$b] - $pb; ?>
+<div class="fm-slr-card fm-slr-scroll"><div class="fm-tch-bhead"><b><?= e($B[$b]) ?></b><span><strong><?= $bt[$b] ?></strong> unit <em style="color:<?= $diff >= 0 ? '#4ade80' : '#f87171' ?>"><?= $diff >= 0 ? '▲ +' : '▼ ' ?><?= $diff ?> berbanding bulan lepas (<?= $pb ?>)</em></span></div>
+<table class="fm-slr-t"><thead><tr><th>Technician</th><?php for ($w = 1; $w <= $nw; $w++): ?><th>Minggu <?= $w ?></th><?php endfor; ?><th>Jumlah</th><th>Bulan lepas</th></tr></thead><tbody>
+<?php foreach ($ts as $t): $p = $pt[$t] ?? 0; $df = $tt[$t] - $p; ?><tr><td><?= e($T[$t]['name']) ?></td><?php for ($w = 0; $w < $nw; $w++): $s = 0; for ($i = $w * 7 + 1; $i <= min($days, $w * 7 + 7); $i++) $s += $cells[$i][$t] ?? 0; ?><td class="fm-num"><?= $s ?: $z ?></td><?php endfor; ?><td class="fm-num"><b><?= $tt[$t] ?></b></td><td class="fm-num" style="color:<?= $df >= 0 ? '#4ade80' : '#f87171' ?>"><?= $p ?> (<?= $df >= 0 ? '+' : '' ?><?= $df ?>)</td></tr><?php endforeach; ?></tbody></table></div>
+<?php endforeach; ?>
+<?php else: $mx = max(1, max($tt)); ?>
+<?php foreach ($byB as $b => $ts): ?><h3 class="fm-tch-bt"><?= e($B[$b]) ?> <span class="muted small">· <?= $bt[$b] ?> unit</span></h3>
+<div class="fm-slr-cards"><?php foreach ($ts as $t):
+    $best = 0; $pts = []; for ($i = 1; $i <= $days; $i++) $best = max($best, $cells[$i][$t] ?? 0);
+    for ($i = 1; $i <= $days; $i++) $pts[] = round(($i - 1) * 220 / max(1, $days - 1)) . ',' . round(34 - ($cells[$i][$t] ?? 0) * 32 / max(1, $best));
+    ?><div class="fm-slr-card fm-slr-bc"><div><b><?= e($T[$t]['name']) ?></b><strong><?= $tt[$t] ?></strong></div><svg width="220" height="36" viewBox="0 0 220 36" role="img" aria-label="Graf harian <?= e($T[$t]['name']) ?>"><polyline points="<?= e(implode(' ', $pts)) ?>" fill="none" stroke="#facc15" stroke-width="2"/></svg><span class="fm-slr-bar"><span style="width:<?= (int)round($tt[$t] * 100 / $mx) ?>%"></span></span><span class="muted small">Purata <?= number_format($tt[$t] / $days, 1) ?>/hari · terbanyak <?= $best ?></span></div><?php endforeach; ?></div><?php endforeach; ?>
 <?php endif; ?>
 </section>
 <?php
