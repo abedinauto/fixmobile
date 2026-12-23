@@ -195,3 +195,7 @@ Code-only: no new files, no SQL, no runner change. The Papan wrapper reused the 
 ## V2.207 Kehadiran: Harian padat
 
 Code-only: no new files, no SQL, no runner change. The date and branch filter, day navigation and day totals share one bar (changing the date or branch submits by itself). Staff with a punch come first in smaller cards; staff without one follow in short cards without the empty boxes.
+
+## V2.208 Kehadiran: Papan tiga staf sebaris
+
+Code-only: no new files, no SQL, no runner change. The Papan staff cards show three per row above 1100 px, two on tablets and one on phones.
