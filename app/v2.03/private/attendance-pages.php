@@ -27,7 +27,7 @@ final class FmAttPages
 
     public static function tabs(array $tabs, string $active, int $pending = 0, string $extraFirst = ''): string
     {
-        $h = '<p class="fm-chips">' . $extraFirst;
+        $h = '<p class="fm-chips fm-atabs">' . $extraFirst;
         foreach ($tabs as $k => $l) {
             $url = $k === 'punch' ? 'attendance.php' : 'attendance.php?t=' . $k;
             $h .= '<a class="fm-chip' . ($k === $active ? ' fm-chip-on' : '') . '" href="' . fe($url) . '"' . ($k === $active ? ' aria-current="page"' : '') . '>' . fe($l) . ($k === 'lulus' && $pending > 0 ? ' <strong>(' . $pending . ')</strong>' : '') . '</a>';
@@ -86,7 +86,7 @@ final class FmAttPages
             } else $payBox = '<div class="fm-dpay"><span>Gaji setakat ini</span><strong>-</strong><small>' . ($pr === null ? 'Gaji belum ditetapkan' : 'Gaji bulanan/mingguan: lihat tab Gaji') . '</small></div>';
             $rest = 0;
             foreach ($d['list'] ?? [] as $i => $ev) if (($ev['kind'] ?? '') === 'restin' && isset($d['list'][$i + 1])) $rest += (int) round((strtotime((string) $d['list'][$i + 1]['at_time']) - strtotime((string) $ev['at_time'])) / 60);
-            $cards .= '<article class="fm-dcard"><header><strong>' . fe((string) $s['name']) . '</strong>' . self::status($d) . '</header><p class="muted small">' . fe((string) ($s['branch_name'] ?? '-')) . ' · ' . fe(FmAttPro::schedText($d['sched'])) . '</p><div class="fm-dgrid">'
+            $cards .= '<article class="fm-dcard" id="st-' . $uid . '"><header><strong>' . fe((string) $s['name']) . '</strong>' . self::status($d) . '</header><p class="muted small">' . fe((string) ($s['branch_name'] ?? '-')) . ' · ' . fe(FmAttPro::schedText($d['sched'])) . '</p><div class="fm-dgrid">'
                 . $cell('Masuk', self::timeOf($d['firstIn']), $d['late'] > 0 ? 'bad' : '') . $cell('Rehat', $rest > 0 ? fe(FmAttPro::fmtMin($rest)) : '-') . $cell('Balik', $d['open'] ? '-' : self::timeOf($d['lastOut']))
                 . $cell('Jam kerja', $d['present'] ? fe(FmAttPro::fmtMin($d['worked'])) : '-') . $cell('Lewat', $d['lateRaw'] > 0 ? fe(FmAttPro::fmtMin($d['lateRaw'])) . ($d['lateExcused'] ? ' (dimaafkan)' : '') : '-', $d['late'] > 0 ? 'bad' : '') . $cell('OT', fe(self::otText($d)))
                 . '</div>' . $payBox . '<div class="fm-att-acts">' . (($d['lateRaw'] > 0 || $d['ot'] > 0) ? self::btn($id, 'Keputusan') : '') . self::btn('rs-' . $uid, 'Jadual') . self::btn('pm-' . $uid, '+ Punch manual') . '</div></article>';
@@ -177,10 +177,10 @@ final class FmAttPages
             return $o;
         };
         $num = static fn (string $n, string $l, mixed $v, string $mode = 'numeric'): string => '<label>' . fe($l) . '<input name="' . $n . '" inputmode="' . $mode . '" maxlength="5" value="' . fe((string) $v) . '" required></label>';
-        $mi = static fn (string $href, string $t, string $d, string $c): string => '<a class="fm-menu fm-menu-' . $c . '" href="#' . $href . '"><strong>' . fe($t) . '</strong><span>' . fe($d) . '</span></a>';
+        $mi = static fn (string $href, string $t, string $d, string $c): string => '<a class="fm-amenu fm-amenu-' . $c . '" href="#' . $href . '"><strong>' . fe($t) . '</strong><span>' . fe($d) . '</span></a>';
         $h = '<div class="row"><h2>Tetapan kehadiran</h2></div>' . self::notice($notice, $error)
-            . '<p class="muted small">Pilih menu untuk terus ke tetapan itu.</p><nav class="fm-menus" aria-label="Menu tetapan">'
-            . $mi('t-waktu', 'Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue') . $mi('t-syif', 'Syif &amp; jadual', 'Syif staf dan jadual mingguan.', 'teal') . $mi('t-rehat', 'Rehat', 'Tempoh rehat lalai.', 'green')
+            . '<p class="muted small">Pilih menu untuk terus ke tetapan itu.</p><nav class="fm-amenus" aria-label="Menu tetapan">'
+            . $mi('t-waktu', 'Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue') . $mi('t-syif', 'Syif & jadual', 'Syif staf dan jadual mingguan.', 'teal') . $mi('t-rehat', 'Rehat', 'Tempoh rehat lalai.', 'green')
             . $mi('t-lokasi', 'Lokasi tag (GPS)', 'Urus lokasi, radius dan zon punch.', 'red') . $mi('t-lokasi-staf', 'Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue') . $mi('t-peraturan', 'Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber') . $mi('t-ot', 'Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur') . $mi('t-kpi', 'Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo')
             . $mi('t-jejak', 'Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red') . $mi('t-staf', 'Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue') . $mi('t-cuti', 'Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey') . '</nav>'
             . '<form class="panel fm-card" method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings']) . '<h3 id="t-waktu">Waktu kerja umum &amp; peraturan</h3>'
@@ -325,23 +325,26 @@ final class FmAttPages
         $cnt = static fn (string $st): int => count(array_filter($board, static fn (array $b): bool => $b['st'] === $st));
         $late = count(array_filter($board, static fn (array $b): bool => $b['d']['late'] > 0));
         $tile = static fn (string $l, int $n, string $c): string => '<div class="fm-tile fm-tile-' . $c . '"><span>' . fe($l) . '</span><strong>' . $n . '</strong></div>';
-        $h = '<div class="fm-board" data-fm-reload="60"><div class="row"><h2>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($today))] . ', ' . date('d/m', strtotime($today))) . '</h2><a class="btn ghost" href="attendance.php?t=papan">Muat semula</a></div>'
-            . '<p class="muted small">Dikemas kini ' . fe(date('h:i A')) . ' &middot; auto setiap minit' . ($holiday ? ' &middot; ' . fe($holiday['name']) : '') . '</p>'
-            . '<div class="fm-tiles">' . $tile('Sedang bekerja', $cnt('kerja'), 'ok') . $tile('Rehat', $cnt('rehat'), 'pur') . $tile('Sudah balik', $cnt('balik'), 'blue') . $tile('Belum punch', $cnt('tiada'), 'bad') . $tile('Lewat hari ini', $late, 'warn') . $tile('Cuti / rehat', $cnt('cuti') + $cnt('umum') + $cnt('off'), 'none') . '</div>';
+        $h = '<div class="fm-abd" data-fm-reload="60"><section class="fm-apanel"><div class="fm-ahead"><div><h2>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($today))] . ', ' . date('d/m', strtotime($today))) . '</h2>'
+            . '<p class="muted small">Dikemas kini ' . fe(date('g:i A')) . ' &middot; auto setiap minit' . ($holiday ? ' &middot; ' . fe($holiday['name']) : '') . '</p></div><a class="btn ghost" href="attendance.php?t=papan" aria-label="Muat semula" title="Muat semula">&#8635;</a></div>'
+            . '<div class="fm-tiles">' . $tile('Sedang bekerja', $cnt('kerja'), 'ok') . $tile('Rehat', $cnt('rehat'), 'pur') . $tile('Sudah balik', $cnt('balik'), 'blue') . $tile('Belum punch', $cnt('tiada') + $cnt('belum'), 'bad') . $tile('Lewat hari ini', $late, 'warn') . $tile('Cuti / rehat', $cnt('cuti') + $cnt('umum') + $cnt('off'), 'none') . '</div>';
         if ($pending > 0) $h .= '<p class="notice"><a href="attendance.php?t=lulus">' . $pending . ' tuntutan punch menunggu kelulusan &rarr; Kelulusan</a></p>';
-        if (!$board) return $h . '<p class="muted">Belum ada staf.</p></div>';
+        $h .= '</section><section class="fm-apanel"><h3>Staf</h3>';
+        if (!$board) return $h . '<p class="muted">Belum ada staf.</p></section></div>';
         $order = ['tiada', 'kerja', 'rehat', 'belum', 'balik', 'cuti', 'umum', 'off'];
         usort($board, static fn (array $a, array $b): int => array_search($a['st'], $order, true) <=> array_search($b['st'], $order, true) ?: strcmp((string) $a['s']['name'], (string) $b['s']['name']));
-        $h .= '<h3>Staf</h3><div class="fm-bcards">';
+        $h .= '<div class="fm-bcards">';
+        $tm = static fn (array $e): string => fe(date('g:i A', strtotime((string) $e['at_time'])));
         foreach ($board as $b) {
-            $d = $b['d']; [$lab, $cls] = self::BOARD[$b['st']];
+            $d = $b['d']; $sc = $d['sched']; [$lab, $cls] = self::BOARD[$b['st']];
             $dot = match ($b['st']) { 'kerja' => 'ok', 'rehat' => 'pur', 'balik' => 'blue', 'tiada' => 'bad', default => 'none' };
-            $h .= '<a class="fm-bcard" href="attendance.php?t=harian&amp;d=' . fe($today) . '"><i class="fm-dot fm-dot-' . $dot . '"></i><div><strong>' . fe((string) $b['s']['name']) . '</strong> <span class="muted small">' . fe(FmAttPro::schedText($d['sched'])) . '</span><div class="fm-bline"><span class="fm-pill fm-st fm-bd-' . ($cls ?: 'none') . '">' . fe($lab) . ($b['st'] === 'cuti' ? ' · ' . fe(self::leaveName($d['leave'])) : '') . '</span>'
-                . ($d['firstIn'] !== null ? '<b>Masuk ' . fe(date('h:i A', strtotime((string) $d['firstIn']['at_time']))) . '</b>' : '')
-                . ($b['st'] === 'balik' && $d['lastOut'] !== null ? '<b>Balik ' . fe(date('h:i A', strtotime((string) $d['lastOut']['at_time']))) . '</b>' : '')
-                . ($d['late'] > 0 ? '<span class="fm-pill fm-st fm-bd-bad">Lewat ' . fe(FmAttPro::fmtMin($d['late'])) . '</span>' : '') . '</div></div></a>';
+            $hrs = in_array($sc['type'], ['ph', 'rest'], true) ? '' : sprintf(' &middot; %02d:%02d&ndash;%02d:%02d', intdiv($sc['start'], 60), $sc['start'] % 60, intdiv($sc['end'], 60), $sc['end'] % 60);
+            $h .= '<a class="fm-bcard" href="attendance.php?t=harian&amp;d=' . fe($today) . '#st-' . (int) $b['s']['id'] . '"><i class="fm-adot fm-adot-' . $dot . '"></i><div class="fm-bbody"><div class="fm-bname"><strong>' . fe((string) $b['s']['name']) . '</strong><span class="muted">' . $hrs . '</span></div><div class="fm-bline"><span class="fm-pill fm-st fm-bd-' . ($cls ?: 'none') . '">' . fe($lab) . ($b['st'] === 'cuti' ? ' &middot; ' . fe(self::leaveName($d['leave'])) : '') . '</span>'
+                . ($d['firstIn'] !== null ? '<b>Masuk ' . $tm($d['firstIn']) . '</b>' : '')
+                . ($b['st'] === 'balik' && $d['lastOut'] !== null ? '<b>Balik ' . $tm($d['lastOut']) . '</b>' : '')
+                . ($d['late'] > 0 ? '<span class="fm-pill fm-st fm-bd-bad">Lewat ' . fe(FmAttPro::fmtMin($d['late'])) . '</span>' : '') . '</div></div><span class="fm-bgo" aria-hidden="true">&rsaquo;</span></a>';
         }
-        return $h . '</div></div>';
+        return $h . '</div></section></div>';
     }
 
     // ---------- Owner: Kalendar ----------
