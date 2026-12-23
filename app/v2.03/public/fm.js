@@ -1045,3 +1045,16 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     window.location.reload();
   }, sec * 1000);
 })();
+
+// V2.203: kotak carian [data-fm-search=ID] menapis baris jadual ikut teks (tanpa JS, jadual penuh kekal).
+(function () {
+  var box = document.querySelector('input[data-fm-search]');
+  if (!box) return;
+  var tbl = document.getElementById(box.getAttribute('data-fm-search'));
+  if (!tbl) return;
+  box.addEventListener('input', function () {
+    var q = box.value.trim().toLowerCase();
+    var rows = tbl.querySelectorAll('tbody tr');
+    for (var i = 0; i < rows.length; i++) rows[i].hidden = q !== '' && rows[i].textContent.toLowerCase().indexOf(q) === -1;
+  });
+})();

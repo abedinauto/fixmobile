@@ -173,3 +173,7 @@ Code-only: no new files, no SQL (V2.190 SQL already holds `fm_v2_att_pay` and `f
 ## V2.202 Kehadiran: Papan, Harian, Kelulusan, Tetapan ikut Abe Din Auto
 
 Code-only: no new files, no SQL, no runner change. Papan: summary tiles and staff cards, reloads itself every 60 s through `fm.js` (`data-fm-reload`) while the tab is visible and no dialog is open. Harian: one card per staff with Masuk/Rehat/Balik/Jam kerja/Lewat/OT and "Gaji setakat ini" for daily and hourly staff (monthly and weekly staff show a pointer to the Gaji tab), day total and deduction, previous/next day links. Kelulusan: editable OT minutes per row, "Lulus semua", "Maafkan" for late, and an "Isu rekod" list (absent without leave, missing Check Out). Tetapan: menu cards that jump to each section. The cron deploys it after the pin PR is merged.
+
+## V2.203 Kehadiran: Kalendar cuti + advance, Gaji (kad, carian, CSV), punch manual
+
+Code-only: no new files, no SQL, no runner change. Kalendar gets a leave list and a six-month advance/loan deduction table. Gaji gets four summary tiles, a name search (`fm.js`, `data-fm-search`) and a CSV download (`attendance.php?t=gaji&m=YYYY-MM&csv=1`, owner only, cells starting with `= + - @` are prefixed with an apostrophe against spreadsheet formula injection). Harian gets "+ Punch manual" (owner only, marked manual, no future times, audited).
