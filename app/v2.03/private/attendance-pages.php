@@ -190,7 +190,14 @@ final class FmAttPages
     }
 
     // ---------- Owner: Tetapan ----------
-    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = []): string
+    /** Menu Tetapan: kunci => [tajuk, keterangan, warna]. */
+    private const SET_MENU = [
+        'waktu' => ['Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue'], 'syif' => ['Syif & jadual', 'Syif staf dan tempoh rehatnya.', 'teal'], 'staf' => ['Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue'], 'rehat' => ['Rehat', 'Tempoh rehat lalai.', 'green'],
+        'peraturan' => ['Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber'], 'ot' => ['Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur'], 'kpi' => ['Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo'],
+        'lokasi' => ['Lokasi tag (GPS)', 'Urus lokasi, radius dan zon punch.', 'red'], 'lokasi-staf' => ['Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue'], 'jejak' => ['Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red'], 'cuti' => ['Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey'],
+    ];
+
+    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu'): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
         $days = FmAttPro::parseDays((string) $st['work_days']);
@@ -200,109 +207,115 @@ final class FmAttPages
             return $o;
         };
         $num = static fn (string $n, string $l, mixed $v, string $mode = 'numeric'): string => '<label>' . fe($l) . '<input name="' . $n . '" inputmode="' . $mode . '" maxlength="5" value="' . fe((string) $v) . '" required></label>';
-        $mi = static fn (string $href, string $t, string $d, string $c): string => '<a class="fm-amenu fm-amenu-' . $c . '" href="#' . $href . '"><strong>' . fe($t) . '</strong><span>' . fe($d) . '</span></a>';
-        $h = '<div class="row"><h2>Tetapan kehadiran</h2></div>' . self::notice($notice, $error)
-            . '<p class="muted small">Pilih menu untuk terus ke tetapan itu.</p><nav class="fm-amenus" aria-label="Menu tetapan">'
-            . $mi('t-waktu', 'Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue') . $mi('t-syif', 'Syif & jadual', 'Syif staf dan jadual mingguan.', 'teal') . $mi('t-rehat', 'Rehat', 'Tempoh rehat lalai.', 'green')
-            . $mi('t-lokasi', 'Lokasi tag (GPS)', 'Urus lokasi, radius dan zon punch.', 'red') . $mi('t-lokasi-staf', 'Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue') . $mi('t-peraturan', 'Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber') . $mi('t-ot', 'Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur') . $mi('t-kpi', 'Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo')
-            . $mi('t-jejak', 'Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red') . $mi('t-staf', 'Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue') . $mi('t-cuti', 'Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey') . '</nav>'
-            . '<form class="panel fm-card" method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings']) . '<h3 id="t-waktu">Waktu kerja umum &amp; peraturan</h3>'
-            . '<div class="fm-btn-row"><label>Mula<input type="time" name="work_start" value="' . fe(FmAttPro::hhmm((string) $st['work_start'])) . '" required></label><label>Tamat<input type="time" name="work_end" value="' . fe(FmAttPro::hhmm((string) $st['work_end'])) . '" required></label></div>'
-            . '<p class="small">Hari kerja</p><div class="fm-btn-row">' . $dayChecks($days) . '</div>'
-            . '<span id="t-peraturan"></span><span id="t-rehat"></span><div class="fm-btn-row">' . $num('grace_min', 'Tempoh bertolak ansur lewat (minit)', $st['grace_min']) . $num('ot_min_minutes', 'OT minimum (minit)', $st['ot_min_minutes']) . $num('break_min', 'Rehat lalai (minit)', $st['break_min']) . '</div>'
-            . '<span id="t-ot"></span><div class="fm-btn-row">' . $num('ot_restday_mult', 'Kadar OT hari rehat (x)', $st['ot_restday_mult'], 'decimal') . $num('ot_ph_mult', 'Kadar OT cuti umum (x)', $st['ot_ph_mult'], 'decimal') . '</div>'
-            . '<div class="fm-btn-row">' . $chk('ot_offday_all', (int) $st['ot_offday_all'] === 1, 'Kerja hari rehat dikira OT penuh') . $chk('ot_require_approval', (int) $st['ot_require_approval'] === 1, 'OT perlu kelulusan owner sebelum dibayar') . '</div>'
-            . '<h3 id="t-kpi">Sasaran KPI kehadiran</h3><div class="fm-btn-row">' . $num('kpi_attend_pct', 'Kehadiran (%)', $st['kpi_attend_pct']) . $num('kpi_ontime_pct', 'Tepat masa (%)', $st['kpi_ontime_pct']) . $num('kpi_late_max', 'Lewat maksimum (kali)', $st['kpi_late_max']) . $num('kpi_absent_max', 'Tidak hadir maksimum (hari)', $st['kpi_absent_max'], 'decimal') . '</div>'
-            . '<h3 id="t-jejak">Jejak lokasi</h3><div class="fm-btn-row">' . $chk('track_enabled', (int) $st['track_enabled'] === 1, 'Aktifkan jejak lokasi semasa bekerja') . $num('track_interval_min', 'Sela ping (minit)', $st['track_interval_min']) . $num('track_stale_min', 'Anggap hilang selepas (minit)', $st['track_stale_min']) . '</div>'
-            . '<div class="fm-btn-row"><button type="submit">Simpan tetapan</button></div></form>';
+        if (!isset(self::SET_MENU[$sec])) $sec = 'waktu';
+        $h = '<div class="row"><h2>Tetapan kehadiran</h2></div>' . self::notice($notice, $error) . '<div class="fm-set"><nav class="fm-set-nav" aria-label="Menu tetapan">';
+        foreach (self::SET_MENU as $k => [$t, $d, $c]) $h .= '<a class="fm-amenu fm-amenu-' . $c . ($k === $sec ? ' is-on" aria-current="page' : '') . '" href="attendance.php?t=tetapan&amp;s=' . $k . '"><strong>' . fe($t) . '</strong><span>' . fe($d) . '</span></a>';
+        $h .= '</nav><section class="fm-apanel fm-set-body">';
+        $top = static fn (string $btn = ''): string => '<div class="fm-ahead"><div><h3>' . fe(self::SET_MENU[$sec][0]) . '</h3><p class="muted small">' . fe(self::SET_MENU[$sec][1]) . '</p></div>' . $btn . '</div>';
+        $find = '<p><input type="search" class="fm-search" data-fm-search="fm-set-tbl" placeholder="Cari nama staf..." aria-label="Cari nama staf"></p>';
+        $form = [
+            'waktu' => '<div class="fm-set-f"><label>Mula<input type="time" name="work_start" value="' . fe(FmAttPro::hhmm((string) $st['work_start'])) . '" required></label><label>Tamat<input type="time" name="work_end" value="' . fe(FmAttPro::hhmm((string) $st['work_end'])) . '" required></label></div><p class="small">Hari kerja</p><div class="fm-chips">' . $dayChecks($days) . '</div>',
+            'rehat' => '<div class="fm-set-f">' . $num('break_min', 'Rehat lalai (minit)', $st['break_min']) . '</div><p class="muted small">Digunakan untuk staf tanpa syif. Setiap syif ada tempoh rehat sendiri.</p>',
+            'peraturan' => '<div class="fm-set-f">' . $num('grace_min', 'Tempoh bertolak ansur lewat (minit)', $st['grace_min']) . '</div>',
+            'ot' => '<div class="fm-set-f">' . $num('ot_min_minutes', 'OT minimum (minit)', $st['ot_min_minutes']) . $num('ot_restday_mult', 'Kadar OT hari rehat (x)', $st['ot_restday_mult'], 'decimal') . $num('ot_ph_mult', 'Kadar OT cuti umum (x)', $st['ot_ph_mult'], 'decimal') . '</div><div class="fm-chips">' . $chk('ot_offday_all', (int) $st['ot_offday_all'] === 1, 'Kerja hari rehat dikira OT penuh') . $chk('ot_require_approval', (int) $st['ot_require_approval'] === 1, 'OT perlu kelulusan owner sebelum dibayar') . '</div>',
+            'kpi' => '<div class="fm-set-f">' . $num('kpi_attend_pct', 'Kehadiran min (%)', $st['kpi_attend_pct']) . $num('kpi_ontime_pct', 'Tepat masa min (%)', $st['kpi_ontime_pct']) . $num('kpi_late_max', 'Lewat maks (kali)', $st['kpi_late_max']) . $num('kpi_absent_max', 'Tidak hadir maks (hari)', $st['kpi_absent_max'], 'decimal') . '</div>',
+            'jejak' => '<div class="fm-chips">' . $chk('track_enabled', (int) $st['track_enabled'] === 1, 'Aktifkan jejak lokasi semasa bekerja') . '</div><div class="fm-set-f">' . $num('track_interval_min', 'Sela ping (minit)', $st['track_interval_min']) . $num('track_stale_min', 'Anggap hilang selepas (minit)', $st['track_stale_min']) . '</div>',
+        ];
+        if (isset($form[$sec])) $h .= $top() . '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings', 's' => $sec]) . $form[$sec] . '<div class="fm-gk-save"><button type="submit">Simpan</button></div></form>';
         $dl = '';
-        // syif
-        $h .= '<div class="row"><h3 id="t-syif">Syif kerja</h3><button type="button" class="btn" data-fm-open="sh-0">+ Syif baru</button></div>';
-        $shiftForm = static function (array $s) use ($chk): string {
-            return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'shift', 'id' => (int) ($s['id'] ?? 0)])
-                . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($s['name'] ?? '')) . '" required></label><div class="fm-btn-row"><label>Mula<input type="time" name="start_time" value="' . fe(FmAttPro::hhmm((string) ($s['start_time'] ?? '09:00'))) . '" required></label><label>Tamat<input type="time" name="end_time" value="' . fe(FmAttPro::hhmm((string) ($s['end_time'] ?? '18:00'))) . '" required></label></div>'
-                . '<div class="fm-btn-row"><label>Rehat (minit)<input name="break_min" inputmode="numeric" maxlength="3" value="' . fe((string) ($s['break_min'] ?? 60)) . '" required></label><label>Warna<input type="color" name="color" value="' . fe((string) ($s['color'] ?? '#e8b10b')) . '"></label></div>'
-                . $chk('active', (int) ($s['active'] ?? 1) === 1, 'Aktif') . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
-        };
-        $dl .= self::dlg('sh-0', 'Syif baru', $shiftForm([]));
-        if (!$shifts) $h .= '<p class="muted">Belum ada syif. Tanpa syif, semua staf ikut waktu kerja umum.</p>';
-        else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Syif</th><th>Waktu</th><th>Rehat</th><th>Staf</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
-            foreach ($shifts as $s) {
-                $n = count(array_filter($astaff, static fn (array $a): bool => ($a['shift_id'] ?? null) === (int) $s['id']));
-                $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong> <span class="muted small">' . fe((string) $s['color']) . '</span></td><td>' . fe(FmAttPro::hhmm((string) $s['start_time']) . '–' . FmAttPro::hhmm((string) $s['end_time'])) . '</td><td>' . (int) $s['break_min'] . ' min</td><td>' . $n . '</td><td>' . ((int) $s['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</td><td><div class="fm-att-acts">' . self::btn('sh-' . (int) $s['id'], 'Edit') . self::btn('shx-' . (int) $s['id'], 'Padam') . '</div></td></tr>';
-                $dl .= self::dlg('sh-' . (int) $s['id'], 'Edit syif ' . $s['name'], $shiftForm($s));
-                $dl .= self::dlg('shx-' . (int) $s['id'], 'Padam syif ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'shift_del', 'id' => (int) $s['id']]) . '<p>Padam syif ini? Staf yang menggunakannya kembali ke waktu kerja umum.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+        if ($sec === 'syif') {
+            $h .= $top('<button type="button" class="btn" data-fm-open="sh-0">+ Syif baru</button>');
+            $shiftForm = static function (array $s) use ($chk, $sec): string {
+                return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift', 'id' => (int) ($s['id'] ?? 0)])
+                    . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($s['name'] ?? '')) . '" required></label><div class="fm-btn-row"><label>Mula<input type="time" name="start_time" value="' . fe(FmAttPro::hhmm((string) ($s['start_time'] ?? '09:00'))) . '" required></label><label>Tamat<input type="time" name="end_time" value="' . fe(FmAttPro::hhmm((string) ($s['end_time'] ?? '18:00'))) . '" required></label></div>'
+                    . '<div class="fm-btn-row"><label>Rehat (minit)<input name="break_min" inputmode="numeric" maxlength="3" value="' . fe((string) ($s['break_min'] ?? 60)) . '" required></label><label>Warna<input type="color" name="color" value="' . fe((string) ($s['color'] ?? '#e8b10b')) . '"></label></div>'
+                    . $chk('active', (int) ($s['active'] ?? 1) === 1, 'Aktif') . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
+            };
+            $dl .= self::dlg('sh-0', 'Syif baru', $shiftForm([]));
+            if (!$shifts) $h .= '<p class="muted">Belum ada syif. Tanpa syif, semua staf ikut waktu kerja umum.</p>';
+            else {
+                $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Syif</th><th>Waktu</th><th>Rehat</th><th>Staf</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
+                foreach ($shifts as $s) {
+                    $n = count(array_filter($astaff, static fn (array $a): bool => ($a['shift_id'] ?? null) === (int) $s['id']));
+                    $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong> <span class="muted small">' . fe((string) $s['color']) . '</span></td><td>' . fe(FmAttPro::hhmm((string) $s['start_time']) . '–' . FmAttPro::hhmm((string) $s['end_time'])) . '</td><td>' . (int) $s['break_min'] . ' min</td><td>' . $n . '</td><td>' . ((int) $s['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</td><td><div class="fm-att-acts">' . self::btn('sh-' . (int) $s['id'], 'Edit') . self::btn('shx-' . (int) $s['id'], 'Padam') . '</div></td></tr>';
+                    $dl .= self::dlg('sh-' . (int) $s['id'], 'Edit syif ' . $s['name'], $shiftForm($s));
+                    $dl .= self::dlg('shx-' . (int) $s['id'], 'Padam syif ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift_del', 'id' => (int) $s['id']]) . '<p>Padam syif ini? Staf yang menggunakannya kembali ke waktu kerja umum.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+                }
+                $h .= '</tbody></table></div>';
             }
-            $h .= '</tbody></table></div>';
         }
-        // jadual staf
-        $h .= '<h3 id="t-staf">Jadual staf</h3>';
-        if (!$staff) $h .= '<p class="muted">Tiada staf.</p>';
-        else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Cawangan</th><th>Syif lalai</th><th>Hari kerja</th><th>Tindakan</th></tr></thead><tbody>';
-            foreach ($staff as $s) {
-                $uid = (int) $s['id']; $a = $astaff[$uid] ?? ['shift_id' => null, 'work_days' => []];
-                $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe((string) ($s['branch_name'] ?? '-')) . '</td><td>' . fe($a['shift_id'] !== null && isset($shifts[$a['shift_id']]) ? (string) $shifts[$a['shift_id']]['name'] : 'Waktu biasa') . '</td><td>' . fe($a['work_days'] ? implode(', ', array_map(static fn (int $i): string => mb_substr(FmAttPro::DAYS[$i], 0, 3), $a['work_days'])) : 'Ikut umum') . '</td><td>' . self::btn('ss-' . $uid, 'Edit') . '</td></tr>';
-                $dl .= self::dlg('ss-' . $uid, 'Jadual ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'staff_sched', 'uid' => $uid])
-                    . '<label>Syif lalai<select name="shift">' . self::shiftOptions($shifts, (int) ($a['shift_id'] ?? 0), false) . '</select></label><p class="small">Hari kerja (kosong = ikut tetapan umum)</p><div class="fm-btn-row">' . $dayChecks($a['work_days']) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+        if ($sec === 'staf') {
+            $h .= $top() . $find;
+            if (!$staff) $h .= '<p class="muted">Tiada staf.</p>';
+            else {
+                $h .= '<div class="fm-table-wrap"><table class="fm-list" id="fm-set-tbl"><thead><tr><th>Staf</th><th>Cawangan</th><th>Syif lalai</th><th>Hari kerja</th><th>Tindakan</th></tr></thead><tbody>';
+                foreach ($staff as $s) {
+                    $uid = (int) $s['id']; $a = $astaff[$uid] ?? ['shift_id' => null, 'work_days' => []];
+                    $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe((string) ($s['branch_name'] ?? '-')) . '</td><td>' . fe($a['shift_id'] !== null && isset($shifts[$a['shift_id']]) ? (string) $shifts[$a['shift_id']]['name'] : 'Waktu biasa') . '</td><td>' . fe($a['work_days'] ? implode(', ', array_map(static fn (int $i): string => mb_substr(FmAttPro::DAYS[$i], 0, 3), $a['work_days'])) : 'Ikut umum') . '</td><td>' . self::btn('ss-' . $uid, 'Edit') . '</td></tr>';
+                    $dl .= self::dlg('ss-' . $uid, 'Jadual ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'staff_sched', 'uid' => $uid])
+                        . '<label>Syif lalai<select name="shift">' . self::shiftOptions($shifts, (int) ($a['shift_id'] ?? 0), false) . '</select></label><p class="small">Hari kerja (kosong = ikut tetapan umum)</p><div class="fm-btn-row">' . $dayChecks($a['work_days']) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+                }
+                $h .= '</tbody></table></div>';
             }
-            $h .= '</tbody></table></div>';
         }
-        // lokasi tag + individu (V2.205)
-        $h .= '<div class="row"><h3 id="t-lokasi">Lokasi tag (GPS)</h3><button type="button" class="btn" data-fm-open="lc-0">+ Lokasi baru</button></div><p class="muted small">Lokasi cawangan (Tetapan &gt; Cawangan) kekal digunakan. Lokasi di sini ditambah kepada lokasi cawangan staf berkenaan, atau semua staf jika tiada cawangan dipilih.</p>';
-        $h .= '<div class="fm-map" data-fm-map data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p>';
-        $bo = static function (array $branches, int $sel): string { $o = '<option value="0">Semua cawangan</option>'; foreach ($branches as $b) $o .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $sel ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>'; return $o; };
-        $locForm = static function (array $l) use ($chk, $bo, $branches): string {
-            $id = (int) ($l['id'] ?? 0);
-            return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'loc', 'id' => $id])
-                . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($l['name'] ?? '')) . '" required></label>'
-                . '<label>Pautan Google Maps / koordinat' . ($id > 0 ? ' (kosong = kekalkan)' : '') . '<input id="lc-map-' . $id . '" name="map" maxlength="500" autocomplete="off"' . ($id > 0 ? '' : ' required') . '></label>'
-                . ($id > 0 ? '<p class="muted small">Sekarang: ' . fe(sprintf('%.6f, %.6f', (float) $l['lat'], (float) $l['lng'])) . '</p>' : '')
-                . '<div class="fm-btn-row"><label>Radius (m)<input name="radius" inputmode="numeric" maxlength="4" value="' . (int) ($l['radius_m'] ?? 100) . '" required></label><label>Cawangan<select name="branch">' . $bo($branches, (int) ($l['branch_id'] ?? 0)) . '</select></label></div>'
-                . $chk('active', (int) ($l['active'] ?? 1) === 1, 'Aktif') . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
-        };
-        $dl .= self::dlg('lc-0', 'Lokasi baru', $locForm([]));
-        if (!$locs) $h .= '<p class="muted">Belum ada lokasi tag. Staf menggunakan lokasi cawangan sahaja.</p>';
-        else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Lokasi</th><th>Koordinat</th><th>Radius</th><th>Cawangan</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
-            $bn = []; foreach ($branches as $b) $bn[(int) $b['id']] = (string) $b['name'];
-            foreach ($locs as $l) {
-                $lid = (int) $l['id'];
-                $h .= '<tr><td><strong>' . fe((string) $l['name']) . '</strong></td><td>' . fe(sprintf('%.6f, %.6f', (float) $l['lat'], (float) $l['lng'])) . '</td><td>' . (int) $l['radius_m'] . ' m</td><td>' . fe($l['branch_id'] === null ? 'Semua' : ($bn[(int) $l['branch_id']] ?? '-')) . '</td><td>' . ((int) $l['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</td><td><div class="fm-att-acts">' . self::btn('lc-' . $lid, 'Edit') . self::btn('lcx-' . $lid, 'Padam') . '</div></td></tr>';
-                $dl .= self::dlg('lc-' . $lid, 'Edit ' . $l['name'], $locForm($l));
-                $dl .= self::dlg('lcx-' . $lid, 'Padam ' . $l['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'loc_del', 'id' => $lid]) . '<p>Padam lokasi ini? Staf yang memilihnya hanya dengan lokasi ini tidak boleh Check In sehingga dipilih semula.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+        if ($sec === 'lokasi') {
+            $h .= $top('<button type="button" class="btn" data-fm-open="lc-0">+ Lokasi baru</button>') . '<p class="muted small">Lokasi cawangan (Tetapan &gt; Cawangan) kekal digunakan. Lokasi di sini ditambah kepada lokasi cawangan staf berkenaan, atau semua staf jika tiada cawangan dipilih.</p>';
+            $h .= '<div class="fm-map" data-fm-map data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p>';
+            $bo = static function (array $branches, int $sel): string { $o = '<option value="0">Semua cawangan</option>'; foreach ($branches as $b) $o .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $sel ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>'; return $o; };
+            $locForm = static function (array $l) use ($chk, $bo, $branches, $sec): string {
+                $id = (int) ($l['id'] ?? 0);
+                return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'loc', 'id' => $id])
+                    . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($l['name'] ?? '')) . '" required></label>'
+                    . '<label>Pautan Google Maps / koordinat' . ($id > 0 ? ' (kosong = kekalkan)' : '') . '<input id="lc-map-' . $id . '" name="map" maxlength="500" autocomplete="off"' . ($id > 0 ? '' : ' required') . '></label>'
+                    . ($id > 0 ? '<p class="muted small">Sekarang: ' . fe(sprintf('%.6f, %.6f', (float) $l['lat'], (float) $l['lng'])) . '</p>' : '')
+                    . '<div class="fm-btn-row"><label>Radius (m)<input name="radius" inputmode="numeric" maxlength="4" value="' . (int) ($l['radius_m'] ?? 100) . '" required></label><label>Cawangan<select name="branch">' . $bo($branches, (int) ($l['branch_id'] ?? 0)) . '</select></label></div>'
+                    . $chk('active', (int) ($l['active'] ?? 1) === 1, 'Aktif') . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
+            };
+            $dl .= self::dlg('lc-0', 'Lokasi baru', $locForm([]));
+            if (!$locs) $h .= '<p class="muted">Belum ada lokasi tag. Staf menggunakan lokasi cawangan sahaja.</p>';
+            else {
+                $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Lokasi</th><th>Koordinat</th><th>Radius</th><th>Cawangan</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
+                $bn = []; foreach ($branches as $b) $bn[(int) $b['id']] = (string) $b['name'];
+                foreach ($locs as $l) {
+                    $lid = (int) $l['id'];
+                    $h .= '<tr><td><strong>' . fe((string) $l['name']) . '</strong></td><td>' . fe(sprintf('%.6f, %.6f', (float) $l['lat'], (float) $l['lng'])) . '</td><td>' . (int) $l['radius_m'] . ' m</td><td>' . fe($l['branch_id'] === null ? 'Semua' : ($bn[(int) $l['branch_id']] ?? '-')) . '</td><td>' . ((int) $l['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</td><td><div class="fm-att-acts">' . self::btn('lc-' . $lid, 'Edit') . self::btn('lcx-' . $lid, 'Padam') . '</div></td></tr>';
+                    $dl .= self::dlg('lc-' . $lid, 'Edit ' . $l['name'], $locForm($l));
+                    $dl .= self::dlg('lcx-' . $lid, 'Padam ' . $l['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'loc_del', 'id' => $lid]) . '<p>Padam lokasi ini? Staf yang memilihnya hanya dengan lokasi ini tidak boleh Check In sehingga dipilih semula.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+                }
+                $h .= '</tbody></table></div>';
             }
-            $h .= '</tbody></table></div>';
         }
-        $h .= '<h3 id="t-lokasi-staf">Lokasi punch individu</h3><p class="muted small">Lalai: lokasi cawangan staf + lokasi tag cawangan itu. Pilih "Lokasi dipilih sahaja" atau "Bebas lokasi" bagi staf tertentu (GPS tetap direkod semasa punch).</p>';
-        if (!$staff) $h .= '<p class="muted">Tiada staf.</p>';
-        else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Mod</th><th>Lokasi</th><th>Tindakan</th></tr></thead><tbody>';
-            $ln = []; foreach ($locs as $l) $ln[(int) $l['id']] = (string) $l['name'];
-            foreach ($staff as $s) {
-                $uid = (int) $s['id']; $m = $sloc[$uid] ?? ['mode' => 'default', 'ids' => []];
-                $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe(FmAttPro::LOC_MODES[$m['mode']] ?? $m['mode']) . '</td><td>' . fe($m['mode'] === 'custom' ? implode(', ', array_map(static fn (int $i): string => $ln[$i] ?? '(dipadam)', $m['ids'])) : '-') . '</td><td>' . self::btn('sl-' . $uid, 'Edit') . '</td></tr>';
-                $cb = '';
-                foreach ($locs as $l) $cb .= '<label class="fm-chip"><input type="checkbox" name="locs[]" value="' . (int) $l['id'] . '"' . (in_array((int) $l['id'], $m['ids'], true) ? ' checked' : '') . '> ' . fe((string) $l['name']) . '</label>';
-                $mo = ''; foreach (FmAttPro::LOC_MODES as $k => $lab) $mo .= '<option value="' . $k . '"' . ($m['mode'] === $k ? ' selected' : '') . '>' . fe($lab) . '</option>';
-                $dl .= self::dlg('sl-' . $uid, 'Lokasi ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'staff_loc', 'uid' => $uid]) . '<label>Mod<select name="mode">' . $mo . '</select></label><p class="small">Lokasi (untuk "Lokasi dipilih sahaja")</p><div class="fm-btn-row">' . ($cb === '' ? '<span class="muted">Belum ada lokasi tag.</span>' : $cb) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+        if ($sec === 'lokasi-staf') {
+            $h .= $top() . '<p class="muted small">Lalai: lokasi cawangan staf + lokasi tag cawangan itu. Pilih "Lokasi dipilih sahaja" atau "Bebas lokasi" bagi staf tertentu (GPS tetap direkod semasa punch).</p>' . $find;
+            if (!$staff) $h .= '<p class="muted">Tiada staf.</p>';
+            else {
+                $h .= '<div class="fm-table-wrap"><table class="fm-list" id="fm-set-tbl"><thead><tr><th>Staf</th><th>Mod</th><th>Lokasi</th><th>Tindakan</th></tr></thead><tbody>';
+                $ln = []; foreach ($locs as $l) $ln[(int) $l['id']] = (string) $l['name'];
+                foreach ($staff as $s) {
+                    $uid = (int) $s['id']; $m = $sloc[$uid] ?? ['mode' => 'default', 'ids' => []];
+                    $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe(FmAttPro::LOC_MODES[$m['mode']] ?? $m['mode']) . '</td><td>' . fe($m['mode'] === 'custom' ? implode(', ', array_map(static fn (int $i): string => $ln[$i] ?? '(dipadam)', $m['ids'])) : '-') . '</td><td>' . self::btn('sl-' . $uid, 'Edit') . '</td></tr>';
+                    $cb = '';
+                    foreach ($locs as $l) $cb .= '<label class="fm-chip"><input type="checkbox" name="locs[]" value="' . (int) $l['id'] . '"' . (in_array((int) $l['id'], $m['ids'], true) ? ' checked' : '') . '> ' . fe((string) $l['name']) . '</label>';
+                    $mo = ''; foreach (FmAttPro::LOC_MODES as $k => $lab) $mo .= '<option value="' . $k . '"' . ($m['mode'] === $k ? ' selected' : '') . '>' . fe($lab) . '</option>';
+                    $dl .= self::dlg('sl-' . $uid, 'Lokasi ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'staff_loc', 'uid' => $uid]) . '<label>Mod<select name="mode">' . $mo . '</select></label><p class="small">Lokasi (untuk "Lokasi dipilih sahaja")</p><div class="fm-btn-row">' . ($cb === '' ? '<span class="muted">Belum ada lokasi tag.</span>' : $cb) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+                }
+                $h .= '</tbody></table></div>';
             }
-            $h .= '</tbody></table></div>';
         }
-        // cuti umum
-        $h .= '<div class="row"><h3 id="t-cuti">Cuti umum &amp; cuti syarikat</h3><button type="button" class="btn" data-fm-open="ph-add">+ Tambah</button></div>';
-        $dl .= self::dlg('ph-add', 'Tambah cuti', '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'holiday']) . '<label>Tarikh<input type="date" name="day" required></label><label>Nama<input name="name" maxlength="80" required></label><label>Jenis<select name="kind"><option value="umum">Cuti umum</option><option value="syarikat">Cuti syarikat</option></select></label><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
-        if (!$holidays) $h .= '<p class="muted">Tiada cuti dalam tempoh ini.</p>';
-        else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Nama</th><th>Jenis</th><th>Tindakan</th></tr></thead><tbody>';
-            foreach ($holidays as $day => $p) {
-                $h .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $day))) . '</td><td>' . fe($p['name']) . '</td><td>' . ($p['kind'] === 'umum' ? 'Cuti umum' : 'Cuti syarikat') . '</td><td>' . self::btn('phx-' . $day, 'Padam') . '</td></tr>';
-                $dl .= self::dlg('phx-' . $day, 'Padam ' . $p['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'holiday_del', 'day' => $day]) . '<p>Padam cuti ini?</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+        if ($sec === 'cuti') {
+            $h .= $top('<button type="button" class="btn" data-fm-open="ph-add">+ Tambah</button>');
+            $dl .= self::dlg('ph-add', 'Tambah cuti', '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'holiday']) . '<label>Tarikh<input type="date" name="day" required></label><label>Nama<input name="name" maxlength="80" required></label><label>Jenis<select name="kind"><option value="umum">Cuti umum</option><option value="syarikat">Cuti syarikat</option></select></label><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+            if (!$holidays) $h .= '<p class="muted">Tiada cuti dalam tempoh ini.</p>';
+            else {
+                $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Nama</th><th>Jenis</th><th>Tindakan</th></tr></thead><tbody>';
+                foreach ($holidays as $day => $p) {
+                    $h .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $day))) . '</td><td>' . fe($p['name']) . '</td><td>' . ($p['kind'] === 'umum' ? 'Cuti umum' : 'Cuti syarikat') . '</td><td>' . self::btn('phx-' . $day, 'Padam') . '</td></tr>';
+                    $dl .= self::dlg('phx-' . $day, 'Padam ' . $p['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'holiday_del', 'day' => $day]) . '<p>Padam cuti ini?</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+                }
+                $h .= '</tbody></table></div>';
             }
-            $h .= '</tbody></table></div>';
         }
-        return $h . $dl;
+        return $h . '</section></div>' . $dl;
     }
 
     // ---------- Staf: Rekod Saya ----------

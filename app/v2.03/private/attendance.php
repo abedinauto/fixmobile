@@ -83,6 +83,28 @@ final class FmAttPro
     private static function isOwner(array $a): bool { return ($a['role'] ?? '') === 'owner' && (int) ($a['active'] ?? 1) === 1; }
 
     /** @return array{ok:bool,error:string} */
+    /** Medan tetapan umum ikut bahagian halaman Tetapan. */
+    public const SETTING_PARTS = [
+        'waktu' => ['work_start', 'work_end', 'work_days'], 'rehat' => ['break_min'], 'peraturan' => ['grace_min'],
+        'ot' => ['ot_min_minutes', 'ot_restday_mult', 'ot_ph_mult', 'ot_offday_all', 'ot_require_approval'],
+        'kpi' => ['kpi_attend_pct', 'kpi_ontime_pct', 'kpi_late_max', 'kpi_absent_max'], 'jejak' => ['track_enabled', 'track_interval_min', 'track_stale_min'],
+    ];
+
+    /** Simpan satu bahagian sahaja; medan bahagian lain kekal seperti dalam pangkalan data. */
+    public static function saveSettingsPart(PDO $db, array $actor, string $part, array $in): array
+    {
+        if (!isset(self::SETTING_PARTS[$part])) return ['ok' => false, 'error' => 'Bahagian tetapan tidak sah.'];
+        $cur = self::settings($db); $full = [];
+        foreach (self::SETTING_PARTS as $k => $fields) foreach ($fields as $f) {
+            if ($k === $part) { if (isset($in[$f])) $full[$f] = $in[$f]; continue; }
+            if ($f === 'work_days') $full[$f] = array_map('strval', self::parseDays((string) $cur[$f]));
+            elseif (in_array($f, ['work_start', 'work_end'], true)) $full[$f] = self::hhmm((string) $cur[$f]);
+            elseif (in_array($f, ['ot_offday_all', 'ot_require_approval', 'track_enabled'], true)) { if ((int) $cur[$f] === 1) $full[$f] = '1'; }
+            else $full[$f] = (string) $cur[$f];
+        }
+        return self::saveSettings($db, $actor, $full);
+    }
+
     public static function saveSettings(PDO $db, array $actor, array $in): array
     {
         if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
