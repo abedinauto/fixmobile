@@ -240,6 +240,6 @@ Code-only: no new files, no SQL, no runner change. The holiday list (Tetapan > L
 
 Code-only: no new files, no SQL, no runner change. Papan and Harian filter by branch, staff name and status (the summary cards / chips are the status filter). Filters live in the URL, so Papan keeps them on its one-minute refresh.
 
-## V2.219 Kedatangan: gambar punch dalam jadual
+## V2.219 Kedatangan: satu kad setiap staf
 
-Code-only: no new files, no SQL, no runner change. The Check In / Check Out table shows each punch selfie as a small square; pressing it opens the large picture. Photos are still served to the owner only.
+Code-only: no new files, no SQL, no runner change. The Check In / Check Out section shows one card per staff member for the day: first Check In, last Check Out, a map link and distance, the two selfies (pressing one opens the large picture), and rest or repeat punches below. Edit and delete are icons that open the existing pop-ups. The branch filter keeps a staff member's whole day when any punch was at that branch. Photos are still served to the owner only.

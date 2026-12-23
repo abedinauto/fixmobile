@@ -2136,10 +2136,11 @@ final class FmClock
     {
         $p = [$date . ' 00:00:00', date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00'];
         $w = '';
-        if ($branch > 0) { $w = ' AND e.branch_id = ?'; $p[] = $branch; }
+        // Satu kad seorang staf: papar semua punch staf yang ada punch di cawangan ini, termasuk punch di cawangan lain.
+        if ($branch > 0) { $w = ' AND e.user_id IN (SELECT x.user_id FROM fm_v2_attendance_events x WHERE x.branch_id = ? AND x.at_time >= ? AND x.at_time < ?)'; array_push($p, $branch, $p[0], $p[1]); }
         $name = trim(mb_substr($name, 0, 60));
         if ($name !== '') { $like = '%' . addcslashes($name, '\\%_') . '%'; $w .= ' AND (pr.full_name LIKE ? OR u.username LIKE ?)'; array_push($p, $like, $like); }
-        $q = $db->prepare("SELECT e.id, e.kind, e.at_time, e.distance_m, e.accuracy_m, e.photo, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
+        $q = $db->prepare("SELECT e.id, e.user_id, e.kind, e.at_time, e.lat, e.lng, e.distance_m, e.accuracy_m, e.photo, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name
             FROM fm_v2_attendance_events e JOIN fm_v2_users u ON u.id = e.user_id LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = e.branch_id
             WHERE e.at_time >= ? AND e.at_time < ?{$w} ORDER BY e.at_time, e.id");
         $q->execute($p);
