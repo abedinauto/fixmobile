@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.220-tapis"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.218-penapis" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.221-laporan-hr"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.218-penapis" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -28,6 +28,36 @@ function att_map_locs(PDO $pdo): array {
     foreach ($pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll() as $b) { $g = FmClock::geo($pdo, (int) $b['id']); if ($g !== null) $o[] = ['n' => (string) $b['name'], 'lat' => $g['lat'], 'lng' => $g['lng'], 'r' => $g['radius']]; }
     foreach (FmAttPro::locs($pdo) as $l) if ((int) $l['active'] === 1) $o[] = ['n' => (string) $l['name'], 'lat' => (float) $l['lat'], 'lng' => (float) $l['lng'], 'r' => (int) $l['radius_m']];
     return $o;
+}
+/** V2.221 Laporan HR (owner, baca sahaja). */
+function att_reports(PDO $pdo, array $u): never {
+    $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
+    $v = $g('v'); if (!isset(FmHrPages::VIEWS[$v])) $v = '';
+    $m = max(FmStatutory::FIRST_MONTH, FmAttPro::validMonth($g('m')));
+    $f = ['m' => $m, 'branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
+    $lv = [];
+    if ($v === '') ck_page($u, FmHrPages::home($f), 'reports', 'Laporan HR');
+    if ($v === 'gaji' || $v === 'caruman') $rows = FmHrReport::payroll($pdo, $m, $f['branch'], $f['q'], $f['l'] === 1);
+    elseif ($v === 'ot') {
+        $f['n'] = isset(FmHrReport::RANGES[(int) $g('n')]) ? (int) $g('n') : 1;
+        $rows = FmHrReport::ot($pdo, $m, $f['n'], $f['branch'], $f['q']);
+    } else {
+        $mo = static fn (string $x, string $d): string => preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $x) === 1 ? $x : $d;
+        $f['m1'] = $mo($g('m1'), $m); $f['m2'] = $mo($g('m2'), $f['m1']);
+        if ($f['m2'] < $f['m1']) [$f['m1'], $f['m2']] = [$f['m2'], $f['m1']];
+        $y = (int) $g('y'); $f['y'] = abs($y - (int) date('Y')) <= 1 ? $y : (int) date('Y');
+        $rows = array_values(array_filter((new FmLeaves($pdo))->balances($u, $f['y'], '', $f['branch']), static fn (array $r): bool => FmAttPro::nameMatch(['name' => $r['full_name'], 'username' => $r['username']], $f['q'])));
+        $lv = FmHrReport::leaves($pdo, $f['m1'], $f['m2'], $f['branch'], $f['q']);
+    }
+    if (isset($_GET['csv'])) {
+        $cs = static fn (string|int|float|null $x): string => is_string($x) && !is_numeric($x) ? '"' . str_replace('"', '""', preg_match('/^[=+\-@\t\r]/', $x) === 1 ? "'" . $x : $x) . '"' : (string) $x;
+        header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="laporan-' . $v . '-' . $m . '.csv"'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
+        echo "\xEF\xBB\xBF";
+        foreach (FmHrPages::csv($v, $rows, $lv) as $r) echo implode(',', array_map($cs, $r)) . "\n";
+        exit;
+    }
+    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll();
+    ck_page($u, $v === 'cuti' ? FmHrPages::cuti($rows, $lv, $f, $branches) : FmHrPages::$v($rows, $f, $branches), 'reports', 'Laporan HR');
 }
 function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     $err = '';
@@ -204,6 +234,7 @@ try {
     }
     $tab = is_string($_GET['t'] ?? $_POST['t'] ?? null) ? (string) ($_GET['t'] ?? $_POST['t']) : '';
     if ($owner) {
+        if ($tab === 'laporan' && $method === 'GET') att_reports($pdo, $u);
         if (!isset(FmAttPages::OWNER_TABS[$tab])) redirect('staff.php?view=attendance');
         att_owner($pdo, $u, $tab, $method);
     }
