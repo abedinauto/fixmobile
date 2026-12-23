@@ -78,6 +78,8 @@ try {
     pl('penyata papar angka cawangan', str_contains($html, 'RM 220') && str_contains($html, '(RM 80)'));
     ob_start(); fm_profit_report_page($admin, $db); $h2 = (string) ob_get_clean();
     pl('admin tidak boleh lihat', str_contains($h2, 'owner sahaja') && !str_contains($h2, 'Untung bersih'));
+    $dash = (string) file_get_contents(dirname(__DIR__) . '/public/dashboard.php');
+    pl('dashboard.php menyambung r=profit ke laporan', str_contains($dash, "=== 'profit') fm_profit_report_page("));
 } finally { $clean(); }
 echo $fail === 0 ? "OK\n" : "GAGAL: $fail\n";
 exit($fail === 0 ? 0 : 1);
