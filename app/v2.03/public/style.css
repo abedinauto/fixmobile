@@ -1666,3 +1666,12 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-shell .fm-main .fm-repair:has(.fm-pos-cat)>.fm-rtabs a{padding:5px 12px}
 @media(max-width:700px){.fm-main :is(.fm-rtabs,.fm-slr-tabs,.fm-tabbar){flex-wrap:nowrap;overflow-x:auto;border-radius:16px}.fm-shell .fm-main :is(.fm-rtabs,.fm-slr-tabs,.fm-tabbar) a{flex:0 0 auto}}
 @media(prefers-reduced-motion:reduce){.fm-main :is(.fm-rtabs,.fm-slr-tabs,.fm-tabbar) a,.fm-main :is(.fm-rtabs,.fm-slr-tabs,.fm-tabbar) a::before{transition:none!important}}
+/* V2.224 Laporan untung rugi */
+.fm-pl-g{color:#4ade80}.fm-pl-r{color:#f87171}.fm-pl .fm-slr-kpi .small{display:block;margin-top:2px}
+.fm-pl .fm-slr-t td .small{white-space:normal}.fm-pl-sec td{color:#facc15;font-weight:700;font-size:12px;letter-spacing:.4px;background:#08080a;text-align:left!important}.fm-pl-in{padding-left:26px!important;color:#aaa}
+.fm-pl-tot td{background:#0a140e!important;color:#4ade80}.fm-pl-note{color:#8a8a8a;font-size:12px;border-left:3px solid #facc15;background:#101010;padding:8px 12px;border-radius:4px;margin:0}
+.fm-pl-prog{position:relative;height:16px;background:#1c1c1f;border-radius:8px;overflow:hidden}.fm-pl-prog span{display:block;height:100%}.fm-pl-prog i{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+.fm-pl-prog-l{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:#8a8a8a}
+.fm-pl-tf{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px}.fm-pl-tf label{display:grid;gap:4px;font-size:12px;color:#8a8a8a}.fm-pl-tf input{min-width:200px;width:240px}.fm-pl-tf button{margin:0;width:auto;padding:11px 22px;background:#facc15;box-shadow:none}.fm-pl .fm-slr-btn{white-space:nowrap;background:none;font-weight:400;margin:0;width:auto}
+.fm-pl-chk{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #1c1c1f}.fm-pl-chk>b{width:18px;text-align:center}
+@media print{body:has(.fm-pl) .fm-sidebar,body:has(.fm-pl) .fm-noprint,body:has(.fm-pl) .fm-topbar{display:none!important}body:has(.fm-pl){background:#fff;color:#000}body:has(.fm-pl) .fm-shell{display:block}.fm-pl *{color:#000!important;background:none!important}.fm-pl .fm-slr-t th,.fm-pl .fm-slr-t td{font-size:10px;padding:2px 5px;border-color:#bbb}}
