@@ -231,3 +231,7 @@ Code-only: no new files, no SQL, no runner change. The branch Check In location 
 ## V2.216 Kehadiran: peta ikut cawangan yang dipilih
 
 Code-only: no new files, no SQL, no runner change (fm-map.js content changes). Selecting a branch row in Lokasi tag (GPS) moves the map to that branch; "Papar semua di peta" shows all again.
+
+## V2.217 Kehadiran: edit cuti dan ikon tindakan
+
+Code-only: no new files, no SQL, no runner change. The holiday list (Tetapan > Lain-lain) has edit and delete icons; delete asks in a warning pop-up. Changing the date moves the record and refuses a date that already has a holiday.
