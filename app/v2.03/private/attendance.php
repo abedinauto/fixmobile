@@ -371,12 +371,24 @@ final class FmAttPro
         return $o;
     }
 
-    public static function saveHoliday(PDO $db, array $actor, string $day, string $name, string $kind): array
+    public static function saveHoliday(PDO $db, array $actor, string $day, string $name, string $kind, string $old = ''): array
     {
         if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $name = mb_substr(trim($name), 0, 80);
         if (self::validDay($day) === null || $name === '' || preg_match('/[\x00-\x1F]/', $name) === 1) return ['ok' => false, 'error' => 'Tarikh dan nama cuti diperlukan.'];
         if (!in_array($kind, ['umum', 'syarikat'], true)) $kind = 'umum';
+        // Edit dengan tarikh baharu: pindahkan rekod asal, jangan timpa cuti lain pada tarikh itu.
+        if ($old !== '' && $old !== $day) {
+            if (self::validDay($old) === null) return ['ok' => false, 'error' => 'Cuti tidak dijumpai.'];
+            $q = $db->prepare('SELECT 1 FROM fm_v2_att_holidays WHERE day = ?');
+            $q->execute([$day]);
+            if ($q->fetchColumn()) return ['ok' => false, 'error' => 'Sudah ada cuti lain pada ' . date('d/m/Y', strtotime($day)) . '.'];
+            $q = $db->prepare('UPDATE fm_v2_att_holidays SET day = ?, name = ?, kind = ? WHERE day = ?');
+            $q->execute([$day, $name, $kind, $old]);
+            if ($q->rowCount() === 0) return ['ok' => false, 'error' => 'Cuti tidak dijumpai.'];
+            self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'move', null, $day, ['day' => $old], ['name' => $name, 'kind' => $kind]);
+            return ['ok' => true, 'error' => ''];
+        }
         self::upsert($db, 'fm_v2_att_holidays', ['day' => $day], ['name' => $name, 'kind' => $kind]);
         self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'upsert', null, $day, null, ['name' => $name, 'kind' => $kind]);
         return ['ok' => true, 'error' => ''];

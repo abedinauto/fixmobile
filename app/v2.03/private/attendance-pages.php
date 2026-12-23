@@ -16,6 +16,15 @@ final class FmAttPages
 
     private static function btn(string $dlg, string $label): string { return '<button type="button" class="ghost fm-att-b" data-fm-open="' . fe($dlg) . '">' . $label . '</button>'; }
 
+    /** Butang ikon (edit/padam) yang membuka dialog. */
+    private static function ibtn(string $dlg, string $icon, string $label): string
+    {
+        $p = ['edit' => '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', 'del' => '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'];
+        return '<button type="button" class="fm-ibtn fm-ibtn-' . $icon . '" data-fm-open="' . fe($dlg) . '" title="' . fe($label) . '" aria-label="' . fe($label) . '"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $p[$icon] . '</svg></button>';
+    }
+
+    private const WARN = '<svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19zM12 10v4.5M12 17.2v.1"/></svg>';
+
     private static function hid(string $t, array $extra = []): string
     {
         $h = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="t" value="' . fe($t) . '">';
@@ -328,13 +337,16 @@ final class FmAttPages
         }
         if ($sec === 'cuti') {
             $h .= $top('<button type="button" class="btn" data-fm-open="ph-add">+ Tambah</button>');
-            $dl .= self::dlg('ph-add', 'Tambah cuti', '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'holiday']) . '<label>Tarikh<input type="date" name="day" required></label><label>Nama<input name="name" maxlength="80" required></label><label>Jenis<select name="kind"><option value="umum">Cuti umum</option><option value="syarikat">Cuti syarikat</option></select></label><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+            $phForm = static fn (string $day, string $name, string $kind): string => '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'holiday', 'old' => $day])
+                . '<label>Tarikh<input type="date" name="day" value="' . fe($day) . '" required></label><label>Nama<input name="name" maxlength="80" value="' . fe($name) . '" required></label><label>Jenis<select name="kind"><option value="umum">Cuti umum</option><option value="syarikat"' . ($kind === 'syarikat' ? ' selected' : '') . '>Cuti syarikat</option></select></label><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
+            $dl .= self::dlg('ph-add', 'Tambah cuti', $phForm('', '', 'umum'));
             if (!$holidays) $h .= '<p class="muted">Tiada cuti dalam tempoh ini.</p>';
             else {
                 $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Nama</th><th>Jenis</th><th>Tindakan</th></tr></thead><tbody>';
                 foreach ($holidays as $day => $p) {
-                    $h .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $day))) . '</td><td>' . fe($p['name']) . '</td><td>' . ($p['kind'] === 'umum' ? 'Cuti umum' : 'Cuti syarikat') . '</td><td>' . self::btn('phx-' . $day, 'Padam') . '</td></tr>';
-                    $dl .= self::dlg('phx-' . $day, 'Padam ' . $p['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'holiday_del', 'day' => $day]) . '<p>Padam cuti ini?</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+                    $h .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $day))) . '</td><td>' . fe($p['name']) . '</td><td>' . ($p['kind'] === 'umum' ? 'Cuti umum' : 'Cuti syarikat') . '</td><td>' . '<div class="fm-att-acts">' . self::ibtn('phe-' . $day, 'edit', 'Edit ' . $p['name']) . self::ibtn('phx-' . $day, 'del', 'Padam ' . $p['name']) . '</div></td></tr>';
+                    $dl .= self::dlg('phe-' . $day, 'Edit cuti', $phForm((string) $day, (string) $p['name'], (string) $p['kind']));
+                    $dl .= self::dlg('phx-' . $day, 'Padam cuti?', '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'holiday_del', 'day' => $day]) . '<div class="fm-warn-b">' . self::WARN . '<div><p><strong>' . fe($p['name']) . '</strong><br>' . fe(date('d/m/Y', strtotime((string) $day))) . ' · ' . ($p['kind'] === 'umum' ? 'Cuti umum' : 'Cuti syarikat') . '</p><p class="small">Selepas dipadam, tarikh ini tidak lagi dikira sebagai cuti dalam kehadiran, OT dan gaji.</p></div></div><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
                 }
                 $h .= '</tbody></table></div>';
             }
