@@ -561,7 +561,7 @@ function fm_finance_page(array $user, PDO $db): void {
     ?>
 <p class="kicker">FIX MOBILE / KEWANGAN</p><h2>Ringkasan kewangan</h2>
 <div class="fm-fin">
-<form class="fm-fin-bar" method="get" action="dashboard.php"><input type="hidden" name="module" value="finance"><?php foreach ($labels as $k => $l): ?><a class="fm-chip<?= $k === $p ? ' is-on' : '' ?>" href="<?= e($qs(['p' => $k])) ?>"><?= e($l) ?></a><?php endforeach; ?><input type="hidden" name="p" value="<?= e($p) ?>"><select name="b" data-fm-auto onchange="this.form.submit()"><option value="0">Semua cawangan</option><?php foreach ($branches as $id => $n): ?><option value="<?= (int)$id ?>"<?= $id === $b ? ' selected' : '' ?>><?= e($n) ?></option><?php endforeach; ?></select><noscript><button>Papar</button></noscript></form>
+<form class="fm-fin-bar" method="get" action="dashboard.php" data-fm-auto><input type="hidden" name="module" value="finance"><nav class="fm-rtabs" aria-label="Tempoh"><?php foreach ($labels as $k => $l): ?><a<?= $k === $p ? ' class="is-on" aria-current="page"' : '' ?> href="<?= e($qs(['p' => $k])) ?>"><?= e($l) ?></a><?php endforeach; ?></nav><input type="hidden" name="p" value="<?= e($p) ?>"><select name="b" aria-label="Cawangan"><option value="0">Semua cawangan</option><?php foreach ($branches as $id => $n): ?><option value="<?= (int)$id ?>"<?= $id === $b ? ' selected' : '' ?>><?= e($n) ?></option><?php endforeach; ?></select><noscript><button>Papar</button></noscript></form>
 <p class="muted small"><?= e($from->format('j/n/Y')) ?> – <?= e($to->modify('-1 day')->format('j/n/Y')) ?> · bayaran diterima (tunai asas) tolak refund; kos = kos barang Opay + belanja/pembelian dalam tempoh.</p>
 <div class="fm-fin-kpi">
 <div class="fm-mini"><span><span class="muted small">Jumlah jualan</span><strong><?= e(fm_fin_rm($sales)) ?></strong><?= fm_fin_delta($sales, $psales) ?></span></div>
@@ -577,6 +577,7 @@ function fm_finance_page(array $user, PDO $db): void {
 </div>
 <section class="panel fm-card"><div class="fm-section-head"><h3>Ikut cawangan</h3></div><?php if (!$rows): ?><p class="muted">Tiada transaksi dalam tempoh ini.</p><?php else: ?><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th class="fm-num">Jualan</th><th class="fm-num">Kos</th><th class="fm-num">Untung</th><th class="fm-num">Margin</th></tr></thead><tbody><?php foreach ($rows as [$n, $sv, $cv, $pv]): $mg = $sv > 0 ? (int)round($pv * 100 / $sv) : 0; ?><tr><td><?= e($n) ?></td><td class="fm-num"><?= e(number_format($sv / 100)) ?></td><td class="fm-num"><?= e(number_format($cv / 100)) ?></td><td class="fm-num"><?= e(number_format($pv / 100)) ?></td><td class="fm-num"><span class="fm-pill <?= $mg >= 40 ? 'fm-ok' : ($mg >= 25 ? 'fm-warn' : 'fm-bad') ?>"><?= $mg ?>%</span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 </div>
+<script src="fm.js?v=2.218-penapis"></script>
 <?php
 }
 
