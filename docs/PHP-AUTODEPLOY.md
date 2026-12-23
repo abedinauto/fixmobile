@@ -219,3 +219,7 @@ Code-only: no new files, no SQL, no runner change. Four panels with a count bar 
 ## V2.213 Kehadiran: susun atur Tetapan
 
 Code-only: no new files, no SQL, no runner change. The menu sits on the left and only the chosen section shows on the right (`attendance.php?t=tetapan&s=...`). Each settings form saves its own fields (`FmAttPro::saveSettingsPart`) and leaves the others as stored. The OpenStreetMap map now loads only in Lokasi tag (GPS). Staff tables have a name search.
+
+## V2.214 Kehadiran: menu Tetapan berikon
+
+Code-only: no new files, no SQL, no runner change. The Tetapan menu is now an icon bar directly under the attendance tabs, with the chosen section full width below it.

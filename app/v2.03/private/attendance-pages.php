@@ -197,6 +197,21 @@ final class FmAttPages
         'lokasi' => ['Lokasi tag (GPS)', 'Urus lokasi, radius dan zon punch.', 'red'], 'lokasi-staf' => ['Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue'], 'jejak' => ['Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red'], 'cuti' => ['Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey'],
     ];
 
+    /** Ikon garis 24x24 bagi setiap menu Tetapan. */
+    private const SET_ICON = [
+        'waktu' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+        'syif' => '<path d="M17 3l4 4-4 4M21 7H7a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h14a4 4 0 0 0 4-4"/>',
+        'staf' => '<path d="M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h6M3 9h18M8 2v4M16 2v4"/><circle cx="17.5" cy="15.5" r="2.2"/><path d="M13.5 22a4 4 0 0 1 8 0"/>',
+        'rehat' => '<path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M13 2v3"/>',
+        'peraturan' => '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8.5 11l1.2 1.2 2-2.2M8.5 16l1.2 1.2 2-2.2M14 11.5h2M14 16.5h2"/>',
+        'ot' => '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8v3H8zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01"/>',
+        'kpi' => '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+        'lokasi' => '<path d="M12 22s7-6.6 7-12a7 7 0 0 0-14 0c0 5.4 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/>',
+        'lokasi-staf' => '<circle cx="9" cy="7" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 9-6M17.5 22s4-3.8 4-7a4 4 0 0 0-8 0c0 3.2 4 7 4 7z"/><path d="M17.5 15h.01"/>',
+        'jejak' => '<circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><path d="M8 18.5h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>',
+        'cuti' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 11.5l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
+    ];
+
     public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu'): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
@@ -208,10 +223,10 @@ final class FmAttPages
         };
         $num = static fn (string $n, string $l, mixed $v, string $mode = 'numeric'): string => '<label>' . fe($l) . '<input name="' . $n . '" inputmode="' . $mode . '" maxlength="5" value="' . fe((string) $v) . '" required></label>';
         if (!isset(self::SET_MENU[$sec])) $sec = 'waktu';
-        $h = '<div class="row"><h2>Tetapan kehadiran</h2></div>' . self::notice($notice, $error) . '<div class="fm-set"><nav class="fm-set-nav" aria-label="Menu tetapan">';
-        foreach (self::SET_MENU as $k => [$t, $d, $c]) $h .= '<a class="fm-amenu fm-amenu-' . $c . ($k === $sec ? ' is-on" aria-current="page' : '') . '" href="attendance.php?t=tetapan&amp;s=' . $k . '"><strong>' . fe($t) . '</strong><span>' . fe($d) . '</span></a>';
-        $h .= '</nav><section class="fm-apanel fm-set-body">';
-        $top = static fn (string $btn = ''): string => '<div class="fm-ahead"><div><h3>' . fe(self::SET_MENU[$sec][0]) . '</h3><p class="muted small">' . fe(self::SET_MENU[$sec][1]) . '</p></div>' . $btn . '</div>';
+        $h = '<nav class="fm-set-nav" aria-label="Menu tetapan kehadiran">';
+        foreach (self::SET_MENU as $k => [$t, $d, $c]) $h .= '<a class="fm-set-a fm-set-' . $c . ($k === $sec ? ' is-on" aria-current="page' : '') . '" href="attendance.php?t=tetapan&amp;s=' . $k . '" title="' . fe($d) . '"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . self::SET_ICON[$k] . '</svg><span>' . fe($t) . '</span></a>';
+        $h .= '</nav>' . self::notice($notice, $error) . '<section class="fm-apanel fm-set-body">';
+        $top = static fn (string $btn = ''): string => '<div class="fm-ahead"><div><h2>' . fe(self::SET_MENU[$sec][0]) . '</h2><p class="muted small">' . fe(self::SET_MENU[$sec][1]) . '</p></div>' . $btn . '</div>';
         $find = '<p><input type="search" class="fm-search" data-fm-search="fm-set-tbl" placeholder="Cari nama staf..." aria-label="Cari nama staf"></p>';
         $form = [
             'waktu' => '<div class="fm-set-f"><label>Mula<input type="time" name="work_start" value="' . fe(FmAttPro::hhmm((string) $st['work_start'])) . '" required></label><label>Tamat<input type="time" name="work_end" value="' . fe(FmAttPro::hhmm((string) $st['work_end'])) . '" required></label></div><p class="small">Hari kerja</p><div class="fm-chips">' . $dayChecks($days) . '</div>',
@@ -315,7 +330,7 @@ final class FmAttPages
                 $h .= '</tbody></table></div>';
             }
         }
-        return $h . '</section></div>' . $dl;
+        return $h . '</section>' . $dl;
     }
 
     // ---------- Staf: Rekod Saya ----------
