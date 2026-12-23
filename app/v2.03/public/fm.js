@@ -1045,3 +1045,28 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     window.location.reload();
   }, sec * 1000);
 })();
+
+// V2.203: kotak carian [data-fm-search=ID] menapis baris jadual ikut teks (tanpa JS, jadual penuh kekal).
+(function () {
+  var box = document.querySelector('input[data-fm-search]');
+  if (!box) return;
+  var tbl = document.getElementById(box.getAttribute('data-fm-search'));
+  if (!tbl) return;
+  box.addEventListener('input', function () {
+    var q = box.value.trim().toLowerCase();
+    var rows = tbl.querySelectorAll('tbody tr, [data-fm-g]');
+    for (var i = 0; i < rows.length; i++) rows[i].hidden = q !== '' && rows[i].textContent.toLowerCase().indexOf(q) === -1;
+  });
+})();
+
+// V2.204: butang tapis [data-fm-chip] menapis kad [data-fm-g] (mengandungi token) tanpa muat semula.
+(function () {
+  var chips = document.querySelectorAll('[data-fm-chip]');
+  if (!chips.length) return;
+  var cards = document.querySelectorAll('[data-fm-g]');
+  for (var i = 0; i < chips.length; i++) chips[i].addEventListener('click', function () {
+    var k = this.getAttribute('data-fm-chip');
+    for (var a = 0; a < chips.length; a++) chips[a].classList.toggle('fm-chip-on', chips[a] === this);
+    for (var b = 0; b < cards.length; b++) cards[b].hidden = k !== 'all' && (' ' + cards[b].getAttribute('data-fm-g') + ' ').indexOf(' ' + k + ' ') === -1;
+  });
+})();

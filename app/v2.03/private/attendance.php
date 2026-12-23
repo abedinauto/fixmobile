@@ -320,6 +320,25 @@ final class FmAttPro
         return $q->fetchAll();
     }
 
+    /** Owner: tambah punch manual (ditanda manual + diaudit). Tidak boleh masa akan datang. */
+    public static function manualPunch(PDO $db, array $actor, int $uid, string $day, string $kind, string $time, string $note, ?int $nowTs = null): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!isset(self::KINDS[$kind]) || self::validDay($day) === null || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time) !== 1) return ['ok' => false, 'error' => 'Jenis, tarikh atau masa tidak sah.'];
+        $st = self::staff($db, 0, $uid);
+        if ($st === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
+        $at = $day . ' ' . $time . ':00';
+        if (strtotime($at) > ($nowTs ?? time())) return ['ok' => false, 'error' => 'Masa punch tidak boleh pada masa akan datang.'];
+        $note = mb_substr(trim($note), 0, 200);
+        if (preg_match('/[\x00-\x1F]/', $note) === 1) return ['ok' => false, 'error' => 'Nota tidak sah.'];
+        $aid = (int) ($actor['id'] ?? 0) ?: null;
+        $br = isset($st[0]['branch_id']) && $st[0]['branch_id'] !== null ? (int) $st[0]['branch_id'] : null;
+        $db->prepare('INSERT INTO fm_v2_attendance_events (user_id, branch_id, kind, at_time, manual, note, edited_by, edited_at) VALUES (?,?,?,?,1,?,?,?)')
+            ->execute([$uid, $br, $kind, $at, $note === '' ? 'Punch manual owner' : 'Punch manual: ' . $note, $aid, date('Y-m-d H:i:s', $nowTs ?? time())]);
+        self::audit($db, $aid, 'attendance_events', 'manual', $uid, $day, null, ['kind' => $kind, 'at' => $at]);
+        return ['ok' => true, 'error' => ''];
+    }
+
     public static function pendingCount(PDO $db): int
     {
         return (int) $db->query("SELECT COUNT(*) FROM fm_v2_att_requests WHERE status = 'pending'")->fetchColumn();

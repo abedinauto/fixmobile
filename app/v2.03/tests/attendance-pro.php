@@ -176,4 +176,9 @@ check(abs($mrow['comm'] - 20.0) < 0.001 && str_contains($mrow['baseNote'], '1 ma
 $cid = (int) $db->query("SELECT id FROM fm_v2_att_comm WHERE kind = 'comm' LIMIT 1")->fetchColumn();
 check(!FmAttPay::deleteComm($db, $ali, $cid) && FmAttPay::deleteComm($db, $owner, $cid) && !FmAttPay::deleteComm($db, $owner, $cid), 'padam komisen: owner sahaja, sekali');
 check(FmAttPay::nextPayday(4, '2026-12-28') === '2026-12-31' && FmAttPay::nextPayday(4, '2026-12-31') === '2026-12-31', 'hari bayaran seterusnya');
+
+// ---- punch manual owner ----
+$nowT = strtotime('2026-12-23 12:00:00');
+check(FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'in', '09:05', 'lupa tekan', $nowT)['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_attendance_events WHERE user_id = 2 AND manual = 1 AND at_time = '2026-12-23 09:05:00'")->fetchColumn() === 1, 'punch manual disimpan');
+check(!FmAttPro::manualPunch($db, $ali, 2, '2026-12-23', 'in', '09:05', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'in', '23:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'zzz', '09:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, 'bad', 'in', '09:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'in', '25:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 999, '2026-12-23', 'in', '09:00', '', $nowT)['ok'], 'punch manual: bukan owner / masa depan / tidak sah ditolak');
 echo "ALL OK\n";

@@ -11,7 +11,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.202-papan"><script src="fm.js?v=2.202-papan" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.204-gaji-kad"><script src="fm.js?v=2.204-gaji-kad" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -49,6 +49,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if (isset($post['d'])) $patch['late_excused'] = isset($post['late_excused']);
             $res = FmAttPro::saveFlag($pdo, $u, $uid, $day, $patch); $msg = 'Keputusan disimpan.'; $keep = ['d' => (string) ($post['d'] ?? ''), 'branch' => (int) ($post['branch'] ?? 0)];
         }
+        elseif ($do === 'punch') { $res = FmAttPro::manualPunch($pdo, $u, $uid, $day, (string) ($post['kind'] ?? ''), (string) ($post['time'] ?? ''), (string) ($post['note'] ?? '')); $msg = 'Punch manual disimpan.'; $keep = ['d' => $day, 'branch' => (int) ($post['branch'] ?? 0)]; }
         elseif ($do === 'ot_all') {
             $okN = 0; $res = ['ok' => true, 'error' => ''];
             foreach (array_slice(array_filter((array) ($_POST['ot'] ?? []), 'is_string'), 0, 200) as $pair) {
@@ -77,9 +78,26 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     } elseif ($t === 'kalendar') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         [$from, $to] = FmAttPro::monthRange($m);
-        $body = FmAttPages::kalendar(FmAttPro::staff($pdo), FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to), $m, $notice);
+        $stf = FmAttPro::staff($pdo);
+        $adv = ['months' => [], 'rows' => []];
+        for ($i = 0; $i < 6; $i++) $adv['months'][] = date('Y-m', strtotime($m . '-01 +' . $i . ' month'));
+        foreach ($stf as $s) {
+            $v = array_map(static fn (string $mm): float => (float) array_sum(array_column(FmAttPay::advances($pdo, (int) $s['id'], $mm), 'amt')), $adv['months']);
+            if (array_sum($v) > 0) $adv['rows'][] = ['name' => (string) $s['name'], 'v' => $v];
+        }
+        $body = FmAttPages::kalendar($stf, FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to), $m, $notice, $adv);
     } elseif ($t === 'gaji') {
         $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
+        if ($method === 'GET' && isset($_GET['csv'])) {
+            $cs = static fn (string $v): string => '"' . str_replace('"', '""', preg_match('/^[=+\-@\t\r]/', $v) === 1 ? "'" . $v : $v) . '"';
+            header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="gaji-' . $m . '.csv"'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
+            echo "\xEF\xBB\xBFStaf,Cawangan,Jenis,Hadir,Asas,OT,Elaun,Komisen,Potongan lewat,Potongan tidak hadir,Potongan cuti tanpa gaji,Potongan advance,Bersih\n";
+            foreach (FmAttPay::month($pdo, $m) as $r) {
+                $c = $r['c'];
+                echo implode(',', [$cs((string) $r['s']['name']), $cs((string) ($r['s']['branch_name'] ?? '')), $cs((string) $c['type']), $c['presentDays'], number_format($c['base'] + $c['leavePay'] + $c['holidayPay'], 2, '.', ''), number_format($c['otPay'], 2, '.', ''), number_format($c['allowance'], 2, '.', ''), number_format($c['comm'], 2, '.', ''), number_format($c['lateDeduct'], 2, '.', ''), number_format($c['absentDeduct'], 2, '.', ''), number_format($c['unpaidDeduct'], 2, '.', ''), number_format($c['advDeduct'], 2, '.', ''), number_format($c['net'], 2, '.', '')]) . "\n";
+            }
+            exit;
+        }
         $body = FmAttPages::gaji(FmAttPay::month($pdo, $m), $m, $notice, $err);
     } elseif ($t === 'mingguan') {
         $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);

@@ -89,7 +89,9 @@ final class FmAttPages
             $cards .= '<article class="fm-dcard"><header><strong>' . fe((string) $s['name']) . '</strong>' . self::status($d) . '</header><p class="muted small">' . fe((string) ($s['branch_name'] ?? '-')) . ' · ' . fe(FmAttPro::schedText($d['sched'])) . '</p><div class="fm-dgrid">'
                 . $cell('Masuk', self::timeOf($d['firstIn']), $d['late'] > 0 ? 'bad' : '') . $cell('Rehat', $rest > 0 ? fe(FmAttPro::fmtMin($rest)) : '-') . $cell('Balik', $d['open'] ? '-' : self::timeOf($d['lastOut']))
                 . $cell('Jam kerja', $d['present'] ? fe(FmAttPro::fmtMin($d['worked'])) : '-') . $cell('Lewat', $d['lateRaw'] > 0 ? fe(FmAttPro::fmtMin($d['lateRaw'])) . ($d['lateExcused'] ? ' (dimaafkan)' : '') : '-', $d['late'] > 0 ? 'bad' : '') . $cell('OT', fe(self::otText($d)))
-                . '</div>' . $payBox . '<div class="fm-att-acts">' . (($d['lateRaw'] > 0 || $d['ot'] > 0) ? self::btn($id, 'Keputusan') : '') . self::btn('rs-' . $uid, 'Jadual') . '</div></article>';
+                . '</div>' . $payBox . '<div class="fm-att-acts">' . (($d['lateRaw'] > 0 || $d['ot'] > 0) ? self::btn($id, 'Keputusan') : '') . self::btn('rs-' . $uid, 'Jadual') . self::btn('pm-' . $uid, '+ Punch manual') . '</div></article>';
+            $dl .= self::dlg('pm-' . $uid, 'Punch manual ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'punch', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch])
+                . '<label>Jenis<select name="kind">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '">' . fe($l) . '</option>', array_keys(FmAttPro::KINDS), FmAttPro::KINDS)) . '</select></label><label>Masa<input type="time" name="time" required></label><label>Nota<input name="note" maxlength="200"></label><div class="fm-btn-row"><button type="submit">Simpan punch</button>' . self::CLOSE . '</div></form>');
             if ($d['lateRaw'] > 0 || $d['ot'] > 0) {
                 $dl .= self::dlg($id, 'Keputusan ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'flag', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch])
                     . ($d['lateRaw'] > 0 ? '<label class="fm-chip"><input type="checkbox" name="late_excused" value="1"' . ($f['late_excused'] ? ' checked' : '') . '> Maafkan lewat (' . fe(FmAttPro::fmtMin($d['lateRaw'])) . ')</label>' : '')
@@ -318,7 +320,7 @@ final class FmAttPages
         return ['X', 'c-abs', 'Tidak hadir'];
     }
 
-    public static function kalendar(array $staff, array $ctx, array $events, string $month, string $notice = ''): string
+    public static function kalendar(array $staff, array $ctx, array $events, string $month, string $notice = '', array $adv = []): string
     {
         [$a, $b] = FmAttPro::monthRange($month);
         $head = '';
@@ -340,7 +342,36 @@ final class FmAttPages
             . '<form class="panel fm-card inline" method="get" action="attendance.php"><input type="hidden" name="t" value="kalendar"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><button type="submit">Papar</button></form>'
             . '<p class="fm-chips fm-legend"><span class="c-ok">H Hadir</span><span class="c-late">L Lewat</span><span class="c-abs">X Tidak hadir</span><span class="c-warn">? Tiada punch balik</span><span class="c-cuti">CT/TG Cuti</span><span class="c-umum">CU Cuti umum</span><span class="c-rest">· Rehat</span><span>+ OT</span></p>'
             . '<div class="fm-table-wrap"><table class="fm-cal"><thead><tr><th class="nm">Staf</th>' . $head . '</tr></thead><tbody>' . ($rows ?: '<tr><td>Tiada staf.</td></tr>') . '</tbody></table></div>'
-            . '<p class="muted small">Tekan petak untuk lihat atau betulkan rekod hari itu.</p>' . ($hol !== '' ? '<p class="fm-chips">' . $hol . '</p>' : '');
+            . '<p class="muted small">Tekan petak untuk lihat atau betulkan rekod hari itu.</p>' . ($hol !== '' ? '<p class="fm-chips">' . $hol . '</p>' : '')
+            . self::kalendarCuti($staff, $ctx) . self::kalendarAdvance($adv);
+    }
+
+    private static function kalendarCuti(array $staff, array $ctx): string
+    {
+        $nm = [];
+        foreach ($staff as $s) $nm[(int) $s['id']] = (string) $s['name'];
+        $rows = '';
+        foreach ($ctx['leaves'] as $k => $cat) {
+            [$uid, $day] = explode('|', (string) $k, 2);
+            if (!isset($nm[(int) $uid])) continue;
+            $rows .= '<tr><td>' . fe($nm[(int) $uid]) . '</td><td><span class="fm-pill fm-st fm-bd-' . ($cat === 'tanpa' ? 'bad' : 'blue') . '">' . fe(self::leaveName($cat)) . '</span></td><td>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($day))] . ', ' . date('j/n', strtotime($day))) . '</td><td>1</td></tr>';
+        }
+        return '<h3>Kalendar cuti</h3>' . ($rows === '' ? '<p class="muted">Tiada cuti diluluskan bulan ini.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Jenis</th><th>Tarikh</th><th>Hari</th></tr></thead><tbody>' . $rows . '</tbody></table></div>');
+    }
+
+    /** @param array{months:list<string>,rows:list<array{name:string,v:list<float>}>} $adv */
+    private static function kalendarAdvance(array $adv): string
+    {
+        if (!$adv || !$adv['rows']) return '<h3>Kalendar advance (potongan gaji)</h3><p class="muted">Tiada potongan advance atau pinjaman.</p>';
+        $h = '<h3>Kalendar advance (potongan gaji)</h3><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th>';
+        foreach ($adv['months'] as $m) $h .= '<th>' . fe(substr($m, 5) . '/' . substr($m, 2, 2)) . '</th>';
+        $h .= '</tr></thead><tbody>';
+        foreach ($adv['rows'] as $r) {
+            $h .= '<tr><td>' . fe($r['name']) . '</td>';
+            foreach ($r['v'] as $v) $h .= '<td>' . ($v > 0 ? self::rm($v) : '-') . '</td>';
+            $h .= '</tr>';
+        }
+        return $h . '</tbody></table></div>';
     }
 
     // ---------- carta SVG (tiada gaya sebaris) ----------
@@ -419,14 +450,36 @@ final class FmAttPages
             . '<form class="panel fm-card inline fm-noprint" method="get" action="attendance.php"><input type="hidden" name="t" value="gaji"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><button type="submit">Papar</button></form>'
             . '<p class="muted small">Gaji dikira daripada kehadiran, OT, lewat dan cuti. Advance/pinjaman dipotong ikut rekod yang sudah dibayar (advance bulan dibayar, pinjaman mulai bulan berikutnya). Tuntutan claim dibayar berasingan dan tidak termasuk di sini.</p>';
         if (!$rows) return $h . '<p class="muted">Tiada staf.</p></div>';
-        $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Jenis</th><th>Hadir</th><th>Jam kerja</th><th>Asas</th><th>OT</th><th>Elaun</th><th>Potongan</th><th>Bersih</th><th class="fm-noprint">Tindakan</th></tr></thead><tbody>';
+        $inc = 0.0; $dd = 0.0; $net = 0.0; $chk = 0;
+        foreach ($rows as $r) {
+            $c = $r['c'];
+            $inc += $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
+            $dd += $c['lateDeduct'] + $c['absentDeduct'] + $c['unpaidDeduct'] + $c['advDeduct'];
+            $net += $c['net'];
+            if (!$c['hasPay'] || $c['openDays'] > 0) $chk++;
+        }
+        $h .= '<div class="fm-tiles"><div class="fm-tile fm-tile-warn"><span>Jumlah gaji bersih</span><strong>' . self::rm($net) . '</strong></div><div class="fm-tile fm-tile-ok"><span>Pendapatan</span><strong>' . self::rm($inc) . '</strong></div><div class="fm-tile fm-tile-bad"><span>Potongan</span><strong>' . self::rm($dd) . '</strong></div><div class="fm-tile fm-tile-pur"><span>Perlu semak</span><strong>' . $chk . ' staf</strong></div></div>'
+            . '<p class="fm-noprint"><a class="btn ghost" href="attendance.php?t=gaji&amp;m=' . fe($month) . '&amp;csv=1">Muat turun CSV gaji</a></p>'
+            . '<p class="fm-noprint"><input type="search" class="fm-search" data-fm-search="fm-gaji-tbl" placeholder="Cari nama staf..." aria-label="Cari nama staf"></p>';
+        $cnt = ['all' => count($rows), 'chk' => 0, 'ok' => 0, 'daily' => 0, 'weekly' => 0, 'monthly' => 0, 'hourly' => 0];
+        foreach ($rows as $r) { $c0 = $r['c']; if (!$c0['hasPay'] || $c0['openDays'] > 0) $cnt['chk']++; else $cnt['ok']++; if ($c0['hasPay'] && isset($cnt[$c0['type']])) $cnt[$c0['type']]++; }
+        $chipsF = ['all' => 'Semua', 'chk' => 'Perlu semak', 'ok' => 'Sedia', 'daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'hourly' => 'Sejam'];
+        $h .= '<div class="fm-chips fm-noprint" role="group" aria-label="Tapis staf">';
+        foreach ($chipsF as $k => $l) $h .= '<button type="button" class="fm-chip' . ($k === 'all' ? ' fm-chip-on' : '') . '" data-fm-chip="' . $k . '">' . fe($l) . ' <strong>' . $cnt[$k] . '</strong></button>';
+        $h .= '</div><div class="fm-gcards" id="fm-gaji-tbl">';
         foreach ($rows as $r) {
             $c = $r['c']; $uid = (int) $r['s']['id']; $p = $r['p'] ?? FmAttPay::defaults();
             $ded = $c['lateDeduct'] + $c['absentDeduct'] + $c['unpaidDeduct'] + $c['advDeduct'];
             $base = $c['base'] + $c['leavePay'] + $c['holidayPay'];
             $tot['base'] += $base; $tot['ot'] += $c['otPay']; $tot['ded'] += $ded; $tot['net'] += $c['net'];
-            $h .= '<tr><td><strong>' . fe((string) $r['s']['name']) . '</strong><br><span class="muted small">' . fe((string) ($r['s']['branch_name'] ?? '-')) . '</span></td><td>' . ($c['hasPay'] ? fe(FmAttPay::TYPES[$c['type']]) : '<span class="muted">Belum diset</span>') . '</td><td>' . $c['presentDays'] . '</td><td>' . fe(FmAttPro::fmtMin($c['workedMin'])) . '</td><td>' . self::rm($base) . '</td><td>' . self::rm($c['otPay']) . ($c['otPendingMin'] > 0 ? '<br><span class="muted small">' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . ' menunggu</span>' : '') . '</td><td>' . self::rm($c['allowance']) . '</td><td>' . self::rm($ded) . '</td><td><strong>' . self::rm($c['net']) . '</strong></td>'
-                . '<td class="fm-noprint"><div class="fm-att-acts">' . self::btn('gj-' . $uid, 'Butiran') . self::btn('gp-' . $uid, 'Kadar') . '</div></td></tr>';
+            $ini = strtoupper(mb_substr((string) $r['s']['name'], 0, 2));
+            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ($c['otPendingMin'] > 0 ? 'OT ' . FmAttPro::fmtMin($c['otPendingMin']) . ' menunggu' : ''));
+            $stat = static fn (string $l, string $v, string $cl = ''): string => '<div class="fm-gst' . ($cl !== '' ? ' ' . $cl : '') . '"><span>' . fe($l) . '</span><b>' . $v . '</b></div>';
+            $h .= '<article class="fm-gcard" data-fm-g="' . (!$c['hasPay'] || $c['openDays'] > 0 ? 'chk' : 'ok') . ' ' . ($c['hasPay'] ? fe($c['type']) : 'none') . '"><header><span class="fm-av">' . fe($ini) . '</span><div><strong>' . fe((string) $r['s']['name']) . '</strong><p class="muted small">' . ($c['hasPay'] ? fe(FmAttPay::TYPES[$c['type']]) . ' · ' . self::rm((int) $p['rate_sen'] / 100) : 'Tetapan gaji belum dibuat') . '</p></div><div class="fm-gnet"><span>Gaji bersih</span><strong>' . ($c['hasPay'] ? self::rm($c['net']) : '-') . '</strong></div></header>'
+                . ($warn !== '' ? '<p class="fm-gwarn">' . fe($warn) . '</p>' : '')
+                . '<div class="fm-gstats">' . $stat('Hadir', $c['presentDays'] . ' hari', 'ok') . $stat('Jam kerja', fe(FmAttPro::fmtMin($c['workedMin']))) . $stat('Tidak hadir', $c['absent'] . ' hari', $c['absent'] > 0 ? 'bad' : '') . $stat('Lewat', $c['lateCount'] . ' kali', $c['lateCount'] > 0 ? 'warn' : '') . $stat('OT dibayar', fe(FmAttPro::fmtMin($c['otMin']))) . $stat('Lupa punch', (string) $c['openDays'], $c['openDays'] > 0 ? 'bad' : '') . '</div>'
+                . '<div class="fm-gsum"><div class="fm-gin"><span>Pendapatan</span><strong>+' . self::rm($base + $c['otPay'] + $c['allowance'] + $c['comm']) . '</strong></div><div class="fm-gout"><span>Potongan</span><strong>-' . self::rm($ded) . '</strong></div></div>'
+                . '<div class="fm-att-acts fm-noprint">' . self::btn('gj-' . $uid, 'Pecahan gaji') . self::btn('gp-' . $uid, $c['hasPay'] ? 'Kadar' : 'Tetapkan gaji') . '<a class="btn ghost" href="attendance.php?t=harian">Butiran harian</a></div></article>';
             $det = static fn (string $l, string $v): string => '<tr><td>' . fe($l) . '</td><td class="num">' . $v . '</td></tr>';
             $dl .= self::dlg('gj-' . $uid, 'Gaji ' . $r['s']['name'] . ' · ' . $month, '<div class="fm-table-wrap"><table class="fm-list"><tbody>'
                 . $det('Asas (' . $c['baseNote'] . ')', self::rm($c['base'])) . ($c['leavePay'] > 0 ? $det('Cuti berbayar (' . $c['paidLeave'] . ' hari)', self::rm($c['leavePay'])) : '') . ($c['holidayPay'] > 0 ? $det('Cuti umum berbayar (' . $c['phDays'] . ' hari)', self::rm($c['holidayPay'])) : '')
@@ -446,7 +499,7 @@ final class FmAttPages
                 . '<div class="fm-btn-row"><label>Hari kerja sebulan (gaji bulanan)<input name="monthly_workdays" inputmode="numeric" maxlength="2" value="' . (int) $p['monthly_workdays'] . '" required></label><label>Hari bayaran (gaji mingguan)<select name="pay_day">' . implode('', array_map(static fn (int $i): string => '<option value="' . $i . '"' . ((int) $p['pay_day'] === $i ? ' selected' : '') . '>' . fe(FmAttPro::DAYS[$i]) . '</option>', range(0, 6))) . '</select></label></div>'
                 . '<div class="fm-btn-row"><button type="submit">Simpan kadar</button>' . self::CLOSE . '</div></form>');
         }
-        $h .= '</tbody><tfoot><tr><th colspan="4">Jumlah</th><th>' . self::rm($tot['base']) . '</th><th>' . self::rm($tot['ot']) . '</th><th></th><th>' . self::rm($tot['ded']) . '</th><th>' . self::rm($tot['net']) . '</th><th class="fm-noprint"></th></tr></tfoot></table></div></div>';
+        $h .= '</div></div>';
         return $h . $dl;
     }
 
