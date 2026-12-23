@@ -129,11 +129,16 @@ final class FmAttPages
     // ---------- Owner: Kelulusan ----------
     public static function lulus(array $reqs, array $pendingOt, string $notice, string $error, array $issues = []): string
     {
-        $h = '<div class="row"><h2>Kelulusan</h2></div>' . self::notice($notice, $error) . '<h3>Tuntutan punch tertinggal</h3>';
+        $late = $issues['late'] ?? []; $rec = $issues['rec'] ?? [];
+        $open = count(array_filter($reqs, static fn (array $r): bool => $r['status'] === 'pending'));
+        $jump = static fn (string $to, string $l, int $n): string => '<a class="fm-chip' . ($n > 0 ? ' fm-lu-on' : '') . '" href="#' . $to . '">' . $l . ': <strong>' . $n . '</strong></a>';
+        $h = '<div class="row"><h2>Kelulusan</h2></div>' . self::notice($notice, $error)
+            . '<div class="fm-hbar"><p class="fm-chips">' . $jump('lu-req', 'Tuntutan menunggu', $open) . $jump('lu-ot', 'OT menunggu', count($pendingOt)) . $jump('lu-late', 'Lewat', count($late)) . $jump('lu-rec', 'Isu rekod', count($rec)) . '</p><span class="muted small">OT, lewat dan isu rekod: 31 hari lepas</span></div>'
+            . '<div class="fm-lu"><section class="fm-apanel' . ($reqs || $pendingOt ? ' fm-lu-wide' : '') . '" id="lu-req"><h3>Tuntutan punch tertinggal <span class="fm-badge' . ($open ? '' : ' fm-badge-0') . '">' . $open . '</span></h3>';
         $dl = '';
         if (!$reqs) $h .= '<p class="muted">Tiada tuntutan.</p>';
         else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Masa</th><th>Sebab</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
+            $h .= '<div class="fm-table-wrap fm-lu-scroll"><table class="fm-list"><thead><tr><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Masa</th><th>Sebab</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
             foreach ($reqs as $r) {
                 $id = (int) $r['id'];
                 $pill = ['pending' => '<span class="fm-pill fm-st">Menunggu</span>', 'approved' => '<span class="fm-pill fm-st fm-st-approved">Lulus</span>', 'rejected' => '<span class="fm-pill fm-st fm-st-rejected">Ditolak</span>'][$r['status']] ?? '';
@@ -144,7 +149,7 @@ final class FmAttPages
             }
             $h .= '</tbody></table></div>';
         }
-        $h .= '<div class="row"><h3>OT menunggu kelulusan (31 hari lepas) <span class="fm-badge">' . count($pendingOt) . '</span></h3>';
+        $h .= '</section><section class="fm-apanel' . ($reqs || $pendingOt ? ' fm-lu-wide' : '') . '" id="lu-ot"><div class="fm-ahead"><h3>OT menunggu kelulusan <span class="fm-badge' . ($pendingOt ? '' : ' fm-badge-0') . '">' . count($pendingOt) . '</span></h3>';
         if ($pendingOt) {
             $h .= '<form method="post" action="attendance.php">' . self::hid('lulus', ['do' => 'ot_all']);
             foreach ($pendingOt as $o) $h .= '<input type="hidden" name="ot[]" value="' . fe($o['uid'] . '|' . $o['day']) . '">';
@@ -153,23 +158,34 @@ final class FmAttPages
         $h .= '</div>';
         if (!$pendingOt) $h .= '<p class="muted">Tiada OT menunggu.</p>';
         else {
-            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Masa</th><th>OT</th><th>Minit lulus</th><th>Tindakan</th></tr></thead><tbody>';
+            $h .= '<div class="fm-table-wrap fm-lu-scroll"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Masa</th><th>OT</th><th>Minit lulus</th><th>Tindakan</th></tr></thead><tbody>';
             foreach ($pendingOt as $o) {
                 $h .= '<tr><td><strong>' . fe($o['name']) . '</strong></td><td>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($o['day']))] . ', ' . date('j/n', strtotime($o['day']))) . '</td><td>' . fe((string) ($o['span'] ?? '-')) . '</td><td>' . fe(FmAttPro::fmtMin($o['ot'])) . '</td>'
                     . '<td colspan="2"><form method="post" action="attendance.php" class="fm-att-acts">' . self::hid('lulus', ['do' => 'flag', 'uid' => $o['uid'], 'day' => $o['day']]) . '<input class="fm-min" name="ot_min" inputmode="numeric" maxlength="4" value="' . (int) $o['ot'] . '" aria-label="Minit OT diluluskan"><button type="submit" name="ot_status" value="approved">Lulus</button><button type="submit" class="fm-btn-no" name="ot_status" value="rejected">Tolak</button></form></td></tr>';
             }
             $h .= '</tbody></table></div>';
         }
-        // lewat + isu rekod
-        $lt = ''; $is = '';
-        foreach ($issues['late'] ?? [] as $r) {
-            $lt .= '<tr><td><strong>' . fe($r['name']) . '</strong></td><td>' . fe(date('j/n', strtotime($r['day']))) . '</td><td>' . fe($r['in']) . ' <span class="muted small">(' . fe($r['sched']) . ')</span></td><td>' . fe(FmAttPro::fmtMin($r['late'])) . '</td><td><form method="post" action="attendance.php">' . self::hid('lulus', ['do' => 'flag', 'uid' => $r['uid'], 'day' => $r['day'], 'd' => $r['day']]) . '<input type="hidden" name="late_excused" value="1"><button class="ghost" type="submit">Maafkan</button></form></td></tr>';
+        // Lewat: satu baris setiap rekod. Isu rekod: dikumpul ikut hari, hari terbaru dibuka.
+        $lt = '';
+        foreach ($late as $r) {
+            $lt .= '<tr><td title="' . fe($r['name']) . '"><strong>' . fe($r['short'] ?? $r['name']) . '</strong></td><td>' . fe(date('j/n', strtotime($r['day']))) . '</td><td title="' . fe($r['sched']) . '">' . fe($r['in']) . '</td><td>' . fe(FmAttPro::fmtMin($r['late'])) . '</td><td><form method="post" action="attendance.php">' . self::hid('lulus', ['do' => 'flag', 'uid' => $r['uid'], 'day' => $r['day'], 'd' => $r['day']]) . '<input type="hidden" name="late_excused" value="1"><button class="ghost" type="submit">Maafkan</button></form></td></tr>';
         }
-        foreach ($issues['rec'] ?? [] as $r) {
-            $is .= '<tr><td><strong>' . fe($r['name']) . '</strong></td><td>' . fe(date('j/n', strtotime($r['day']))) . '</td><td><span class="fm-pill fm-st fm-st-rejected">' . fe($r['issue']) . '</span></td><td><a class="btn ghost" href="attendance.php?t=harian&amp;d=' . fe($r['day']) . '">Buka</a></td></tr>';
+        $days = [];
+        foreach ($rec as $r) $days[$r['day']][$r['issue']][] = $r;
+        $is = '';
+        foreach ($days as $day => $groups) {
+            ksort($groups);
+            $sum = ''; $in = '';
+            foreach ($groups as $issue => $list) {
+                $sum .= '<span class="fm-pill fm-st fm-st-rejected">' . fe($issue) . ': ' . count($list) . '</span>';
+                $in .= (count($groups) > 1 ? '<p class="muted small">' . fe($issue) . '</p>' : '') . '<div class="fm-lu-names">';
+                foreach ($list as $r) $in .= '<a class="fm-chip" title="' . fe($r['name']) . '" href="attendance.php?t=harian&amp;d=' . fe($day) . '#st-' . (int) $r['uid'] . '">' . fe($r['short'] ?? $r['name']) . '</a>';
+                $in .= '</div>';
+            }
+            $is .= '<details class="fm-lu-day"' . ($is === '' ? ' open' : '') . '><summary><strong>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($day))] . ', ' . date('j/n', strtotime($day))) . '</strong>' . $sum . '</summary>' . $in . '</details>';
         }
-        $h .= '<div class="fm-2col"><div><h3>Lewat <span class="fm-badge">' . count($issues['late'] ?? []) . '</span></h3>' . ($lt === '' ? '<p class="muted">Tiada.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Masuk</th><th>Lewat</th><th></th></tr></thead><tbody>' . $lt . '</tbody></table></div>') . '</div>'
-            . '<div><h3>Isu rekod <span class="fm-badge">' . count($issues['rec'] ?? []) . '</span></h3>' . ($is === '' ? '<p class="muted">Tiada.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Isu</th><th></th></tr></thead><tbody>' . $is . '</tbody></table></div>') . '</div></div>';
+        $h .= '</section><section class="fm-apanel" id="lu-late"><h3>Lewat <span class="fm-badge' . ($late ? '' : ' fm-badge-0') . '">' . count($late) . '</span></h3>' . ($lt === '' ? '<p class="muted">Tiada rekod lewat.</p>' : '<div class="fm-table-wrap fm-lu-scroll"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Masuk</th><th>Lewat</th><th></th></tr></thead><tbody>' . $lt . '</tbody></table></div>') . '</section>'
+            . '<section class="fm-apanel" id="lu-rec"><h3>Isu rekod <span class="fm-badge' . ($rec ? '' : ' fm-badge-0') . '">' . count($rec) . '</span></h3>' . ($is === '' ? '<p class="muted">Tiada isu rekod.</p>' : '<p class="muted small">Tekan nama untuk buka rekod hari itu.</p><div class="fm-lu-scroll">' . $is . '</div>') . '</section></div>';
         return $h . $dl;
     }
 
