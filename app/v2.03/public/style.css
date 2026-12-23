@@ -1679,3 +1679,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.225 Laporan kewangan */
 .fm-fin-t{font-size:13px}.fm-fin-t th.fm-fin-c{text-align:center;color:#facc15}.fm-fin-sec td{background:#17150a;color:#facc15;font-size:11px;font-weight:800;letter-spacing:.08em}.fm-fin-tot td{background:#121214;font-weight:700}
 .fm-fin-p{display:block;color:#8a8a8a;font-size:10px;line-height:1.1}
+/* V2.226 Laporan operasi: kad ringkasan (sama rupa dengan Laporan HR) */
+.fm-ops{margin:0 0 12px}.fm-ops+.fm-lh-cards a.fm-lh-card,.fm-lh-cards a.fm-lh-card{position:relative;display:grid;gap:7px;justify-items:start;padding:18px;border:1px solid var(--line);border-radius:16px;background:#141417;color:var(--fg);text-decoration:none}.fm-lh-cards a.fm-lh-card:hover,.fm-lh-cards a.fm-lh-card:focus-visible{border-color:var(--yellow);outline:0}
+.fm-chips.fm-atabs.fm-noprint{margin-bottom:14px}
