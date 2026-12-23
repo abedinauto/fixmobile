@@ -1565,3 +1565,10 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 
 /* V2.210: Grafik nama pertama */
 .fm-gk-row{grid-template-columns:minmax(80px,150px) 1fr 56px;margin:2px 0;font-size:13px}.fm-gk-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-gk-bar{height:12px}
+
+/* V2.211: Grafik trend + KPI padat */
+.fm-gk-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}.fm-att .fm-gk-2>.panel,.fm-att .fm-gk-data{margin:0;padding:12px 14px}.fm-gk-2 .row{margin:0 0 8px;gap:8px;align-items:center}.fm-att .fm-gk-2 h3{margin:0;font-size:15px}.fm-gk-2 .fm-chip{padding:3px 9px;font-size:11.5px}.fm-gk-2 .fm-kp-m{font-size:3.2px}
+.fm-gk-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:end}.fm-att .fm-gk-kpi label{margin:0;font-size:11.5px;line-height:1.3}.fm-att .fm-gk-kpi input{height:36px;min-height:0;margin:4px 0 0;padding:0 10px;font-size:13px}.fm-gk-save{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:10px}.fm-att .fm-gk-save button{width:auto;min-height:0;height:36px;margin:0;padding:0 14px;font-size:13px}
+.fm-att .fm-gk-data .fm-list th,.fm-att .fm-gk-data .fm-list td{min-width:0}.fm-att .fm-gk-data h3{margin:0 0 6px;font-size:15px}.fm-gk-data .fm-list th{padding:5px 8px;font-size:11px}.fm-gk-data .fm-list td{padding:3px 8px;font-size:12.5px;line-height:1.35;white-space:nowrap}
+@media(max-width:1000px){.fm-gk-2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.fm-gk-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.fm-gk-2 .fm-kp-m{font-size:5px}}

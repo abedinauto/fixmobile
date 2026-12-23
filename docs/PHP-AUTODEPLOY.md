@@ -207,3 +207,7 @@ Code-only: no new files, no SQL, no runner change. One line per staff, the whole
 ## V2.210 Kehadiran: Grafik nama pertama
 
 Code-only: no new files, no SQL, no runner change. Grafik shows first names only (`FmAttPro::firstNames`): common prefixes such as Abdul or Ahmad keep the next word, and staff who would share a name get one more word. The full name is in the tooltip. Month picker and totals share one bar.
+
+## V2.211 Kehadiran: Grafik trend dan KPI padat
+
+Code-only: no new files, no SQL, no runner change. Trend harian and Penanda aras KPI sit side by side in shorter panels on desktop, and the data table has tighter rows.
