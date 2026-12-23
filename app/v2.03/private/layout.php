@@ -356,6 +356,7 @@ $children=null; $label=$item[0];
 if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
 elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit']];
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit'],['inventory.php?view=cash_daily','Cash Harian',$active==='inventory'&&$inventoryTab==='cash_daily']];
+elseif ($id==='reports') { $stt=$active==='reports'&&($_GET['r'] ?? '')==='status'; $children=[['dashboard.php?module=reports','Laporan jualan servis',$active==='reports'&&!$stt],['dashboard.php?module=reports&r=status','Laporan status tiket',$stt]]; }
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...($user['role']==='owner'?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner') $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
@@ -463,6 +464,7 @@ function fm_menu_catalog(): array {
         'i4' => ['Minta Stok', 'i', $all, 'inventory.php?view=transfers'], 'i5' => ['Stok Rosak', 'i', $all, 'inventory.php?view=rosak'], 'i6' => ['Supplier', 'i', ['admin'], 'inventory.php?view=supplier_new'],
         'i7' => ['Pembelian & Belanja', 'i', ['admin'], 'inventory.php?view=expense_new'],
         'c' => ['Pelanggan', null, ['admin'], null], 'w' => ['Waranti', null, ['admin'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
+        'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'],
         'f' => ['Kewangan', null, ['counter'], null],
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
         'a' => ['Advance & pinjaman', null, $saya, null], 'm' => ['Overtime & claim', null, $saya, null], 'v' => ['Cuti staf', null, $saya, null],
@@ -646,7 +648,6 @@ function fm_sales_report_page(array $user, PDO $db): void {
 <form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
 <a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
 <select name="b" aria-label="Cawangan"><option value="0">Semua cawangan</option><?php foreach ($all as $id => $nme): ?><option value="<?= (int)$id ?>"<?= $id === $only ? ' selected' : '' ?>><?= e($nme) ?></option><?php endforeach; ?></select></form></div>
-<?= fm_report_switch('sales') ?>
 <div class="fm-slr-tabs"><?php foreach (['heat' => 'Jadual heatmap', 'rank' => 'Ranking', 'cards' => 'Kad cawangan'] as $k => $lbl): ?><a class="<?= $k === $view ? 'is-on' : '' ?>" href="<?= e($q(array_merge($base, ['v' => $k]))) ?>"><?= e($lbl) ?></a><?php endforeach; ?></div>
 <div class="fm-slr-kpi">
 <div><span>Jumlah bulan ini</span><b class="y">RM <?= number_format($grand / 100) ?></b></div>
@@ -676,16 +677,6 @@ endfor; ?>
 <?php endif; ?>
 </section>
 <?php
-}
-
-/** Tukar antara laporan dalam modul Laporan: jualan servis atau status tiket. */
-function fm_report_switch(string $active): string
-{
-    $o = '<div class="fm-slr-tabs fm-slr-switch">';
-    foreach (['sales' => ['Jualan servis', 'dashboard.php?module=reports'], 'status' => ['Status tiket cawangan', 'dashboard.php?module=reports&r=status']] as $k => [$l, $h]) {
-        $o .= '<a class="' . ($k === $active ? 'is-on' : '') . '" href="' . e($h) . '">' . e($l) . '</a>';
-    }
-    return $o . '</div>';
 }
 
 /** Laporan status tiket: tiket diterima mengikut tarikh terima (created_at), kumpulan status semasa, setiap cawangan. */
@@ -741,11 +732,10 @@ function fm_status_report_page(array $user, PDO $db): void
     $pct = static fn (int $a, int $b): string => $b > 0 ? number_format($a * 100 / $b, 1) . '%' : '0%';
     ?>
 <section class="fm-slr fm-sts">
-<div class="fm-slr-top"><div><h2>Status tiket cawangan</h2><span class="muted small">Tiket diterima bulan ini, ikut status semasa (Delivered, Complete, Repair, Reject, Pending, Return)</span></div>
+<div class="fm-slr-top"><div><h2>Laporan status tiket</h2><span class="muted small">Tiket diterima bulan ini, ikut status semasa (Delivered, Complete, Repair, Reject, Pending, Return)</span></div>
 <form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="r" value="status"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>"><?php if ($sel): ?><input type="hidden" name="s" value="<?= e($sel) ?>"><?php endif; ?>
 <a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
 <?php if ($view !== 'cards'): ?><select name="b" aria-label="Cawangan"><option value="0">Semua cawangan</option><?php foreach ($all as $id => $nme): ?><option value="<?= (int)$id ?>"<?= $id === $only ? ' selected' : '' ?>><?= e($nme) ?></option><?php endforeach; ?></select><?php endif; ?></form></div>
-<?= fm_report_switch('status') ?>
 <div class="fm-slr-tabs"><?php foreach (['cards' => 'Kad cawangan', 'heat' => 'Jadual harian', 'trend' => 'Trend'] as $k => $lbl): ?><a class="<?= $k === $view ? 'is-on' : '' ?>" href="<?= e($q(array_merge($base, ['v' => $k]))) ?>"><?= e($lbl) ?></a><?php endforeach; ?></div>
 <?php if ($grand === 0): ?><p class="muted">Tiada tiket diterima dalam bulan ini.</p><?php endif; ?>
 <?php if ($view === 'cards'): ?>

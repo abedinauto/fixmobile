@@ -45,7 +45,7 @@ try {
     foreach (['cards', 'heat', 'trend'] as $v) {
         foreach ([0, $A] as $b) {
             $_GET = ['y' => '2030', 'm' => '3', 'v' => $v, 'b' => (string) $b, 's' => $v === 'heat' ? 'Reject' : '']; ob_start(); fm_status_report_page($owner, $db); $html = (string) ob_get_clean();
-            st("paparan $v b=$b dirender", str_contains($html, 'Status tiket cawangan') && str_contains($html, 'Jualan servis') && str_contains($html, 'ZZ Status A'));
+            st("paparan $v b=$b dirender", str_contains($html, 'Laporan status tiket') && str_contains($html, 'ZZ Status A'));
         }
     }
     $_GET = ['y' => '2030', 'm' => '3', 'v' => 'cards', 'b' => (string) $A]; ob_start(); fm_status_report_page($owner, $db); $html = (string) ob_get_clean();
