@@ -385,14 +385,17 @@ final class FmAttPages
                 [$t, $cls, $tip] = self::cell($d);
                 $cells .= '<td class="' . $cls . ($d['key'] === date('Y-m-d') ? ' td' : '') . '" title="' . fe(date('d/m', strtotime($d['key'])) . ' · ' . $tip) . '">' . ($d['key'] <= date('Y-m-d') ? '<a href="attendance.php?t=harian&amp;d=' . fe($d['key']) . '">' . fe($t === '' ? "\u{a0}" : $t) . '</a>' : '') . '</td>';
             }
-            $rows .= '<tr><th class="nm">' . fe((string) $s['name']) . '<div class="muted small">' . $sum['present'] . 'H · ' . $sum['lateCount'] . 'L · ' . $sum['absent'] . 'X</div></th>' . $cells . '</tr>';
+            $rows .= '<tr><th class="nm" title="' . fe((string) $s['name']) . '"><div><b>' . fe((string) $s['name']) . '</b><small>' . $sum['present'] . 'H ' . $sum['lateCount'] . 'L ' . $sum['absent'] . 'X</small></div></th>' . $cells . '</tr>';
         }
         $hol = '';
         foreach ($ctx['holidays'] as $k => $p) $hol .= '<span class="fm-chip">' . (int) substr($k, 8) . ' · ' . fe($p['name']) . '</span>';
+        $prev = date('Y-m', strtotime($a . ' -1 month')); $next = substr($b, 0, 7);
+        $link = static fn (string $m, string $l, string $t): string => '<a class="btn ghost" title="' . $t . '" aria-label="' . $t . '" href="attendance.php?t=kalendar&amp;m=' . fe($m) . '">' . $l . '</a>';
         return '<div class="row"><h2>Kalendar kehadiran</h2></div>' . self::notice($notice, '')
-            . '<form class="panel fm-card inline" method="get" action="attendance.php"><input type="hidden" name="t" value="kalendar"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><button type="submit">Papar</button></form>'
-            . '<p class="fm-chips fm-legend"><span class="c-ok">H Hadir</span><span class="c-late">L Lewat</span><span class="c-abs">X Tidak hadir</span><span class="c-warn">? Tiada punch balik</span><span class="c-cuti">CT/TG Cuti</span><span class="c-umum">CU Cuti umum</span><span class="c-rest">· Rehat</span><span>+ OT</span></p>'
-            . '<div class="fm-table-wrap"><table class="fm-cal"><thead><tr><th class="nm">Staf</th>' . $head . '</tr></thead><tbody>' . ($rows ?: '<tr><td>Tiada staf.</td></tr>') . '</tbody></table></div>'
+            . '<div class="fm-hbar"><form method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="kalendar">' . $link($prev, '&lsaquo;', 'Bulan sebelum')
+            . '<input type="month" name="m" aria-label="Bulan" value="' . fe($month) . '" max="' . date('Y-m') . '" required>' . ($next <= date('Y-m') ? $link($next, '&rsaquo;', 'Bulan berikut') : '') . '<button type="submit">Papar</button></form>'
+            . '<p class="fm-chips fm-legend"><span class="c-ok">H Hadir</span><span class="c-late">L Lewat</span><span class="c-abs">X Tidak hadir</span><span class="c-warn">? Tiada punch balik</span><span class="c-cuti">CT/TG Cuti</span><span class="c-umum">CU Cuti umum</span><span class="c-rest">· Rehat</span><span>+ OT</span></p></div>'
+            . '<div class="fm-table-wrap fm-calwrap"><table class="fm-cal"><thead><tr><th class="nm">Staf</th>' . $head . '</tr></thead><tbody>' . ($rows ?: '<tr><td>Tiada staf.</td></tr>') . '</tbody></table></div>'
             . '<p class="muted small">Tekan petak untuk lihat atau betulkan rekod hari itu.</p>' . ($hol !== '' ? '<p class="fm-chips">' . $hol . '</p>' : '')
             . self::kalendarCuti($staff, $ctx) . self::kalendarAdvance($adv);
     }
