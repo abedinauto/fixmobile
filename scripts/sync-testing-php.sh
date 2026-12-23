@@ -27,11 +27,11 @@ if crontab -l 2>/dev/null | grep -Fq 'fixmobile-deploy/sync.sh'; then stop 'old 
 # access control; the hostname restriction below and the unauthenticated access check stay mandatory.
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php style.css fm.js)
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php style.css fm.js leaflet.js leaflet.css fm-map.js)
 entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php)
 # repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2), pos.php (V2.17) claim.php (V2.60) and complaint.php (V2.70) and leave.php (V2.151) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php || "$f" == leaflet.js || "$f" == leaflet.css || "$f" == fm-map.js ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -90,6 +90,7 @@ expected_attendance_sql=$(printf '%s\n' "$expected_cashdep_sql" "3d10547d6f766dd
 expected_clock_sql=$(printf '%s\n' "$expected_attendance_sql" "5c37ef3f866a52db0b5bbdee4a4310e147602c69936c9abb1bcbc0c0223883bf  testing-attendance-clock.sql" | sort -k2)
 expected_pro_sql=$(printf '%s\n' "$expected_clock_sql" "19eb03b0521fab8f80b6728c97d01e269cb7a2e923799e2fdc0c8bf4860d8b1b  testing-attendance-pro.sql" | sort -k2)
 expected_comm_sql=$(printf '%s\n' "$expected_pro_sql" "5930b8c5cde54b0965539433a8265d81c54ea96c8b5421f55e87d03b02ad8ed5  testing-attendance-comm.sql" | sort -k2)
+expected_loc_sql=$(printf '%s\n' "$expected_comm_sql" "0f68e4d6ec7238bce613ec13bab841ce08df5e69375208710de115a2ae7a23eb  testing-attendance-loc.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -112,7 +113,32 @@ attendance_schema=0
 clock_schema=0
 pro_schema=0
 comm_schema=0
-if [[ "$actual_sql" == "$expected_comm_sql" ]]; then
+loc_schema=0
+if [[ "$actual_sql" == "$expected_loc_sql" ]]; then
+  loc_schema=1
+  comm_schema=1
+  pro_schema=1
+  clock_schema=1
+  attendance_schema=1
+  cashdep_schema=1
+  pv_schema=1
+  expenses_schema=1
+  leaves_schema=1
+  names_schema=1
+  complaints_schema=1
+  setup_schema=1
+  bankreceipt_schema=1
+  itemrefund_schema=1
+  cashier_schema=1
+  receipt_schema=1
+  claims_schema=1
+  purchasenote_schema=1
+  purchasecost_schema=1
+  branchprofile_schema=1
+  partwarranty_schema=1
+  supplier_schema=1
+  intake_schema=1
+elif [[ "$actual_sql" == "$expected_comm_sql" ]]; then
   comm_schema=1
   pro_schema=1
   clock_schema=1
@@ -388,7 +414,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/style.css public/fm.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/style.css public/fm.js public/leaflet.js public/leaflet.css public/fm-map.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -488,6 +514,10 @@ fi
 if (( comm_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,user_id,pay_date,kind,amount_sen,basis,note,created_by,created_at FROM fm_v2_att_comm LIMIT 0"); $p->query("SELECT commission_type,commission_rate_sen FROM fm_v2_att_pay LIMIT 0"); echo "ATTENDANCE COMM DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE COMM DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
+# Attendance location tables must already be applied manually; validate without modifying data.
+if (( loc_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,name,lat,lng,radius_m,branch_id,active FROM fm_v2_att_locs LIMIT 0"); $p->query("SELECT loc_mode,loc_ids FROM fm_v2_att_staff LIMIT 0"); echo "ATTENDANCE LOC DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE LOC DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP
 <?php
@@ -515,6 +545,7 @@ same=1
 for f in "${entries[@]}"; do cmp -s "$work/wrappers/$f" "$dest/$f" || same=0; done
 cmp -s "$work/app/public/style.css" "$dest/style.css" || same=0
 cmp -s "$work/app/public/fm.js" "$dest/fm.js" || same=0
+for mf in leaflet.js leaflet.css fm-map.js; do cmp -s "$work/app/public/$mf" "$dest/$mf" || same=0; done
 if (( same )); then echo "CHECK OK: already current $release"; exit 0; fi
 if [[ "$mode" == --check ]]; then echo "CHECK OK: approved PHP $release ready; no website changes"; exit 0; fi
 backup=$(mktemp -d "$state/backups/php.XXXXXX")
@@ -538,6 +569,11 @@ mv -Tf "$tmp" "$dest/style.css"
 tmp=$(mktemp "$dest/.fm-js.XXXXXX")
 install -m 644 "$final/public/fm.js" "$tmp"
 mv -Tf "$tmp" "$dest/fm.js"
+for mf in leaflet.js leaflet.css fm-map.js; do
+  tmp=$(mktemp "$dest/.fm-map.XXXXXX")
+  install -m 644 "$final/public/$mf" "$tmp"
+  mv -Tf "$tmp" "$dest/$mf"
+done
 access_check || stop 'post-deploy access check failed'
 changed=0
 echo "$(date -Is) DEPLOY PHP TESTING OK $release backup=$backup"

@@ -1908,6 +1908,49 @@ final class FmClock
         return ['lat' => (float) $m[1], 'lng' => (float) $m[2], 'radius' => (int) $m[3]];
     }
 
+    /**
+     * Lokasi punch yang dibenarkan bagi seorang staf: lokasi cawangan (geo:<id>) + lokasi tag (fm_v2_att_locs).
+     * Mod staf: default = cawangan + lokasi tag cawangan itu / tanpa cawangan; custom = hanya lokasi dipilih; anywhere = bebas (GPS tetap direkod).
+     * Tanpa jadual V2.205, hanya lokasi cawangan digunakan.
+     * @return array{anywhere:bool,list:list<array{name:string,lat:float,lng:float,radius:int}>}
+     */
+    public static function geos(PDO $db, array $user): array
+    {
+        $branch = (int) ($user['branch_id'] ?? 0);
+        $uid = (int) ($user['id'] ?? 0);
+        $bg = $branch > 0 ? self::geo($db, $branch) : null;
+        $list = $bg === null ? [] : [['name' => 'Cawangan', 'lat' => $bg['lat'], 'lng' => $bg['lng'], 'radius' => $bg['radius']]];
+        try {
+            $q = $db->prepare('SELECT loc_mode, loc_ids FROM fm_v2_att_staff WHERE user_id = ?');
+            $q->execute([$uid]);
+            $m = $q->fetch();
+            $mode = is_array($m) ? (string) $m['loc_mode'] : 'default';
+            if ($mode === 'anywhere') return ['anywhere' => true, 'list' => $list];
+            $rows = $db->query('SELECT id, name, lat, lng, radius_m, branch_id FROM fm_v2_att_locs WHERE active = 1 ORDER BY name, id')->fetchAll();
+            $ids = $mode === 'custom' && is_array($m) && is_string($m['loc_ids']) ? array_map('intval', array_filter(explode(',', $m['loc_ids']), 'ctype_digit')) : [];
+            if ($mode === 'custom') $list = [];
+            foreach ($rows as $r) {
+                $ok = $mode === 'custom' ? in_array((int) $r['id'], $ids, true) : ($r['branch_id'] === null || (int) $r['branch_id'] === $branch);
+                if ($ok) $list[] = ['name' => (string) $r['name'], 'lat' => (float) $r['lat'], 'lng' => (float) $r['lng'], 'radius' => (int) $r['radius_m']];
+            }
+        } catch (Throwable $e) {
+            // jadual lokasi belum dipasang: guna lokasi cawangan sahaja
+        }
+        return ['anywhere' => false, 'list' => $list];
+    }
+
+    /** Lokasi terdekat (utamakan yang dalam radius). @return array{name:string,dist:float,inside:bool,radius:int}|null */
+    public static function nearestGeo(array $geos, float $lat, float $lng): ?array
+    {
+        $best = null;
+        foreach ($geos as $g) {
+            $d = self::distance($lat, $lng, $g['lat'], $g['lng']);
+            $in = $d <= $g['radius'];
+            if ($best === null || ($in && !$best['inside']) || ($in === $best['inside'] && $d < $best['dist'])) $best = ['name' => $g['name'], 'dist' => $d, 'inside' => $in, 'radius' => $g['radius']];
+        }
+        return $best;
+    }
+
     /** @return array{ok:bool,error:string} */
     public static function saveGeo(PDO $db, array $actor, int $branchId, string $map, string $radius): array
     {
@@ -2002,14 +2045,15 @@ final class FmClock
         if ($branch < 1) return ['ok' => false, 'error' => 'Akaun anda belum ada cawangan.'];
         $kind = is_string($in['kind'] ?? null) ? $in['kind'] : '';
         if (!isset(self::KINDS[$kind])) return ['ok' => false, 'error' => 'Tindakan tidak sah.'];
-        $geo = self::geo($db, $branch);
-        if ($geo === null) return ['ok' => false, 'error' => 'Lokasi cawangan belum ditetapkan. Minta owner isi dalam Tetapan.'];
+        $geos = self::geos($db, $user);
+        if (!$geos['anywhere'] && $geos['list'] === []) return ['ok' => false, 'error' => 'Lokasi cawangan belum ditetapkan. Minta owner isi dalam Tetapan.'];
         $num = static fn (mixed $v): ?float => is_string($v) && preg_match('/^-?\d{1,3}(\.\d{1,20})?$/D', $v) ? (float) $v : null;
         $lat = $num($in['lat'] ?? null); $lng = $num($in['lng'] ?? null); $acc = $num($in['acc'] ?? null);
         if ($lat === null || $lng === null || $acc === null || abs($lat) > 90 || abs($lng) > 180) return ['ok' => false, 'error' => 'Lokasi GPS belum diperoleh. Tekan Muat semula lokasi.'];
         if ($acc > self::MAX_ACCURACY) return ['ok' => false, 'error' => 'Ketepatan GPS terlalu rendah (±' . (int) round($acc) . 'm). Cuba lagi di tempat terbuka.'];
-        $dist = self::distance($lat, $lng, $geo['lat'], $geo['lng']);
-        if ($dist > $geo['radius']) return ['ok' => false, 'error' => 'Anda di luar kawasan cawangan (' . (int) round($dist) . 'm, had ' . $geo['radius'] . 'm).'];
+        $near = self::nearestGeo($geos['list'], $lat, $lng);
+        $dist = $near === null ? 0.0 : $near['dist'];
+        if (!$geos['anywhere'] && $near !== null && !$near['inside']) return ['ok' => false, 'error' => 'Anda di luar kawasan cawangan (' . (int) round($dist) . 'm, had ' . $near['radius'] . 'm).'];
         $now ??= date('Y-m-d H:i:s');
         $date = substr($now, 0, 10);
         $st = self::state(self::day($db, $uid, $date));

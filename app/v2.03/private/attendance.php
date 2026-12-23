@@ -184,6 +184,77 @@ final class FmAttPro
         return ['ok' => true, 'error' => ''];
     }
 
+    // ---------- lokasi punch berbilang (V2.205) ----------
+    public const LOC_MODES = ['default' => 'Lalai (cawangan + lokasi cawangan)', 'custom' => 'Lokasi dipilih sahaja', 'anywhere' => 'Bebas lokasi (GPS direkod)'];
+
+    /** @return list<array<string,mixed>> kosong jika jadual belum dipasang */
+    public static function locs(PDO $db): array
+    {
+        try {
+            return $db->query('SELECT id, name, lat, lng, radius_m, branch_id, active FROM fm_v2_att_locs ORDER BY name, id')->fetchAll();
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    public static function saveLoc(PDO $db, array $actor, int $id, string $name, string $map, string $radius, int $branchId, bool $active): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1F]/', $name) === 1) return ['ok' => false, 'error' => 'Nama lokasi 1 hingga 60 aksara.'];
+        $radius = trim($radius) === '' ? '100' : trim($radius);
+        if (preg_match('/^\d{2,4}$/D', $radius) !== 1 || (int) $radius < 10 || (int) $radius > 1000) return ['ok' => false, 'error' => 'Radius mesti 10 hingga 1000 meter.'];
+        if ($branchId > 0) { $b = $db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ?'); $b->execute([$branchId]); if (!$b->fetchColumn()) return ['ok' => false, 'error' => 'Cawangan tidak sah.']; }
+        $old = null;
+        if ($id > 0) { $o = $db->prepare('SELECT * FROM fm_v2_att_locs WHERE id = ?'); $o->execute([$id]); $old = $o->fetch(); if (!is_array($old)) return ['ok' => false, 'error' => 'Lokasi tidak dijumpai.']; }
+        if (trim($map) === '') {
+            if ($old === null) return ['ok' => false, 'error' => 'Tampal pautan Google Maps atau koordinat.'];
+            $p = ['lat' => (float) $old['lat'], 'lng' => (float) $old['lng']];
+        } else $p = FmClock::parseMap($map);
+        if ($p === null) return ['ok' => false, 'error' => 'Koordinat tidak dijumpai. Tampal pautan Google Maps panjang (ada @lat,long) atau taip "lat, long".'];
+        $aid = (int) ($actor['id'] ?? 0) ?: null;
+        $br = $branchId > 0 ? $branchId : null;
+        if ($id > 0) $db->prepare('UPDATE fm_v2_att_locs SET name = ?, lat = ?, lng = ?, radius_m = ?, branch_id = ?, active = ? WHERE id = ?')->execute([$name, round($p['lat'], 6), round($p['lng'], 6), (int) $radius, $br, $active ? 1 : 0, $id]);
+        else $db->prepare('INSERT INTO fm_v2_att_locs (name, lat, lng, radius_m, branch_id, active) VALUES (?,?,?,?,?,?)')->execute([$name, round($p['lat'], 6), round($p['lng'], 6), (int) $radius, $br, $active ? 1 : 0]);
+        self::audit($db, $aid, 'att_locs', $id > 0 ? 'update' : 'insert', null, null, $old === null ? null : ['name' => $old['name'], 'radius_m' => $old['radius_m']], ['name' => $name, 'radius_m' => (int) $radius]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    public static function deleteLoc(PDO $db, array $actor, int $id): bool
+    {
+        if (!self::isOwner($actor)) return false;
+        $q = $db->prepare('DELETE FROM fm_v2_att_locs WHERE id = ?');
+        $q->execute([$id]);
+        if ($q->rowCount() < 1) return false;
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'att_locs', 'delete', null, null, ['id' => $id], null);
+        return true;
+    }
+
+    /** @return array<int,array{mode:string,ids:list<int>}> */
+    public static function staffLocs(PDO $db): array
+    {
+        $o = [];
+        try {
+            foreach ($db->query('SELECT user_id, loc_mode, loc_ids FROM fm_v2_att_staff')->fetchAll() as $r) $o[(int) $r['user_id']] = ['mode' => (string) $r['loc_mode'], 'ids' => is_string($r['loc_ids']) && $r['loc_ids'] !== '' ? array_map('intval', array_filter(explode(',', $r['loc_ids']), 'ctype_digit')) : []];
+        } catch (Throwable $e) {
+        }
+        return $o;
+    }
+
+    public static function saveStaffLoc(PDO $db, array $actor, int $uid, string $mode, array $ids): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!isset(self::LOC_MODES[$mode]) || self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf atau mod tidak sah.'];
+        $valid = array_map(static fn (array $l): int => (int) $l['id'], self::locs($db));
+        $sel = [];
+        foreach ($ids as $x) if (is_string($x) && ctype_digit($x) && in_array((int) $x, $valid, true)) $sel[(int) $x] = (int) $x;
+        if ($mode === 'custom' && $sel === []) return ['ok' => false, 'error' => 'Pilih sekurang-kurangnya satu lokasi.'];
+        $old = self::staffLocs($db)[$uid] ?? null;
+        self::upsert($db, 'fm_v2_att_staff', ['user_id' => $uid], ['loc_mode' => $mode, 'loc_ids' => $mode === 'custom' ? implode(',', $sel) : null]);
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'staff_loc', 'update', $uid, null, $old, ['mode' => $mode, 'ids' => array_values($sel)]);
+        return ['ok' => true, 'error' => ''];
+    }
+
     // ---------- jadual harian (roster) ----------
     public static function roster(PDO $db, string $from, string $toExcl): array
     {
@@ -626,12 +697,13 @@ final class FmAttPro
         $prev = $pq->fetch();
         if (is_array($prev) && strtotime((string) $prev['at_time']) > strtotime($now) - 45) return ['tracking' => true, 'skipped' => true, 'interval_min' => (int) $st['track_interval_min']];
         $branch = (int) ($user['branch_id'] ?? 0);
-        $geo = $branch > 0 ? FmClock::geo($db, $branch) : null;
+        $geos = FmClock::geos($db, $user);
         $dist = null; $inside = null;
-        if ($geo !== null) {
-            $dist = FmClock::distance($la, $lo, $geo['lat'], $geo['lng']);
-            $inside = $dist <= $geo['radius'] + min($ac ?? 0.0, 50.0);
-        }
+        $near = FmClock::nearestGeo($geos['list'], $la, $lo);
+        if ($near !== null) {
+            $dist = $near['dist'];
+            $inside = $geos['anywhere'] || $dist <= $near['radius'] + min($ac ?? 0.0, 50.0);
+        } elseif ($geos['anywhere']) $inside = true;
         $db->prepare('INSERT INTO fm_v2_att_pings (user_id, branch_id, at_time, lat, lng, accuracy_m, distance_m, inside) VALUES (?,?,?,?,?,?,?,?)')
             ->execute([$uid, $branch > 0 ? $branch : null, $now, round($la, 6), round($lo, 6), $ac === null ? null : (int) min(65535, round($ac)), $dist === null ? null : (int) round($dist), $inside === null ? null : ($inside ? 1 : 0)]);
         if (random_int(1, 100) === 1) $db->prepare('DELETE FROM fm_v2_att_pings WHERE at_time < ?')->execute([date('Y-m-d H:i:s', strtotime($now . ' -90 days'))]);
