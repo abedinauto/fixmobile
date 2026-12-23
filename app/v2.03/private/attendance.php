@@ -163,6 +163,37 @@ final class FmAttPro
         return $q->fetchAll();
     }
 
+    /** Kata depan yang lazim: nama pertama perlu dua perkataan supaya bermakna (cth. "Abdul Azim"). */
+    private const NAME_PREFIX = ['abdul', 'abd', 'ahmad', 'muhammad', 'muhamad', 'mohammad', 'mohamad', 'mohamed', 'mohd', 'muhd', 'md', 'nur', 'nurul', 'noor', 'nor', 'siti', 'wan', 'nik', 'che', 'tengku', 'tuan', 'syed', 'sharifah'];
+
+    /**
+     * Nama pertama untuk paparan sempit. Jika dua staf mendapat nama yang sama, perkataan berikutnya ditambah.
+     * @param array<int,string> $names id => nama penuh
+     * @return array<int,string>
+     */
+    public static function firstNames(array $names): array
+    {
+        $words = []; $len = [];
+        foreach ($names as $id => $n) {
+            $all = preg_split('/\s+/u', trim($n), -1, PREG_SPLIT_NO_EMPTY) ?: [$n];
+            $w = array_values(array_filter($all, static fn (string $x, int $i): bool => $i === 0 || !in_array(mb_strtolower(rtrim($x, '.')), ['bin', 'binti', 'bt', 'b', 'a/l', 'a/p'], true), ARRAY_FILTER_USE_BOTH));
+            $words[$id] = $w;
+            $len[$id] = min(count($w), in_array(mb_strtolower(rtrim($w[0], '.')), self::NAME_PREFIX, true) ? 2 : 1);
+        }
+        $show = static function (int $id) use ($words, &$len): string { return implode(' ', array_slice($words[$id], 0, $len[$id])); };
+        do {
+            $same = []; $grew = false;
+            foreach ($words as $id => $w) $same[mb_strtolower($show($id))][] = $id;
+            foreach ($same as $ids) {
+                if (count($ids) < 2) continue;
+                foreach ($ids as $id) if ($len[$id] < count($words[$id])) { $len[$id]++; $grew = true; }
+            }
+        } while ($grew);
+        $out = [];
+        foreach ($words as $id => $w) $out[$id] = $show($id);
+        return $out;
+    }
+
     public static function staffSched(PDO $db): array
     {
         $o = [];

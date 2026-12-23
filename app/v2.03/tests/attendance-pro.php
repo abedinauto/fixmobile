@@ -199,4 +199,6 @@ FmAttPro::saveStaffLoc($db, $owner, 2, 'default', []);
 $near = FmClock::nearestGeo(FmClock::geos($db, $u2)['list'], 6.2001, 102.3001);
 check($near !== null && $near['name'] === 'Showroom' && $near['inside'], 'lokasi terdekat dalam radius dipilih');
 check(FmAttPro::deleteLoc($db, $owner, (int) $ids[1]) && !FmAttPro::deleteLoc($db, $ali, (int) $ids[0]) && count(FmAttPro::locs($db)) === 1, 'padam lokasi: owner sahaja');
+$fn = FmAttPro::firstNames([1 => 'ABDUL AZIM CONTOH', 2 => 'AIDIL CONTOH', 3 => 'AHMAD FAIZ BIN CONTOH', 4 => 'ALI BIN HASSAN', 5 => 'ALI BIN OMAR', 6 => 'doni', 7 => 'SAMA NAMA', 8 => 'SAMA NAMA', 9 => '']);
+check($fn === [1 => 'ABDUL AZIM', 2 => 'AIDIL', 3 => 'AHMAD FAIZ', 4 => 'ALI HASSAN', 5 => 'ALI OMAR', 6 => 'doni', 7 => 'SAMA NAMA', 8 => 'SAMA NAMA', 9 => ''] && FmAttPro::firstNames([]) === [], 'nama pertama: kata depan, nama serupa, kosong');
 echo "ALL OK\n";
