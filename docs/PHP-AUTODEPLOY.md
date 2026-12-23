@@ -254,4 +254,4 @@ Code-only: no new files, no SQL, no runner change. Owner-only, read-only page `a
 
 ## V2.222 Kehadiran: kesan hover pada menu
 
-Code-only (CSS): no new files, no SQL, no runner change. Tetapan icon buttons show corner brackets in the icon's colour that close into a full glowing frame on hover; the Kehadiran and Laporan HR tab bars close a yellow frame around the tab. Respects reduced motion.
+Code-only (CSS): no new files, no SQL, no runner change. Tetapan icon buttons keep their normal shape; only the hovered one gets corners in the icon's colour that close into a full glowing frame; the Kehadiran and Laporan HR tab bars close a yellow frame around the tab. Respects reduced motion.
