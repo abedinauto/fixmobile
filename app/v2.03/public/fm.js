@@ -1042,6 +1042,8 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   if (!(sec >= 15 && sec <= 600)) return;
   setInterval(function () {
     if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+    var q = document.activeElement; // jangan putuskan carian yang sedang ditaip
+    if (q && q.type === 'search') { if (q.value !== q.defaultValue) return; try { sessionStorage.setItem('fmAutoFocus', q.name); } catch (e) {} }
     window.location.reload();
   }, sec * 1000);
 })();

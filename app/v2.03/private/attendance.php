@@ -721,6 +721,14 @@ final class FmAttPro
     }
 
     // ---------- papan langsung ----------
+    /** Penapis nama: setiap perkataan carian mesti ada dalam nama atau username. */
+    public static function nameMatch(array $s, string $q): bool
+    {
+        $hay = ($s['name'] ?? '') . ' ' . ($s['username'] ?? '');
+        foreach (preg_split('/\s+/u', trim($q), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $w) if (mb_stripos($hay, $w) === false) return false;
+        return true;
+    }
+
     /** Status setiap staf pada $today. @return list<array<string,mixed>> */
     public static function board(PDO $db, string $today, int $branch = 0, ?int $nowTs = null): array
     {
