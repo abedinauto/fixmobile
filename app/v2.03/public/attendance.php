@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.217-cuti2"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.209-bulan" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.218-penapis"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.218-penapis" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -80,6 +80,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         elseif ($do === 'comm_del') { $res = FmAttPay::deleteComm($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Rekod tidak dijumpai.']; $msg = 'Komisen dipadam.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
         elseif ($do === 'kpi') { $res = FmAttPro::saveKpi($pdo, $u, $post); $msg = 'Penanda aras KPI disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'req') { $res = FmAttPro::decideRequest($pdo, $u, $id, (string) ($post['decision'] ?? '') === 'approve', (string) ($post['note'] ?? '')); $msg = 'Tuntutan diputuskan.'; }
+        if ($t === 'harian') foreach (['st', 'q'] as $k) if (is_string($post[$k] ?? null)) $keep[$k] = $post[$k];
         if ($res['ok']) { $_SESSION['att_notice'] = $msg; att_back($t, $t === 'tetapan' && is_string($post['s'] ?? null) ? ['s' => $post['s']] : $keep); }
         $err = $res['error'];
         http_response_code(422);
@@ -87,9 +88,12 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     $branches = $pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll();
     $pending = FmAttPro::pendingCount($pdo);
     $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
+    $fs = is_string($_GET['st'] ?? $post['st'] ?? null) ? (string) ($_GET['st'] ?? $post['st']) : '';
+    $fq = is_string($_GET['q'] ?? $post['q'] ?? null) ? mb_substr(trim(mb_scrub((string) ($_GET['q'] ?? $post['q']))), 0, 60) : '';
     if ($t === 'papan') {
+        $b = is_string($_GET['branch'] ?? null) && ctype_digit($_GET['branch']) ? (int) $_GET['branch'] : 0;
         $today = date('Y-m-d');
-        $body = FmAttPages::papan(FmAttPro::board($pdo, $today), $today, $pending, FmAttPro::holidays($pdo, $today, FmAttPro::nextDay($today))[$today] ?? []);
+        $body = FmAttPages::papan(FmAttPro::board($pdo, $today, $b), $today, $pending, FmAttPro::holidays($pdo, $today, FmAttPro::nextDay($today))[$today] ?? [], $branches, $b, $fs, $fq);
     } elseif ($t === 'kalendar') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         [$from, $to] = FmAttPro::monthRange($m);
@@ -132,7 +136,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         if ($d === null || $d > date('Y-m-d')) $d = date('Y-m-d');
         $b = ctype_digit((string) ($_GET['branch'] ?? $_POST['branch'] ?? '')) ? (int) ($_GET['branch'] ?? $_POST['branch']) : 0;
         $next = FmAttPro::nextDay($d);
-        $body = FmAttPages::harian(FmAttPro::staff($pdo, $b), FmAttPro::context($pdo, $d, $next), FmAttPro::events($pdo, $d, $next), $d, $b, $branches, $notice, $err, FmAttPay::profiles($pdo));
+        $body = FmAttPages::harian(FmAttPro::staff($pdo, $b), FmAttPro::context($pdo, $d, $next), FmAttPro::events($pdo, $d, $next), $d, $b, $branches, $notice, $err, FmAttPay::profiles($pdo), $fs, $fq);
     } elseif ($t === 'lulus') {
         $from = date('Y-m-d', strtotime('-31 days')); $next = FmAttPro::nextDay(date('Y-m-d'));
         $ctx = FmAttPro::context($pdo, $from, $next);

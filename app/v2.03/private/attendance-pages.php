@@ -67,8 +67,10 @@ final class FmAttPages
     private static function timeOf(?array $e): string { return $e === null ? '-' : date('H:i', strtotime((string) $e['at_time'])); }
 
     // ---------- Owner: Harian ----------
-    public static function harian(array $staff, array $ctx, array $events, string $date, int $branch, array $branches, string $notice, string $error, array $pays = []): string
+    public static function harian(array $staff, array $ctx, array $events, string $date, int $branch, array $branches, string $notice, string $error, array $pays = [], string $st = '', string $q = ''): string
     {
+        if (!in_array($st, ['hadir', 'tiada', 'absen', 'lewat', 'ot'], true)) $st = '';
+        $staff = array_values(array_filter($staff, static fn (array $s): bool => FmAttPro::nameMatch($s, $q)));
         $bo = '<option value="0">Semua cawangan</option>';
         foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
         $h = '<div class="row"><h2>Kehadiran harian</h2></div>' . self::notice($notice, $error);
@@ -81,6 +83,7 @@ final class FmAttPages
             if ($d['present']) $present++; elseif ($d['workday'] && !$d['future']) $absent++;
             if ($d['late'] > 0) $late++;
             if ($d['otStatus'] === 'pending') $otp++;
+            $show = $st === '' || match ($st) { 'hadir' => $d['present'], 'tiada' => !$d['present'], 'absen' => !$d['present'] && $d['workday'] && !$d['future'], 'lewat' => $d['late'] > 0, 'ot' => $d['otStatus'] === 'pending' };
             $title = $s['name'] . ' · ' . date('d/m/Y', strtotime($date));
             $id = 'fl-' . $uid;
             $f = $d['flag'] ?? ['ot_status' => null, 'ot_min' => null, 'late_excused' => false, 'note' => null];
@@ -92,6 +95,7 @@ final class FmAttPages
                 $total += $amt - $ded; $deduct += $ded;
                 $payBox = '<div class="fm-dpay' . ($d['present'] ? ' on' : '') . '"><span>Gaji setakat ini</span><strong>' . self::rm($amt - $ded) . '</strong><small>Asas ' . self::rm($c['base']) . ($d['open'] && $d['present'] ? ' · muktamad selepas Check Out' : '') . '</small></div>';
             } else $payBox = '<div class="fm-dpay"><span>Gaji setakat ini</span><strong>-</strong><small>' . ($pr === null ? 'Gaji belum ditetapkan' : 'Gaji bulanan/mingguan: lihat tab Gaji') . '</small></div>';
+            if (!$show) continue; // jumlah di atas kekal untuk semua staf dalam cawangan / carian ini
             $rest = 0;
             foreach ($d['list'] ?? [] as $i => $ev) if (($ev['kind'] ?? '') === 'restin' && isset($d['list'][$i + 1])) $rest += (int) round((strtotime((string) $d['list'][$i + 1]['at_time']) - strtotime((string) $ev['at_time'])) / 60);
             $head = '<header><strong>' . fe((string) $s['name']) . '</strong>' . self::status($d) . '</header><p class="muted small">' . fe((string) ($s['branch_name'] ?? '-')) . ' · ' . fe(FmAttPro::schedText($d['sched']));
@@ -102,28 +106,30 @@ final class FmAttPages
                 . $cell('Masuk', self::timeOf($d['firstIn']), $d['late'] > 0 ? 'bad' : '') . $cell('Rehat', $rest > 0 ? fe(FmAttPro::fmtMin($rest)) : '-') . $cell('Balik', $d['open'] ? '-' : self::timeOf($d['lastOut']))
                 . $cell('Jam kerja', $d['present'] ? fe(FmAttPro::fmtMin($d['worked'])) : '-') . $cell('Lewat', $d['lateRaw'] > 0 ? fe(FmAttPro::fmtMin($d['lateRaw'])) . ($d['lateExcused'] ? ' (dimaafkan)' : '') : '-', $d['late'] > 0 ? 'bad' : '') . $cell('OT', fe(self::otText($d)))
                 . '</div>' . $payBox . $acts;
-            $dl .= self::dlg('pm-' . $uid, 'Punch manual ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'punch', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch])
+            $dl .= self::dlg('pm-' . $uid, 'Punch manual ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'punch', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch, 'st' => $st, 'q' => $q])
                 . '<label>Jenis<select name="kind">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '">' . fe($l) . '</option>', array_keys(FmAttPro::KINDS), FmAttPro::KINDS)) . '</select></label><label>Masa<input type="time" name="time" required></label><label>Nota<input name="note" maxlength="200"></label><div class="fm-btn-row"><button type="submit">Simpan punch</button>' . self::CLOSE . '</div></form>');
             if ($d['lateRaw'] > 0 || $d['ot'] > 0) {
-                $dl .= self::dlg($id, 'Keputusan ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'flag', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch])
+                $dl .= self::dlg($id, 'Keputusan ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'flag', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch, 'st' => $st, 'q' => $q])
                     . ($d['lateRaw'] > 0 ? '<label class="fm-chip"><input type="checkbox" name="late_excused" value="1"' . ($f['late_excused'] ? ' checked' : '') . '> Maafkan lewat (' . fe(FmAttPro::fmtMin($d['lateRaw'])) . ')</label>' : '')
                     . ($d['ot'] > 0 ? '<p class="small">OT dikira: <strong>' . fe(FmAttPro::fmtMin($d['ot'])) . '</strong></p><div class="fm-btn-row"><label class="fm-chip"><input type="radio" name="ot_status" value=""' . ($f['ot_status'] === null ? ' checked' : '') . '> Tunggu</label><label class="fm-chip"><input type="radio" name="ot_status" value="approved"' . ($f['ot_status'] === 'approved' ? ' checked' : '') . '> Lulus</label><label class="fm-chip"><input type="radio" name="ot_status" value="rejected"' . ($f['ot_status'] === 'rejected' ? ' checked' : '') . '> Tolak</label></div>'
                         . '<label>Minit OT diluluskan (kosong = ikut kiraan)<input name="ot_min" inputmode="numeric" maxlength="4" value="' . fe((string) ($f['ot_min'] ?? '')) . '"></label>' : '')
                     . '<label>Nota<input name="note" maxlength="255" value="' . fe((string) ($f['note'] ?? '')) . '"></label><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
             }
-            $dl .= self::dlg('rs-' . $uid, 'Jadual ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'roster', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch])
+            $dl .= self::dlg('rs-' . $uid, 'Jadual ' . $title, '<form method="post" action="attendance.php">' . self::hid('harian', ['do' => 'roster', 'uid' => $uid, 'day' => $date, 'd' => $date, 'branch' => $branch, 'st' => $st, 'q' => $q])
                 . '<label>Untuk tarikh ini<select name="shift">' . self::shiftOptions($ctx['shifts'], $d['sched']['rostered'] ? ($ctx['roster'][$uid . '|' . $date]['shift_id'] ?? 0) : -1, true) . '</select></label>'
                 . '<label>Nota<input name="note" maxlength="120" value="' . fe((string) ($ctx['roster'][$uid . '|' . $date]['note'] ?? '')) . '"></label><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
         }
         $prev = date('Y-m-d', strtotime($date . ' -1 day')); $nx = FmAttPro::nextDay($date);
-        $link = static fn (string $d, string $l, string $t): string => '<a class="btn ghost" title="' . $t . '" aria-label="' . $t . '" href="attendance.php?t=harian&amp;d=' . fe($d) . '&amp;branch=' . $branch . '">' . $l . '</a>';
+        $tail = fe(($st !== '' ? '&st=' . $st : '') . ($q !== '' ? '&q=' . rawurlencode($q) : ''));
+        $link = static fn (string $d, string $l, string $t): string => '<a class="btn ghost" title="' . $t . '" aria-label="' . $t . '" href="attendance.php?t=harian&amp;d=' . fe($d) . '&amp;branch=' . $branch . $tail . '">' . $l . '</a>';
         $chip = static fn (string $l, string $v): string => '<span class="fm-chip">' . $l . ': <strong>' . $v . '</strong></span>';
-        $h .= '<div class="fm-hbar"><form method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="harian">' . $link($prev, '&lsaquo;', 'Hari sebelum')
+        $fc = static fn (string $k, string $l, string $v): string => '<a class="fm-chip' . ($k === $st ? ' fm-chip-on" aria-current="true' : '') . '" title="' . ($k === $st ? 'Tunjuk semua staf' : 'Tunjuk ' . $l . ' sahaja') . '" href="' . fe('attendance.php?' . http_build_query(['t' => 'harian', 'd' => $date] + array_filter(['branch' => $branch, 'q' => $q, 'st' => $k === $st ? '' : $k]))) . '">' . $l . ': <strong>' . $v . '</strong></a>';
+        $h .= '<div class="fm-hbar"><form method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="harian">' . ($st !== '' ? '<input type="hidden" name="st" value="' . $st . '">' : '') . $link($prev, '&lsaquo;', 'Hari sebelum')
             . '<input type="date" name="d" aria-label="Tarikh" value="' . fe($date) . '" max="' . date('Y-m-d') . '" required>' . ($nx <= date('Y-m-d') ? $link($nx, '&rsaquo;', 'Hari berikut') : '')
-            . '<select name="branch" aria-label="Cawangan">' . $bo . '</select><button type="submit">Papar</button></form>'
-            . '<p class="fm-chips"><strong class="fm-hday">' . fe(FmAttPro::DAYS[(int) date('w', strtotime($date))] . ', ' . date('d/m', strtotime($date))) . '</strong>' . $chip('Hadir', $present . '/' . $n) . $chip('Tidak hadir', (string) $absent) . $chip('Lewat', (string) $late) . $chip('OT menunggu', (string) $otp)
+            . '<select name="branch" aria-label="Cawangan">' . $bo . '</select><input type="search" name="q" value="' . fe($q) . '" maxlength="60" placeholder="Cari nama staf..." aria-label="Cari nama staf"><button type="submit">Papar</button>' . ($st !== '' || $q !== '' || $branch > 0 ? '<a class="btn ghost fm-hreset" href="attendance.php?t=harian&amp;d=' . fe($date) . '">Reset</a>' : '') . '</form>'
+            . '<p class="fm-chips"><strong class="fm-hday">' . fe(FmAttPro::DAYS[(int) date('w', strtotime($date))] . ', ' . date('d/m', strtotime($date))) . '</strong>' . $fc('hadir', 'Hadir', $present . '/' . $n) . $fc('tiada', 'Tiada punch', (string) ($n - $present)) . $fc('absen', 'Tidak hadir', (string) $absent) . $fc('lewat', 'Lewat', (string) $late) . $fc('ot', 'OT menunggu', (string) $otp)
             . $chip('Gaji hari ini', self::rm($total)) . $chip('Potongan', self::rm($deduct)) . '</p></div>';
-        if ($n === 0) return $h . '<p class="muted">Tiada staf.</p>';
+        if ($cards === '' && $quiet === '') return $h . '<p class="muted">' . ($q !== '' || $st !== '' || $branch > 0 ? 'Tiada staf sepadan dengan penapis ini.' : 'Tiada staf.') . '</p>';
         return $h . ($cards !== '' ? '<div class="fm-dcards">' . $cards . '</div>' : '') . ($quiet !== '' ? '<h3 class="fm-hsub">Belum ada punch</h3><div class="fm-dcards">' . $quiet . '</div>' : '') . $dl;
     }
 
@@ -392,17 +398,27 @@ final class FmAttPages
     }
 
     // ---------- Owner: Papan langsung ----------
-    public static function papan(array $board, string $today, int $pending, array $holiday = []): string
+    public static function papan(array $board, string $today, int $pending, array $holiday = [], array $branches = [], int $branch = 0, string $st = '', string $q = ''): string
     {
-        $cnt = static fn (string $st): int => count(array_filter($board, static fn (array $b): bool => $b['st'] === $st));
-        $late = count(array_filter($board, static fn (array $b): bool => $b['d']['late'] > 0));
-        $tile = static fn (string $l, int $n, string $c): string => '<div class="fm-tile fm-tile-' . $c . '"><span>' . fe($l) . '</span><strong>' . $n . '</strong></div>';
+        // Kad ringkasan ialah penapis status: kiraan ikut cawangan dan carian, tekan sekali lagi untuk buang.
+        $groups = ['kerja' => ['Sedang bekerja', 'ok', ['kerja']], 'rehat' => ['Rehat', 'pur', ['rehat']], 'balik' => ['Sudah balik', 'blue', ['balik']], 'belum' => ['Belum punch', 'bad', ['tiada', 'belum']], 'lewat' => ['Lewat hari ini', 'warn', []], 'cuti' => ['Cuti / rehat', 'none', ['cuti', 'umum', 'off']]];
+        if (!isset($groups[$st])) $st = '';
+        $in = static fn (array $b, string $g): bool => $g === 'lewat' ? $b['d']['late'] > 0 : in_array($b['st'], $groups[$g][2], true);
+        $any = (bool) $board;
+        $board = array_values(array_filter($board, static fn (array $b): bool => FmAttPro::nameMatch($b['s'], $q)));
+        $url = static fn (string $s): string => fe('attendance.php?' . http_build_query(['t' => 'papan'] + array_filter(['branch' => $branch, 'st' => $s, 'q' => $q])));
+        $tiles = '';
+        foreach ($groups as $g => [$l, $c]) $tiles .= '<a class="fm-tile fm-tile-' . $c . ($g === $st ? ' fm-tile-on" aria-current="true' : '') . '" href="' . $url($g === $st ? '' : $g) . '" title="' . ($g === $st ? 'Tunjuk semua staf' : 'Tunjuk ' . fe($l) . ' sahaja') . '"><span>' . fe($l) . '</span><strong>' . count(array_filter($board, static fn (array $b): bool => $in($b, $g))) . '</strong></a>';
+        if ($st !== '') $board = array_values(array_filter($board, static fn (array $b): bool => $in($b, $st)));
         $h = '<div class="fm-abd" data-fm-reload="60"><section class="fm-apanel"><div class="fm-ahead"><div><h2>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($today))] . ', ' . date('d/m', strtotime($today))) . '</h2>'
-            . '<p class="muted small">Dikemas kini ' . fe(date('g:i A')) . ' &middot; auto setiap minit' . ($holiday ? ' &middot; ' . fe($holiday['name']) : '') . '</p></div><a class="btn ghost" href="attendance.php?t=papan" aria-label="Muat semula" title="Muat semula">&#8635;</a></div>'
-            . '<div class="fm-tiles">' . $tile('Sedang bekerja', $cnt('kerja'), 'ok') . $tile('Rehat', $cnt('rehat'), 'pur') . $tile('Sudah balik', $cnt('balik'), 'blue') . $tile('Belum punch', $cnt('tiada') + $cnt('belum'), 'bad') . $tile('Lewat hari ini', $late, 'warn') . $tile('Cuti / rehat', $cnt('cuti') + $cnt('umum') + $cnt('off'), 'none') . '</div>';
+            . '<p class="muted small">Dikemas kini ' . fe(date('g:i A')) . ' &middot; auto setiap minit' . ($holiday ? ' &middot; ' . fe($holiday['name']) : '') . '</p></div><a class="btn ghost" href="' . $url($st) . '" aria-label="Muat semula" title="Muat semula">&#8635;</a></div>'
+            . '<div class="fm-tiles">' . $tiles . '</div>';
         if ($pending > 0) $h .= '<p class="notice"><a href="attendance.php?t=lulus">' . $pending . ' tuntutan punch menunggu kelulusan &rarr; Kelulusan</a></p>';
-        $h .= '</section><section class="fm-apanel"><h3>Staf</h3>';
-        if (!$board) return $h . '<p class="muted">Belum ada staf.</p></section></div>';
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        $h .= '</section><section class="fm-apanel"><div class="fm-bf"><h3>' . ($st !== '' ? fe($groups[$st][0]) : 'Staf') . ' <span class="muted">' . count($board) . '</span></h3><form method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="papan">' . ($st !== '' ? '<input type="hidden" name="st" value="' . $st . '">' : '')
+            . '<input type="search" name="q" value="' . fe($q) . '" maxlength="60" placeholder="Cari nama staf..." aria-label="Cari nama staf"><select name="branch" aria-label="Cawangan">' . $bo . '</select><button type="submit">Papar</button>' . ($st !== '' || $q !== '' || $branch > 0 ? '<a class="btn ghost" href="attendance.php?t=papan">Reset</a>' : '') . '</form></div>';
+        if (!$board) return $h . '<p class="muted">' . ($any || $branch > 0 ? 'Tiada staf sepadan dengan penapis ini.' : 'Belum ada staf.') . '</p></section></div>';
         $order = ['tiada', 'kerja', 'rehat', 'belum', 'balik', 'cuti', 'umum', 'off'];
         usort($board, static fn (array $a, array $b): int => array_search($a['st'], $order, true) <=> array_search($b['st'], $order, true) ?: strcmp((string) $a['s']['name'], (string) $b['s']['name']));
         $h .= '<div class="fm-bcards">';

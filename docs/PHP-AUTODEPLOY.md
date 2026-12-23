@@ -235,3 +235,7 @@ Code-only: no new files, no SQL, no runner change (fm-map.js content changes). S
 ## V2.217 Kehadiran: edit cuti dan ikon tindakan
 
 Code-only: no new files, no SQL, no runner change. The holiday list (Tetapan > Lain-lain) has edit and delete icons; delete asks in a warning pop-up. Changing the date moves the record and refuses a date that already has a holiday.
+
+## V2.218 Kehadiran: penapis Papan dan Harian
+
+Code-only: no new files, no SQL, no runner change. Papan and Harian filter by branch, staff name and status (the summary cards / chips are the status filter). Filters live in the URL, so Papan keeps them on its one-minute refresh.

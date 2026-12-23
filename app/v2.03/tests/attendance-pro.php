@@ -217,4 +217,6 @@ check(FmAttPro::saveHoliday($db, $owner, '2031-05-01', 'Hari A2', 'syarikat', '2
 check(!FmAttPro::saveHoliday($db, $owner, '2031-05-02', 'Hari A2', 'umum', '2031-05-01')['ok'] && $hol() === ['2031-05-01' => 'Hari A2|syarikat', '2031-05-02' => 'Hari B|umum'], 'edit cuti: tidak menimpa cuti lain');
 check(FmAttPro::saveHoliday($db, $owner, '2031-05-03', 'Hari A2', 'umum', '2031-05-01')['ok'] && $hol() === ['2031-05-02' => 'Hari B|umum', '2031-05-03' => 'Hari A2|umum'], 'edit cuti: pindah tarikh');
 check(!FmAttPro::saveHoliday($db, $owner, '2031-05-04', 'X', 'umum', '2031-05-01')['ok'] && !FmAttPro::saveHoliday($db, $ali, '2031-05-04', 'X', 'umum', '2031-05-03')['ok'] && count($hol()) === 2, 'edit cuti: rekod tiada / bukan owner');
+$nm = ['name' => 'AHMAD FAIZ BIN CONTOH', 'username' => 'faiz01'];
+check(FmAttPro::nameMatch($nm, '') && FmAttPro::nameMatch($nm, ' contoh ahm ') && FmAttPro::nameMatch($nm, 'faiz01') && !FmAttPro::nameMatch($nm, 'ahmad ali') && FmAttPro::nameMatch([], ''), 'penapis nama: perkataan, username, tiada padanan');
 echo "ALL OK\n";
