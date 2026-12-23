@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// V2.194 Laporan jualan tiket: hanya invois dibayar penuh, ikut tarikh bayaran terakhir, skop cawangan. Data rekaan "ZZ Sales", dibuang semula.
+// V2.194 Laporan jualan servis: hanya invois dibayar penuh, ikut tarikh bayaran terakhir, skop cawangan. Data rekaan "ZZ Sales", dibuang semula.
 ob_start();
 require dirname(__DIR__) . '/private/layout.php';
 $fail = 0;
@@ -42,7 +42,7 @@ try {
     sr('skop cawangan staf', isset($s['cells'][5][$A]) && !isset($s['cells'][6][$B]));
     foreach (['heat', 'rank', 'cards'] as $v) {
         $_GET = ['y' => '2030', 'm' => '3', 'v' => $v, 'b' => (string) $A]; ob_start(); fm_sales_report_page($owner, $db); $html = (string) ob_get_clean();
-        sr("paparan $v dirender", str_contains($html, 'Laporan jualan tiket') && str_contains($html, 'RM 100'));
+        sr("paparan $v dirender", str_contains($html, 'Laporan jualan servis') && str_contains($html, 'RM 100'));
     }
 } finally { $clean(); }
 ob_end_flush();

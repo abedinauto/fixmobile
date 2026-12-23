@@ -602,7 +602,7 @@ function fm_finance_page(array $user, PDO $db): void {
 <?php
 }
 
-/** Laporan jualan tiket: invois repair dibayar penuh, mengikut tarikh bayaran terakhir. Tiga paparan: heatmap, ranking, kad cawangan. */
+/** Laporan jualan servis: invois repair dibayar penuh, mengikut tarikh bayaran terakhir. Tiga paparan: heatmap, ranking, kad cawangan. */
 function fm_sales_report_data(PDO $db, array $user, int $year, int $month): array {
     $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
     [$scope, $sp] = FmRepair::scope($user, 'x.branch_id');
@@ -642,7 +642,7 @@ function fm_sales_report_page(array $user, PDO $db): void {
     $today = ($year === (int)date('Y') && $month === (int)date('n')) ? (int)date('j') : 0;
     ?>
 <section class="fm-slr">
-<div class="fm-slr-top"><div><h2>Laporan jualan tiket</h2><span class="muted small">Invois repair dibayar penuh, ikut tarikh bayaran</span></div>
+<div class="fm-slr-top"><div><h2>Laporan jualan servis</h2><span class="muted small">Invois repair dibayar penuh, ikut tarikh bayaran</span></div>
 <form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
 <a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
 <select name="b" aria-label="Cawangan"><option value="0">Semua cawangan</option><?php foreach ($all as $id => $nme): ?><option value="<?= (int)$id ?>"<?= $id === $only ? ' selected' : '' ?>><?= e($nme) ?></option><?php endforeach; ?></select></form></div>
