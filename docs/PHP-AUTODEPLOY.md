@@ -251,3 +251,7 @@ Code-only: no new files, no SQL, no runner change. The Check In / Check Out sect
 ## V2.221 Laporan HR: gaji, OT, cuti dan KWSP + SOCSO + EIS
 
 Code-only: no new files, no SQL, no runner change. Owner-only, read-only page `attendance.php?t=laporan` (menu Laporan > Laporan HR) with `v=gaji|ot|cuti|caruman`, CSV and print. KWSP, SOCSO and EIS share one page. Amounts are calculated live from the Gaji tab (`FmAttPay`) and the staff record (birth date, nationality); nothing is stored. Rates live in `FmStatutory` (private/attendance.php): KWSP Third Schedule from October 2025, SOCSO/EIS ceiling RM6,000, Lindung 24 Jam from June 2026. Lindung is always counted for foreign workers and only counted for citizens when the box is ticked, because opt-outs are not recorded. Update `FmStatutory` when the official tables change.
+
+## V2.222 Kehadiran: kesan hover pada menu
+
+Code-only (CSS): no new files, no SQL, no runner change. Tetapan icon buttons show corner brackets in the icon's colour that close into a full glowing frame on hover; the Kehadiran and Laporan HR tab bars close a yellow frame around the tab. Respects reduced motion.
