@@ -177,3 +177,5 @@ Code-only: no new files, no SQL, no runner change. Papan: summary tiles and staf
 ## V2.203 Kehadiran: Kalendar cuti + advance, Gaji (kad, carian, CSV), punch manual
 
 Code-only: no new files, no SQL, no runner change. Kalendar gets a leave list and a six-month advance/loan deduction table. Gaji gets four summary tiles, a name search (`fm.js`, `data-fm-search`) and a CSV download (`attendance.php?t=gaji&m=YYYY-MM&csv=1`, owner only, cells starting with `= + - @` are prefixed with an apostrophe against spreadsheet formula injection). Harian gets "+ Punch manual" (owner only, marked manual, no future times, audited).
+
+V2.204 (same PR as V2.203): Gaji & Laporan now shows one card per staff (earnings, deductions, attendance stats, warnings) with filter chips (Semua, Perlu semak, Sedia, Harian, Mingguan, Bulanan, Sejam) handled in `fm.js` (`data-fm-chip`). Still code-only.
