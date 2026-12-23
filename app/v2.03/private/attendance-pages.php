@@ -709,3 +709,184 @@ final class FmAttPages
         return $h . $dl;
     }
 }
+
+/** V2.221 Laporan HR (owner): ringkasan, gaji, OT, cuti dan caruman KWSP + SOCSO + EIS dalam satu halaman. */
+final class FmHrPages
+{
+    public const VIEWS = ['' => 'Ringkasan', 'gaji' => 'Jumlah gaji', 'ot' => 'OT', 'cuti' => 'Cuti', 'caruman' => 'KWSP, SOCSO & EIS'];
+    private const MONTHS = ['', 'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+
+    public static function url(array $p): string
+    {
+        return 'attendance.php?' . http_build_query(['t' => 'laporan'] + array_filter($p, static fn ($v): bool => $v !== '' && $v !== 0 && $v !== null && $v !== false));
+    }
+
+    public static function monthName(string $m): string { return self::MONTHS[(int) substr($m, 5)] . ' ' . substr($m, 0, 4); }
+    private static function rm(float $v): string { return 'RM' . number_format($v, 2); }
+    /** Sel nombor: sifar ditunjuk malap supaya angka sebenar mudah dilihat. */
+    private static function n(float $v, string $cl = ''): string { return '<td class="fm-num' . ($cl !== '' ? ' ' . $cl : '') . '">' . (abs($v) < 0.005 ? '<span class="fm-slr-z">–</span>' : number_format($v, 2)) . '</td>'; }
+    private static function s(int $sen, string $cl = ''): string { return self::n($sen / 100, $cl); }
+    private static function tile(string $l, string $v, string $cl = ''): string { return '<div class="fm-tile' . ($cl !== '' ? ' fm-tile-' . $cl : '') . '"><span>' . fe($l) . '</span><strong>' . $v . '</strong></div>'; }
+    private static function who(array $s): string { return '<td><b>' . fe((string) $s['name']) . '</b><span class="muted">' . fe((string) ($s['branch_name'] ?? '-')) . '</span></td>'; }
+
+    /** Tajuk, tab dan bar tapisan. $extra = medan tambahan dalam borang. */
+    private static function top(string $v, string $title, string $sub, array $f, array $branches, string $extra, bool $csv = true): string
+    {
+        $h = '<div class="fm-lh"><p class="fm-chips fm-atabs fm-noprint">';
+        foreach (self::VIEWS as $k => $l) $h .= '<a class="fm-chip' . ($k === $v ? ' fm-chip-on" aria-current="page' : '') . '" href="' . fe(self::url(['v' => $k, 'm' => $f['m'], 'branch' => $f['branch'], 'l' => $f['l']])) . '">' . fe($l) . '</a>';
+        $h .= '</p><div class="row fm-lh-top"><div><h2>' . fe($title) . '</h2><p class="muted small">' . $sub . '</p></div>';
+        if ($v === '') return $h . '</div>';
+        $h .= '<div class="fm-lh-act fm-noprint">' . ($csv ? '<a class="btn ghost" href="' . fe(self::url(['v' => $v, 'csv' => 1] + $f)) . '">Muat turun CSV</a>' : '') . '<button type="button" class="btn ghost" data-fm-print hidden>Cetak / simpan PDF</button></div></div>';
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        return $h . '<div class="fm-hbar fm-noprint"><form method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="laporan"><input type="hidden" name="v" value="' . $v . '">' . $extra
+            . '<select name="branch" aria-label="Cawangan">' . $bo . '</select><input type="search" name="q" aria-label="Cari nama staf" value="' . fe($f['q']) . '" maxlength="60" placeholder="Cari nama staf" autocomplete="off"><button type="submit">Papar</button>'
+            . ($f['branch'] > 0 || $f['q'] !== '' ? '<a class="btn ghost fm-hreset" href="' . fe(self::url(['v' => $v, 'm' => $f['m'], 'l' => $f['l']])) . '">Reset</a>' : '') . '</form></div>';
+    }
+
+    private static function month(array $f, string $label = 'Bulan'): string
+    {
+        return '<input type="month" name="m" aria-label="' . $label . '" value="' . fe($f['m']) . '" min="' . FmStatutory::FIRST_MONTH . '" max="' . date('Y-m') . '" required>';
+    }
+    private static function lindung(array $f): string
+    {
+        return '<label class="fm-chip fm-lh-l"><input type="checkbox" name="l" value="1"' . ($f['l'] ? ' checked' : '') . '> Kira Lindung 24 Jam</label>';
+    }
+    /** Nota staf yang perlu disemak sebelum angka digunakan. */
+    private static function flags(array $rows): string
+    {
+        $g = [];
+        foreach ($rows as $r) foreach ($r['st']['flags'] as $x) $g[$x] = ($g[$x] ?? 0) + 1;
+        if (!$g) return '';
+        $o = [];
+        foreach ($g as $k => $n) $o[] = fe($k) . ': <b>' . $n . '</b> staf';
+        return '<p class="fm-lh-warn">Perlu semak: ' . implode(' · ', $o) . '</p>';
+    }
+
+    public static function home(array $f): string
+    {
+        $c = static fn (string $v, string $tag, string $cl, string $t, string $d): string => '<a class="fm-lh-card" href="' . fe(self::url(['v' => $v, 'm' => $f['m']])) . '"><span class="fm-lh-tag fm-lh-' . $cl . '">' . $tag . '</span><span class="fm-lh-go" aria-hidden="true">↗</span><strong>' . $t . '</strong><span class="muted">' . $d . '</span></a>';
+        return self::top('', 'Laporan HR', 'Pilih laporan gaji, OT, cuti atau caruman untuk semakan terperinci.', $f, [], '')
+            . '<div class="fm-lh-cards">' . $c('gaji', 'Gaji', 'blue', 'Jumlah gaji', 'Gaji kasar, potongan, caruman dan gaji bersih setiap staf.')
+            . $c('ot', 'Kelulusan', 'amber', 'Ringkasan OT', 'Minit dan bayaran OT mengikut staf dan bulan.')
+            . $c('cuti', 'Cuti', 'green', 'Ringkasan cuti', 'Baki cuti setiap staf dan cuti yang diluluskan.')
+            . $c('caruman', 'Berkanun', 'grey', 'KWSP, SOCSO &amp; EIS', 'Caruman pekerja dan majikan dalam satu halaman.') . '</div></div>';
+    }
+
+    public static function gaji(array $rows, array $f, array $branches): string
+    {
+        $h = self::top('gaji', 'Jumlah gaji ' . self::monthName($f['m']), 'Dikira terus daripada tab Gaji di Kehadiran, kemudian ditolak caruman pekerja.', $f, $branches, self::month($f) . self::lindung($f));
+        $t = array_fill_keys(['asas', 'elaun', 'komisen', 'ot', 'kasar', 'pot', 'kwsp', 'socso', 'eis', 'adv', 'net'], 0.0); $b = '';
+        foreach ($rows as $i => $r) {
+            $c = $r['c']; $s = $r['st'];
+            $x = ['asas' => $c['base'] + $c['leavePay'] + $c['holidayPay'], 'elaun' => $c['allowance'], 'komisen' => $c['comm'], 'ot' => $c['otPay'], 'kasar' => $r['gross'], 'pot' => $r['ded'], 'kwsp' => $s['epfEe'] / 100, 'socso' => ($s['socEe'] + $s['lindung']) / 100, 'eis' => $s['eisEe'] / 100, 'adv' => $c['advDeduct'], 'net' => $r['net']];
+            foreach ($x as $k => $v) $t[$k] += $v;
+            $b .= '<tr><td>' . ($i + 1) . '</td>' . self::who($r['s']);
+            foreach ($x as $k => $v) $b .= self::n($v, $k === 'net' || $k === 'kasar' ? 'fm-lh-b' : '');
+            $b .= '</tr>';
+        }
+        $h .= '<div class="fm-tiles">' . self::tile('Jumlah staf', (string) count($rows), 'pur') . self::tile('Gaji kasar', self::rm($t['kasar']), 'ok') . self::tile('Potongan + advance', self::rm($t['pot'] + $t['adv']), 'bad') . self::tile('Caruman pekerja', self::rm($t['kwsp'] + $t['socso'] + $t['eis']), 'blue') . self::tile('Gaji bersih', self::rm($t['net']), 'warn') . '</div>' . self::flags($rows);
+        if (!$rows) return $h . '<p class="muted">Tiada staf sepadan dengan tapisan ini.</p></div>';
+        $h .= '<div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t"><thead><tr><th>Bil</th><th>Nama staf</th><th>Gaji asas</th><th>Elaun</th><th>Komisen</th><th>OT</th><th>Kasar</th><th>Potongan</th><th>KWSP</th><th>SOCSO</th><th>EIS</th><th>Advance</th><th>Bersih</th></tr></thead><tbody>' . $b . '<tr class="fm-slr-wk"><td></td><td>JUMLAH</td>';
+        foreach ($t as $v) $h .= self::n($v);
+        return $h . '</tr></tbody></table></div><p class="muted small">Potongan = lewat, tidak hadir dan cuti tanpa gaji. SOCSO termasuk Lindung 24 Jam jika dikira. Gaji bersih di tab Gaji belum ditolak KWSP, SOCSO dan EIS, jadi angkanya lebih tinggi. Claim dibayar berasingan. PCB tidak dikira.</p></div>';
+    }
+
+    public static function ot(array $rows, array $f, array $branches): string
+    {
+        $ms = FmHrReport::months($f['m'], $f['n']);
+        $ro = '';
+        foreach (FmHrReport::RANGES as $k => $l) $ro .= '<option value="' . $k . '"' . ($k === $f['n'] ? ' selected' : '') . '>' . $l . '</option>';
+        $lbl = $f['n'] === 1 ? self::monthName($f['m']) : self::monthName($ms[0]) . ' hingga ' . self::monthName($f['m']);
+        $h = self::top('ot', 'Ringkasan OT', fe($lbl), $f, $branches, '<select name="n" aria-label="Julat">' . $ro . '</select>' . self::month($f, 'Bulan akhir'));
+        $sum = static fn (string $k): float => (float) array_sum(array_column($rows, $k));
+        $h .= '<div class="fm-tiles">' . self::tile('Jumlah minit OT', number_format($sum('min') + $sum('cmin')), 'blue') . self::tile('Staf ada OT', (string) count($rows), 'pur') . self::tile('Jumlah bayaran OT', self::rm($sum('pay') + $sum('cpay')), 'warn') . self::tile('OT menunggu', fe(FmAttPro::fmtMin((int) $sum('pend'))), $sum('pend') > 0 ? 'bad' : '') . '</div>';
+        if (!$rows) return $h . '<p class="muted">Tiada OT untuk julat ini.</p></div>';
+        $h .= '<div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t"><thead><tr><th>Bil</th><th>Nama staf</th><th>OT kehadiran</th><th>Menunggu</th><th>Bayaran (RM)</th><th>Claim OT</th><th>Claim (RM)</th><th>Jumlah (RM)</th></tr></thead><tbody>';
+        $m = static fn (int $v): string => '<td class="fm-num">' . ($v > 0 ? fe(FmAttPro::fmtMin($v)) : '<span class="fm-slr-z">–</span>') . '</td>';
+        foreach ($rows as $i => $r) $h .= '<tr><td>' . ($i + 1) . '</td>' . self::who($r['s']) . $m($r['min']) . $m($r['pend']) . self::n($r['pay']) . $m($r['cmin']) . self::n($r['cpay']) . self::n($r['pay'] + $r['cpay'], 'fm-lh-b') . '</tr>';
+        return $h . '<tr class="fm-slr-wk"><td></td><td>JUMLAH</td>' . $m((int) $sum('min')) . $m((int) $sum('pend')) . self::n($sum('pay')) . $m((int) $sum('cmin')) . self::n($sum('cpay')) . self::n($sum('pay') + $sum('cpay')) . '</tr></tbody></table></div><p class="muted small">OT kehadiran = OT daripada punch yang sudah diluluskan. Claim OT = tuntutan di Overtime &amp; claim yang diluluskan atau dibayar. Kalau OT yang sama direkod di kedua-dua tempat, ia dikira dua kali.</p></div>';
+    }
+
+    public static function cuti(array $bal, array $lv, array $f, array $branches): string
+    {
+        $yo = '';
+        for ($y = (int) date('Y') + 1; $y >= (int) date('Y') - 1; $y--) $yo .= '<option value="' . $y . '"' . ($y === $f['y'] ? ' selected' : '') . '>Baki ' . $y . '</option>';
+        $h = self::top('cuti', 'Ringkasan cuti', 'Baki tahun ' . $f['y'] . ' dan permohonan ' . fe(self::monthName($f['m1'])) . ($f['m1'] !== $f['m2'] ? ' hingga ' . fe(self::monthName($f['m2'])) : ''), $f, $branches,
+            '<select name="y" aria-label="Tahun baki">' . $yo . '</select><label class="fm-lh-in">Permohonan <input type="month" name="m1" aria-label="Bulan mula" value="' . fe($f['m1']) . '" required></label><label class="fm-lh-in">hingga <input type="month" name="m2" aria-label="Bulan akhir" value="' . fe($f['m2']) . '" required></label>');
+        $al = array_sum(array_map(static fn (array $r): int => $r['balance']['tahunan'], $bal));
+        $sum = static fn (string $k): int => (int) array_sum(array_column($lv, $k));
+        $h .= '<div class="fm-tiles">' . self::tile('Jumlah staf', (string) count($bal), 'pur') . self::tile('Baki cuti tahunan', $al . ' hari', 'ok') . self::tile('Diluluskan', $sum('approved') . ' hari', 'blue') . self::tile('Menunggu', $sum('pending') . ' hari', 'warn') . self::tile('Ditolak', $sum('rejected') . ' hari', 'bad') . '</div><div class="fm-lh-2">';
+        $h .= '<section class="fm-slr-card"><h3>Baki / layak ' . $f['y'] . '</h3>';
+        if (!$bal) $h .= '<p class="muted">Tiada staf sepadan.</p>';
+        else {
+            $cats = ['tahunan' => 'Tahunan', 'sakit' => 'Sakit', 'warded' => 'Warded', 'ganti' => 'Ganti'];
+            $h .= '<div class="fm-slr-scroll fm-lh-sc"><table class="fm-slr-t"><thead><tr><th>Nama staf</th>' . implode('', array_map(static fn (string $l): string => '<th>' . $l . '</th>', $cats)) . '</tr></thead><tbody>';
+            foreach ($bal as $r) {
+                $h .= '<tr>' . self::who(['name' => $r['full_name'], 'branch_name' => $r['branch_name']]);
+                foreach ($cats as $k => $_) { $q = $r['quota'][$k] ?? 0; $u = $r['used'][$k] ?? 0; $h .= '<td class="fm-num">' . ($q + $u > 0 ? '<b' . ($r['balance'][$k] < 0 ? ' class="fm-lh-neg"' : '') . '>' . $r['balance'][$k] . '</b> <span class="muted">/ ' . $q . '</span>' : '<span class="fm-slr-z">–</span>') . '</td>'; }
+                $h .= '</tr>';
+            }
+            $h .= '</tbody></table></div>';
+        }
+        $h .= '</section><section class="fm-slr-card"><h3>Permohonan cuti</h3>';
+        if (!$lv) $h .= '<p class="muted">Tiada permohonan dalam julat ini.</p>';
+        else {
+            $h .= '<div class="fm-slr-scroll fm-lh-sc"><table class="fm-slr-t"><thead><tr><th>Nama staf</th><th>Lulus</th><th>Menunggu</th><th>Tolak</th><th>Jenis</th></tr></thead><tbody>';
+            $d = static fn (int $v): string => '<td class="fm-num">' . ($v > 0 ? $v . ' hari' : '<span class="fm-slr-z">–</span>') . '</td>';
+            foreach ($lv as $r) $h .= '<tr>' . self::who($r['s']) . $d($r['approved']) . $d($r['pending']) . $d($r['rejected']) . '<td class="fm-num fm-lh-w">' . fe(implode(', ', array_map(static fn (string $k, int $n): string => str_replace('Cuti ', '', FmLeaves::CATS[$k] ?? $k) . ' ' . $n, array_keys($r['cat']), $r['cat']))) . '</td></tr>';
+            $h .= '</tbody></table></div>';
+        }
+        return $h . '</section></div></div>';
+    }
+
+    public static function caruman(array $rows, array $f, array $branches): string
+    {
+        $h = self::top('caruman', 'KWSP, SOCSO & EIS ' . self::monthName($f['m']), 'Caruman pekerja dan majikan daripada gaji bulan ini.', $f, $branches, self::month($f) . self::lindung($f));
+        $k = ['wageEpf', 'epfEe', 'epfEr', 'wageSocso', 'socEe', 'lindung', 'socEr', 'eisEe', 'eisEr', 'ee', 'er'];
+        $t = [];
+        foreach ($k as $x) $t[$x] = (int) array_sum(array_map(static fn (array $r): int => $r['st'][$x], $rows));
+        $lin = $t['lindung'] > 0;
+        $card = static fn (string $l, string $cl, int $ee, int $er, string $note = ''): string => '<div class="fm-lh-sum fm-tile-' . $cl . '"><h3>' . $l . '</h3><dl><div><dt>Pekerja</dt><dd>' . self::rm($ee / 100) . '</dd></div><div><dt>Majikan</dt><dd>' . self::rm($er / 100) . '</dd></div><div><dt>Jumlah</dt><dd><b>' . self::rm(($ee + $er) / 100) . '</b></dd></div></dl>' . $note . '</div>';
+        $h .= '<div class="fm-lh-sums">' . $card('KWSP', 'blue', $t['epfEe'], $t['epfEr']) . $card($lin ? 'SOCSO + Lindung' : 'SOCSO', 'ok', $t['socEe'] + $t['lindung'], $t['socEr']) . $card('EIS', 'pur', $t['eisEe'], $t['eisEr']) . $card('Semua', 'warn', $t['ee'], $t['er']) . '</div>' . self::flags($rows);
+        if (!$rows) return $h . '<p class="muted">Tiada staf sepadan dengan tapisan ini.</p></div>';
+        $h .= '<div class="fm-slr-card fm-slr-scroll"><table class="fm-slr-t fm-lh-g"><thead><tr><th rowspan="2">Bil</th><th rowspan="2">Nama staf</th><th colspan="3">KWSP</th><th colspan="' . ($lin ? 4 : 3) . '">SOCSO</th><th colspan="2">EIS</th><th colspan="2">Jumlah</th></tr>'
+            . '<tr><th class="fm-lh-s">Gaji</th><th>Pekerja</th><th>Majikan</th><th class="fm-lh-s">Gaji</th><th>Pekerja</th>' . ($lin ? '<th>Lindung</th>' : '') . '<th>Majikan</th><th class="fm-lh-s">Pekerja</th><th>Majikan</th><th class="fm-lh-s">Pekerja</th><th>Majikan</th></tr></thead><tbody>';
+        $line = static function (array $s) use ($lin): string {
+            return self::s($s['wageEpf'], 'fm-lh-s muted') . self::s($s['epfEe']) . self::s($s['epfEr']) . self::s($s['wageSocso'], 'fm-lh-s muted') . self::s($s['socEe']) . ($lin ? self::s($s['lindung']) : '') . self::s($s['socEr']) . self::s($s['eisEe'], 'fm-lh-s') . self::s($s['eisEr']) . self::s($s['ee'], 'fm-lh-s fm-lh-b') . self::s($s['er'], 'fm-lh-b');
+        };
+        foreach ($rows as $i => $r) $h .= '<tr><td>' . ($i + 1) . '</td>' . self::who($r['s']) . $line($r['st']) . '</tr>';
+        return $h . '<tr class="fm-slr-wk"><td></td><td>JUMLAH</td>' . $line($t) . '</tr></tbody></table></div>'
+            . '<p class="muted small">Kadar jadual rasmi: KWSP 11% pekerja dan 13% majikan (12% jika gaji melebihi RM5,000); umur 60 ke atas 0% dan 4%; warga asing 2% dan 2%. SOCSO dan EIS ada siling gaji RM6,000. OT dikira untuk SOCSO dan EIS, tetapi tidak untuk KWSP. Claim OT tidak dikira. Warga asing tidak dikenakan EIS.'
+            . ' Lindung 24 Jam sentiasa dikira untuk warga asing; untuk warganegara ia dikira hanya jika kotak di atas ditanda. Semak dengan i-Akaun KWSP dan PERKESO ASSIST sebelum membayar.</p></div>';
+    }
+
+    /** @return list<list<string|int|float>> baris pertama = tajuk */
+    public static function csv(string $v, array $rows, array $lv = []): array
+    {
+        $o = []; $r2 = static fn (float $x): string => number_format($x, 2, '.', '');
+        if ($v === 'gaji') {
+            $o[] = ['Staf', 'Cawangan', 'Gaji asas', 'Elaun', 'Komisen', 'OT', 'Kasar', 'Potongan', 'KWSP', 'SOCSO', 'Lindung 24 Jam', 'EIS', 'Advance', 'Bersih'];
+            foreach ($rows as $r) { $c = $r['c']; $s = $r['st']; $o[] = [$r['s']['name'], $r['s']['branch_name'] ?? '', $r2($c['base'] + $c['leavePay'] + $c['holidayPay']), $r2($c['allowance']), $r2($c['comm']), $r2($c['otPay']), $r2($r['gross']), $r2($r['ded']), $r2($s['epfEe'] / 100), $r2($s['socEe'] / 100), $r2($s['lindung'] / 100), $r2($s['eisEe'] / 100), $r2($c['advDeduct']), $r2($r['net'])]; }
+        } elseif ($v === 'caruman') {
+            $o[] = ['Staf', 'Cawangan', 'Gaji KWSP', 'KWSP pekerja', 'KWSP majikan', 'Gaji SOCSO/EIS', 'SOCSO pekerja', 'Lindung 24 Jam', 'SOCSO majikan', 'EIS pekerja', 'EIS majikan', 'Jumlah pekerja', 'Jumlah majikan', 'Perlu semak'];
+            foreach ($rows as $r) $o[] = [$r['s']['name'], $r['s']['branch_name'] ?? '', ...array_map(static fn (string $k): string => $r2($r['st'][$k] / 100), ['wageEpf', 'epfEe', 'epfEr', 'wageSocso', 'socEe', 'lindung', 'socEr', 'eisEe', 'eisEr', 'ee', 'er']), implode('; ', $r['st']['flags'])];
+        } elseif ($v === 'ot') {
+            $o[] = ['Staf', 'Cawangan', 'Minit OT kehadiran', 'Minit menunggu', 'Bayaran OT', 'Minit claim OT', 'Claim OT', 'Jumlah'];
+            foreach ($rows as $r) $o[] = [$r['s']['name'], $r['s']['branch_name'] ?? '', $r['min'], $r['pend'], $r2($r['pay']), $r['cmin'], $r2($r['cpay']), $r2($r['pay'] + $r['cpay'])];
+        } else {
+            $h = ['Staf', 'Cawangan'];
+            foreach (FmLeaves::QUOTA_CATS as $c) { $n = str_replace('Cuti ', '', FmLeaves::CATS[$c]); array_push($h, $n . ' layak', $n . ' guna', $n . ' baki'); }
+            $o[] = [...$h, 'Julat: lulus', 'Julat: menunggu', 'Julat: ditolak'];
+            $ix = [];
+            foreach ($lv as $l) $ix[(int) $l['s']['id']] = $l;
+            foreach ($rows as $r) {
+                $x = [$r['full_name'], $r['branch_name'] ?? ''];
+                foreach (FmLeaves::QUOTA_CATS as $c) array_push($x, $r['quota'][$c] ?? 0, $r['used'][$c] ?? 0, $r['balance'][$c]);
+                $l = $ix[(int) $r['id']] ?? null;
+                $o[] = [...$x, $l['approved'] ?? 0, $l['pending'] ?? 0, $l['rejected'] ?? 0];
+            }
+        }
+        return $o;
+    }
+}

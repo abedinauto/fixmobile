@@ -219,4 +219,23 @@ check(FmAttPro::saveHoliday($db, $owner, '2031-05-03', 'Hari A2', 'umum', '2031-
 check(!FmAttPro::saveHoliday($db, $owner, '2031-05-04', 'X', 'umum', '2031-05-01')['ok'] && !FmAttPro::saveHoliday($db, $ali, '2031-05-04', 'X', 'umum', '2031-05-03')['ok'] && count($hol()) === 2, 'edit cuti: rekod tiada / bukan owner');
 $nm = ['name' => 'AHMAD FAIZ BIN CONTOH', 'username' => 'faiz01'];
 check(FmAttPro::nameMatch($nm, '') && FmAttPro::nameMatch($nm, ' contoh ahm ') && FmAttPro::nameMatch($nm, 'faiz01') && !FmAttPro::nameMatch($nm, 'ahmad ali') && FmAttPro::nameMatch([], ''), 'penapis nama: perkataan, username, tiada padanan');
+
+// V2.221 caruman berkanun: 20 baris daripada Lampiran 1 PERKESO, sen: [majikan kat. 1, pekerja kat. 1, Lindung 24 Jam, majikan kat. 2]
+$rasmi = [30 => [40, 10, 20, 30], 50 => [70, 20, 30, 50], 70 => [110, 30, 50, 80], 100 => [150, 40, 65, 110], 140 => [210, 60, 90, 150], 200 => [295, 85, 125, 210], 300 => [435, 125, 185, 310], 400 => [615, 175, 265, 440], 500 => [785, 225, 335, 560], 1000 => [1665, 475, 715, 1190], 1100 => [1835, 525, 785, 1310], 1700 => [2885, 825, 1235, 2060], 2000 => [3415, 975, 1465, 2440], 3000 => [5165, 1475, 2215, 3690], 4000 => [6915, 1975, 2965, 4940], 4100 => [7085, 2025, 3035, 5060], 5000 => [8665, 2475, 3715, 6190], 5100 => [8835, 2525, 3785, 6310], 5900 => [10235, 2925, 4385, 7310], 6000 => [10415, 2975, 4465, 7440]];
+$okT = true;
+foreach ($rasmi as $rm => $v) { $p = FmStatutory::perkeso($rm * 100); $okT = $okT && [$p['er1'], $p['ee1'], $p['lindung'], $p['er2']] === $v; }
+check($okT && FmStatutory::perkeso(600000)['eis'] === 1190, 'SOCSO dan Lindung sama dengan 20 baris rasmi; EIS maksimum RM11.90');
+check(FmStatutory::perkeso(3000)['er1'] === 40 && FmStatutory::perkeso(3001)['er1'] === 70 && FmStatutory::perkeso(20000)['ee1'] === 85 && FmStatutory::perkeso(900000) === FmStatutory::perkeso(600000) && array_sum(FmStatutory::perkeso(0)) === 0, 'jalur bawah, siling RM6,000 dan gaji sifar');
+$epf = [1000 => [0, 0], 1001 => [3, 3], 4000 => [5, 6], 6000 => [7, 8], 8000 => [9, 11], 10000 => [11, 13], 14000 => [16, 19], 22000 => [25, 29], 170000 => [187, 221], 498001 => [550, 650], 500000 => [550, 650], 500001 => [561, 612], 2000000 => [2200, 2400], 2000100 => [2201, 2401]];
+$okE = true; foreach ($epf as $w => [$a, $b]) $okE = $okE && FmStatutory::epf($w, false, false) === ['ee' => $a * 100, 'er' => $b * 100];
+check($okE && FmStatutory::epf(200000, false, true) === ['ee' => 0, 'er' => 8000] && FmStatutory::epf(170100, true, false) === ['ee' => 3500, 'er' => 3500], 'KWSP: jalur Jadual Ketiga, umur 60+, warga asing');
+check(FmStatutory::age('1966-12-01', '2026-12') === 60 && FmStatutory::age('1966-12-02', '2026-12') === 59 && FmStatutory::age(null, '2026-12') === null && FmStatutory::foreign('Warganegara Malaysia') === false && FmStatutory::foreign('Bukan Malaysia') === true && FmStatutory::foreign('Indonesia') === true && FmStatutory::foreign('India') === null, 'umur dan warganegara');
+$pc = ['base' => 1700.0, 'leavePay' => 0.0, 'holidayPay' => 0.0, 'allowance' => 100.0, 'comm' => 0.0, 'lateDeduct' => 0.0, 'absentDeduct' => 100.0, 'unpaidDeduct' => 0.0, 'otPay' => 150.0, 'hasPay' => true];
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'epf_no' => '1', 'socso_no' => '1'], '2026-12', false);
+check($x['wageEpf'] === 170000 && $x['wageSocso'] === 185000 && $x['epfEe'] === 18700 && $x['socEe'] === 925 && $x['eisEe'] === 370 && $x['lindung'] === 0 && $x['ee'] === 19995 && $x['er'] === 22100 + 3235 + 370 && $x['flags'] === [], 'OT masuk SOCSO/EIS tetapi bukan KWSP');
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Nepal'], '2026-12', false);
+check($x['eisEe'] === 0 && $x['lindung'] === 1385 && $x['epfEe'] === 3400 && FmStatutory::staff($pc, ['nationality' => 'Nepal'], '2026-05', true)['lindung'] === 0, 'warga asing: tiada EIS, Lindung mulai Jun 2026');
+$x = FmStatutory::staff($pc, ['dob' => '1960-01-01'], '2026-12', false);
+check($x['socEe'] === 0 && $x['socEr'] === 2310 && $x['eisEr'] === 0 && $x['epfEe'] === 0 && $x['epfEr'] === 6800, 'umur 60+: SOCSO kategori 2, tiada EIS');
+check(FmHrReport::months('2026-02', 3) === ['2025-12', '2026-01', '2026-02'], 'julat bulan OT');
 echo "ALL OK\n";

@@ -1130,3 +1130,178 @@ final class FmAttPay
         return $out;
     }
 }
+
+/**
+ * V2.221 Caruman berkanun sebulan (semua nilai dalam sen).
+ * KWSP: Jadual Ketiga Akta KWSP (berkuat kuasa 1 Okt 2025). SOCSO: Jadual Ketiga Akta 4 dan EIS: Jadual Kedua Akta 800 (siling RM6,000, 1 Okt 2024).
+ * Lindung 24 Jam (SKBBK): fasa 1 mulai 1 Jun 2026, dibayar pekerja sahaja.
+ */
+final class FmStatutory
+{
+    /** Had atas jalur gaji SOCSO/EIS yang pertama (RM); selepas itu setiap RM100 hingga RM6,000. */
+    private const LOW = [30, 50, 70, 100, 140, 200];
+    private const LOW_AMT = [
+        // majikan kategori 1, pekerja kategori 1, majikan kategori 2, Lindung 24 Jam, EIS (setiap pihak)
+        [40, 10, 30, 20, 5], [70, 20, 50, 30, 10], [110, 30, 80, 50, 15], [150, 40, 110, 65, 20], [210, 60, 150, 90, 25], [295, 85, 210, 125, 35],
+    ];
+    public const LINDUNG_FROM = '2026-06';
+    public const FIRST_MONTH = '2026-01';
+    private const FOREIGN = '/indonesia|bangladesh|nepal|myanmar|pakistan|filipina|philippine|thai|vietnam|kemboja|cambodia|laos|sri lanka|asing|foreign|bukan (warga|malaysia)|non.?malaysia/i';
+
+    /** true = warga asing, false = warganegara (atau kosong), null = tidak pasti (dikira sebagai warganegara). */
+    public static function foreign(?string $nat): ?bool
+    {
+        $nat = trim((string) $nat);
+        if (preg_match(self::FOREIGN, $nat) === 1) return true;
+        return $nat === '' || preg_match('/malaysia/i', $nat) === 1 ? false : null;
+    }
+
+    /** Umur genap pada hari pertama bulan $month. */
+    public static function age(?string $dob, string $month): ?int
+    {
+        $d = is_string($dob) ? DateTimeImmutable::createFromFormat('!Y-m-d', substr($dob, 0, 10)) : false;
+        if (!$d || (int) $d->format('Y') < 1900) return null;
+        $m = new DateTimeImmutable($month . '-01');
+        return $m < $d ? null : (int) $d->diff($m)->y;
+    }
+
+    /** Peratus $pct daripada $sen, dibundarkan naik ke ringgit penuh. */
+    private static function ceilRm(int $sen, int $pct): int { return intdiv($sen * $pct + 9999, 10000) * 100; }
+
+    /** @return array{ee:int,er:int} */
+    public static function epf(int $sen, bool $foreign, bool $senior): array
+    {
+        if ($sen <= 0) return ['ee' => 0, 'er' => 0];
+        if ($foreign) return ['ee' => self::ceilRm($sen, 2), 'er' => self::ceilRm($sen, 2)];
+        if ($sen <= 1000) return ['ee' => 0, 'er' => 0];
+        $top = $sen <= 500000 ? intdiv($sen + 1999, 2000) * 2000 : ($sen <= 2000000 ? intdiv($sen + 9999, 10000) * 10000 : $sen);
+        if ($senior) return ['ee' => 0, 'er' => self::ceilRm($top, 4)];
+        return ['ee' => self::ceilRm($top, 11), 'er' => self::ceilRm($top, $sen <= 500000 ? 13 : 12)];
+    }
+
+    /** Jadual PERKESO: kadar ke atas titik tengah jalur RM100; baki tepat 2.5 sen dibundarkan ke gandaan 5 sen yang ganjil, seperti jadual rasmi. */
+    private static function mid(int $n, int $bp): int
+    {
+        $x = ($n * 100 - 50) * $bp; // sen x 100
+        $lo = intdiv($x, 500) * 5;
+        $rest = $x - $lo * 100;
+        if ($rest === 250) return intdiv($lo, 5) % 2 === 0 ? $lo + 5 : $lo;
+        return $rest > 250 ? $lo + 5 : $lo;
+    }
+
+    /** @return array{er1:int,ee1:int,er2:int,lindung:int,eis:int} */
+    public static function perkeso(int $sen): array
+    {
+        if ($sen <= 0) return ['er1' => 0, 'ee1' => 0, 'er2' => 0, 'lindung' => 0, 'eis' => 0];
+        foreach (self::LOW as $i => $top) if ($sen <= $top * 100) return array_combine(['er1', 'ee1', 'er2', 'lindung', 'eis'], self::LOW_AMT[$i]);
+        $n = min(60, intdiv($sen + 9999, 10000));
+        $er = self::mid($n, 175); $ee = self::mid($n, 50);
+        return ['er1' => $er, 'ee1' => $ee, 'er2' => $er - $ee, 'lindung' => self::mid($n, 75), 'eis' => self::mid($n, 20)];
+    }
+
+    /**
+     * @param array $c hasil FmAttPay::compute()
+     * @param array $prof dob, nationality, epf_no, socso_no
+     * @param bool $lindung kira Lindung 24 Jam untuk warganegara (warga asing sentiasa dikira)
+     */
+    public static function staff(array $c, array $prof, string $month, bool $lindung): array
+    {
+        $sen = static fn (float $v): int => max(0, (int) round($v * 100));
+        $base = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['allowance'] + $c['comm'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct'];
+        $wE = $sen($base); $wS = $sen($base + $c['otPay']); // OT tidak dikira untuk KWSP, tetapi dikira untuk SOCSO dan EIS
+        $f = self::foreign($prof['nationality'] ?? null); $age = self::age($prof['dob'] ?? null, $month);
+        $senior = $age !== null && $age >= 60;
+        $e = self::epf($wE, $f === true, $senior); $p = self::perkeso($wS);
+        $eis = $f === true || $senior || ($age !== null && $age < 18) ? 0 : $p['eis'];
+        $lin = $month >= self::LINDUNG_FROM && ($f === true || $lindung) ? $p['lindung'] : 0;
+        $flags = [];
+        if (!$c['hasPay']) $flags[] = 'Kadar gaji belum ditetapkan';
+        if ($age === null) $flags[] = 'Tiada tarikh lahir';
+        if ($f === null) $flags[] = 'Semak warganegara';
+        if (trim((string) ($prof['epf_no'] ?? '')) === '') $flags[] = 'Tiada no. KWSP';
+        if (trim((string) ($prof['socso_no'] ?? '')) === '') $flags[] = 'Tiada no. PERKESO';
+        $r = ['wageEpf' => $wE, 'wageSocso' => $wS, 'epfEe' => $e['ee'], 'epfEr' => $e['er'], 'socEe' => $senior ? 0 : $p['ee1'], 'socEr' => $senior ? $p['er2'] : $p['er1'], 'lindung' => $lin, 'eisEe' => $eis, 'eisEr' => $eis, 'flags' => $flags];
+        $r['ee'] = $r['epfEe'] + $r['socEe'] + $lin + $eis; $r['er'] = $r['epfEr'] + $r['socEr'] + $eis;
+        return $r;
+    }
+}
+
+/** V2.221 Data Laporan HR: gaji, OT, cuti dan caruman (owner sahaja; kawalan akses di public/attendance.php). */
+final class FmHrReport
+{
+    public const RANGES = [1 => '1 bulan', 3 => '3 bulan', 6 => '6 bulan', 12 => '12 bulan'];
+
+    /** @return array<int,array<string,mixed>> */
+    private static function profiles(PDO $db): array
+    {
+        $o = [];
+        foreach ($db->query('SELECT user_id, dob, nationality, epf_no, socso_no FROM fm_v2_staff_profiles')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
+        return $o;
+    }
+
+    private static function match(array $s, int $branch, string $q): bool
+    {
+        return ($branch === 0 || (int) ($s['branch_id'] ?? 0) === $branch) && FmAttPro::nameMatch($s, $q);
+    }
+
+    /** Gaji dan caruman sebulan. @return list<array{s:array,c:array,st:array,gross:float,ded:float,net:float}> */
+    public static function payroll(PDO $db, string $month, int $branch, string $q, bool $lindung): array
+    {
+        $pr = self::profiles($db); $out = [];
+        foreach (FmAttPay::month($db, $month) as $r) {
+            if (!self::match($r['s'], $branch, $q)) continue;
+            $c = $r['c'];
+            $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
+            $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
+            $ded = $c['lateDeduct'] + $c['absentDeduct'] + $c['unpaidDeduct'];
+            $out[] = ['s' => $r['s'], 'c' => $c, 'st' => $st, 'gross' => $gross, 'ded' => $ded, 'net' => $c['net'] - $st['ee'] / 100];
+        }
+        return $out;
+    }
+
+    /** @return list<string> bulan dari yang paling awal */
+    public static function months(string $end, int $n): array
+    {
+        $o = [];
+        for ($i = $n - 1; $i >= 0; $i--) $o[] = date('Y-m', strtotime($end . '-01 -' . $i . ' month'));
+        return $o;
+    }
+
+    /** OT kehadiran (diluluskan) dan claim OT (diluluskan/dibayar) setiap staf. */
+    public static function ot(PDO $db, string $end, int $n, int $branch, string $q): array
+    {
+        $o = [];
+        foreach (self::months($end, $n) as $m) foreach (FmAttPay::month($db, $m) as $r) {
+            if (!self::match($r['s'], $branch, $q)) continue;
+            $id = (int) $r['s']['id']; $c = $r['c'];
+            $o[$id] ??= ['s' => $r['s'], 'min' => 0, 'pend' => 0, 'pay' => 0.0, 'cmin' => 0, 'cpay' => 0.0];
+            $o[$id]['min'] += $c['otMin']; $o[$id]['pend'] += $c['otPendingMin']; $o[$id]['pay'] += $c['otPay'];
+        }
+        $w = $db->prepare("SELECT user_id, COALESCE(SUM(minutes), 0) AS mins, COALESCE(SUM(amount_sen), 0) AS amt FROM fm_v2_claims WHERE category = 'ot' AND status IN ('approved', 'paid') AND claim_date >= ? AND claim_date < ? GROUP BY user_id");
+        $w->execute([self::months($end, $n)[0] . '-01', FmAttPro::monthRange($end)[1]]);
+        foreach ($w->fetchAll() as $r) if (isset($o[(int) $r['user_id']])) { $o[(int) $r['user_id']]['cmin'] = (int) $r['mins']; $o[(int) $r['user_id']]['cpay'] = (int) $r['amt'] / 100; }
+        $o = array_values(array_filter($o, static fn (array $r): bool => $r['min'] + $r['pend'] + $r['cmin'] > 0 || $r['cpay'] > 0));
+        usort($o, static fn (array $a, array $b): int => $b['pay'] + $b['cpay'] <=> $a['pay'] + $a['cpay'] ?: $b['min'] + $b['cmin'] <=> $a['min'] + $a['cmin'] ?: strcasecmp((string) $a['s']['name'], (string) $b['s']['name']));
+        return $o;
+    }
+
+    /** Permohonan cuti dalam julat bulan: hari yang jatuh dalam julat itu sahaja. */
+    public static function leaves(PDO $db, string $from, string $to, int $branch, string $q): array
+    {
+        $a = $from . '-01'; $b = date('Y-m-d', strtotime(FmAttPro::monthRange($to)[1] . ' -1 day'));
+        $w = $db->prepare("SELECT l.user_id AS id, l.category, l.start_date, l.end_date, l.status, u.username, u.branch_id, COALESCE(NULLIF(sp.full_name, ''), u.username) AS name, b.name AS branch_name
+            FROM fm_v2_leaves l JOIN fm_v2_users u ON u.id = l.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id
+            WHERE l.status IN ('pending', 'approved', 'rejected') AND l.start_date <= ? AND l.end_date >= ? ORDER BY name");
+        $w->execute([$b, $a]);
+        $o = [];
+        foreach ($w->fetchAll() as $r) {
+            if (!self::match($r, $branch, $q)) continue;
+            $d = FmLeaves::days(max($a, substr((string) $r['start_date'], 0, 10)), min($b, substr((string) $r['end_date'], 0, 10))) ?? 0;
+            $id = (int) $r['id'];
+            $o[$id] ??= ['s' => $r, 'approved' => 0, 'pending' => 0, 'rejected' => 0, 'n' => 0, 'cat' => []];
+            $o[$id][$r['status']] += $d; $o[$id]['n']++;
+            if ($r['status'] === 'approved') $o[$id]['cat'][$r['category']] = ($o[$id]['cat'][$r['category']] ?? 0) + $d;
+        }
+        return array_values($o);
+    }
+}

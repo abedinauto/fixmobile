@@ -247,3 +247,7 @@ Code-only: no new files, no SQL, no runner change. The Kedatangan filters are on
 ## V2.219 Kedatangan: satu kad setiap staf
 
 Code-only: no new files, no SQL, no runner change. The Check In / Check Out section shows one card per staff member for the day: first Check In, last Check Out, branch, a map link and distance, the two selfies (pressing one opens the large picture), and rest or repeat punches below. Edit and delete are icons that open the existing pop-ups. The branch filter keeps a staff member's whole day when any punch was at that branch. Photos are still served to the owner only.
+
+## V2.221 Laporan HR: gaji, OT, cuti dan KWSP + SOCSO + EIS
+
+Code-only: no new files, no SQL, no runner change. Owner-only, read-only page `attendance.php?t=laporan` (menu Laporan > Laporan HR) with `v=gaji|ot|cuti|caruman`, CSV and print. KWSP, SOCSO and EIS share one page. Amounts are calculated live from the Gaji tab (`FmAttPay`) and the staff record (birth date, nationality); nothing is stored. Rates live in `FmStatutory` (private/attendance.php): KWSP Third Schedule from October 2025, SOCSO/EIS ceiling RM6,000, Lindung 24 Jam from June 2026. Lindung is always counted for foreign workers and only counted for citizens when the box is ticked, because opt-outs are not recorded. Update `FmStatutory` when the official tables change.
