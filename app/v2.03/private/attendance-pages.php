@@ -167,7 +167,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Tetapan ----------
-    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error): string
+    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = []): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
         $days = FmAttPro::parseDays((string) $st['work_days']);
@@ -181,7 +181,7 @@ final class FmAttPages
         $h = '<div class="row"><h2>Tetapan kehadiran</h2></div>' . self::notice($notice, $error)
             . '<p class="muted small">Pilih menu untuk terus ke tetapan itu.</p><nav class="fm-menus" aria-label="Menu tetapan">'
             . $mi('t-waktu', 'Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue') . $mi('t-syif', 'Syif &amp; jadual', 'Syif staf dan jadual mingguan.', 'teal') . $mi('t-rehat', 'Rehat', 'Tempoh rehat lalai.', 'green')
-            . $mi('t-peraturan', 'Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber') . $mi('t-ot', 'Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur') . $mi('t-kpi', 'Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo')
+            . $mi('t-lokasi', 'Lokasi tag (GPS)', 'Urus lokasi, radius dan zon punch.', 'red') . $mi('t-lokasi-staf', 'Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue') . $mi('t-peraturan', 'Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber') . $mi('t-ot', 'Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur') . $mi('t-kpi', 'Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo')
             . $mi('t-jejak', 'Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red') . $mi('t-staf', 'Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue') . $mi('t-cuti', 'Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey') . '</nav>'
             . '<form class="panel fm-card" method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings']) . '<h3 id="t-waktu">Waktu kerja umum &amp; peraturan</h3>'
             . '<div class="fm-btn-row"><label>Mula<input type="time" name="work_start" value="' . fe(FmAttPro::hhmm((string) $st['work_start'])) . '" required></label><label>Tamat<input type="time" name="work_end" value="' . fe(FmAttPro::hhmm((string) $st['work_end'])) . '" required></label></div>'
@@ -223,6 +223,47 @@ final class FmAttPages
                 $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe((string) ($s['branch_name'] ?? '-')) . '</td><td>' . fe($a['shift_id'] !== null && isset($shifts[$a['shift_id']]) ? (string) $shifts[$a['shift_id']]['name'] : 'Waktu biasa') . '</td><td>' . fe($a['work_days'] ? implode(', ', array_map(static fn (int $i): string => mb_substr(FmAttPro::DAYS[$i], 0, 3), $a['work_days'])) : 'Ikut umum') . '</td><td>' . self::btn('ss-' . $uid, 'Edit') . '</td></tr>';
                 $dl .= self::dlg('ss-' . $uid, 'Jadual ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'staff_sched', 'uid' => $uid])
                     . '<label>Syif lalai<select name="shift">' . self::shiftOptions($shifts, (int) ($a['shift_id'] ?? 0), false) . '</select></label><p class="small">Hari kerja (kosong = ikut tetapan umum)</p><div class="fm-btn-row">' . $dayChecks($a['work_days']) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+            }
+            $h .= '</tbody></table></div>';
+        }
+        // lokasi tag + individu (V2.205)
+        $h .= '<div class="row"><h3 id="t-lokasi">Lokasi tag (GPS)</h3><button type="button" class="btn" data-fm-open="lc-0">+ Lokasi baru</button></div><p class="muted small">Lokasi cawangan (Tetapan &gt; Cawangan) kekal digunakan. Lokasi di sini ditambah kepada lokasi cawangan staf berkenaan, atau semua staf jika tiada cawangan dipilih.</p>';
+        $h .= '<div class="fm-map" data-fm-map data-pick="lc-map-0" data-locs="' . fe((string) json_encode($mapLocs)) . '" role="img" aria-label="Peta lokasi punch"></div><p class="muted small">Tekan pada peta untuk mengisi koordinat dalam borang lokasi baru. Peta dari OpenStreetMap.</p>';
+        $bo = static function (array $branches, int $sel): string { $o = '<option value="0">Semua cawangan</option>'; foreach ($branches as $b) $o .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $sel ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>'; return $o; };
+        $locForm = static function (array $l) use ($chk, $bo, $branches): string {
+            $id = (int) ($l['id'] ?? 0);
+            return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'loc', 'id' => $id])
+                . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($l['name'] ?? '')) . '" required></label>'
+                . '<label>Pautan Google Maps / koordinat' . ($id > 0 ? ' (kosong = kekalkan)' : '') . '<input id="lc-map-' . $id . '" name="map" maxlength="500" autocomplete="off"' . ($id > 0 ? '' : ' required') . '></label>'
+                . ($id > 0 ? '<p class="muted small">Sekarang: ' . fe(sprintf('%.6f, %.6f', (float) $l['lat'], (float) $l['lng'])) . '</p>' : '')
+                . '<div class="fm-btn-row"><label>Radius (m)<input name="radius" inputmode="numeric" maxlength="4" value="' . (int) ($l['radius_m'] ?? 100) . '" required></label><label>Cawangan<select name="branch">' . $bo($branches, (int) ($l['branch_id'] ?? 0)) . '</select></label></div>'
+                . $chk('active', (int) ($l['active'] ?? 1) === 1, 'Aktif') . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
+        };
+        $dl .= self::dlg('lc-0', 'Lokasi baru', $locForm([]));
+        if (!$locs) $h .= '<p class="muted">Belum ada lokasi tag. Staf menggunakan lokasi cawangan sahaja.</p>';
+        else {
+            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Lokasi</th><th>Koordinat</th><th>Radius</th><th>Cawangan</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>';
+            $bn = []; foreach ($branches as $b) $bn[(int) $b['id']] = (string) $b['name'];
+            foreach ($locs as $l) {
+                $lid = (int) $l['id'];
+                $h .= '<tr><td><strong>' . fe((string) $l['name']) . '</strong></td><td>' . fe(sprintf('%.6f, %.6f', (float) $l['lat'], (float) $l['lng'])) . '</td><td>' . (int) $l['radius_m'] . ' m</td><td>' . fe($l['branch_id'] === null ? 'Semua' : ($bn[(int) $l['branch_id']] ?? '-')) . '</td><td>' . ((int) $l['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</td><td><div class="fm-att-acts">' . self::btn('lc-' . $lid, 'Edit') . self::btn('lcx-' . $lid, 'Padam') . '</div></td></tr>';
+                $dl .= self::dlg('lc-' . $lid, 'Edit ' . $l['name'], $locForm($l));
+                $dl .= self::dlg('lcx-' . $lid, 'Padam ' . $l['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'loc_del', 'id' => $lid]) . '<p>Padam lokasi ini? Staf yang memilihnya hanya dengan lokasi ini tidak boleh Check In sehingga dipilih semula.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+            }
+            $h .= '</tbody></table></div>';
+        }
+        $h .= '<h3 id="t-lokasi-staf">Lokasi punch individu</h3><p class="muted small">Lalai: lokasi cawangan staf + lokasi tag cawangan itu. Pilih "Lokasi dipilih sahaja" atau "Bebas lokasi" bagi staf tertentu (GPS tetap direkod semasa punch).</p>';
+        if (!$staff) $h .= '<p class="muted">Tiada staf.</p>';
+        else {
+            $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Mod</th><th>Lokasi</th><th>Tindakan</th></tr></thead><tbody>';
+            $ln = []; foreach ($locs as $l) $ln[(int) $l['id']] = (string) $l['name'];
+            foreach ($staff as $s) {
+                $uid = (int) $s['id']; $m = $sloc[$uid] ?? ['mode' => 'default', 'ids' => []];
+                $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe(FmAttPro::LOC_MODES[$m['mode']] ?? $m['mode']) . '</td><td>' . fe($m['mode'] === 'custom' ? implode(', ', array_map(static fn (int $i): string => $ln[$i] ?? '(dipadam)', $m['ids'])) : '-') . '</td><td>' . self::btn('sl-' . $uid, 'Edit') . '</td></tr>';
+                $cb = '';
+                foreach ($locs as $l) $cb .= '<label class="fm-chip"><input type="checkbox" name="locs[]" value="' . (int) $l['id'] . '"' . (in_array((int) $l['id'], $m['ids'], true) ? ' checked' : '') . '> ' . fe((string) $l['name']) . '</label>';
+                $mo = ''; foreach (FmAttPro::LOC_MODES as $k => $lab) $mo .= '<option value="' . $k . '"' . ($m['mode'] === $k ? ' selected' : '') . '>' . fe($lab) . '</option>';
+                $dl .= self::dlg('sl-' . $uid, 'Lokasi ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'staff_loc', 'uid' => $uid]) . '<label>Mod<select name="mode">' . $mo . '</select></label><p class="small">Lokasi (untuk "Lokasi dipilih sahaja")</p><div class="fm-btn-row">' . ($cb === '' ? '<span class="muted">Belum ada lokasi tag.</span>' : $cb) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
             }
             $h .= '</tbody></table></div>';
         }
@@ -506,10 +547,14 @@ final class FmAttPages
     // ---------- Owner: Jejak lokasi ----------
     private static function map(mixed $lat, mixed $lng): string { return 'https://www.google.com/maps?q=' . rawurlencode((string) $lat . ',' . (string) $lng); }
 
-    public static function jejak(array $live, array $history, ?array $who, string $day, array $settings): string
+    public static function jejak(array $live, array $history, ?array $who, string $day, array $settings, array $mapLocs = []): string
     {
         $h = '<div class="row"><h2>Jejak lokasi</h2><a class="btn ghost" href="attendance.php?t=jejak">Muat semula</a></div>'
             . '<p class="muted small">Lokasi staf direkod setiap ' . (int) $settings['track_interval_min'] . ' minit selepas Check In hingga Check Out, selagi sistem dibuka pada telefon staf dan skrin menyala. ' . ((int) $settings['track_enabled'] === 1 ? '' : '<strong>Jejak lokasi dimatikan dalam Tetapan.</strong> ') . 'Dianggap hilang selepas ' . (int) $settings['track_stale_min'] . ' minit tanpa lokasi.</p>';
+        $pts = []; $liveP = [];
+        foreach ($history as $q) $pts[] = ['lat' => (float) $q['lat'], 'lng' => (float) $q['lng'], 't' => date('h:i A', strtotime((string) $q['at_time'])), 'in' => $q['inside'] === null ? null : (int) $q['inside'] === 1];
+        foreach ($live as $r) if ($r['working'] && $r['p'] !== null) $liveP[] = ['lat' => (float) $r['p']['lat'], 'lng' => (float) $r['p']['lng'], 'n' => (string) $r['s']['name'], 'in' => !$r['outside']];
+        $h .= '<div class="fm-map" data-fm-map data-locs="' . fe((string) json_encode($mapLocs)) . '" data-track="' . fe((string) json_encode($pts)) . '" data-live="' . fe((string) json_encode($liveP)) . '" role="img" aria-label="Peta jejak lokasi"></div><p class="muted small">Peta dimuat dari OpenStreetMap. Koordinat staf tidak dihantar ke luar; hanya petak peta yang diminta dan alamat IP pelayar anda.</p>';
         $rows = '';
         foreach ($live as $r) {
             if (!$r['working'] && $r['p'] === null) continue;

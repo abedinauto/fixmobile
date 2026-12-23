@@ -15,7 +15,8 @@ $db->exec("CREATE TABLE fm_v2_attendance_events (id INTEGER PRIMARY KEY AUTOINCR
 $db->exec("CREATE TABLE fm_v2_att_settings (id INT PRIMARY KEY, work_start TEXT DEFAULT '09:00:00', work_end TEXT DEFAULT '18:00:00', work_days TEXT DEFAULT '0,1,2,3,4,6', grace_min INT DEFAULT 10, ot_min_minutes INT DEFAULT 30, ot_offday_all INT DEFAULT 1, ot_restday_mult TEXT DEFAULT '1.33', ot_ph_mult TEXT DEFAULT '2.00', break_min INT DEFAULT 0, ot_require_approval INT DEFAULT 0, kpi_attend_pct INT DEFAULT 95, kpi_ontime_pct INT DEFAULT 90, kpi_late_max INT DEFAULT 2, kpi_absent_max TEXT DEFAULT '0.0', track_enabled INT DEFAULT 1, track_interval_min INT DEFAULT 5, track_stale_min INT DEFAULT 15)");
 $db->exec("INSERT INTO fm_v2_att_settings (id) VALUES (1)");
 $db->exec("CREATE TABLE fm_v2_att_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start_time TEXT, end_time TEXT, break_min INT, color TEXT, active INT)");
-$db->exec("CREATE TABLE fm_v2_att_staff (user_id INT PRIMARY KEY, shift_id INT, work_days TEXT)");
+$db->exec("CREATE TABLE fm_v2_att_staff (user_id INT PRIMARY KEY, shift_id INT, work_days TEXT, loc_mode TEXT NOT NULL DEFAULT 'default', loc_ids TEXT)");
+$db->exec("CREATE TABLE fm_v2_att_locs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, lat REAL, lng REAL, radius_m INT, branch_id INT, active INT NOT NULL DEFAULT 1)");
 $db->exec("CREATE TABLE fm_v2_att_roster (user_id INT, day TEXT, shift_id INT, note TEXT, PRIMARY KEY (user_id, day))");
 $db->exec("CREATE TABLE fm_v2_att_holidays (day TEXT PRIMARY KEY, name TEXT, kind TEXT)");
 $db->exec("CREATE TABLE fm_v2_att_flags (user_id INT, day TEXT, ot_status TEXT, ot_min INT, late_excused INT DEFAULT 0, note TEXT, decided_by INT, decided_at TEXT, PRIMARY KEY (user_id, day))");
@@ -181,4 +182,21 @@ check(FmAttPay::nextPayday(4, '2026-12-28') === '2026-12-31' && FmAttPay::nextPa
 $nowT = strtotime('2026-12-23 12:00:00');
 check(FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'in', '09:05', 'lupa tekan', $nowT)['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_attendance_events WHERE user_id = 2 AND manual = 1 AND at_time = '2026-12-23 09:05:00'")->fetchColumn() === 1, 'punch manual disimpan');
 check(!FmAttPro::manualPunch($db, $ali, 2, '2026-12-23', 'in', '09:05', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'in', '23:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'zzz', '09:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, 'bad', 'in', '09:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 2, '2026-12-23', 'in', '25:00', '', $nowT)['ok'] && !FmAttPro::manualPunch($db, $owner, 999, '2026-12-23', 'in', '09:00', '', $nowT)['ok'], 'punch manual: bukan owner / masa depan / tidak sah ditolak');
+
+// ---- lokasi punch berbilang ----
+check(FmAttPro::saveLoc($db, $owner, 0, 'Showroom', '6.2, 102.3', '120', 0, true)['ok'] && FmAttPro::saveLoc($db, $owner, 0, 'Gerai', '6.3,102.4', '', 1, true)['ok'] && count(FmAttPro::locs($db)) === 2, 'lokasi ditambah');
+check(!FmAttPro::saveLoc($db, $ali, 0, 'X', '6.2,102.3', '100', 0, true)['ok'] && !FmAttPro::saveLoc($db, $owner, 0, '', '6.2,102.3', '100', 0, true)['ok'] && !FmAttPro::saveLoc($db, $owner, 0, 'X', 'bukan koordinat', '100', 0, true)['ok'] && !FmAttPro::saveLoc($db, $owner, 0, 'X', '6.2,102.3', '5', 0, true)['ok'] && !FmAttPro::saveLoc($db, $owner, 0, 'X', '6.2,102.3', '100', 99, true)['ok'], 'lokasi: bukan owner / nama / koordinat / radius / cawangan ditolak');
+$u2 = ['id' => 2, 'role' => 'staff', 'active' => 1, 'branch_id' => 1];
+$g = FmClock::geos($db, $u2);
+check(!$g['anywhere'] && count($g['list']) === 3, 'lalai: cawangan + semua lokasi tanpa cawangan/cawangan sama');
+$u3 = ['id' => 2, 'role' => 'staff', 'active' => 1, 'branch_id' => 2];
+check(count(FmClock::geos($db, $u3)['list']) === 1 && FmClock::geos($db, $u3)['list'][0]['name'] === 'Showroom', 'lalai cawangan lain: tiada lokasi cawangan lain');
+$ids = array_column(FmAttPro::locs($db), 'id');
+check(FmAttPro::saveStaffLoc($db, $owner, 2, 'custom', [(string) $ids[0]])['ok'] && count(FmClock::geos($db, $u2)['list']) === 1, 'mod dipilih: hanya lokasi dipilih');
+check(!FmAttPro::saveStaffLoc($db, $owner, 2, 'custom', [])['ok'] && !FmAttPro::saveStaffLoc($db, $owner, 2, 'zzz', [])['ok'] && !FmAttPro::saveStaffLoc($db, $ali, 2, 'anywhere', [])['ok'], 'mod lokasi: kosong / tidak sah / bukan owner ditolak');
+check(FmAttPro::saveStaffLoc($db, $owner, 2, 'anywhere', [])['ok'] && FmClock::geos($db, $u2)['anywhere'] === true, 'mod bebas lokasi');
+FmAttPro::saveStaffLoc($db, $owner, 2, 'default', []);
+$near = FmClock::nearestGeo(FmClock::geos($db, $u2)['list'], 6.2001, 102.3001);
+check($near !== null && $near['name'] === 'Showroom' && $near['inside'], 'lokasi terdekat dalam radius dipilih');
+check(FmAttPro::deleteLoc($db, $owner, (int) $ids[1]) && !FmAttPro::deleteLoc($db, $ali, (int) $ids[0]) && count(FmAttPro::locs($db)) === 1, 'padam lokasi: owner sahaja');
 echo "ALL OK\n";
