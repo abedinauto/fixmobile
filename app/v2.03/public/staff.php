@@ -18,7 +18,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.205-peta"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.206-papan"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.205-peta"></script></body></html><?php
     exit;
 }
@@ -319,7 +319,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.205-peta"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.206-papan"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -355,7 +355,7 @@ function st_attendance(array $counts, array $events, array $recs, int $total, ar
     $close = '<button type="button" class="ghost" data-fm-close>Tutup</button>';
     $bo = '<option value="0">Semua cawangan</option>';
     foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
-    $h = '<p class="fm-chips"><a class="fm-chip fm-chip-on" href="staff.php?view=attendance" aria-current="page">Kedatangan</a><a class="fm-chip" href="attendance.php?t=papan">Papan</a><a class="fm-chip" href="attendance.php?t=harian">Harian</a><a class="fm-chip" href="attendance.php?t=kalendar">Kalendar</a><a class="fm-chip" href="attendance.php?t=grafik">Grafik</a><a class="fm-chip" href="attendance.php?t=lulus">Kelulusan</a><a class="fm-chip" href="attendance.php?t=tetapan">Tetapan</a></p><div class="row"><h2>Kedatangan staf</h2></div>' . ($notice !== '' ? '<p class="notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+    $h = '<p class="fm-chips fm-atabs"><a class="fm-chip fm-chip-on" href="staff.php?view=attendance" aria-current="page">Kedatangan</a><a class="fm-chip" href="attendance.php?t=papan">Papan</a><a class="fm-chip" href="attendance.php?t=harian">Harian</a><a class="fm-chip" href="attendance.php?t=kalendar">Kalendar</a><a class="fm-chip" href="attendance.php?t=grafik">Grafik</a><a class="fm-chip" href="attendance.php?t=gaji">Gaji</a><a class="fm-chip" href="attendance.php?t=mingguan">Mingguan</a><a class="fm-chip" href="attendance.php?t=jejak">Jejak</a><a class="fm-chip" href="attendance.php?t=lulus">Kelulusan</a><a class="fm-chip" href="attendance.php?t=tetapan">Tetapan</a></p><div class="row"><h2>Kedatangan staf</h2></div>' . ($notice !== '' ? '<p class="notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<form class="panel fm-card inline" method="get" action="staff.php"><input type="hidden" name="view" value="attendance"><label>Tarikh<input type="date" name="d" value="' . fe($date) . '" max="' . $today . '" required></label><label>Cawangan<select name="branch">' . $bo . '</select></label><label class="grow">Cari nama staf<input type="search" name="q" value="' . fe($q) . '" maxlength="60" placeholder="Taip nama staf" autocomplete="off"></label><button type="submit">Papar</button></form>'
         . '<p class="fm-chips"><span class="fm-chip">Hadir (' . fe(date('d/m/Y', strtotime($date))) . '): <strong>' . $counts['present'] . '</strong></span><span class="fm-chip">Tidak hadir: <strong>' . $counts['absent'] . '</strong></span></p>';
     // Check In / Check Out
