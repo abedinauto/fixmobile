@@ -604,7 +604,7 @@ function fm_finance_page(array $user, PDO $db): void {
 </div>
 <section class="panel fm-card"><div class="fm-section-head"><h3>Ikut cawangan</h3></div><?php if (!$rows): ?><p class="muted">Tiada transaksi dalam tempoh ini.</p><?php else: ?><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th class="fm-num">Jualan</th><th class="fm-num">Kos</th><th class="fm-num">Untung</th><th class="fm-num">Margin</th></tr></thead><tbody><?php foreach ($rows as [$n, $sv, $cv, $pv]): $mg = $sv > 0 ? (int)round($pv * 100 / $sv) : 0; ?><tr><td><?= e($n) ?></td><td class="fm-num"><?= e(number_format($sv / 100)) ?></td><td class="fm-num"><?= e(number_format($cv / 100)) ?></td><td class="fm-num"><?= e(number_format($pv / 100)) ?></td><td class="fm-num"><span class="fm-pill <?= $mg >= 40 ? 'fm-ok' : ($mg >= 25 ? 'fm-warn' : 'fm-bad') ?>"><?= $mg ?>%</span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 </div>
-<script src="fm.js?v=2.261-kadar-jenis"></script>
+<script src="fm.js?v=2.262-tangga-kadar"></script>
 <?php
 }
 

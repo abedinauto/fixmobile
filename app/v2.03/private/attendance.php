@@ -948,6 +948,17 @@ final class FmAttPay
         return $o;
     }
 
+    /** Tangga gaji pokok (RM), sama dengan dropdown profil staf: fm_v2_settings 'salary_steps'. @return list<int> */
+    public static function steps(PDO $db): array
+    {
+        $def = [1200, 1300, 1350, 1500, 1550, 1600, 1700, 1800, 1900, 2000, 2300];
+        try {
+            $q = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'salary_steps'"); $q->execute(); $v = $q->fetchColumn();
+            if (is_string($v) && $v !== '') { $l = array_values(array_unique(array_map('intval', array_filter(explode(',', $v), 'ctype_digit')))); sort($l); if ($l) return $l; }
+        } catch (PDOException) { /* jadual tetapan belum ada: lalai */ }
+        return $def;
+    }
+
     private static function sen(mixed $v): ?int
     {
         if (!is_string($v)) return null;
@@ -975,6 +986,9 @@ final class FmAttPay
         $q->execute([$uid]);
         if ((int) $q->fetchColumn() > 0) $db->prepare('UPDATE fm_v2_att_pay SET pay_type=?, rate_sen=?, ot_rate_sen=?, late_mode=?, late_rate_sen=?, monthly_workdays=?, allowance_sen=?, pay_day=?, commission_type=?, commission_rate_sen=? WHERE user_id = ?')->execute([...array_values($data), $uid]);
         else $db->prepare('INSERT INTO fm_v2_att_pay (user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day, commission_type, commission_rate_sen) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$uid, ...array_values($data)]);
+        if ($type === 'monthly' && $rate > 0) { // gaji bulanan: gaji pokok dan elaun disimpan juga ke profil staf supaya kekal sama
+            try { $db->prepare('UPDATE fm_v2_staff_profiles SET salary_sen = ?, allowance_sen = ? WHERE user_id = ?')->execute([$rate, $al, $uid]); } catch (PDOException) { /* lajur gaji tiada */ }
+        }
         FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'pay', 'upsert', $uid, null, $old, $data);
         return ['ok' => true, 'error' => ''];
     }
