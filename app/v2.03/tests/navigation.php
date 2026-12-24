@@ -43,7 +43,7 @@ verify(str_contains($out,'<summary title="Kewangan" class="fm-link is-parent">')
 ob_start();fm_shell_start($owner,'inventory','Payment Voucher','pv');fm_shell_end();$out=ob_get_clean();
 verify(str_contains($out,'href="inventory.php?view=expense_unpaid"') && str_contains($out,'href="inventory.php?view=pv_list" class="fm-link fm-sub is-active"'),'Belum bayar + Payment Voucher under Kewangan for owner');
 ob_start();fm_shell_start($staff,'home','Dashboard');fm_shell_end();$out=ob_get_clean();
-verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" class="fm-link"'),'closed on other pages; staff Advance standalone');
+verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" title="Advance &amp; pinjaman" class="fm-link"'),'closed on other pages; staff Advance standalone');
 verify(preg_match('/(?<![-\\w])style="/',file_get_contents(dirname(__DIR__).'/private/layout.php'))===0,'layout.php has no inline style (blocked by CSP)');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),'class="fm-rtabs" aria-label="Inventori"'),'old inventory horizontal tabs removed');
 
