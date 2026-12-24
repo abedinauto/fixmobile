@@ -1722,3 +1722,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pl .fm-slr-t td .small{white-space:nowrap}.fm-pl-note{font-size:11px;padding:6px 10px}.fm-pl-prog{height:12px}.fm-pl-chk{padding:4px 0;font-size:13px}.fm-pl-tf{margin-top:6px}.fm-pl-tf input{padding:6px 10px;width:200px}.fm-pl-tf button{padding:7px 16px}
 .fm-pl .fm-slr-btn{padding:3px 10px;font-size:13px}
 .fm-pl .fm-slr-month{white-space:nowrap}
+/* V2.224.3 butang header Laporan untung rugi sama tinggi, selari satu baris */
+.fm-pl .fm-slr-nav{align-items:center}.fm-pl .fm-slr-nav>*{box-sizing:border-box;height:34px;min-height:0;margin:0;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;line-height:1;font-size:13px;box-shadow:none;white-space:nowrap}
+.fm-pl .fm-slr-nav>select{width:auto;min-width:150px;padding:0 10px;display:inline-block;line-height:34px}.fm-pl .fm-slr-nav>.fm-slr-month{min-width:140px;font-weight:800}.fm-pl .fm-slr-nav>button.fm-slr-btn{background:none;border:1px solid #333;color:#ddd;font-weight:400}
