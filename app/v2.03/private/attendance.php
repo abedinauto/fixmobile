@@ -927,6 +927,18 @@ final class FmAttPay
         return ['ok' => true, 'error' => ''];
     }
 
+    /** Jumlah hari bekerja sebulan sahaja (dipakai kadar harian); baris gaji dicipta dengan nilai lalai jika belum ada. */
+    public static function saveMonthlyDays(PDO $db, array $actor, int $uid, int $days): array
+    {
+        if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if ($days < 1 || $days > 31) return ['ok' => false, 'error' => 'Hari kerja sebulan 1 hingga 31.'];
+        if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
+        $old = self::profiles($db)[$uid] ?? null;
+        $db->prepare('INSERT INTO fm_v2_att_pay (user_id, monthly_workdays) VALUES (?, ?) ON DUPLICATE KEY UPDATE monthly_workdays = VALUES(monthly_workdays)')->execute([$uid, $days]);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'pay', 'monthly_days', $uid, null, $old, ['monthly_workdays' => $days]);
+        return ['ok' => true, 'error' => ''];
+    }
+
     /** Potongan advance/pinjaman bagi bulan $month (Y-m): ikut fm_v2_staff_requests berstatus dibayar. @return list<array{amt:float,n:int,of:int,kind:string}> */
     public static function advances(PDO $db, int $uid, string $month): array
     {
