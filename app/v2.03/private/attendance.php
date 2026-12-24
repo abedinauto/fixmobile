@@ -176,7 +176,7 @@ final class FmAttPro
     /** Staf kedatangan: aktif, bukan akaun kaunter. */
     public static function staff(PDO $db, int $branch = 0, int $onlyUser = 0): array
     {
-        $w = "u.role IN ('staff','admin') AND u.active = 1 AND COALESCE(pr.position, '') <> 'counter' AND COALESCE(pr.full_name, '') NOT LIKE 'Kaunter %'";
+        $w = "u.role IN ('staff','admin') AND u.active = 1 AND COALESCE(pr.position, '') <> 'counter' AND COALESCE(pr.full_name, '') NOT LIKE 'Kaunter %' AND COALESCE(b.name, '') <> 'Stor Utama'";
         $p = [];
         if ($branch > 0) { $w .= ' AND u.branch_id = ?'; $p[] = $branch; }
         if ($onlyUser > 0) { $w .= ' AND u.id = ?'; $p[] = $onlyUser; }
