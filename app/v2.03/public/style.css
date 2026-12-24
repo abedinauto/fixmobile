@@ -1761,3 +1761,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-letter{white-space:pre-wrap;font-size:13px;line-height:1.5;background:#0b0b0c;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:60vh;overflow:auto}
 .fm-pv-form .fm-pv-letter-ta,textarea.fm-pv-letter-ta{min-height:300px;font:13px/1.5 system-ui,sans-serif}.fm-pv-letter-print{background:none;border:0;color:#111;max-height:none;font-size:14px}
 @media print{.fm-pv-letter-print{color:#000}}
+/* V2.236 jawatan tambahan */
+.fm-pv-xp{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:2px}.fm-pv-xp-l{display:block;margin-top:6px}
+.fm-pv-form label.fm-pv-chk{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:var(--fg)}
+.fm-pv-form label.fm-pv-chk input[type=checkbox]{display:inline-block;width:auto;margin:0;padding:0;accent-color:#ffd21a}

@@ -1338,6 +1338,9 @@ final class FmRepair
         $techIds = [];
         try {
             $techIds = array_map('intval', $this->db->query("SELECT user_id FROM fm_v2_staff_profiles WHERE position = 'technician'")->fetchAll(PDO::FETCH_COLUMN));
+            require_once __DIR__ . '/staff.php';
+            // Jawatan tambahan (cth. Manager yang juga terima tiket): fm_v2_settings 'xpos:<id>'
+            foreach (FmStaffProfiles::extraPositions($this->db) as $xid => $codes) if (in_array('technician', $codes, true)) $techIds[] = (int) $xid;
         } catch (\Throwable $e) {
             // jadual profil belum ada: semua dianggap technician
             $techIds = array_map(static fn ($r) => (int) $r['id'], $rows);
