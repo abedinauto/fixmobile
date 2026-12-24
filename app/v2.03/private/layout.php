@@ -317,13 +317,38 @@ function fm_point_rules_section(): string {
         . '<form method="post" action="dashboard.php?module=settings" class="fm-pr-reset"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="pointreset"><button type="submit" class="ghost">Tetapkan semula ke nilai asal</button></form></section>';
     return $h;
 }
+/** V2.228 Ikon sidebar (garis, warna ikut teks) supaya sidebar boleh dikecilkan kepada ikon sahaja. */
+function fm_nav_icon(string $id): string {
+    $p = [
+        'home' => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+        'repair' => '<path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+        'pos' => '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+        'inventory' => '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+        'customers' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',
+        'warranty' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        'staff' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+        'attendance' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'advance' => '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
+        'claim' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+        'leave' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+        'complaint' => '<path d="M21 12a8 8 0 0 1-11.5 7.2L3 21l1.8-5.5A8 8 0 1 1 21 12z"/>',
+        'sop' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+        'tnc' => '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>',
+        'reports' => '<path d="M4 21V11M10 21V3M16 21v-8M3 21h18"/>',
+        'settings' => '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+        'finance' => '<path d="M3 7a2 2 0 0 1 2-2h14v4"/><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 9h-5a2 2 0 0 0 0 4h5z"/>',
+        'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+        'collapse' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    ];
+    return '<span class="fm-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">' . ($p[$id] ?? '<circle cx="12" cy="12" r="8"/>') . '</svg></span>';
+}
 function fm_shell_start(array $user, string $active, string $title, string $inventoryTab = ''): void {
     $menu = fm_navigation($user['role'], fm_is_counter($user));
     $mg = fm_menu_group($user); $menuOff = $mg !== null ? fm_menu_off($mg) : [];
     if ($menuOff) $menu = array_filter($menu, static fn($item, $id) => !in_array(FM_MENU_IDS[$id] ?? '', $menuOff, true), ARRAY_FILTER_USE_BOTH);
     ?>
 <?php if (in_array($user['role'] ?? '', ['staff', 'admin'], true) && !fm_is_counter($user)): ?><div hidden data-fm-track data-csrf="<?=e(csrf())?>"></div><?php endif; ?>
-<div class="fm-shell"><aside class="fm-sidebar"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>>Dashboard</a>
+<?php $fmCol = ($_COOKIE['fm_sb'] ?? '') === '1'; ?><div class="fm-shell<?=$fmCol?' is-collapsed':''?>"><aside class="fm-sidebar"><div class="fm-brandrow"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="fm-mono" aria-hidden="true">FM</span><button type="button" class="fm-collapse" data-fm-collapse aria-label="Kecilkan sidebar" aria-expanded="<?=$fmCol?'false':'true'?>" title="Kecilkan / besarkan sidebar"><?=fm_nav_icon('collapse')?></button></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" title="Dashboard" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>><?=fm_nav_icon('home')?><span class="fm-lbl">Dashboard</span></a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
 <p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id))))))))))); ?>
 <?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
@@ -337,10 +362,10 @@ elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if ($user['role']==='owner') $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner') $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Overtime & claim',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
 if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
-<details class="fm-inventory-menu"<?=$open?' open':''?>><summary class="fm-link<?=$open?' is-parent':''?>"><?=e($label)?><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
+<details class="fm-inventory-menu"<?=$open?' open':''?>><summary title="<?=e($label)?>" class="fm-link<?=$open?' is-parent':''?>"><?=fm_nav_icon($id)?><span class="fm-lbl"><?=e($label)?></span><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
 <div class="fm-inventory-subnav" role="group" aria-label="Submenu <?=e($label)?>"><?php foreach($children as [$href,$lbl,$selected]): ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($lbl)?></a><?php endforeach; ?></div></details>
-<?php else: ?><a href="<?=e($url)?>" class="fm-link<?=$active===$id?' is-active':''?>"<?=$active===$id?' aria-current="page"':''?>><?=e($item[0])?></a><?php endif; endforeach; endforeach; ?>
-</nav></details><div class="fm-account"><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(ucfirst($user['role']))?> · Testing</span><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><button class="ghost" type="submit">Log keluar</button></form></div></aside><main class="fm-main dashboard"><div class="fm-breadcrumb">Fix Mobile / <?=e($title)?></div>
+<?php else: ?><a href="<?=e($url)?>" title="<?=e($item[0])?>" class="fm-link<?=$active===$id?' is-active':''?>"<?=$active===$id?' aria-current="page"':''?>><?=fm_nav_icon($id)?><span class="fm-lbl"><?=e($item[0])?></span></a><?php endif; endforeach; endforeach; ?>
+</nav></details><div class="fm-account"><span class="fm-avatar-s" aria-hidden="true"><?=e(strtoupper(substr((string)$user['username'],0,1)))?></span><div class="fm-who"><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(ucfirst($user['role']))?> · Testing</span></div><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><button class="ghost" type="submit" title="Log keluar" aria-label="Log keluar"><?=fm_nav_icon('logout')?><span class="fm-lbl">Log keluar</span></button></form></div></aside><main class="fm-main dashboard"><div class="fm-breadcrumb">Fix Mobile / <?=e($title)?></div>
 <?php
 }
 function fm_shell_end(): void { echo '</main></div>'; }
@@ -577,7 +602,7 @@ function fm_finance_page(array $user, PDO $db): void {
 </div>
 <section class="panel fm-card"><div class="fm-section-head"><h3>Ikut cawangan</h3></div><?php if (!$rows): ?><p class="muted">Tiada transaksi dalam tempoh ini.</p><?php else: ?><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th class="fm-num">Jualan</th><th class="fm-num">Kos</th><th class="fm-num">Untung</th><th class="fm-num">Margin</th></tr></thead><tbody><?php foreach ($rows as [$n, $sv, $cv, $pv]): $mg = $sv > 0 ? (int)round($pv * 100 / $sv) : 0; ?><tr><td><?= e($n) ?></td><td class="fm-num"><?= e(number_format($sv / 100)) ?></td><td class="fm-num"><?= e(number_format($cv / 100)) ?></td><td class="fm-num"><?= e(number_format($pv / 100)) ?></td><td class="fm-num"><span class="fm-pill <?= $mg >= 40 ? 'fm-ok' : ($mg >= 25 ? 'fm-warn' : 'fm-bad') ?>"><?= $mg ?>%</span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 </div>
-<script src="fm.js?v=2.218-penapis"></script>
+<script src="fm.js?v=2.228-sidebar"></script>
 <?php
 }
 
