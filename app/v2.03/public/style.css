@@ -1717,6 +1717,14 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-account .fm-avatar-s{display:none}.fm-shell.is-collapsed .fm-account .fm-avatar-s{display:grid}
 /* V2.229.1 butang kecilkan sidebar diletak di bawah logo supaya logo tidak terlipat dua baris */
 @media(min-width:701px){.fm-brandrow{flex-direction:column;align-items:flex-start;gap:10px}.fm-shell.is-collapsed .fm-brandrow{align-items:center}}
+/* V2.224.2 Laporan untung rugi padat */
+.fm-pl .fm-slr-kpi .small{margin-top:0;font-size:11px}.fm-pl .fm-slr-t td,.fm-pl .fm-slr-t th{padding:3px 8px}.fm-pl-sec td{padding:3px 8px!important;font-size:11px}.fm-pl-in{padding-left:22px!important}
+.fm-pl .fm-slr-t td .small{white-space:nowrap}.fm-pl-note{font-size:11px;padding:6px 10px}.fm-pl-prog{height:12px}.fm-pl-chk{padding:4px 0;font-size:13px}.fm-pl-tf{margin-top:6px}.fm-pl-tf input{padding:6px 10px;width:200px}.fm-pl-tf button{padding:7px 16px}
+.fm-pl .fm-slr-btn{padding:3px 10px;font-size:13px}
+.fm-pl .fm-slr-month{white-space:nowrap}
+/* V2.224.3 butang header Laporan untung rugi sama tinggi, selari satu baris */
+.fm-pl .fm-slr-nav{align-items:center}.fm-pl .fm-slr-nav>*{box-sizing:border-box;height:34px;min-height:0;margin:0;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;line-height:1;font-size:13px;box-shadow:none;white-space:nowrap}
+.fm-pl .fm-slr-nav>select{width:auto;min-width:150px;padding:0 10px;display:inline-block;line-height:34px}.fm-pl .fm-slr-nav>.fm-slr-month{min-width:140px;font-weight:800}.fm-pl .fm-slr-nav>button.fm-slr-btn{background:none;border:1px solid #333;color:#ddd;font-weight:400}
 /* V2.230 profil staf: paparan lihat (header + 2 lajur) */
 .fm-card.panel.fm-pv-head{padding:20px;margin:0 0 14px;background:linear-gradient(120deg,#2d2300,#0c0c0d 60%)}
 .fm-pv-top{display:flex;flex-wrap:wrap;align-items:center;gap:16px}.fm-pv-av{width:84px;height:84px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:900;background:linear-gradient(135deg,#ffd83a,#b88a00);color:#111;border:3px solid #000;box-shadow:0 0 0 2px var(--yellow)}
