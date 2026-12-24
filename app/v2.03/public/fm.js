@@ -1073,6 +1073,19 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   });
 })();
 
+// V2.228 graf dan bar laporan: CSP menyekat atribut style, jadi nilai dalam data-fm-style dipasang di sini (sifat yang dibenarkan sahaja).
+(function () {
+  var ok = { width: 1, height: 1, left: 1, background: 1, color: 1, display: 1, flex: 1, gap: 1, 'flex-direction': 1, 'flex-wrap': 1, 'justify-content': 1, 'align-items': 1, 'grid-template-columns': 1, 'text-align': 1, 'font-size': 1, 'margin-top': 1 };
+  var els = document.querySelectorAll('[data-fm-style]');
+  for (var i = 0; i < els.length; i++) {
+    var parts = els[i].getAttribute('data-fm-style').split(';');
+    for (var j = 0; j < parts.length; j++) {
+      var c = parts[j].indexOf(':'), k = parts[j].slice(0, c).trim(), v = parts[j].slice(c + 1).trim();
+      if (c > 0 && ok[k] === 1 && !/url\(/i.test(v)) els[i].style.setProperty(k, v);
+    }
+  }
+})();
+
 // V2.228: sidebar boleh dikecilkan kepada ikon sahaja. Pilihan disimpan dalam kuki fm_sb supaya server terus memaparkan keadaan yang betul (tiada kelipan).
 (function () {
   var btn = document.querySelector('[data-fm-collapse]');

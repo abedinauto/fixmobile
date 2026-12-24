@@ -263,3 +263,7 @@ Code-only (CSS): no new files, no SQL, no runner change. Every top tab bar (`fm-
 ## V2.227 Ringkasan kewangan: butang tempoh seperti tab Kehadiran
 
 Code-only: no new files, no SQL, no runner change. The period buttons use the shared pill bar and hover. The branch dropdown now applies by itself through `fm.js` (its inline `onchange` was blocked by the CSP).
+
+## V2.228 Graf dan bar laporan
+
+Code-only: no new files, no SQL, no runner change. The CSP (`style-src 'self'`) blocks `style="..."` attributes, so chart heights, bar widths and heatmap colours never showed. They are now `data-fm-style="..."`, applied by `fm.js` for a fixed list of properties. The CSP is unchanged. Do not use `style="..."` or inline `on...=` handlers in pages.
