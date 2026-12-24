@@ -1278,7 +1278,7 @@ function fm_fin_report_page(array $user, PDO $db): void
     $base = ['v' => $view, 'y' => $year, 'm' => $month, 'b' => $only, 'k' => $kind];
     $x = fm_fin_view($db, $view, $year, $month, $only, $kind);
     ?>
-<section class="fm-slr fm-slr-roomy fm-fin">
+<section class="fm-slr fm-slr-roomy fm-fin fm-pl">
 <div class="fm-slr-top"><div><h2>Laporan kewangan</h2><span class="muted small">Ikut laporan sistem lama · hasil ikut tarikh bayaran / jualan · perbelanjaan dibayar sahaja</span></div>
 <form method="get" action="dashboard.php" class="fm-slr-nav fm-noprint" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="r" value="fin"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
 <?php if ($view === 'year'): ?><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $year - 1]))) ?>" aria-label="Tahun sebelum">‹</a><b class="fm-slr-month"><?= $year ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $year + 1]))) ?>" aria-label="Tahun depan">›</a>
