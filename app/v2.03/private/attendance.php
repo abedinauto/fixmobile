@@ -240,14 +240,73 @@ final class FmAttPro
         return $out;
     }
 
+    /** Lajur rot_start (syif bergilir) wujud selepas SQL testing-attendance-rot.sql diimport; kod kekal berfungsi sebelum itu. */
+    private static function hasRot(PDO $db): bool
+    {
+        static $has = [];
+        $k = spl_object_id($db);
+        if (!isset($has[$k])) {
+            try { $db->query('SELECT rot_start FROM fm_v2_att_staff LIMIT 1'); $has[$k] = true; } catch (Throwable $e) { $has[$k] = false; }
+        }
+        return $has[$k];
+    }
+
     public static function staffSched(PDO $db): array
     {
         $o = [];
-        foreach ($db->query('SELECT user_id, shift_id, work_days FROM fm_v2_att_staff')->fetchAll() as $r) $o[(int) $r['user_id']] = ['shift_id' => $r['shift_id'] === null ? null : (int) $r['shift_id'], 'work_days' => self::parseDays($r['work_days'])];
+        $rot = self::hasRot($db);
+        foreach ($db->query('SELECT user_id, shift_id, work_days' . ($rot ? ', rot_start' : '') . ' FROM fm_v2_att_staff')->fetchAll() as $r) $o[(int) $r['user_id']] = ['shift_id' => $r['shift_id'] === null ? null : (int) $r['shift_id'], 'work_days' => self::parseDays($r['work_days']), 'rot_start' => $rot && $r['rot_start'] !== null ? (int) $r['rot_start'] : 0];
         return $o;
     }
 
-    public static function saveStaffSched(PDO $db, array $actor, int $uid, int $shiftId, array $days): array
+    // ---------- syif bergilir ikut minggu ----------
+    public const ROT_EPOCH = '2025-01-06';
+    public const CYCLE_MAX = 6;
+
+    /** Senarai id syif mengikut urutan kitaran (minggu 1, 2, 3 ...). */
+    public static function cycle(PDO $db): array
+    {
+        try { return array_map('intval', $db->query('SELECT shift_id FROM fm_v2_att_cycle ORDER BY pos')->fetchAll(PDO::FETCH_COLUMN)); } catch (Throwable $e) { return []; }
+    }
+
+    public static function saveCycle(PDO $db, array $actor, array $ids): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $shifts = self::shifts($db);
+        $list = [];
+        foreach ($ids as $x) {
+            if (!is_string($x) && !is_int($x)) continue;
+            $i = ctype_digit((string) $x) ? (int) $x : 0;
+            if ($i > 0) { if (!isset($shifts[$i])) return ['ok' => false, 'error' => 'Syif tidak dijumpai.']; $list[] = $i; }
+        }
+        if (count($list) > self::CYCLE_MAX) return ['ok' => false, 'error' => 'Kitaran maksimum ' . self::CYCLE_MAX . ' minggu.'];
+        try {
+            $old = self::cycle($db);
+            $own = !$db->inTransaction();
+            if ($own) $db->beginTransaction();
+            $db->exec('DELETE FROM fm_v2_att_cycle');
+            $ins = $db->prepare('INSERT INTO fm_v2_att_cycle (pos, shift_id) VALUES (?, ?)');
+            foreach ($list as $i => $sid) $ins->execute([$i + 1, $sid]);
+            if ($own) $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            error_log('Fix Mobile attendance cycle save failed');
+            return ['ok' => false, 'error' => 'Gagal menyimpan kitaran. Pastikan SQL syif bergilir telah diimport.'];
+        }
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'cycle', 'update', null, null, ['cycle' => $old], ['cycle' => $list]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Syif bagi staf bergilir pada tarikh $day (minggu Isnin–Ahad, kitaran bermula ROT_EPOCH). */
+    public static function rotShiftId(array $cycle, int $rotStart, string $day): ?int
+    {
+        $n = count($cycle);
+        if ($n === 0 || $rotStart < 1) return null;
+        $w = (int) floor((strtotime($day . ' UTC') - strtotime(self::ROT_EPOCH . ' UTC')) / 604800);
+        return $cycle[(($w + $rotStart - 1) % $n + $n) % $n] ?? null;
+    }
+
+    public static function saveStaffSched(PDO $db, array $actor, int $uid, int $shiftId, array $days, int $rotStart = 0): array
     {
         if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
@@ -256,8 +315,14 @@ final class FmAttPro
         foreach ($days as $x) if (is_string($x) && preg_match('/^[0-6]$/D', $x) === 1) $d[(int) $x] = (int) $x;
         ksort($d);
         $old = self::staffSched($db)[$uid] ?? null;
-        self::upsert($db, 'fm_v2_att_staff', ['user_id' => $uid], ['shift_id' => $shiftId > 0 ? $shiftId : null, 'work_days' => $d ? implode(',', $d) : null]);
-        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'staff_sched', 'update', $uid, null, $old, ['shift_id' => $shiftId ?: null, 'work_days' => array_values($d)]);
+        $n = count(self::cycle($db));
+        if ($rotStart < 0 || $rotStart > max($n, 1)) return ['ok' => false, 'error' => 'Minggu mula tidak sah.'];
+        if ($rotStart > 0 && $n === 0) return ['ok' => false, 'error' => 'Tetapkan kitaran syif dahulu.'];
+        $data = ['shift_id' => $shiftId > 0 ? $shiftId : null, 'work_days' => $d ? implode(',', $d) : null];
+        if (self::hasRot($db)) $data['rot_start'] = $rotStart > 0 ? $rotStart : null;
+        elseif ($rotStart > 0) return ['ok' => false, 'error' => 'SQL syif bergilir belum diimport.'];
+        self::upsert($db, 'fm_v2_att_staff', ['user_id' => $uid], $data);
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'staff_sched', 'update', $uid, null, $old, ['shift_id' => $shiftId ?: null, 'work_days' => array_values($d), 'rot_start' => $rotStart ?: null]);
         return ['ok' => true, 'error' => ''];
     }
 
@@ -584,7 +649,7 @@ final class FmAttPro
     /** Muat semua data jadual untuk julat tarikh. */
     public static function context(PDO $db, string $from, string $toExcl): array
     {
-        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl), 'leaves' => self::leaves($db, $from, $toExcl)];
+        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl), 'leaves' => self::leaves($db, $from, $toExcl)];
     }
 
     private static function shiftObj(array $sh): array
@@ -600,6 +665,10 @@ final class FmAttPro
         $r = $ctx['roster'][$uid . '|' . $k] ?? null;
         $ph = $ctx['holidays'][$k] ?? null;
         $def = isset($a['shift_id']) && $a['shift_id'] !== null ? ($ctx['shifts'][$a['shift_id']] ?? null) : null;
+        if (!empty($a['rot_start'])) {
+            $rid = self::rotShiftId($ctx['cycle'] ?? [], (int) $a['rot_start'], $k);
+            if ($rid !== null && isset($ctx['shifts'][$rid])) $def = $ctx['shifts'][$rid];
+        }
         $s = $def !== null ? self::shiftObj($def) : ['start' => self::minOf(substr((string) $st['work_start'], 0, 5)), 'end' => self::minOf(substr((string) $st['work_end'], 0, 5)), 'brk' => (int) $st['break_min'], 'name' => 'Waktu biasa', 'color' => null, 'shiftId' => null];
         $wd = !empty($a['work_days']) ? $a['work_days'] : self::parseDays((string) $st['work_days']);
         $type = in_array((int) date('w', strtotime($k)), $wd, true) ? 'work' : 'rest';
