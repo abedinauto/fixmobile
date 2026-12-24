@@ -1007,6 +1007,7 @@ final class FmAttPay
         try { $pf = $db->query('SELECT user_id, salary_sen, allowance_sen FROM fm_v2_staff_profiles WHERE salary_sen > 0')->fetchAll(); } catch (PDOException) { return $o; } // jadual profil tiada lajur gaji (persekitaran lama / ujian)
         foreach ($pf as $r) {
             $uid = (int) $r['user_id'];
+            if (isset($o[$uid]) && ($o[$uid]['pay_type'] ?? 'monthly') !== 'monthly' && (int) ($o[$uid]['rate_sen'] ?? 0) > 0) continue; // jenis lain (harian/sejam/mingguan) dipilih di pop-up Kadar: guna kadar yang disimpan
             $p = $o[$uid] ?? self::defaults();
             $p['user_id'] = $uid; $p['pay_type'] = 'monthly'; $p['rate_sen'] = (int) $r['salary_sen'];
             if ($r['allowance_sen'] !== null) $p['allowance_sen'] = (int) $r['allowance_sen'];
