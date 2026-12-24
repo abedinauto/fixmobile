@@ -889,10 +889,24 @@ final class FmAttPay
 
     public const COMM = ['none' => 'Tiada komisen', 'percent' => 'Peratus jualan', 'per_unit' => 'Seunit', 'manual' => 'Manual'];
 
-    public static function profiles(PDO $db): array
+    /**
+     * Kadar gaji. Gaji pokok dan elaun tetap diambil daripada profil staf (jika gaji pokok diisi di profil, jenis = bulanan);
+     * OT, potongan lewat, komisen, hari kerja dan hari bayaran kekal daripada tetapan Kehadiran.
+     * $fromProfile = false memulangkan data mentah fm_v2_att_pay sahaja (untuk simpan).
+     */
+    public static function profiles(PDO $db, bool $fromProfile = true): array
     {
         $o = [];
         foreach ($db->query('SELECT user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day, commission_type, commission_rate_sen FROM fm_v2_att_pay')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
+        if (!$fromProfile) return $o;
+        foreach ($db->query('SELECT user_id, salary_sen, allowance_sen FROM fm_v2_staff_profiles WHERE salary_sen > 0')->fetchAll() as $r) {
+            $uid = (int) $r['user_id'];
+            $p = $o[$uid] ?? self::defaults();
+            $p['user_id'] = $uid; $p['pay_type'] = 'monthly'; $p['rate_sen'] = (int) $r['salary_sen'];
+            if ($r['allowance_sen'] !== null) $p['allowance_sen'] = (int) $r['allowance_sen'];
+            $p['from_profile'] = 1;
+            $o[$uid] = $p;
+        }
         return $o;
     }
 
@@ -917,7 +931,7 @@ final class FmAttPay
         if (!isset(self::COMM[$ct]) || $cr === null) return ['ok' => false, 'error' => 'Jenis atau kadar komisen tidak sah.'];
         if (in_array(null, [$rate, $ot, $lr, $al], true)) return ['ok' => false, 'error' => 'Jumlah wang tidak sah (RM, maksimum 2 perpuluhan).'];
         if ($md < 1 || $md > 31 || $pd < 0) return ['ok' => false, 'error' => 'Hari kerja sebulan 1 hingga 31 dan hari bayaran mesti sah.'];
-        $old = self::profiles($db)[$uid] ?? null;
+        $old = self::profiles($db, false)[$uid] ?? null;
         $data = ['pay_type' => $type, 'rate_sen' => $rate, 'ot_rate_sen' => $ot, 'late_mode' => $late, 'late_rate_sen' => $lr, 'monthly_workdays' => $md, 'allowance_sen' => $al, 'pay_day' => $pd, 'commission_type' => $ct, 'commission_rate_sen' => $cr];
         $q = $db->prepare('SELECT COUNT(*) FROM fm_v2_att_pay WHERE user_id = ?');
         $q->execute([$uid]);
@@ -933,7 +947,7 @@ final class FmAttPay
         if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if ($days < 1 || $days > 31) return ['ok' => false, 'error' => 'Hari kerja sebulan 1 hingga 31.'];
         if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
-        $old = self::profiles($db)[$uid] ?? null;
+        $old = self::profiles($db, false)[$uid] ?? null;
         $db->prepare('INSERT INTO fm_v2_att_pay (user_id, monthly_workdays) VALUES (?, ?) ON DUPLICATE KEY UPDATE monthly_workdays = VALUES(monthly_workdays)')->execute([$uid, $days]);
         FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'pay', 'monthly_days', $uid, null, $old, ['monthly_workdays' => $days]);
         return ['ok' => true, 'error' => ''];
