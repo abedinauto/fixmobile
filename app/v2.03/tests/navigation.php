@@ -31,19 +31,19 @@ verify(array_keys(fm_inventory_navigation($staff))===['stock','purchases','stock
 verify(fm_inventory_navigation(array_replace($staff,['active'=>0]))===[] && fm_inventory_navigation(['role'=>'unknown','active'=>1])===[],'inactive and unknown inventory submenu denied');
 foreach([$owner,$staff,$admin] as $actor){
     ob_start();fm_shell_start($actor,'inventory','Inventori / Tambah Stok','purchases');fm_shell_end();$out=ob_get_clean();
-    verify(str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'<summary class="fm-link is-parent">Inventori') && str_contains($out,'class="fm-inventory-subnav"') && str_contains($out,'href="inventory.php?view=purchase_new" class="fm-link fm-sub is-active" aria-current="page"') && substr_count($out,'aria-current="page"')===1,'inventory submenu selected for '.$actor['role']);
+    verify(str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'<summary title="Inventori" class="fm-link is-parent">') && str_contains($out,'class="fm-inventory-subnav"') && str_contains($out,'href="inventory.php?view=purchase_new" class="fm-link fm-sub is-active" aria-current="page"') && substr_count($out,'aria-current="page"')===1,'inventory submenu selected for '.$actor['role']);
     verify(!str_contains($out,'href="inventory.php?view=matrix"'),'matrix sidebar hidden for '.$actor['role']);
 }
 ob_start();fm_shell_start($owner,'staff','Staf & HR');fm_shell_end();$out=ob_get_clean();
-verify(str_contains($out,'<details class="fm-inventory-menu" open><summary class="fm-link is-parent">Staf &amp; HR') && str_contains($out,'href="advance.php" class="fm-link fm-sub"') && str_contains($out,'href="staff.php" class="fm-link fm-sub is-active"'),'Staf & HR collapsible submenu with Advance');
+verify(str_contains($out,'<details class="fm-inventory-menu" open><summary title="Staf &amp; HR" class="fm-link is-parent">') && str_contains($out,'href="advance.php" class="fm-link fm-sub"') && str_contains($out,'href="staff.php" class="fm-link fm-sub is-active"'),'Staf & HR collapsible submenu with Advance');
 ob_start();fm_shell_start($owner,'repair_paid','Repair');fm_shell_end();$out=ob_get_clean();
-verify(str_contains($out,'<summary class="fm-link is-parent">Repair') && str_contains($out,'href="repair.php?view=paid" class="fm-link fm-sub is-active"') && substr_count($out,'<details class="fm-inventory-menu"')===5 && str_contains($out,'Laporan operasi'),'Repair collapsible submenu');
+verify(str_contains($out,'<summary title="Repair" class="fm-link is-parent">') && str_contains($out,'href="repair.php?view=paid" class="fm-link fm-sub is-active"') && substr_count($out,'<details class="fm-inventory-menu"')===5 && str_contains($out,'Laporan operasi'),'Repair collapsible submenu');
 ob_start();fm_shell_start($owner,'inventory','Pembelian & Belanja','expenses');fm_shell_end();$out=ob_get_clean();
-verify(str_contains($out,'<summary class="fm-link is-parent">Kewangan') && str_contains($out,'href="inventory.php?view=expense_new" class="fm-link fm-sub is-active"') && substr_count($out,'inventory.php?view=expense_new')===1,'Pembelian & Belanja under Kewangan for owner');
+verify(str_contains($out,'<summary title="Kewangan" class="fm-link is-parent">') && str_contains($out,'href="inventory.php?view=expense_new" class="fm-link fm-sub is-active"') && substr_count($out,'inventory.php?view=expense_new')===1,'Pembelian & Belanja under Kewangan for owner');
 ob_start();fm_shell_start($owner,'inventory','Payment Voucher','pv');fm_shell_end();$out=ob_get_clean();
 verify(str_contains($out,'href="inventory.php?view=expense_unpaid"') && str_contains($out,'href="inventory.php?view=pv_list" class="fm-link fm-sub is-active"'),'Belum bayar + Payment Voucher under Kewangan for owner');
 ob_start();fm_shell_start($staff,'home','Dashboard');fm_shell_end();$out=ob_get_clean();
-verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" class="fm-link"'),'closed on other pages; staff Advance standalone');
+verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" title="Advance &amp; pinjaman" class="fm-link"'),'closed on other pages; staff Advance standalone');
 verify(preg_match('/(?<![-\\w])style="/',file_get_contents(dirname(__DIR__).'/private/layout.php'))===0,'layout.php has no inline style (blocked by CSP)');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),'class="fm-rtabs" aria-label="Inventori"'),'old inventory horizontal tabs removed');
 
@@ -51,7 +51,7 @@ verify(fm_can($owner,'inventory.matrix') && !fm_can($staff,'inventory.matrix') &
 verify(str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),"\$view === 'matrix'" ) || str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),"\$view==='matrix'"),'matrix route retained');
 
 ob_start();fm_shell_start($owner,'home','Dashboard');fm_shell_end();$closed=ob_get_clean();
-verify(str_contains($closed,'<details class="fm-inventory-menu"><summary class="fm-link">Inventori') && !str_contains($closed,'<details class="fm-inventory-menu" open>'),'inventory submenu collapsed outside inventory');
+verify(str_contains($closed,'<details class="fm-inventory-menu"><summary title="Inventori" class="fm-link">') && !str_contains($closed,'<details class="fm-inventory-menu" open>'),'inventory submenu collapsed outside inventory');
 verify(str_contains($closed,'class="fm-inventory-arrow" aria-hidden="true"'),'inventory toggle uses native details with arrow');
 
 // Kepala resit: data dari DB (disuntik; ujian ini tanpa DB)

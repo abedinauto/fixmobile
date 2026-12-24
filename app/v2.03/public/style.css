@@ -1684,3 +1684,34 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.226 Laporan operasi: kad ringkasan (sama rupa dengan Laporan HR) */
 .fm-ops{margin:0 0 12px}.fm-ops+.fm-lh-cards a.fm-lh-card,.fm-lh-cards a.fm-lh-card{position:relative;display:grid;gap:7px;justify-items:start;padding:18px;border:1px solid var(--line);border-radius:16px;background:#141417;color:var(--fg);text-decoration:none}.fm-lh-cards a.fm-lh-card:hover,.fm-lh-cards a.fm-lh-card:focus-visible{border-color:var(--yellow);outline:0}
 .fm-chips.fm-atabs.fm-noprint{margin-bottom:14px}
+
+/* V2.228 Sidebar boleh dikecilkan (ikon sahaja). Warna kekal tema hitam/kuning lama. */
+.fm-ic{display:inline-flex;flex:none;width:20px;height:20px}.fm-ic svg{width:20px;height:20px}.fm-lbl{flex:1;min-width:0}
+.fm-brandrow{display:flex;align-items:center;justify-content:space-between;gap:8px}.fm-mono,.fm-avatar-s{display:none}
+.fm-collapse{display:none;width:34px;height:34px;padding:0;margin:0;align-items:center;justify-content:center;flex:none;background:transparent;border:1px solid #26262b;border-radius:10px;color:#c9c9cf;cursor:pointer}
+.fm-collapse:hover{background:#17171a;color:var(--yellow);border-color:var(--yellow)}
+.fm-sidebar .fm-link{display:flex;align-items:center;gap:12px}.fm-sidebar .fm-link.fm-sub{display:block}
+.fm-account .fm-lbl{display:inline;margin:0}.fm-account button .fm-ic{margin:0}.fm-account button{display:inline-flex;align-items:center;gap:8px}
+@media(max-width:700px){.fm-sidebar .fm-ic,.fm-sidebar .fm-link.fm-sub .fm-ic{display:none}.fm-sidebar .fm-link{display:block}.fm-menu .fm-inventory-menu>summary.fm-link{display:flex}.fm-account button .fm-ic{display:inline-flex}}
+@media(min-width:701px){
+.fm-shell{transition:grid-template-columns .18s ease}
+.fm-sidebar{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.fm-collapse{display:inline-flex}
+.fm-shell.is-collapsed{grid-template-columns:72px minmax(0,1fr)}
+.fm-shell.is-collapsed .fm-sidebar{padding:18px 10px;align-items:center;gap:14px}
+.fm-shell.is-collapsed .fm-brandrow{flex-direction:column;gap:12px}
+.fm-shell.is-collapsed .fm-sidebar .brand{display:none}
+.fm-shell.is-collapsed .fm-mono{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#ffd21a,#f5a800);color:#111;font-weight:900;font-size:15px}
+.fm-shell.is-collapsed .fm-menu{width:100%}
+.fm-shell.is-collapsed .fm-menu>summary{display:none}
+.fm-shell.is-collapsed .fm-sidebar .fm-lbl,.fm-shell.is-collapsed .fm-sidebar .fm-inventory-arrow,.fm-shell.is-collapsed .fm-sidebar .fm-inventory-subnav,.fm-shell.is-collapsed .fm-account .fm-who{display:none}
+.fm-shell.is-collapsed .fm-sidebar .fm-menu nav{display:flex;flex-direction:column;align-items:center}
+.fm-shell.is-collapsed .fm-sidebar .fm-menu .fm-group{width:28px;height:1px;padding:0;margin:12px 0;background:#26262b;font-size:0;line-height:0;overflow:hidden}
+.fm-shell.is-collapsed .fm-sidebar .fm-menu .fm-link,.fm-shell.is-collapsed .fm-sidebar .fm-menu .fm-inventory-menu>summary.fm-link{width:44px;height:44px;padding:0;margin:3px 0;justify-content:center;border-radius:12px}
+.fm-shell.is-collapsed .fm-sidebar .fm-menu .fm-inventory-menu{width:44px}
+.fm-shell.is-collapsed .fm-account{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0 0;width:100%}
+.fm-shell.is-collapsed .fm-account .fm-avatar-s{display:grid;place-items:center;width:38px;height:38px;margin:0;border-radius:50%;background:#1c1c20;color:var(--yellow);font-weight:800;font-size:14px}
+.fm-shell.is-collapsed .fm-account button{width:44px;height:44px;padding:0;margin:0;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.fm-shell{transition:none}}
+.fm-account .fm-avatar-s{display:none}.fm-shell.is-collapsed .fm-account .fm-avatar-s{display:grid}

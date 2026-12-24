@@ -1085,3 +1085,28 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     }
   }
 })();
+
+// V2.228: sidebar boleh dikecilkan kepada ikon sahaja. Pilihan disimpan dalam kuki fm_sb supaya server terus memaparkan keadaan yang betul (tiada kelipan).
+(function () {
+  var btn = document.querySelector('[data-fm-collapse]');
+  var shell = document.querySelector('.fm-shell');
+  if (!btn || !shell) return;
+  function set(on) {
+    shell.classList.toggle('is-collapsed', on);
+    btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+    btn.setAttribute('aria-label', on ? 'Besarkan sidebar' : 'Kecilkan sidebar');
+    document.cookie = 'fm_sb=' + (on ? '1' : '0') + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+    if (on) { var m = shell.querySelector('details.fm-menu'); if (m) m.open = true; }
+  }
+  btn.addEventListener('click', function () { set(!shell.classList.contains('is-collapsed')); });
+  // Dalam mod ikon, klik menu induk (ada submenu) membesarkan sidebar dan membuka submenunya.
+  shell.addEventListener('click', function (e) {
+    if (!shell.classList.contains('is-collapsed')) return;
+    var s = e.target.closest ? e.target.closest('details.fm-inventory-menu>summary') : null;
+    if (!s) return;
+    e.preventDefault();
+    s.parentNode.open = true;
+    set(false);
+  });
+  if (shell.classList.contains('is-collapsed')) btn.setAttribute('aria-label', 'Besarkan sidebar');
+})();
