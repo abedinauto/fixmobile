@@ -1780,3 +1780,5 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-card.panel.fm-pv-head{flex-wrap:wrap}.fm-card.panel.fm-pv-head .fm-pv-hc{flex:1 1 100%;width:100%;box-sizing:border-box}
 .fm-pv-head .fm-pv-top{flex-wrap:nowrap}.fm-pv-head .fm-pv-id{min-width:0}.fm-pv-head .fm-pv-act{flex:none}
 @media(max-width:900px){.fm-pv-head .fm-pv-top{flex-wrap:wrap}}
+/* V2.242 ikon edit tangga gaji di hujung kanan atas medan */
+.fm-pv-salw{position:relative}.fm-repair .fm-pv-salw button.fm-kc-i{position:absolute;top:-22px;right:0;width:22px;height:22px;margin:0}
