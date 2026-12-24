@@ -133,6 +133,21 @@ final class FmStaffProfiles
         return $o;
     }
 
+    /** Caruman berkanun yang dimatikan per staf (epf, socso, eis): fm_v2_settings 'statoff:<id>'. @return array<int,list<string>> */
+    public static function statOff(PDO $db): array
+    {
+        $o = [];
+        try {
+            foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'statoff:%'")->fetchAll() as $r) {
+                $l = array_values(array_intersect(['epf', 'socso', 'eis'], explode(',', (string) $r['value'])));
+                if ($l) $o[(int) substr((string) $r['name'], 8)] = $l;
+            }
+        } catch (\Throwable $e) {
+            // jadual tetapan belum ada: semua caruman hidup
+        }
+        return $o;
+    }
+
     /** Umur (tahun) dari tarikh lahir; jika kosong, dari 6 digit awal No. IC (YYMMDD). */
     public static function age(?string $dob, ?string $ic, ?DateTimeImmutable $today = null): ?int
     {
@@ -274,6 +289,7 @@ final class FmStaffProfiles
         $r['bank_acc'] = $r['bank_acc_enc'] !== null ? FmSecret::openFor((string) $r['bank_acc_enc'], 'fm-staff-bank:' . $r['id']) : null;
         unset($r['ic_enc'], $r['bank_acc_enc']);
         $r['extra_positions'] = self::extraPositions($this->db)[$r['id']] ?? [];
+        $r['stat_off'] = self::statOff($this->db)[$r['id']] ?? [];
         return $r;
     }
 
@@ -311,6 +327,11 @@ final class FmStaffProfiles
                 }
                 if ($keep) $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['xpos:' . $u['id'], implode(',', $keep)]);
                 else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['xpos:' . $u['id']]);
+            }
+            if ($tab === 'payroll' && isset($in['co_present'])) {
+                $off = array_values(array_filter(['epf', 'socso', 'eis'], static fn ($k) => ($in['co_' . $k] ?? '') !== '1'));
+                if ($off) $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['statoff:' . $u['id'], implode(',', $off)]);
+                else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['statoff:' . $u['id']]);
             }
             $this->db->commit();
         } catch (Throwable $e) {

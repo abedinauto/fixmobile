@@ -1220,6 +1220,10 @@ final class FmStatutory
         if ($f === null) $flags[] = 'Semak warganegara';
         if (trim((string) ($prof['epf_no'] ?? '')) === '') $flags[] = 'Tiada no. KWSP';
         if (trim((string) ($prof['socso_no'] ?? '')) === '') $flags[] = 'Tiada no. PERKESO';
+        $off = (array) ($prof['stat_off'] ?? []);
+        if (in_array('epf', $off, true)) $e = ['ee' => 0, 'er' => 0];
+        if (in_array('socso', $off, true)) { $p['ee1'] = 0; $p['er1'] = 0; $p['er2'] = 0; $lin = 0; }
+        if (in_array('eis', $off, true)) $eis = 0;
         $r = ['wageEpf' => $wE, 'wageSocso' => $wS, 'epfEe' => $e['ee'], 'epfEr' => $e['er'], 'socEe' => $senior ? 0 : $p['ee1'], 'socEr' => $senior ? $p['er2'] : $p['er1'], 'lindung' => $lin, 'eisEe' => $eis, 'eisEr' => $eis, 'flags' => $flags];
         $r['ee'] = $r['epfEe'] + $r['socEe'] + $lin + $eis; $r['er'] = $r['epfEr'] + $r['socEr'] + $eis;
         return $r;
@@ -1234,8 +1238,10 @@ final class FmHrReport
     /** @return array<int,array<string,mixed>> */
     private static function profiles(PDO $db): array
     {
+        require_once __DIR__ . '/staff.php';
         $o = [];
         foreach ($db->query('SELECT user_id, dob, nationality, epf_no, socso_no FROM fm_v2_staff_profiles')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
+        foreach (FmStaffProfiles::statOff($db) as $uid => $l) if (isset($o[$uid])) $o[$uid]['stat_off'] = $l;
         return $o;
     }
 
