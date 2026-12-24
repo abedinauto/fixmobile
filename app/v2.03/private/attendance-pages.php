@@ -14,6 +14,13 @@ final class FmAttPages
         return '<dialog class="fm-modal fm-rc-modal" id="' . fe($id) . '" aria-label="' . fe($title) . '"><div class="fm-thead"><h3>' . fe($title) . '</h3></div>' . $body . '</dialog>';
     }
 
+    /** Warna border kad mengikut cawangan: nama dikenali dapat warna tetap, lain-lain ikut hash. */
+    private static function branchTone(string $name): int
+    {
+        static $map = ['Kubang Kerian' => 0, 'Kota Bharu' => 1, 'Cheras' => 2, 'Pasir Puteh' => 3, 'Ipoh' => 4, 'Tanah Merah' => 5, 'Pengkalan Chepa' => 6, 'Kok Lanas' => 7, 'Pasir Mas' => 8, 'Kuala Krai' => 9, 'Management' => 10, 'Stor Utama' => 11];
+        return $map[$name] ?? (12 + crc32($name) % 4);
+    }
+
     private static function btn(string $dlg, string $label): string { return '<button type="button" class="ghost fm-att-b" data-fm-open="' . fe($dlg) . '">' . $label . '</button>'; }
 
     /** Butang ikon (edit/padam) yang membuka dialog. */
@@ -101,8 +108,8 @@ final class FmAttPages
             $head = '<header><strong>' . fe((string) $s['name']) . '</strong>' . self::status($d) . '</header><p class="muted small">' . fe((string) ($s['branch_name'] ?? '-')) . ' · ' . fe(FmAttPro::schedText($d['sched']));
             $acts = '<div class="fm-att-acts">' . (($d['lateRaw'] > 0 || $d['ot'] > 0) ? self::btn($id, 'Keputusan') : '') . self::btn('rs-' . $uid, 'Jadual') . self::btn('pm-' . $uid, '+ Punch manual') . '</div></article>';
             // Belum ada punch: kad ringkas tanpa petak kosong, disusun selepas staf yang hadir.
-            if (!$d['present']) $quiet .= '<article class="fm-dcard fm-dquiet" id="st-' . $uid . '">' . $head . ($pr === null ? ' · Gaji belum ditetapkan' : '') . '</p>' . ($amt > 0 ? $payBox : '') . $acts;
-            else $cards .= '<article class="fm-dcard" id="st-' . $uid . '">' . $head . '</p><div class="fm-dgrid">'
+            if (!$d['present']) $quiet .= '<article class="fm-dcard fm-dquiet fm-bc-' . self::branchTone((string) ($s['branch_name'] ?? '')) . '" id="st-' . $uid . '">' . $head . ($pr === null ? ' · Gaji belum ditetapkan' : '') . '</p>' . ($amt > 0 ? $payBox : '') . $acts;
+            else $cards .= '<article class="fm-dcard fm-bc-' . self::branchTone((string) ($s['branch_name'] ?? '')) . '" id="st-' . $uid . '">' . $head . '</p><div class="fm-dgrid">'
                 . $cell('Masuk', self::timeOf($d['firstIn']), $d['late'] > 0 ? 'bad' : '') . $cell('Rehat', $rest > 0 ? fe(FmAttPro::fmtMin($rest)) : '-') . $cell('Balik', $d['open'] ? '-' : self::timeOf($d['lastOut']))
                 . $cell('Jam kerja', $d['present'] ? fe(FmAttPro::fmtMin($d['worked'])) : '-') . $cell('Lewat', $d['lateRaw'] > 0 ? fe(FmAttPro::fmtMin($d['lateRaw'])) . ($d['lateExcused'] ? ' (dimaafkan)' : '') : '-', $d['late'] > 0 ? 'bad' : '') . $cell('OT', fe(self::otText($d)))
                 . '</div>' . $payBox . $acts;

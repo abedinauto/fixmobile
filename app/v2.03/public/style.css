@@ -1799,3 +1799,20 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-one .fm-pv-grid>.fm-pv-row.is-edit .fm-pv-in{margin:0;width:100%;box-sizing:border-box}
 .fm-pv-one:not(.is-view) .fm-pv-grid>.fm-pv-row:last-child{border-bottom:1px solid var(--line)}
 @media(max-width:700px){.fm-pv-one:not(.is-view) .fm-pv-grid{grid-template-columns:1fr}.fm-pv-one .fm-pv-grid>.fm-pv-row.is-edit{grid-template-columns:1fr;gap:2px}}
+/* V2.250 border kad kehadiran mengikut cawangan */
+.fm-dcard.fm-bc-0{border-color:#f5b301;box-shadow:inset 3px 0 0 #f5b301}
+.fm-dcard.fm-bc-1{border-color:#38bdf8;box-shadow:inset 3px 0 0 #38bdf8}
+.fm-dcard.fm-bc-2{border-color:#34d399;box-shadow:inset 3px 0 0 #34d399}
+.fm-dcard.fm-bc-3{border-color:#f472b6;box-shadow:inset 3px 0 0 #f472b6}
+.fm-dcard.fm-bc-4{border-color:#a78bfa;box-shadow:inset 3px 0 0 #a78bfa}
+.fm-dcard.fm-bc-5{border-color:#fb923c;box-shadow:inset 3px 0 0 #fb923c}
+.fm-dcard.fm-bc-6{border-color:#f87171;box-shadow:inset 3px 0 0 #f87171}
+.fm-dcard.fm-bc-7{border-color:#2dd4bf;box-shadow:inset 3px 0 0 #2dd4bf}
+.fm-dcard.fm-bc-8{border-color:#a3e635;box-shadow:inset 3px 0 0 #a3e635}
+.fm-dcard.fm-bc-9{border-color:#818cf8;box-shadow:inset 3px 0 0 #818cf8}
+.fm-dcard.fm-bc-10{border-color:#e5e7eb;box-shadow:inset 3px 0 0 #e5e7eb}
+.fm-dcard.fm-bc-11{border-color:#94a3b8;box-shadow:inset 3px 0 0 #94a3b8}
+.fm-dcard.fm-bc-12{border-color:#e879f9;box-shadow:inset 3px 0 0 #e879f9}
+.fm-dcard.fm-bc-13{border-color:#fbbf24;box-shadow:inset 3px 0 0 #fbbf24}
+.fm-dcard.fm-bc-14{border-color:#22d3ee;box-shadow:inset 3px 0 0 #22d3ee}
+.fm-dcard.fm-bc-15{border-color:#fb7185;box-shadow:inset 3px 0 0 #fb7185}
