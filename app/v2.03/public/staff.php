@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.240-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.240-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.241-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.241-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -304,7 +304,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.240-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.241-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -351,21 +351,27 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
         . ($edit ? '<form method="post" action="staff.php" class="fm-pv-form"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '"><input type="hidden" name="do" value="profile_all">' : '')
         . '<header class="panel fm-card fm-pv-head"><div class="fm-pv-top"><div class="fm-pv-av">' . fe($ini) . '</div>'
         . '<div class="fm-pv-id"><h2>' . fe($p['full_name'] ?? $u) . ' ' . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">' . ((int) $p['active'] === 2 ? 'Dipadam' : 'Disekat') . '</span>') . '</h2>'
-        . '<p class="muted small">' . ($edit ? 'Mod edit. Tekan Simpan untuk simpan semua perubahan.' : fe($posAll . ' · ' . ($p['branch_name'] ?? 'Tiada cawangan') . (($p['start_date'] ?? '') !== '' ? ' · Sertai ' . $p['start_date'] : ''))) . '</p></div>'
-        . '<div class="fm-pv-act">' . $act . '</div></div></header>'
+        . '<p class="muted small">' . ($edit ? 'Mod edit. Tekan Simpan untuk simpan semua perubahan.' : fe($posAll . ' · ' . ($p['branch_name'] ?? 'Tiada cawangan') . (($p['start_date'] ?? '') !== '' ? ' · Sertai ' . $p['start_date'] : ''))) . '</p>' . ($edit ? '' : '<div class="fm-pv-chips">{{CHIPS}}</div>') . '</div>'
+        . '{{STATS}}<div class="fm-pv-act">' . $act . '</div></div>' . ($edit ? '<div class="fm-pv-hc">{{HC}}</div>' : '') . '</header>'
         . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
         . ($edit && $errors ? '<p class="error" role="alert">Sila betulkan ralat yang ditanda.</p>' : '');
-    $side = $card('Hubungi', 'contact', $counter
+    $contactBody = ($counter
         ? $row('Telefon', $p['branch_phone'] ?? null) . $row('Alamat', $p['branch_address'] ?? null)
         : $row('Telefon', $p['phone'] ?? null, $inp('phone', 'tel', 'maxlength="20"')) . $row('E-mel', $p['email'] ?? null, $inp('email', 'email', 'maxlength="120"'))
             . ($edit ? '<div class="fm-pv-stack"><label class="fm-pv-l">Alamat</label>' . $ta('address', 'maxlength="255"') . '</div><div class="fm-pv-two"><div><label class="fm-pv-l">Poskod</label>' . $inp('postcode', 'text', 'maxlength="5" inputmode="numeric"') . '</div><div><label class="fm-pv-l">Negeri</label>' . $sl('state', array_combine(FmStaffProfiles::STATES, FmStaffProfiles::STATES)) . '</div></div>' : $row('Alamat', $loc))
             . ($edit ? '<div class="fm-pv-stack"><label class="fm-pv-l">Alamat surat-menyurat</label>' . $ta('mail_address', 'maxlength="255"') . '</div>' : (($p['mail_address'] ?? '') !== '' ? $row('Alamat surat', $p['mail_address']) : ''))
-            . $row('Waris', trim((string) ($p['emergency_name'] ?? '') . (($p['emergency_relation'] ?? '') !== '' ? ' (' . $p['emergency_relation'] . ')' : '') . ' ' . (string) ($p['emergency_phone'] ?? '')), $inp('emergency_name', 'text', 'maxlength="120" placeholder="Nama waris"') . $inp('emergency_relation', 'text', 'maxlength="40" placeholder="Hubungan (cth. isteri)"') . $inp('emergency_phone', 'tel', 'maxlength="20" placeholder="Telefon waris"')), !$counter);
+            . $row('Waris', trim((string) ($p['emergency_name'] ?? '') . (($p['emergency_relation'] ?? '') !== '' ? ' (' . $p['emergency_relation'] . ')' : '') . ' ' . (string) ($p['emergency_phone'] ?? '')), $inp('emergency_name', 'text', 'maxlength="120" placeholder="Nama waris"') . $inp('emergency_relation', 'text', 'maxlength="40" placeholder="Hubungan (cth. isteri)"') . $inp('emergency_phone', 'tel', 'maxlength="20" placeholder="Telefon waris"')));
+    $chip = static fn (string $l, string $x): string => trim($x) === '' ? '' : '<span class="fm-pv-chip"><b>' . fe($l) . '</b>' . fe($x) . '</span>';
+    $chips = $counter
+        ? $chip('TEL', (string) ($p['branch_phone'] ?? '')) . $chip('ALAMAT', (string) ($p['branch_address'] ?? ''))
+        : $chip('TEL', (string) ($p['phone'] ?? '')) . $chip('E-MEL', (string) ($p['email'] ?? '')) . $chip('ALAMAT', $loc) . $chip('SURAT', (string) ($p['mail_address'] ?? ''))
+            . $chip('WARIS', trim((string) ($p['emergency_name'] ?? '') . (($p['emergency_relation'] ?? '') !== '' ? ' (' . $p['emergency_relation'] . ')' : '') . ' ' . (string) ($p['emergency_phone'] ?? '')));
+    $hstats = '';
     if (!$counter) {
-        $side .= '<section class="panel fm-card fm-pv-statd"><h3>Ringkasan</h3><div class="fm-pv-stats">'
-            . '<div class="fm-pv-stat"><span class="fm-pv-l">Tiket repair bulan ini</span><strong>' . (int) $p['tickets_month'] . '</strong></div>'
-            . '<div class="fm-pv-stat"><span class="fm-pv-l">Tiket aktif</span><strong>' . (int) $p['tickets_active'] . '</strong></div>'
-            . '<div class="fm-pv-stat"><span class="fm-pv-l">Tempoh berkhidmat</span><strong>' . fe(st_service($p['start_date'] ?? null)) . '</strong></div></div></section>';
+        $hstats = '<div class="fm-pv-stats fm-pv-hstats">'
+            . '<div class="fm-pv-stat" title="Tiket repair bulan ini"><span class="fm-pv-l">Bulan ini</span><strong>' . (int) $p['tickets_month'] . '</strong></div>'
+            . '<div class="fm-pv-stat" title="Tiket aktif"><span class="fm-pv-l">Aktif</span><strong>' . (int) $p['tickets_active'] . '</strong></div>'
+            . '<div class="fm-pv-stat" title="Tempoh berkhidmat"><span class="fm-pv-l">Berkhidmat</span><strong>' . fe(st_service($p['start_date'] ?? null)) . '</strong></div></div>';
     }
     $main = $card('Maklumat peribadi', 'personal', '<div class="fm-pv-grid">'
         . ($edit ? $f('Nama pertama', null, $inp('first_name', 'text', 'required maxlength="60"')) . $f('Nama akhir', null, $inp('last_name', 'text', 'maxlength="60"')) : $f('Nama penuh', $p['full_name'] ?? null))
@@ -417,7 +423,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
             . '<p class="muted small">Senarai pilihan Gaji pokok untuk semua staf (RM). Tambah nombor baharu atau buang yang tidak perlu; asingkan dengan koma atau baris baharu. Gaji staf yang sedia ada tidak berubah.</p>'
             . '<textarea name="steps" rows="4" class="fm-pv-in">' . fe(implode(', ', st_salary_steps())) . '</textarea><div class="fm-btn-row"><button type="submit">Simpan tangga</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
     }
-    return $h . '<div class="fm-pv-cols"><div class="fm-pv-side">' . $side . '</div><div class="fm-pv-main">' . $main . '</div></div>' . ($edit ? '</form>' : '') . $stepDlg;
+    return strtr($h, ['{{CHIPS}}' => $chips, '{{STATS}}' => $hstats, '{{HC}}' => $contactBody]) . '<div class="fm-pv-main fm-pv-one">' . $main . '</div>' . ($edit ? '</form>' : '') . $stepDlg;
 }
 
 /** Tangga gaji pokok (RM) untuk dropdown: fm_v2_settings 'salary_steps' (koma), jika tiada guna lalai. @return list<int> */
@@ -563,7 +569,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.240-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.241-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
