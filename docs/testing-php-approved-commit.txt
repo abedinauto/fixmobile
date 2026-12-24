@@ -1,1 +1,1 @@
-352f4487a09bdd72102fda29c71f98f371f51866
+{"message":"Pull Request has merge conflicts","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}
