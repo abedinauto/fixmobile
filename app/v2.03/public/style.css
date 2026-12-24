@@ -1850,3 +1850,4 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.257 bar penapis Kehadiran bulanan memanjang hingga hujung */
 .fm-mb .fm-hbar{display:flex;align-items:center;gap:8px;width:100%}.fm-mb .fm-hbar select{flex:1 1 auto;min-width:0;width:auto}.fm-mb .fm-hbar input[type=month]{flex:0 0 190px;width:190px}.fm-mb .fm-hbar button{flex:0 0 auto}
 @media(max-width:700px){.fm-mb .fm-hbar{flex-wrap:wrap}.fm-mb .fm-hbar select{flex:1 1 100%}}
+.fm-mb .row .fm-bback{order:2;margin-left:auto}
