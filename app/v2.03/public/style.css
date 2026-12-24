@@ -1786,3 +1786,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-co{margin-top:12px}.fm-pv-tbl tr.fm-pv-off td{color:var(--muted);text-decoration:line-through}.fm-pv-tbl tr.fm-pv-off td .muted{text-decoration:none}
 /* V2.245 jumlah hari bekerja */
 .fm-pv-md{max-width:200px;margin-top:8px}
+/* V2.247 kad Pekerjaan (lihat): baris label-nilai dua lajur */
+.fm-pv-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}.fm-pv-kv .fm-pv-row{padding:7px 0;font-size:13px}.fm-pv-kv .fm-pv-row:last-child{border-bottom:1px solid var(--line)}.fm-pv-kv .fm-pv-row:nth-last-child(2):nth-child(odd){border-bottom:1px solid var(--line)}
+@media(max-width:700px){.fm-pv-kv{grid-template-columns:1fr}}

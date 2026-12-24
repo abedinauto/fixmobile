@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.246-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.246-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.247-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.247-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -304,7 +304,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.246-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.247-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -402,6 +402,27 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
         } else {
             $wdBlock = '<div class="fm-pv-grid fm-pv-wdv">' . $f('Jumlah hari bekerja sebulan', $md['n'] . ' hari') . '</div>';
         }
+        if (!$edit) {
+            require_once __DIR__ . '/../private/attendance.php';
+            $shiftTxt = '-';
+            try {
+                $pdo2 = db();
+                $sid = FmAttPro::staffSched($pdo2)[(int) $p['id']]['shift_id'] ?? null;
+                $sh = $sid !== null ? (FmAttPro::shifts($pdo2)[$sid] ?? null) : null;
+                if ($sh !== null) $shiftTxt = (string) $sh['name'] . ' (' . substr((string) $sh['start_time'], 0, 5) . '–' . substr((string) $sh['end_time'], 0, 5) . ')';
+                else { $stt = FmAttPro::settings($pdo2); $shiftTxt = 'Lalai (' . substr((string) $stt['work_start'], 0, 5) . '–' . substr((string) $stt['work_end'], 0, 5) . ')'; }
+            } catch (Throwable $e) {
+                // jadual Kehadiran belum ada
+            }
+            $dmy = static fn ($x): ?string => ($x === null || $x === '') ? null : date('d/m/Y', strtotime((string) $x));
+            $kv = static fn (string $l, $x): string => '<div class="fm-pv-row"><span>' . fe($l) . '</span><strong>' . $val($x) . '</strong></div>';
+            $main .= $card('Pekerjaan', 'employment', '<div class="fm-pv-kv">'
+                . $kv('Tarikh mula kerja', $dmy($p['start_date'] ?? null)) . $kv('Tarikh pengesahan', $dmy($p['appointed_date'] ?? null))
+                . $kv('Jawatan', $posAll) . $kv('Jenis pekerjaan', $opt(FmStaffProfiles::EMPLOYMENT, $p['employment_type'] ?? null))
+                . $kv('Syif', $shiftTxt) . $kv('Jumlah hari bekerja sebulan', $md['n'] . ' hari')
+                . $kv('Lokasi kerja', $p['branch_name'] ?? null) . $kv('Peranan sistem', FmStaffProfiles::ROLES[$p['role']] ?? ucfirst((string) $p['role']))
+                . $kv('Tempoh berkhidmat', st_service($p['start_date'] ?? null)) . '</div>');
+        } else
         $main .= $card('Pekerjaan', 'employment', '<div class="fm-pv-grid">' . $f('Jawatan', $posAll, $xpBoxes) . $f('Cawangan', $p['branch_name'] ?? null) . $f('Jenis pekerjaan', $opt(FmStaffProfiles::EMPLOYMENT, $p['employment_type'] ?? null), $sl('employment_type', FmStaffProfiles::EMPLOYMENT))
             . $f('Tarikh sertai', $p['start_date'] ?? null, $inp('start_date', 'date')) . $f('Tarikh lantikan', $p['appointed_date'] ?? null, $inp('appointed_date', 'date')) . '</div>'
             . $wdBlock
@@ -625,7 +646,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.246-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.247-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
