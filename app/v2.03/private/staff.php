@@ -2227,3 +2227,119 @@ final class FmStaffHr
         $this->db->prepare('DELETE FROM ' . self::TYPES[$type] . ' WHERE id = ? AND user_id = ?')->execute([$id, $uid]);
     }
 }
+
+/** V2.235 Surat HR digital: templat isi automatik daripada profil (tiada AI/integrasi luar), draf, terbit (owner sahaja). */
+final class FmStaffLetters
+{
+    public const KINDS = [
+        'appointment' => 'Surat perlantikan', 'offer' => 'Tawaran pekerjaan', 'contract' => 'Kontrak pekerjaan', 'confirm' => 'Pengesahan jawatan',
+        'salary' => 'Pelarasan gaji', 'show_cause' => 'Surat tunjuk sebab', 'warning' => 'Surat amaran', 'termination' => 'Surat penamatan perkhidmatan', 'general' => 'Surat HR',
+    ];
+    public function __construct(private PDO $db) {}
+
+    /** @return list<array<string,mixed>> */
+    public function list(int $uid): array
+    {
+        $st = $this->db->prepare('SELECT * FROM fm_v2_staff_letters WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100');
+        $st->execute([$uid]);
+        return $st->fetchAll();
+    }
+
+    public function find(int $uid, int $id): ?array
+    {
+        $st = $this->db->prepare('SELECT * FROM fm_v2_staff_letters WHERE id = ? AND user_id = ?');
+        $st->execute([$id, $uid]);
+        return $st->fetch() ?: null;
+    }
+
+    private static function d(?string $v): string
+    {
+        return ($v === null || $v === '') ? '[ISI TARIKH]' : date('d/m/Y', strtotime($v));
+    }
+    private static function v(?string $v, string $ph): string { return ($v === null || trim($v) === '') ? '[ISI ' . $ph . ']' : trim($v); }
+
+    /** @return array{0:string,1:string} [subjek, kandungan] */
+    public static function render(string $kind, array $p, array $x, ?DateTimeImmutable $today = null): array
+    {
+        $today ??= new DateTimeImmutable('today');
+        $name = (string) ($p['full_name'] ?? $p['username'] ?? '');
+        $pos = (string) ($GLOBALS['st_pos_all'][$p['position'] ?? ''] ?? '');
+        $branch = (string) ($p['branch_name'] ?? '');
+        $emp = (string) (FmStaffProfiles::EMPLOYMENT[$p['employment_type'] ?? ''] ?? '');
+        $rm = static fn ($sen) => $sen === null ? '[ISI BUTIRAN]' : 'RM ' . number_format((int) $sen / 100, 2);
+        $eff = self::d($x['effective_date'] ?? null);
+        $head = $name . "\nNo. K/P: " . self::v($p['ic'] ?? null, 'NO. K/P') . "\n" . self::v($p['address'] ?? null, 'ALAMAT') . "\n\nTarikh: " . $today->format('d/m/Y') . "\n\nTuan/Puan,\n\n";
+        $tail = "\n\nSekian, terima kasih.\n\nPengurusan FIX MOBILE";
+        $matter = self::v($x['matter'] ?? null, 'BUTIRAN');
+        $days = (string) (($x['days'] ?? '') !== '' ? $x['days'] : '7');
+        switch ($kind) {
+            case 'appointment':
+                return ['Surat perlantikan', $head . "SURAT PERLANTIKAN\n\nDengan sukacitanya dimaklumkan bahawa tuan/puan dilantik sebagai " . self::v($pos, 'JAWATAN') . ($branch !== '' ? ' di cawangan ' . $branch : '') . " FIX MOBILE berkuat kuasa mulai " . $eff . ".\n\nGaji pokok: " . $rm($p['salary_sen'] ?? null) . ($p['allowance_sen'] ?? null ? "\nElaun: " . $rm($p['allowance_sen']) : '') . "\nJenis pekerjaan: " . self::v($emp, 'JENIS') . "\nWaktu dan tempat kerja: [ISI BUTIRAN]\n\nSila tandatangan sebagai tanda penerimaan perlantikan ini." . $tail];
+            case 'offer':
+                return ['Tawaran pekerjaan', $head . "TAWARAN PEKERJAAN\n\nKami dengan sukacitanya menawarkan jawatan " . self::v($pos, 'JAWATAN') . ($branch !== '' ? ' (' . $branch . ')' : '') . " kepada tuan/puan, berkuat kuasa mulai " . $eff . ".\n\nGaji pokok: " . $rm($p['salary_sen'] ?? null) . "\nJenis pekerjaan: " . self::v($emp, 'JENIS') . "\nTempoh percubaan: [ISI BUTIRAN]\n\nTawaran ini sah selama " . $days . " hari dari tarikh surat. Sila tandatangan dan kembalikan salinan sebagai tanda penerimaan." . $tail];
+            case 'contract':
+                return ['Kontrak pekerjaan', $head . "KONTRAK PEKERJAAN: " . self::v($pos, 'JAWATAN') . "\n\nSurat ini ialah perjanjian kontrak pekerjaan antara FIX MOBILE dan tuan/puan bagi jawatan " . self::v($pos, 'JAWATAN') . ($branch !== '' ? ' di ' . $branch : '') . ".\n\n1. TEMPOH: " . $eff . " hingga " . self::d($x['end_date'] ?? null) . "\n2. GAJI DAN ELAUN: " . $rm($p['salary_sen'] ?? null) . "\n3. WAKTU KERJA, REHAT, CUTI DAN OT: [ISI BUTIRAN]\n4. TUGAS DAN TANGGUNGJAWAB: [ISI BUTIRAN]\n5. PENAMATAN: Mengikut Akta Kerja 1955.\n\nKedua-dua pihak bersetuju mematuhi terma dan syarat yang dinyatakan dalam kontrak ini." . $tail];
+            case 'confirm':
+                return ['Pengesahan jawatan', $head . "PENGESAHAN JAWATAN\n\nSetelah menilai prestasi tuan/puan, dimaklumkan bahawa tuan/puan disahkan dalam jawatan " . self::v($pos, 'JAWATAN') . " berkuat kuasa " . $eff . "." . ($matter !== '[ISI BUTIRAN]' ? "\n\nCatatan: " . $matter : '') . $tail];
+            case 'salary':
+                return ['Pelarasan gaji', $head . "PELARASAN GAJI\n\nDimaklumkan bahawa gaji pokok tuan/puan dilaraskan kepada " . self::v(($x['salary'] ?? '') !== '' ? 'RM ' . $x['salary'] : null, 'GAJI BAHARU') . " berkuat kuasa " . $eff . ".\n\nGaji semasa: " . $rm($p['salary_sen'] ?? null) . ($matter !== '[ISI BUTIRAN]' ? "\nSebab: " . $matter : '') . $tail];
+            case 'show_cause':
+                return ['Surat tunjuk sebab', $head . "SURAT TUNJUK SEBAB\n\nPerkara: " . $matter . "\n\nTuan/puan dikehendaki memberi penjelasan bertulis dalam tempoh " . $days . " hari dari tarikh surat ini" . (($x['effective_date'] ?? '') !== '' ? ' (kejadian: ' . $eff . ')' : '') . ". Kegagalan berbuat demikian akan menyebabkan syarikat mengambil keputusan berdasarkan fakta sedia ada." . $tail];
+            case 'warning':
+                return ['Surat amaran', $head . "SURAT AMARAN\n\nPerkara: " . $matter . "\n\nBerdasarkan siasatan, tuan/puan didapati melanggar peraturan syarikat" . (($x['effective_date'] ?? '') !== '' ? ' pada ' . $eff : '') . ". Surat amaran ini dikeluarkan dan akan direkodkan dalam fail peribadi. Kesalahan berulang boleh membawa tindakan disiplin lanjut." . $tail];
+            case 'termination':
+                return ['Surat penamatan perkhidmatan', $head . "SURAT PENAMATAN PERKHIDMATAN\n\nDimaklumkan bahawa perkhidmatan tuan/puan sebagai " . self::v($pos, 'JAWATAN') . " ditamatkan berkuat kuasa " . $eff . "; hari akhir bertugas " . self::d($x['end_date'] ?? null) . ".\n\nSebab: " . $matter . "\n\nBayaran gaji akhir dan pemulangan aset syarikat hendaklah diselesaikan mengikut seksyen 20 Akta Kerja 1955." . $tail];
+            default:
+                return ['Surat HR', $head . $matter . $tail];
+        }
+    }
+
+    /** @return array<string,string> ralat */
+    public function make(array $actor, array $p, string $kind, array $in): array
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        if (!isset(self::KINDS[$kind])) return ['kind' => 'Pilih jenis surat.'];
+        $err = [];
+        $x = [];
+        foreach (['effective_date', 'end_date'] as $k) {
+            $v = is_string($in[$k] ?? null) ? trim($in[$k]) : '';
+            $dt = $v === '' ? null : DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+            if ($v !== '' && ($dt === false || $dt->format('Y-m-d') !== $v)) $err[$k] = 'Tarikh tidak sah.';
+            $x[$k] = $v;
+        }
+        $x['matter'] = mb_substr(trim(is_string($in['matter'] ?? null) ? $in['matter'] : ''), 0, 1000);
+        $d = is_string($in['days'] ?? null) ? trim($in['days']) : '';
+        if ($d !== '' && (!ctype_digit($d) || (int) $d < 1 || (int) $d > 90)) $err['days'] = 'Hari 1-90.';
+        $x['days'] = $d;
+        $sal = is_string($in['salary'] ?? null) ? trim($in['salary']) : '';
+        if ($sal !== '' && FmRepair::parseMoney($sal) === null) $err['salary'] = 'Jumlah tidak sah.';
+        $x['salary'] = $sal === '' ? '' : number_format((int) FmRepair::parseMoney($sal) / 100, 2);
+        if (in_array($kind, ['show_cause', 'warning', 'termination', 'general'], true) && $x['matter'] === '') $err['matter'] = 'Perkara / fakta diperlukan.';
+        if ($err) return $err;
+        [$subject, $body] = self::render($kind, $p, $x);
+        $this->db->prepare('INSERT INTO fm_v2_staff_letters (user_id, kind, subject, body, effective_date, created_by) VALUES (?,?,?,?,?,?)')
+            ->execute([(int) $p['id'], $kind, $subject, $body, $x['effective_date'] !== '' ? $x['effective_date'] : null, $actor['id']]);
+        return [];
+    }
+
+    /** @return array<string,string> ralat */
+    public function save(array $actor, int $uid, int $id, string $subject, string $body, bool $publish): array
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        $l = $this->find($uid, $id);
+        if ($l === null || $l['status'] !== 'draft') return ['letter' => 'Surat tidak boleh diubah.'];
+        $subject = mb_substr(trim($subject), 0, 160);
+        $body = mb_substr(trim($body), 0, 20000);
+        if ($subject === '' || $body === '') return ['body' => 'Subjek dan kandungan diperlukan.'];
+        if ($publish && str_contains($body, '[ISI ')) return ['body' => 'Masih ada ruang [ISI ...] belum diisi. Lengkapkan sebelum terbit.'];
+        $this->db->prepare('UPDATE fm_v2_staff_letters SET subject = ?, body = ?, status = ?, published_at = ? WHERE id = ? AND user_id = ? AND status = "draft"')
+            ->execute([$subject, $body, $publish ? 'published' : 'draft', $publish ? date('Y-m-d H:i:s') : null, $id, $uid]);
+        return [];
+    }
+
+    public function delete(array $actor, int $uid, int $id): void
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        $this->db->prepare('DELETE FROM fm_v2_staff_letters WHERE id = ? AND user_id = ?')->execute([$id, $uid]);
+    }
+}

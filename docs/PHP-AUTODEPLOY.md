@@ -267,3 +267,7 @@ Code-only: no new files, no SQL, no runner change. The period buttons use the sh
 ## V2.228 Graf dan bar laporan
 
 Code-only: no new files, no SQL, no runner change. The CSP (`style-src 'self'`) blocks `style="..."` attributes, so chart heights, bar widths and heatmap colours never showed. They are now `data-fm-style="..."`, applied by `fm.js` for a fixed list of properties. The CSP is unchanged. Do not use `style="..."` or inline `on...=` handlers in pages.
+
+## V2.234/V2.235 Rekod HR staf dan Surat HR digital
+
+No new public files. Adds `sql/testing-staff-hr.sql` (`db88c8ff…c351`; 9 columns on `fm_v2_staff_profiles` plus `fm_v2_staff_exp`, `fm_v2_staff_timeline`, `fm_v2_staff_cases`) and `sql/testing-staff-letters.sql` (`056fd6a0…7d87`; `fm_v2_staff_letters`), both never run by the runner. The runner accepts exactly the previous reviewed SQL set plus these two, and its read-only DB preflight checks the new columns and tables. Import the two SQL files manually first (hr, then letters), reinstall the runner by hand and confirm `grep -c testing-staff-letters.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`. Letters are generated from templates filled from the staff profile; no AI or outside service is used.
