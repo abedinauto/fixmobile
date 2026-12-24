@@ -1844,3 +1844,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-gcard .fm-att-acts.fm-gacts>*{border-radius:6px;padding:10px 8px;box-shadow:0 3px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);letter-spacing:.2px}
 /* V2.255 butang kembali ke Gaji & laporan */
 .fm-mb .row{display:flex;align-items:center;justify-content:flex-start;gap:14px;flex-wrap:wrap}.fm-mb .fm-bback{padding:7px 12px;font-size:13px;text-decoration:none;white-space:nowrap}
+/* V2.256 butang edit pada jadual Kehadiran bulanan */
+.fm-mb-t td.fm-mb-act,.fm-mb-t th.fm-noprint{width:44px;text-align:center;padding:2px 6px}.fm-mb-t .fm-mb-edit{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);color:var(--muted);text-decoration:none}.fm-mb-t .fm-mb-edit:hover{color:#f5b301;border-color:#f5b301;box-shadow:0 0 0 3px rgba(245,179,1,.2)}.fm-mb-t .fm-mb-edit .fm-icon{width:15px;height:15px}
+.fm-mb-t{table-layout:fixed;width:100%;min-width:0}.fm-mb-t th:nth-child(1){width:62px}.fm-mb-t th:nth-child(2){width:54px}.fm-mb-t th:nth-child(8){width:140px}.fm-mb-t th:nth-child(9){width:44px}
