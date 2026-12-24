@@ -1111,6 +1111,18 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   if (shell.classList.contains('is-collapsed')) btn.setAttribute('aria-label', 'Besarkan sidebar');
 })();
 
+// Hari bekerja: jumlah hari sebulan dikira automatik (6 hari = 26) kecuali telah diubah sendiri.
+(function () {
+  var md = document.getElementById('fm-md'); if (!md) return;
+  var form = md.closest('form'); if (!form) return;
+  var boxes = form.querySelectorAll('input[name^="wd_"][type=checkbox]');
+  md.addEventListener('input', function () { md.setAttribute('data-manual', '1'); });
+  for (var i = 0; i < boxes.length; i++) boxes[i].addEventListener('change', function () {
+    if (md.getAttribute('data-manual') === '1') return;
+    var n = 0; for (var j = 0; j < boxes.length; j++) if (boxes[j].checked) n++;
+    if (n > 0) md.value = Math.round(n * 52 / 12);
+  });
+})();
 // Caruman KWSP/PERKESO/SIP: kira semula terus bila gaji pokok / elaun diubah (mod edit profil staf).
 (function () {
   var box = document.getElementById('fm-cr');
