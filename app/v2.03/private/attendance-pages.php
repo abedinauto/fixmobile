@@ -586,7 +586,7 @@ final class FmAttPages
     {
         $so = '<option value="0">Pilih staf...</option>';
         foreach ($staff as $s) $so .= '<option value="' . (int) $s['id'] . '"' . ($who !== null && (int) $s['id'] === (int) $who['id'] ? ' selected' : '') . '>' . fe((string) $s['name']) . '</option>';
-        $h = '<div class="fm-mb"><div class="row"><h2>Kehadiran bulanan</h2></div>'
+        $h = '<div class="fm-mb"><div class="row"><a class="btn ghost fm-noprint fm-bback" href="attendance.php?t=gaji">&larr; Gaji &amp; laporan</a><h2>Kehadiran bulanan</h2></div>'
             . '<form class="fm-hbar fm-noprint" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="bulanan"><select name="u" aria-label="Staf">' . $so . '</select><input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" aria-label="Bulan" required><button type="submit">Papar</button>'
             . ($who !== null ? '<button type="button" class="ghost" data-fm-print>&#128424; Cetak</button><button type="button" data-fm-print title="Dalam tetingkap cetak pilih Simpan sebagai PDF">&#11015; Muat turun PDF</button>' : '') . '</form>';
         if ($who === null) return $h . '<p class="muted">Pilih staf untuk melihat kehadiran sebulan.</p></div>';
