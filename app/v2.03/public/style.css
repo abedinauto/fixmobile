@@ -1833,7 +1833,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-table-wrap.fm-gdet td{white-space:normal;overflow-wrap:anywhere;padding:7px 10px}
 .fm-table-wrap.fm-gdet td.num{white-space:nowrap;text-align:right}
 /* V2.254 butang kad Gaji: gradien kuning / biru / hijau (macam contoh), teks hitam, hover = kilat cahaya melintas */
-.fm-gcard .fm-att-acts.fm-gacts>*{position:relative;overflow:hidden;border:0;border-radius:12px;font-weight:800;color:#000;cursor:pointer;transition:box-shadow .2s ease,filter .2s ease}
+.fm-gcard .fm-att-acts.fm-gacts>*{position:relative;overflow:hidden;border:0;border-radius:6px;font-weight:800;color:#000;cursor:pointer;transition:box-shadow .2s ease,filter .2s ease}
 .fm-gcard .fm-att-acts.fm-gacts>:nth-child(1){background:linear-gradient(135deg,#fbbf24,#f59e0b)}
 .fm-gcard .fm-att-acts.fm-gacts>:nth-child(2){background:linear-gradient(135deg,#38bdf8,#0ea5e9)}
 .fm-gcard .fm-att-acts.fm-gacts>:nth-child(3){background:linear-gradient(135deg,#4ade80,#22c55e)}
@@ -1841,4 +1841,4 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-gcard .fm-att-acts.fm-gacts>:hover{filter:brightness(1.08);box-shadow:0 0 14px 2px rgba(255,255,255,.18)}
 .fm-gcard .fm-att-acts.fm-gacts>:hover::after{left:130%;transition:left .55s ease}
 /* V2.254 bentuk butang macam contoh: segi empat bulat lembut, agak tinggi, bayang halus */
-.fm-gcard .fm-att-acts.fm-gacts>*{border-radius:16px;padding:10px 8px;box-shadow:0 3px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);letter-spacing:.2px}
+.fm-gcard .fm-att-acts.fm-gacts>*{border-radius:6px;padding:10px 8px;box-shadow:0 3px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);letter-spacing:.2px}
