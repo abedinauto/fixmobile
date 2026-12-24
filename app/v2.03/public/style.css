@@ -1874,4 +1874,4 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-dcard .fm-att-acts.fm-gacts{display:flex;flex-wrap:nowrap;gap:6px}
 .fm-dcard .fm-att-acts.fm-gacts>*{flex:1 1 0;min-width:0;padding:8px 6px;min-height:0;font-size:12px;line-height:1.2;white-space:nowrap;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .fm-dcard .fm-att-acts.fm-gacts>*{padding:8px 4px;font-size:11.5px;text-overflow:ellipsis}
-.fm-dcard .fm-att-acts.fm-gacts{margin-top:auto;padding-top:18px}
+.fm-dcard .fm-att-acts.fm-gacts{margin-top:auto;padding-top:34px}
