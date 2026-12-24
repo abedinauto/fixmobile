@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.234-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.234-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.235-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.235-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -269,6 +269,47 @@ function st_hr_cards(array $p, array $hr, array $err = []): string {
     return $h . $dlgs;
 }
 
+/** Surat HR digital: senarai, pop-up Sediakan / Edit draf / Terbit, cetak (owner). */
+function st_letters_card(array $p, array $letters): string {
+    $u = (string) $p['username'];
+    $csrf = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '">';
+    $close = '<button type="button" class="ghost" data-fm-close>Batal</button>';
+    $kinds = '<option value="">-</option>';
+    foreach (FmStaffLetters::KINDS as $k => $l) $kinds .= '<option value="' . $k . '">' . fe($l) . '</option>';
+    $dlgs = st_att_dlg('let-new', 'Sediakan surat', '<form method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="letter_make">'
+        . '<label>Jenis surat<select name="kind" required>' . $kinds . '</select></label>'
+        . '<div class="fm-pv-two"><label>Tarikh kuat kuasa<input type="date" name="effective_date"></label><label>Tarikh tamat / hari akhir bertugas<input type="date" name="end_date"></label></div>'
+        . '<div class="fm-pv-two"><label>Gaji baharu (RM, pelarasan gaji)<input type="text" name="salary" inputmode="decimal"></label><label>Hari (jawapan / tawaran)<input type="number" name="days" min="1" max="90" placeholder="7"></label></div>'
+        . '<label>Perkara / fakta (tunjuk sebab, amaran, penamatan, surat am)<textarea name="matter" rows="3" maxlength="1000"></textarea></label>'
+        . '<p class="muted small">Surat dijana daripada profil staf. Medan [ISI ...] diisi sebelum terbit. Tiada AI atau perkhidmatan luar digunakan.</p>'
+        . '<div class="fm-btn-row"><button type="submit">Sediakan draf</button>' . $close . '</div></form>');
+    $tb = '';
+    foreach ($letters as $l) {
+        $id = (int) $l['id'];
+        $pub = $l['status'] === 'published';
+        $dlgs .= st_att_dlg('let-' . $id, ($pub ? 'Surat diterbitkan' : 'Edit draf surat'), $pub
+            ? '<h4>' . fe((string) $l['subject']) . '</h4><div class="fm-pv-letter">' . fe((string) $l['body']) . '</div><div class="fm-btn-row"><a class="btn" href="' . fe('staff.php?u=' . rawurlencode($u) . '&letter=' . $id . '&print=1') . '">Cetak</a>' . $close . '</div>'
+            : '<form method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="letter_save"><input type="hidden" name="id" value="' . $id . '">'
+                . '<label>Subjek<input type="text" name="subject" required maxlength="160" value="' . fe((string) $l['subject']) . '"></label>'
+                . '<label>Kandungan surat<textarea name="body" rows="16" required class="fm-pv-letter-ta">' . fe((string) $l['body']) . '</textarea></label>'
+                . '<div class="fm-btn-row"><button type="submit" name="publish" value="0" class="ghost">Simpan draf</button><button type="submit" name="publish" value="1">Terbitkan</button>' . $close . '</div></form>');
+        $dlgs .= st_att_dlg('let-del-' . $id, 'Padam surat?', '<form method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="letter_del"><input type="hidden" name="id" value="' . $id . '"><p class="error">Surat ini akan dipadam kekal.</p><div class="fm-btn-row"><button type="submit">Padam</button>' . $close . '</div></form>');
+        $tb .= '<tr><td>' . fe(date('d/m/Y', strtotime((string) $l['created_at']))) . '</td><td>' . fe((string) $l['subject']) . '</td><td>' . ($pub ? '<span class="fm-pill fm-ok">Terbit</span>' : '<span class="fm-pill fm-warn">Draf</span>') . '</td><td class="fm-pv-act-c">'
+            . st_att_icon('let-' . $id, 'edit', $pub ? 'Lihat' : 'Edit draf') . st_att_icon('let-del-' . $id, 'del', 'Padam') . '</td></tr>';
+    }
+    return '<section class="panel fm-card fm-pv-card"><h3>Surat HR digital<button type="button" class="fm-pv-add" data-fm-open="let-new">+ Sediakan surat</button></h3>'
+        . ($letters ? '<div class="fm-table-wrap"><table class="fm-pv-tbl"><thead><tr><th>Tarikh</th><th>Subjek</th><th>Status</th><th></th></tr></thead><tbody>' . $tb . '</tbody></table></div>' : '<p class="muted small">Tiada surat dalam rekod.</p>')
+        . '</section>' . $dlgs;
+}
+
+/** Cetak surat HR (halaman bersih). */
+function st_letter_print(array $p, array $l): never {
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.235-profil"></head><body class="fm-rec-body">
+<p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
+<main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
+    exit;
+}
+
 function st_service(?string $start): string {
     if ($start === null || $start === '' || strtotime($start) === false) return '-';
     $d = (new DateTimeImmutable($start))->diff(new DateTimeImmutable('today'));
@@ -277,7 +318,7 @@ function st_service(?string $start): string {
 }
 
 /** Paparan lihat profil (V2.230): header + 2 lajur, setiap bahagian ada pautan Edit ke borang sedia ada. */
-function st_overview(array $p, bool $owner, string $notice = '', bool $edit = false, array $old = [], array $errors = [], array $hr = [], array $hrErr = []): string {
+function st_overview(array $p, bool $owner, string $notice = '', bool $edit = false, array $old = [], array $errors = [], array $hr = [], array $hrErr = [], array $letters = []): string {
     $u = (string) $p['username'];
     $base = 'staff.php?u=' . rawurlencode($u);
     $counter = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
@@ -347,7 +388,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
         $main .= $card('Pendidikan', 'education', '<div class="fm-pv-grid">' . $f('Tahap', $opt(FmStaffProfiles::EDU, $p['edu_level'] ?? null), $sl('edu_level', FmStaffProfiles::EDU)) . $f('Institusi', $p['edu_institution'] ?? null, $inp('edu_institution', 'text', 'maxlength="120"'))
             . $f('Bidang', $p['edu_field'] ?? null, $inp('edu_field', 'text', 'maxlength="120"')) . $f('Tahun tamat', $p['edu_year'] ?? null, $inp('edu_year', 'number', 'min="1950" max="2100"')) . '</div>');
     }
-    if (!$edit && !$counter && $hr) $main .= st_hr_cards($p, $hr, $hrErr);
+    if (!$edit && !$counter && $hr) $main .= st_hr_cards($p, $hr, $hrErr) . st_letters_card($p, $letters);
     $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid"><div><span class="fm-pv-l">ID login</span><strong class="fm-pv-v">@' . fe($u) . '</strong></div><div><span class="fm-pv-l">Peranan</span><strong class="fm-pv-v">' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</strong></div><div><span class="fm-pv-l">Status akaun</span><strong class="fm-pv-v">' . ((int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</strong></div></div>');
     return $h . '<div class="fm-pv-cols"><div class="fm-pv-side">' . $side . '</div><div class="fm-pv-main">' . $main . '</div></div>' . ($edit ? '</form>' : '');
 }
@@ -443,7 +484,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.234-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.235-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -642,6 +683,16 @@ try {
         $username = st_str($_POST, 'username', 64);
         $p = $username !== '' ? $svc->find($actor, strtolower($username)) : null;
         if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
+        if (in_array($do, ['letter_make', 'letter_save', 'letter_del'], true)) {
+            $ls = new FmStaffLetters($pdo);
+            $lerr = [];
+            if ($do === 'letter_del') { $ls->delete($actor, (int) $p['id'], (int) st_str($in, 'id', 12)); $_SESSION['staff_notice'] = 'Surat dipadam.'; redirect('staff.php?u=' . rawurlencode((string) $p['username'])); }
+            if ($do === 'letter_make') $lerr = $ls->make($actor, $p, st_str($in, 'kind', 20), $in);
+            else $lerr = $ls->save($actor, (int) $p['id'], (int) st_str($in, 'id', 12), (string) ($in['subject'] ?? ''), (string) ($in['body'] ?? ''), ($in['publish'] ?? '0') === '1');
+            if ($lerr) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, true, 'Surat tidak disimpan: ' . implode(' ', $lerr), false, [], [], (new FmStaffHr($pdo))->all((int) $p['id']), [], $ls->list((int) $p['id']))); }
+            $_SESSION['staff_notice'] = $do === 'letter_make' ? 'Draf surat disediakan. Semak dan terbitkan.' : (($in['publish'] ?? '0') === '1' ? 'Surat diterbitkan.' : 'Draf disimpan.');
+            redirect('staff.php?u=' . rawurlencode((string) $p['username']));
+        }
         if ($do === 'hr_add' || $do === 'hr_del') {
             $hrs = new FmStaffHr($pdo);
             $ty = st_str($in, 'type', 8);
@@ -713,9 +764,14 @@ try {
     if (isset($_GET['u'])) {
         $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
         if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
+        if (isset($_GET['print']) && isset($_GET['letter'])) {
+            $lt = ctype_digit(st_str($_GET, 'letter', 12)) ? (new FmStaffLetters($pdo))->find((int) $p['id'], (int) $_GET['letter']) : null;
+            if ($lt === null || $lt['status'] !== 'published') { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Surat tidak dijumpai atau belum diterbitkan.</p>'); }
+            st_letter_print($p, $lt);
+        }
         if (isset($_GET['print'])) st_print($p);
         if (isset($_GET['edit']) && !isset($_GET['section'])) st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', '', true));
-        if (!isset($_GET['section'])) st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', $notice, false, [], [], (new FmStaffHr($pdo))->all((int) $p['id'])));
+        if (!isset($_GET['section'])) st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', $notice, false, [], [], (new FmStaffHr($pdo))->all((int) $p['id']), [], (new FmStaffLetters($pdo))->list((int) $p['id'])));
         $tab = fm_section($_GET['section'] ?? null, fm_staff_sections(), 'personal');
         if ($tab === null) { http_response_code(404); exit; }
         st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));

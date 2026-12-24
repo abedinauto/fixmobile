@@ -1757,3 +1757,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.234 rekod HR staf */
 .fm-pv-add{margin:0;padding:3px 10px;font-size:12px;width:auto;background:#202329;color:var(--yellow);border:1px solid var(--line)}
 .fm-pv-tbl{width:100%;border-collapse:collapse;font-size:13px}.fm-pv-tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;padding:4px 8px;border-bottom:1px solid var(--line)}.fm-pv-tbl td{padding:6px 8px;border-bottom:1px solid #1a1a1d;vertical-align:top;overflow-wrap:anywhere}.fm-pv-act-c{width:36px;text-align:right}
+/* V2.235 Surat HR */
+.fm-pv-letter{white-space:pre-wrap;font-size:13px;line-height:1.5;background:#0b0b0c;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:60vh;overflow:auto}
+.fm-pv-form .fm-pv-letter-ta,textarea.fm-pv-letter-ta{min-height:300px;font:13px/1.5 system-ui,sans-serif}.fm-pv-letter-print{background:none;border:0;color:#111;max-height:none;font-size:14px}
+@media print{.fm-pv-letter-print{color:#000}}
