@@ -1847,3 +1847,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.256 butang edit pada jadual Kehadiran bulanan */
 .fm-mb-t td.fm-mb-act,.fm-mb-t th.fm-noprint{width:44px;text-align:center;padding:2px 6px}.fm-mb-t .fm-mb-edit{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);color:var(--muted);text-decoration:none}.fm-mb-t .fm-mb-edit:hover{color:#f5b301;border-color:#f5b301;box-shadow:0 0 0 3px rgba(245,179,1,.2)}.fm-mb-t .fm-mb-edit .fm-icon{width:15px;height:15px}
 .fm-mb-t{table-layout:fixed;width:100%;min-width:0}.fm-mb-t th:nth-child(1){width:62px}.fm-mb-t th:nth-child(2){width:54px}.fm-mb-t th:nth-child(8){width:140px}.fm-mb-t th:nth-child(9){width:44px}
+/* V2.257 bar penapis Kehadiran bulanan memanjang hingga hujung */
+.fm-mb .fm-hbar{display:flex;align-items:center;gap:8px;width:100%}.fm-mb .fm-hbar select{flex:1 1 auto;min-width:0;width:auto}.fm-mb .fm-hbar input[type=month]{flex:0 0 190px;width:190px}.fm-mb .fm-hbar button{flex:0 0 auto}
+@media(max-width:700px){.fm-mb .fm-hbar{flex-wrap:wrap}.fm-mb .fm-hbar select{flex:1 1 100%}}
