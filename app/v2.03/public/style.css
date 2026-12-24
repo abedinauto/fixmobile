@@ -1767,3 +1767,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-form label.fm-pv-chk input[type=checkbox]{display:inline-block;width:auto;margin:0;padding:0;accent-color:#ffd21a}
 /* V2.237 caruman auto */
 .fm-pv-cr{margin-top:12px}.fm-pv-cr .fm-pv-tbl{margin-top:4px}.fm-pv-cr .num{text-align:right}.fm-pv-cr-n{margin-top:10px}
+/* V2.240 tangga gaji */
+.fm-pv-steplink{display:inline-block;width:auto!important;margin:4px 0 0;padding:0;background:none!important;border:0!important;color:var(--yellow,#ffd21a);font-size:12px;font-weight:800;cursor:pointer;box-shadow:none!important}
+.fm-pv-steplink:hover{text-decoration:underline}
