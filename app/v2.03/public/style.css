@@ -1816,3 +1816,9 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-dcard.fm-bc-13{border-color:#fbbf24;box-shadow:inset 3px 0 0 #fbbf24}
 .fm-dcard.fm-bc-14{border-color:#22d3ee;box-shadow:inset 3px 0 0 #22d3ee}
 .fm-dcard.fm-bc-15{border-color:#fb7185;box-shadow:inset 3px 0 0 #fb7185}
+/* V2.251 butang kad Gaji: satu baris, padat, warna berlainan */
+.fm-gcard .fm-att-acts.fm-gacts{display:flex;flex-wrap:nowrap;gap:6px}
+.fm-gcard .fm-att-acts.fm-gacts>*{flex:1 1 0;min-width:0;padding:6px 8px;min-height:0;font-size:12px;line-height:1.2;white-space:nowrap;text-align:center;border-radius:8px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.fm-gcard .fm-att-acts.fm-gacts>:nth-child(1){background:#0ea5e9;border-color:#0ea5e9;color:#04121c}
+.fm-gcard .fm-att-acts.fm-gacts>:nth-child(2){background:#f5b301;border-color:#f5b301;color:#1a1300}
+.fm-gcard .fm-att-acts.fm-gacts>:nth-child(3){background:#22c55e;border-color:#22c55e;color:#04140a}
