@@ -1754,3 +1754,6 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-form input.fm-pv-in:not([type=hidden]),.fm-pv-form select.fm-pv-in,.fm-pv-form textarea.fm-pv-in{margin:2px 0 0;padding:5px 8px;font-size:13px;border-radius:8px;min-height:0;height:auto;line-height:1.3}.fm-pv-form textarea.fm-pv-in{min-height:46px}.fm-pv-stat strong{white-space:nowrap}
 .fm-pv-form label.fm-pv-l{font-size:11px;line-height:1.3}.fm-pv-stat strong{font-size:13px}.fm-pv-form .fm-pv-in{font-weight:600}
 .fm-card.panel.fm-pv-head .fm-pv-top{flex:1 1 100%;width:100%}.fm-pv-head .fm-pv-act{margin-left:auto}
+/* V2.234 rekod HR staf */
+.fm-pv-add{margin:0;padding:3px 10px;font-size:12px;width:auto;background:#202329;color:var(--yellow);border:1px solid var(--line)}
+.fm-pv-tbl{width:100%;border-collapse:collapse;font-size:13px}.fm-pv-tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;padding:4px 8px;border-bottom:1px solid var(--line)}.fm-pv-tbl td{padding:6px 8px;border-bottom:1px solid #1a1a1d;vertical-align:top;overflow-wrap:anywhere}.fm-pv-act-c{width:36px;text-align:right}

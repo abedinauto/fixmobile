@@ -109,10 +109,10 @@ final class FmStaffProfiles
     public const STATES = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu', 'WP Kuala Lumpur', 'WP Labuan', 'WP Putrajaya'];
     /** Medan yang boleh disimpan bagi setiap tab profil. */
     public const TABS = [
-        'personal' => ['full_name', 'ic', 'dob', 'gender', 'marital', 'nationality'],
+        'personal' => ['full_name', 'ic', 'dob', 'gender', 'marital', 'nationality', 'birth_place', 'religion', 'race', 'children', 'dependants'],
         'employment' => ['position', 'employment_type', 'start_date', 'appointed_date'],
-        'contact' => ['phone', 'email', 'address', 'postcode', 'state', 'emergency_name', 'emergency_phone'],
-        'payroll' => ['bank_name', 'bank_acc', 'salary', 'allowance', 'attendance_allowance', 'commission', 'epf_no', 'socso_no'],
+        'contact' => ['phone', 'email', 'address', 'mail_address', 'postcode', 'state', 'emergency_name', 'emergency_relation', 'emergency_phone'],
+        'payroll' => ['bank_name', 'bank_acc', 'salary', 'allowance', 'attendance_allowance', 'commission', 'epf_no', 'socso_no', 'tax_no', 'eis_no'],
         'education' => ['edu_level', 'edu_institution', 'edu_field', 'edu_year'],
     ];
 
@@ -356,7 +356,13 @@ final class FmStaffProfiles
                 case 'nationality':
                     if (mb_strlen($v) > 40) $errors[$f] = 'Terlalu panjang.';
                     $out[$f] = $null ? null : $v; break;
-                case 'address':
+                case 'birth_place': case 'religion': case 'race': case 'emergency_relation':
+                    if (mb_strlen($v) > 60) $errors[$f] = 'Terlalu panjang (maks 60).';
+                    $out[$f] = $null ? null : $v; break;
+                case 'children': case 'dependants':
+                    if (!$null && (!ctype_digit($v) || (int) $v > 30)) $errors[$f] = 'Nombor 0-30.';
+                    $out[$f] = $null || !ctype_digit($v) ? null : (int) $v; break;
+                case 'address': case 'mail_address':
                     if (mb_strlen($v) > 255) $errors[$f] = 'Terlalu panjang (maks 255).';
                     $out[$f] = $null ? null : $v; break;
                 case 'ic':
@@ -396,7 +402,7 @@ final class FmStaffProfiles
                 case 'bank_name':
                     if (mb_strlen($v) > 40) $errors[$f] = 'Terlalu panjang.';
                     $out[$f] = $null ? null : $v; break;
-                case 'epf_no': case 'socso_no':
+                case 'epf_no': case 'socso_no': case 'tax_no': case 'eis_no':
                     if (!$null && !preg_match('/^[A-Za-z0-9-]{4,20}$/', $v)) $errors[$f] = 'Nombor tidak sah.';
                     $out[$f] = $null ? null : $v; break;
                 case 'salary':
@@ -2145,5 +2151,79 @@ final class FmClock
             WHERE e.at_time >= ? AND e.at_time < ?{$w} ORDER BY e.at_time, e.id");
         $q->execute($p);
         return $q->fetchAll();
+    }
+}
+
+/** V2.234 Rekod HR staf: pengalaman kerja, kronologi dan kes disiplin/penambahbaikan (owner sahaja). */
+final class FmStaffHr
+{
+    public const TYPES = ['exp' => 'fm_v2_staff_exp', 'tl' => 'fm_v2_staff_timeline', 'case' => 'fm_v2_staff_cases'];
+    public const TL_KINDS = ['Lantikan', 'Pengesahan jawatan', 'Kenaikan gaji', 'Pertukaran jawatan', 'Pertukaran cawangan', 'Amaran', 'Penamatan', 'Lain-lain'];
+    public const ACTIONS = ['Notis / tunjuk sebab', 'Amaran lisan', 'Amaran bertulis', 'Penggantungan', 'Penamatan', 'Pujian / penambahbaikan'];
+
+    public function __construct(private PDO $db) {}
+
+    /** @return array{exp:list<array<string,mixed>>,tl:list<array<string,mixed>>,case:list<array<string,mixed>>} */
+    public function all(int $uid): array
+    {
+        $q = fn (string $sql) => (function () use ($sql, $uid): array { $st = $this->db->prepare($sql); $st->execute([$uid]); return $st->fetchAll(); })();
+        return [
+            'exp' => $q('SELECT * FROM fm_v2_staff_exp WHERE user_id = ? ORDER BY COALESCE(start_date, "0000-00-00") DESC, id DESC LIMIT 100'),
+            'tl' => $q('SELECT * FROM fm_v2_staff_timeline WHERE user_id = ? ORDER BY event_date DESC, id DESC LIMIT 200'),
+            'case' => $q('SELECT * FROM fm_v2_staff_cases WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100'),
+        ];
+    }
+
+    private static function date(string $v, bool $required, array &$err, string $k): ?string
+    {
+        if ($v === '') { if ($required) $err[$k] = 'Tarikh diperlukan.'; return null; }
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+        if ($d === false || $d->format('Y-m-d') !== $v || (int) $d->format('Y') < 1940 || (int) $d->format('Y') > 2100) { $err[$k] = 'Tarikh tidak sah.'; return null; }
+        return $v;
+    }
+
+    /** @return array<string,string> ralat (kosong = berjaya) */
+    public function add(array $actor, int $uid, string $type, array $in): array
+    {
+        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        $s = static fn (string $k, int $max) => mb_substr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), 0, $max);
+        $err = [];
+        if ($type === 'exp') {
+            $company = $s('company', 120);
+            if ($company === '') $err['company'] = 'Nama syarikat diperlukan.';
+            $a = self::date($s('start_date', 10), false, $err, 'start_date');
+            $b = self::date($s('end_date', 10), false, $err, 'end_date');
+            if ($a !== null && $b !== null && $b < $a) $err['end_date'] = 'Tarikh berhenti sebelum tarikh mula.';
+            $sal = $s('salary', 12);
+            $sen = $sal === '' ? null : FmRepair::parseMoney($sal);
+            if ($sal !== '' && ($sen === null || $sen > 100000000)) $err['salary'] = 'Jumlah tidak sah.';
+            if ($err) return $err;
+            $this->db->prepare('INSERT INTO fm_v2_staff_exp (user_id, company, start_date, end_date, position, salary_sen, reason, created_by) VALUES (?,?,?,?,?,?,?,?)')
+                ->execute([$uid, $company, $a, $b, $s('position', 80) ?: null, $sen, $s('reason', 255) ?: null, $actor['id']]);
+        } elseif ($type === 'tl') {
+            $d = self::date($s('event_date', 10), true, $err, 'event_date');
+            $kind = $s('kind', 30);
+            if (!in_array($kind, self::TL_KINDS, true)) $err['kind'] = 'Pilih jenis.';
+            if ($err) return $err;
+            $this->db->prepare('INSERT INTO fm_v2_staff_timeline (user_id, event_date, kind, from_val, to_val, reason, created_by) VALUES (?,?,?,?,?,?,?)')
+                ->execute([$uid, $d, $kind, $s('from_val', 120) ?: null, $s('to_val', 120) ?: null, $s('reason', 255) ?: null, $actor['id']]);
+        } elseif ($type === 'case') {
+            $action = $s('action', 30);
+            if (!in_array($action, self::ACTIONS, true)) $err['action'] = 'Pilih tindakan.';
+            $due = self::date($s('due_date', 10), false, $err, 'due_date');
+            $detail = $s('detail', 1000);
+            if ($detail === '') $err['detail'] = 'Butiran diperlukan.';
+            if ($err) return $err;
+            $this->db->prepare('INSERT INTO fm_v2_staff_cases (user_id, action, due_date, detail, created_by) VALUES (?,?,?,?,?)')->execute([$uid, $action, $due, $detail, $actor['id']]);
+        } else {
+            return ['type' => 'Jenis tidak sah.'];
+        }
+        return [];
+    }
+
+    public function delete(array $actor, int $uid, string $type, int $id): void
+    {
+        if (!can_manage_staff($actor) || !isset(self::TYPES[$type])) throw new DomainException('Akses ditolak.');
+        $this->db->prepare('DELETE FROM ' . self::TYPES[$type] . ' WHERE id = ? AND user_id = ?')->execute([$id, $uid]);
     }
 }
