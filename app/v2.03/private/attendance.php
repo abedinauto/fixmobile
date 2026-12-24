@@ -899,7 +899,8 @@ final class FmAttPay
         $o = [];
         foreach ($db->query('SELECT user_id, pay_type, rate_sen, ot_rate_sen, late_mode, late_rate_sen, monthly_workdays, allowance_sen, pay_day, commission_type, commission_rate_sen FROM fm_v2_att_pay')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
         if (!$fromProfile) return $o;
-        foreach ($db->query('SELECT user_id, salary_sen, allowance_sen FROM fm_v2_staff_profiles WHERE salary_sen > 0')->fetchAll() as $r) {
+        try { $pf = $db->query('SELECT user_id, salary_sen, allowance_sen FROM fm_v2_staff_profiles WHERE salary_sen > 0')->fetchAll(); } catch (PDOException) { return $o; } // jadual profil tiada lajur gaji (persekitaran lama / ujian)
+        foreach ($pf as $r) {
             $uid = (int) $r['user_id'];
             $p = $o[$uid] ?? self::defaults();
             $p['user_id'] = $uid; $p['pay_type'] = 'monthly'; $p['rate_sen'] = (int) $r['salary_sen'];
