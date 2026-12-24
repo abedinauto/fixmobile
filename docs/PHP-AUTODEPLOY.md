@@ -271,3 +271,7 @@ Code-only: no new files, no SQL, no runner change. The CSP (`style-src 'self'`) 
 ## V2.234/V2.235 Rekod HR staf dan Surat HR digital
 
 No new public files. Adds `sql/testing-staff-hr.sql` (`db88c8ff…c351`; 9 columns on `fm_v2_staff_profiles` plus `fm_v2_staff_exp`, `fm_v2_staff_timeline`, `fm_v2_staff_cases`) and `sql/testing-staff-letters.sql` (`056fd6a0…7d87`; `fm_v2_staff_letters`), both never run by the runner. The runner accepts exactly the previous reviewed SQL set plus these two, and its read-only DB preflight checks the new columns and tables. Import the two SQL files manually first (hr, then letters), reinstall the runner by hand and confirm `grep -c testing-staff-letters.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`. Letters are generated from templates filled from the staff profile; no AI or outside service is used.
+
+## V2.262 Syif bergilir ikut minggu
+
+No new public files. Adds `sql/testing-attendance-rot.sql` (`0acc2674…e6bb`; table `fm_v2_att_cycle` and column `fm_v2_att_staff.rot_start`), never run by the runner. The runner accepts exactly the previous reviewed SQL set plus this file, and its read-only DB preflight checks the table and column. Import the SQL manually first, reinstall the runner by hand and confirm `grep -c testing-attendance-rot.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`. Code is safe before the SQL is imported (no rotation, no error).
