@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.249-profil"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.249-profil" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.250-kad-cawangan"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.250-kad-cawangan" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -25,7 +25,7 @@ function att_back(string $t, array $extra = []): never {
 /** Lokasi untuk peta: lokasi cawangan + lokasi tag aktif. */
 function att_map_locs(PDO $pdo): array {
     $o = [];
-    foreach ($pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll() as $b) { $g = FmClock::geo($pdo, (int) $b['id']); if ($g !== null) $o[] = ['n' => (string) $b['name'], 'lat' => $g['lat'], 'lng' => $g['lng'], 'r' => $g['radius']]; }
+    foreach ($pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll() as $b) { $g = FmClock::geo($pdo, (int) $b['id']); if ($g !== null) $o[] = ['n' => (string) $b['name'], 'lat' => $g['lat'], 'lng' => $g['lng'], 'r' => $g['radius']]; }
     foreach (FmAttPro::locs($pdo) as $l) if ((int) $l['active'] === 1) $o[] = ['n' => (string) $l['name'], 'lat' => (float) $l['lat'], 'lng' => (float) $l['lng'], 'r' => (int) $l['radius_m']];
     return $o;
 }
@@ -56,7 +56,7 @@ function att_reports(PDO $pdo, array $u): never {
         foreach (FmHrPages::csv($v, $rows, $lv) as $r) echo implode(',', array_map($cs, $r)) . "\n";
         exit;
     }
-    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll();
+    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
     ck_page($u, $v === 'cuti' ? FmHrPages::cuti($rows, $lv, $f, $branches) : FmHrPages::$v($rows, $f, $branches), 'reports', 'Laporan HR');
 }
 function att_owner(PDO $pdo, array $u, string $t, string $method): never {
@@ -115,7 +115,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $err = $res['error'];
         http_response_code(422);
     }
-    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll();
+    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
     $pending = FmAttPro::pendingCount($pdo);
     $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
     $fs = is_string($_GET['st'] ?? $post['st'] ?? null) ? (string) ($_GET['st'] ?? $post['st']) : '';
