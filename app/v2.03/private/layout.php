@@ -1094,7 +1094,7 @@ function fm_profit_report_page(array $user, PDO $db): void
     };
     $isNow = $year === (int) date('Y') && $month === (int) date('n');
     ?>
-<section class="fm-slr fm-slr-roomy fm-pl">
+<section class="fm-slr fm-pl">
 <div class="fm-slr-top"><div><h2>Laporan untung rugi</h2><span class="muted small">Semua cawangan termasuk pejabat · hasil ikut tarikh bayaran / jualan · bulan ini setakat hari ini</span></div>
 <form method="get" action="dashboard.php" class="fm-slr-nav" data-fm-auto><input type="hidden" name="module" value="reports"><input type="hidden" name="r" value="profit"><input type="hidden" name="v" value="<?= e($view) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>">
 <a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $pm[0], 'm' => $pm[1]]))) ?>" aria-label="Bulan sebelum">‹</a><b class="fm-slr-month"><?= e($mn[$month] . ' ' . $year) ?></b><a class="fm-slr-btn" href="<?= e($q(array_merge($base, ['y' => $nm[0], 'm' => $nm[1]]))) ?>" aria-label="Bulan depan">›</a>
@@ -1110,7 +1110,7 @@ function fm_profit_report_page(array $user, PDO $db): void
 <div><span>Untung bersih</span><b class="<?= $T['net'] >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($T['net']) ?></b><span class="small">Margin <?= $pct($T['net'], $T['rev']) ?> · bulan lepas <?= fm_profit_rm($P['net']) ?></span></div></div>
 <?php
     $row = static function (string $label, int $v, int $p, int $rev, bool $cost, string $sub = '', bool $indent = false) use ($delta, $pct): string {
-        return '<tr><td' . ($indent ? ' class="fm-pl-in"' : '') . '>' . e($label) . ($sub !== '' ? '<div class="muted small">' . e($sub) . '</div>' : '') . '</td><td class="fm-num">' . fm_profit_rm($v, $cost) . '</td><td class="fm-num">' . $pct($v, $rev) . '</td><td class="fm-num muted">' . fm_profit_rm($p, $cost) . '</td><td class="fm-num">' . $delta($v, $p, !$cost) . '</td></tr>';
+        return '<tr><td' . ($indent ? ' class="fm-pl-in"' : '') . '>' . e($label) . ($sub !== '' ? ' <span class="muted small">· ' . e($sub) . '</span>' : '') . '</td><td class="fm-num">' . fm_profit_rm($v, $cost) . '</td><td class="fm-num">' . $pct($v, $rev) . '</td><td class="fm-num muted">' . fm_profit_rm($p, $cost) . '</td><td class="fm-num">' . $delta($v, $p, !$cost) . '</td></tr>';
     };
     $tot = static function (string $label, int $v, int $p, int $rev, bool $green = false) use ($delta, $pct): string {
         return '<tr class="fm-slr-wk' . ($green ? ' fm-pl-tot' : '') . '"><td>' . e($label) . '</td><td class="fm-num">' . fm_profit_rm($v) . '</td><td class="fm-num">' . $pct($v, $rev) . '</td><td class="fm-num">' . fm_profit_rm($p) . '</td><td class="fm-num">' . $delta($v, $p) . '</td></tr>';
