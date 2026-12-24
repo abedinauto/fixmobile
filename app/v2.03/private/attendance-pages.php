@@ -614,6 +614,21 @@ final class FmAttPages
 
     private static function rm(float $v): string { return 'RM' . number_format($v, 2); }
 
+    /** Medan kadar: dropdown tangga gaji (Bulanan) dan input teks (lain-lain); fm.js menukar ikut Jenis gaji. */
+    public static array $steps = [];
+    private static function rateField(array $p): string
+    {
+        $monthly = ($p['pay_type'] ?? '') === 'monthly';
+        $cur = number_format((int) $p['rate_sen'] / 100, 2, '.', '');
+        $steps = self::$steps ?: [1200, 1300, 1350, 1500, 1550, 1600, 1700, 1800, 1900, 2000, 2300];
+        $sel = '<select name="rate" data-fm-ratesel' . ($monthly ? '' : ' hidden disabled') . '>';
+        $has = false;
+        foreach ($steps as $o) { $on = (float) $cur === (float) $o; $has = $has || $on; $sel .= '<option value="' . $o . '.00"' . ($on ? ' selected' : '') . '>' . $o . '</option>'; }
+        if (!$has && (float) $cur > 0) $sel .= '<option value="' . fe($cur) . '" selected>' . fe(rtrim(rtrim($cur, '0'), '.')) . '</option>';
+        $sel .= '</select>';
+        return $sel . '<input name="rate" data-fm-rateinp inputmode="decimal" maxlength="9" value="' . fe($cur) . '"' . ($monthly ? ' hidden disabled' : ' required') . '>';
+    }
+
     // ---------- Owner: Gaji & laporan ----------
     public static function gaji(array $rows, string $month, string $notice, string $error): string
     {
@@ -663,9 +678,9 @@ final class FmAttPages
                 . '<tr><td><strong>Gaji bersih</strong></td><td class="num"><strong>' . self::rm($c['net']) . '</strong></td></tr></tbody></table></div>'
                 . ($c['openDays'] > 0 ? '<p class="error">' . $c['openDays'] . ' hari tiada Check Out. Betulkan di tab Harian sebelum bayar.</p>' : '') . ($c['hasPay'] ? '' : '<p class="error">Kadar gaji belum ditetapkan untuk staf ini.</p>')
                 . '<div class="fm-btn-row">' . self::CLOSE . '</div>');
-            $dl .= self::dlg('gp-' . $uid, 'Kadar gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('gaji', ['do' => 'pay', 'uid' => $uid, 'm' => $month]) . (!empty($p['from_profile']) ? '<p class="muted small">Untuk gaji Bulanan, gaji pokok dan elaun tetap diambil daripada profil staf (Bank &amp; gaji). Pilih Harian, Sejam atau Mingguan untuk guna kadar yang ditaip di sini.</p>' : '')
+            $dl .= self::dlg('gp-' . $uid, 'Kadar gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('gaji', ['do' => 'pay', 'uid' => $uid, 'm' => $month]) . (true ? '<p class="muted small">Gaji Bulanan: pilih gaji pokok daripada tangga gaji (sama dengan profil staf, disimpan ke profil juga). Harian, Sejam atau Mingguan guna kadar yang ditaip di sini.</p>' : '')
                 . '<label>Jenis gaji<select name="pay_type">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . ($p['pay_type'] === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::TYPES), FmAttPay::TYPES)) . '</select></label>'
-                . '<div class="fm-btn-row"><label>Kadar (RM sehari / sejam / seminggu / sebulan)<input name="rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['rate_sen'] / 100, 2, '.', '')) . '" required></label><label>Kadar OT (RM sejam)<input name="ot_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['ot_rate_sen'] / 100, 2, '.', '')) . '" required></label></div>'
+                . '<div class="fm-btn-row"><label>Kadar (RM sehari / sejam / seminggu) atau Gaji pokok (bulanan)<span class="fm-ratew">' . self::rateField($p) . '</span></label><label>Kadar OT (RM sejam)<input name="ot_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['ot_rate_sen'] / 100, 2, '.', '')) . '" required></label></div>'
                 . '<label>Potongan lewat<select name="late_mode">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . ($p['late_mode'] === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::LATE), FmAttPay::LATE)) . '</select></label>'
                 . '<div class="fm-btn-row"><label>Kadar potongan lewat (RM seminit / sekali)<input name="late_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['late_rate_sen'] / 100, 2, '.', '')) . '" required></label><label>Elaun tetap sebulan (RM)<input name="allowance" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['allowance_sen'] / 100, 2, '.', '')) . '" required></label></div>'
                 . '<div class="fm-btn-row"><label>Komisen<select name="commission_type">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . (($p['commission_type'] ?? 'none') === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::COMM), FmAttPay::COMM)) . '</select></label><label>Kadar komisen (% atau RM seunit)<input name="commission_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) ($p['commission_rate_sen'] ?? 0) / 100, 2, '.', '')) . '"></label></div>'
