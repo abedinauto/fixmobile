@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.243-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.243-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.244-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.244-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -304,7 +304,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.243-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.244-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -394,8 +394,19 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
             }
             $xpBoxes .= '</div>' . st_err($errors, 'position');
         }
+        $wd = st_workdays((int) $p['id']);
+        $wdBlock = '';
+        if ($edit) {
+            $sel = $old ? array_values(array_filter(array_keys(ST_DAYS), static fn ($d) => ($old['wd_' . $d] ?? '') === '1')) : $wd['days'];
+            $wdBlock = '<div class="fm-pv-co"><input type="hidden" name="wd_present" value="1"><span class="fm-pv-l">Hari bekerja</span><div class="fm-pv-xp">';
+            foreach (ST_DAYS as $d => $nm) $wdBlock .= '<label class="fm-pv-chk"><input type="checkbox" name="wd_' . $d . '" value="1"' . (in_array($d, $sel, true) ? ' checked' : '') . '> ' . fe($nm) . '</label>';
+            $wdBlock .= '</div><p class="muted small">' . ($wd['custom'] ? 'Jadual khas staf ini.' : 'Sekarang ikut lalai syarikat (Kehadiran > Tetapan).') . ' Hari tidak ditanda dikira hari rehat (kiraan OT, tidak hadir dan cuti).</p></div>';
+        } else {
+            $wdBlock = '<div class="fm-pv-grid fm-pv-wdv">' . $f('Hari bekerja', st_workdays_label($wd['days']) . ($wd['custom'] ? '' : ' (lalai syarikat)')) . '</div>';
+        }
         $main .= $card('Pekerjaan', 'employment', '<div class="fm-pv-grid">' . $f('Jawatan', $posAll, $xpBoxes) . $f('Cawangan', $p['branch_name'] ?? null) . $f('Jenis pekerjaan', $opt(FmStaffProfiles::EMPLOYMENT, $p['employment_type'] ?? null), $sl('employment_type', FmStaffProfiles::EMPLOYMENT))
             . $f('Tarikh sertai', $p['start_date'] ?? null, $inp('start_date', 'date')) . $f('Tarikh lantikan', $p['appointed_date'] ?? null, $inp('appointed_date', 'date')) . '</div>'
+            . $wdBlock
             . ($edit ? '<p class="muted small">Cawangan ditukar di Akses sistem.</p>' : ''));
         if ($owner) {
             $coSw = '';
@@ -466,6 +477,26 @@ function st_salary_steps_save(string $txt): ?string {
     ksort($l);
     db()->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['salary_steps', implode(',', $l)]);
     return null;
+}
+
+const ST_DAYS = [1 => 'Isnin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Khamis', 5 => 'Jumaat', 6 => 'Sabtu', 0 => 'Ahad'];
+/** Hari bekerja staf: jadual khas (fm_v2_att_staff) atau lalai syarikat (Kehadiran > Tetapan). @return array{days:list<int>,custom:bool} */
+function st_workdays(int $uid): array {
+    require_once __DIR__ . '/../private/attendance.php';
+    try {
+        $pdo = db();
+        $own = FmAttPro::staffSched($pdo)[$uid]['work_days'] ?? [];
+        if ($own) return ['days' => $own, 'custom' => true];
+        return ['days' => FmAttPro::parseDays((string) (FmAttPro::settings($pdo)['work_days'] ?? '')), 'custom' => false];
+    } catch (Throwable $e) {
+        return ['days' => [], 'custom' => false];
+    }
+}
+function st_workdays_label(array $days): string {
+    if (!$days) return '-';
+    $out = [];
+    foreach (ST_DAYS as $n => $nm) if (in_array($n, $days, true)) $out[] = mb_substr($nm, 0, 3);
+    return count($days) === 7 ? 'Setiap hari' : implode(', ', $out);
 }
 
 /** Caruman berkanun bulanan (auto) daripada gaji pokok + elaun mengikut kadar rasmi FmStatutory (sama seperti Laporan HR). */
@@ -583,7 +614,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.243-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.244-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -812,6 +843,16 @@ try {
             foreach ($counterAcc ? ['personal'] : ['personal', 'employment', 'contact', 'payroll', 'education'] as $t) {
                 $r = $svc->save($actor, (string) $p['username'], $t, $in);
                 if (!$r['ok']) $errs += $r['errors'] ?? [];
+            }
+            if (!$errs && !$counterAcc && isset($in['wd_present']) && array_filter(array_keys(ST_DAYS), static fn ($d) => st_str($in, 'wd_' . $d, 1) === '1')) {
+                require_once __DIR__ . '/../private/attendance.php';
+                $sel = array_values(array_filter(array_keys(ST_DAYS), static fn ($d) => st_str($in, 'wd_' . $d, 1) === '1'));
+                $def = FmAttPro::parseDays((string) (FmAttPro::settings($pdo)['work_days'] ?? ''));
+                $sorted = $sel; sort($sorted);
+                $cur = FmAttPro::staffSched($pdo)[(int) $p['id']] ?? null;
+                // sama dengan lalai syarikat = tiada jadual khas (ikut lalai bila ia berubah)
+                $days = $sorted === $def ? [] : array_map('strval', $sorted);
+                FmAttPro::saveStaffSched($pdo, $actor, (int) $p['id'], (int) ($cur['shift_id'] ?? 0), $days);
             }
             if ($errs) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', '', true, $in, $errs)); }
             $_SESSION['staff_notice'] = 'Profil disimpan.';
