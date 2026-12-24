@@ -1110,3 +1110,23 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   });
   if (shell.classList.contains('is-collapsed')) btn.setAttribute('aria-label', 'Besarkan sidebar');
 })();
+
+// Caruman KWSP/PERKESO/SIP: kira semula terus bila gaji pokok / elaun diubah (mod edit profil staf).
+(function () {
+  var box = document.getElementById('fm-cr');
+  if (!box || !box.getAttribute('data-fm-calc')) return;
+  var form = box.closest('form'); if (!form) return;
+  var f = { s: form.elements.salary, a: form.elements.allowance, aa: form.elements.attendance_allowance };
+  var t = null;
+  function go() {
+    clearTimeout(t);
+    t = setTimeout(function () {
+      var q = 'staff.php?u=' + encodeURIComponent(box.getAttribute('data-fm-calc')) + '&calc=1';
+      ['s', 'a', 'aa'].forEach(function (k) { q += '&' + k + '=' + encodeURIComponent(f[k] ? f[k].value : ''); });
+      fetch(q, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
+        if (h && box.parentNode) { var d = document.createElement('div'); d.innerHTML = h; var n = d.firstChild; box.parentNode.replaceChild(n, box); box = n; }
+      }).catch(function () {});
+    }, 150);
+  }
+  ['s', 'a', 'aa'].forEach(function (k) { if (f[k]) { f[k].addEventListener('input', go); f[k].addEventListener('change', go); } });
+})();
