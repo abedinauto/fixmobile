@@ -1792,3 +1792,10 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.248 semua kad (lihat) gaya label-nilai dua lajur */
 .fm-pv-one.is-view .fm-pv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}.fm-pv-one.is-view .fm-pv-grid>.fm-pv-row{padding:7px 0;font-size:13px}.fm-pv-one.is-view .fm-pv-grid>.fm-pv-row:last-child{border-bottom:1px solid var(--line)}.fm-pv-one.is-view .fm-pv-grid>.fm-pv-row:nth-last-child(2):nth-child(odd){border-bottom:1px solid var(--line)}
 @media(max-width:700px){.fm-pv-one.is-view .fm-pv-grid{grid-template-columns:1fr}}
+/* V2.249 mod edit gaya label kiri / medan kanan, dua lajur */
+.fm-pv-one:not(.is-view) .fm-pv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
+.fm-pv-one .fm-pv-grid>.fm-pv-row.is-edit{display:grid;grid-template-columns:minmax(110px,38%) minmax(0,1fr);align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.fm-pv-one .fm-pv-grid>.fm-pv-row.is-edit>.fm-pv-l{font-size:13px;color:var(--muted);margin:0}
+.fm-pv-one .fm-pv-grid>.fm-pv-row.is-edit .fm-pv-in{margin:0;width:100%;box-sizing:border-box}
+.fm-pv-one:not(.is-view) .fm-pv-grid>.fm-pv-row:last-child{border-bottom:1px solid var(--line)}
+@media(max-width:700px){.fm-pv-one:not(.is-view) .fm-pv-grid{grid-template-columns:1fr}.fm-pv-one .fm-pv-grid>.fm-pv-row.is-edit{grid-template-columns:1fr;gap:2px}}

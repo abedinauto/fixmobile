@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.248-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.248-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.249-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.249-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -304,7 +304,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.248-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.249-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -329,8 +329,9 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
     $val = static fn ($x): string => ($x === null || $x === '') ? '<span class="muted">-</span>' : fe((string) $x);
     // $x = teks paparan; $ctl = kawalan borang (digunakan dalam mod edit)
     // Mod lihat: baris label kiri / nilai tebal kanan (sama seperti kad Pekerjaan). Mod edit: label di atas medan.
-    $f = static fn (string $l, $x, ?string $ctl = null): string => !$edit ? '<div class="fm-pv-row"><span>' . fe($l) . '</span><strong>' . $val($x) . '</strong></div>' : '<div><' . ($edit && $ctl !== null ? 'label' : 'span') . ' class="fm-pv-l">' . fe($l) . '</' . ($edit && $ctl !== null ? 'label' : 'span') . '>'
-        . ($edit && $ctl !== null ? $ctl : '<strong class="fm-pv-v">' . $val($x) . '</strong>') . '</div>';
+    $f = static fn (string $l, $x, ?string $ctl = null): string => $edit && $ctl !== null
+        ? '<div class="fm-pv-row is-edit"><label class="fm-pv-l">' . fe($l) . '</label>' . $ctl . '</div>'
+        : '<div class="fm-pv-row"><span>' . fe($l) . '</span><strong>' . $val($x) . '</strong></div>';
     $row = static fn (string $l, $x, ?string $ctl = null): string => '<div class="fm-pv-row' . ($edit && $ctl !== null ? ' is-edit' : '') . '"><span>' . fe($l) . '</span>' . ($edit && $ctl !== null ? $ctl : '<strong>' . $val($x) . '</strong>') . '</div>';
     $card = static fn (string $t, string $sec, string $body, bool $link = true): string => '<section class="panel fm-card fm-pv-card"><h3>' . fe($t)
         . ($link && (!$edit || $sec === 'access') ? '<a class="fm-pv-edit" href="' . fe($base . ($sec === 'access' ? '&section=access' : '&edit=1')) . '">&#9998; Edit</a>' : '') . '</h3>' . $body . '</section>';
@@ -399,7 +400,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
         $md = st_monthly_days((int) $p['id'], $wd['days']);
         $wdBlock = '';
         if ($edit) {
-            $wdBlock = '<div class="fm-pv-md"><input type="hidden" name="md_present" value="1"><label class="fm-pv-l" for="fm-md">Jumlah hari bekerja sebulan</label><input class="fm-pv-in" type="number" id="fm-md" name="monthly_workdays" min="1" max="31" value="' . (int) ($old ? ($old['monthly_workdays'] ?? $md['n']) : $md['n']) . '"></div>';
+            $wdBlock = '<div class="fm-pv-grid"><div class="fm-pv-row is-edit"><input type="hidden" name="md_present" value="1"><label class="fm-pv-l" for="fm-md">Jumlah hari bekerja sebulan</label><input class="fm-pv-in" type="number" id="fm-md" name="monthly_workdays" min="1" max="31" value="' . (int) ($old ? ($old['monthly_workdays'] ?? $md['n']) : $md['n']) . '"></div></div>';
         } else {
             $wdBlock = '<div class="fm-pv-grid fm-pv-wdv">' . $f('Jumlah hari bekerja sebulan', $md['n'] . ' hari') . '</div>';
         }
@@ -647,7 +648,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.248-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.249-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
