@@ -285,6 +285,14 @@ final class FmStaffProfiles
         $u = $this->find($actor, $username);
         if ($u === null) return ['ok' => false, 'errors' => ['user' => 'Staf tidak dijumpai.']];
         $errors = [];
+        if ($tab === 'employment' && isset($in['xp_present'])) {
+            // Jawatan = senarai kotak semak. Jawatan utama kekal jika masih ditanda, jika tidak yang pertama ditanda.
+            $ticked = array_values(array_filter(array_keys($this->positions()), fn ($c) => ($in['xp_' . $c] ?? '') === '1'));
+            $cur = (string) ($u['position'] ?? '');
+            if ($cur !== '' && ($in['xp_' . $cur] ?? '') === '1' && !in_array($cur, $ticked, true)) $ticked[] = $cur;
+            if (!$ticked) $errors['position'] = 'Pilih sekurang-kurangnya satu jawatan.';
+            else $in['position'] = in_array($cur, $ticked, true) ? $cur : $ticked[0];
+        }
         $vals = $this->validate(self::TABS[$tab], $in, $errors);
         if ($tab === 'personal') {
             if ($this->splitName($vals, $in, $errors)) unset($errors['full_name']);
