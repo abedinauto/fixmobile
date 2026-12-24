@@ -1736,3 +1736,9 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-stats{display:grid;gap:10px}.fm-pv-stat{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.fm-pv-stat strong{display:block;font-size:22px;margin-top:2px}
 @media(max-width:900px){.fm-pv-cols{grid-template-columns:1fr}.fm-pv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.fm-pv-grid{grid-template-columns:1fr}.fm-pv-act{width:100%}}
+/* V2.231 profil staf: mod edit dalam susun atur yang sama */
+.fm-pv-form .fm-pv-in{display:block;width:100%;margin:4px 0 0;background:#0b0b0c;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font:inherit;font-size:14px;font-weight:700;min-height:0}.fm-pv-form label.fm-pv-l{margin:0;font-weight:400}
+.fm-pv-form .fm-pv-in:focus{outline:2px solid var(--yellow);outline-offset:1px}.fm-pv-form textarea.fm-pv-in{resize:vertical;min-height:70px}
+.fm-pv-row.is-edit{display:block}.fm-pv-row.is-edit span{display:block;margin-bottom:2px}.fm-pv-form .fm-pv-row.is-edit .fm-pv-in+.fm-pv-in{margin-top:6px}
+.fm-pv-stack{padding:9px 0}.fm-pv-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fm-pv-form .error{margin:0 0 10px}
+.fm-pv-save{margin:0;padding:8px 18px;font-size:13px}.fm-pv-form .fm-pv-act .btn,.fm-pv-form .fm-pv-act button{margin:0;width:auto}

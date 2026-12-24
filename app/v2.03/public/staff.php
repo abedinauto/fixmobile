@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.230-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.230-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.231-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.231-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -219,6 +219,20 @@ function st_counter(array $branches, array $old = [], array $errors = []): strin
         . '<button type="submit" class="fm-big-btn">Cipta akaun kaunter</button></form>';
 }
 
+/** Nilai semasa profil untuk borang. */
+function st_vals(array $p): array {
+    return [
+        'first_name' => $p['first_name'] ?? FmStaffProfiles::splitFull($p['full_name'] ?? '')[0], 'last_name' => $p['last_name'] ?? FmStaffProfiles::splitFull($p['full_name'] ?? '')[1], 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
+        'position' => $p['position'] ?? '', 'employment_type' => $p['employment_type'] ?? '', 'start_date' => $p['start_date'] ?? '', 'appointed_date' => $p['appointed_date'] ?? '',
+        'postcode' => $p['postcode'] ?? '', 'state' => $p['state'] ?? '',
+        'allowance' => st_rm(isset($p['allowance_sen']) ? (int) $p['allowance_sen'] : null), 'attendance_allowance' => st_rm(isset($p['attendance_allowance_sen']) ? (int) $p['attendance_allowance_sen'] : null),
+        'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '', 'address' => $p['address'] ?? '', 'emergency_name' => $p['emergency_name'] ?? '', 'emergency_phone' => $p['emergency_phone'] ?? '',
+        'bank_name' => $p['bank_name'] ?? '', 'bank_acc' => $p['bank_acc'] ?? '', 'salary' => $p['salary_sen'] !== null ? number_format((int) $p['salary_sen'] / 100, 2, '.', '') : '',
+        'commission' => $p['commission_bp'] !== null ? rtrim(rtrim(number_format((int) $p['commission_bp'] / 100, 2, '.', ''), '0'), '.') : '', 'epf_no' => $p['epf_no'] ?? '', 'socso_no' => $p['socso_no'] ?? '',
+        'edu_level' => $p['edu_level'] ?? '', 'edu_institution' => $p['edu_institution'] ?? '', 'edu_field' => $p['edu_field'] ?? '', 'edu_year' => (string) ($p['edu_year'] ?? ''),
+    ];
+}
+
 function st_service(?string $start): string {
     if ($start === null || $start === '' || strtotime($start) === false) return '-';
     $d = (new DateTimeImmutable($start))->diff(new DateTimeImmutable('today'));
@@ -227,15 +241,21 @@ function st_service(?string $start): string {
 }
 
 /** Paparan lihat profil (V2.230): header + 2 lajur, setiap bahagian ada pautan Edit ke borang sedia ada. */
-function st_overview(array $p, bool $owner, string $notice = ''): string {
+function st_overview(array $p, bool $owner, string $notice = '', bool $edit = false, array $old = [], array $errors = []): string {
     $u = (string) $p['username'];
     $base = 'staff.php?u=' . rawurlencode($u);
     $counter = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
+    $v = $edit ? ($old ?: st_vals($p)) : [];
+    $inp = static fn (string $n, string $type = 'text', string $attrs = ''): string => '<input class="fm-pv-in" type="' . $type . '" name="' . fe($n) . '" value="' . fe((string) ($v[$n] ?? '')) . '" ' . $attrs . '>' . st_err($errors, $n);
+    $sl = static fn (string $n, array $o): string => st_sel($n, $o, (string) ($v[$n] ?? ''), '-', 'class="fm-pv-in"') . st_err($errors, $n);
+    $ta = static fn (string $n, string $attrs = ''): string => '<textarea class="fm-pv-in" name="' . fe($n) . '" rows="3" ' . $attrs . '>' . fe((string) ($v[$n] ?? '')) . '</textarea>' . st_err($errors, $n);
     $val = static fn ($x): string => ($x === null || $x === '') ? '<span class="muted">-</span>' : fe((string) $x);
-    $f = static fn (string $l, $x): string => '<div><span class="fm-pv-l">' . fe($l) . '</span><strong class="fm-pv-v">' . $val($x) . '</strong></div>';
-    $row = static fn (string $l, $x): string => '<div class="fm-pv-row"><span>' . fe($l) . '</span><strong>' . $val($x) . '</strong></div>';
-    $card = static fn (string $t, string $sec, string $body, bool $edit = true): string => '<section class="panel fm-card fm-pv-card"><h3>' . fe($t)
-        . ($edit ? '<a class="fm-pv-edit" href="' . fe($base . '&section=' . $sec) . '">&#9998; Edit</a>' : '') . '</h3>' . $body . '</section>';
+    // $x = teks paparan; $ctl = kawalan borang (digunakan dalam mod edit)
+    $f = static fn (string $l, $x, ?string $ctl = null): string => '<div><' . ($edit && $ctl !== null ? 'label' : 'span') . ' class="fm-pv-l">' . fe($l) . '</' . ($edit && $ctl !== null ? 'label' : 'span') . '>'
+        . ($edit && $ctl !== null ? $ctl : '<strong class="fm-pv-v">' . $val($x) . '</strong>') . '</div>';
+    $row = static fn (string $l, $x, ?string $ctl = null): string => '<div class="fm-pv-row' . ($edit && $ctl !== null ? ' is-edit' : '') . '"><span>' . fe($l) . '</span>' . ($edit && $ctl !== null ? $ctl : '<strong>' . $val($x) . '</strong>') . '</div>';
+    $card = static fn (string $t, string $sec, string $body, bool $link = true): string => '<section class="panel fm-card fm-pv-card"><h3>' . fe($t)
+        . ($link && (!$edit || $sec === 'access') ? '<a class="fm-pv-edit" href="' . fe($base . ($sec === 'access' ? '&section=access' : '&edit=1')) . '">&#9998; Edit</a>' : '') . '</h3>' . $body . '</section>';
     $opt = static fn (array $o, $k) => $k === null || $k === '' ? null : ($o[$k] ?? $k);
     $rm = static fn ($sen) => $sen === null ? null : 'RM ' . number_format((int) $sen / 100, 2);
     $words = preg_split('/\s+/u', trim((string) ($p['full_name'] ?? $u))) ?: [];
@@ -245,35 +265,50 @@ function st_overview(array $p, bool $owner, string $notice = ''): string {
     $loc = trim(implode(', ', array_filter([(string) ($p['address'] ?? ''), trim((string) ($p['postcode'] ?? '') . ' ' . (string) ($p['state'] ?? ''))])));
     $acc = (string) ($p['bank_acc'] ?? '');
     $accShow = $acc === '' ? null : ($owner ? $acc : '•••• ' . substr($acc, -4));
+    $act = $edit
+        ? '<a class="btn ghost" href="' . fe($base) . '">Batal</a><button type="submit" class="fm-pv-save">Simpan</button>'
+        : '<a class="btn ghost" href="' . fe($base . '&print=1') . '">Cetak rekod</a><a class="btn" href="' . fe($base . '&edit=1') . '">&#9998; Edit profil</a>';
     $h = '<p><a class="fm-back" href="staff.php">&larr; Senarai staf</a></p>'
+        . ($edit ? '<form method="post" action="staff.php" class="fm-pv-form"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '"><input type="hidden" name="do" value="profile_all">' : '')
         . '<header class="panel fm-card fm-pv-head"><div class="fm-pv-top"><div class="fm-pv-av">' . fe($ini) . '</div>'
         . '<div class="fm-pv-id"><h2>' . fe($p['full_name'] ?? $u) . ' ' . ((int) $p['active'] === 1 ? '<span class="fm-pill fm-ok">Aktif</span>' : '<span class="fm-pill fm-bad">' . ((int) $p['active'] === 2 ? 'Dipadam' : 'Disekat') . '</span>') . '</h2>'
-        . '<p class="muted small">' . fe($posName . ' · ' . ($p['branch_name'] ?? 'Tiada cawangan') . (($p['start_date'] ?? '') !== '' ? ' · Sertai ' . $p['start_date'] : '')) . '</p></div>'
-        . '<div class="fm-pv-act"><a class="btn ghost" href="' . fe($base . '&print=1') . '">Cetak rekod</a><a class="btn" href="' . fe($base . '&section=personal') . '">&#9998; Edit profil</a></div></div></header>'
-        . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '');
+        . '<p class="muted small">' . ($edit ? 'Mod edit. Tekan Simpan untuk simpan semua perubahan.' : fe($posName . ' · ' . ($p['branch_name'] ?? 'Tiada cawangan') . (($p['start_date'] ?? '') !== '' ? ' · Sertai ' . $p['start_date'] : ''))) . '</p></div>'
+        . '<div class="fm-pv-act">' . $act . '</div></div></header>'
+        . ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '')
+        . ($edit && $errors ? '<p class="error" role="alert">Sila betulkan ralat yang ditanda.</p>' : '');
     $side = $card('Hubungi', 'contact', $counter
         ? $row('Telefon', $p['branch_phone'] ?? null) . $row('Alamat', $p['branch_address'] ?? null)
-        : $row('Telefon', $p['phone'] ?? null) . $row('E-mel', $p['email'] ?? null) . $row('Alamat', $loc) . $row('Waris', trim((string) ($p['emergency_name'] ?? '') . ' ' . (string) ($p['emergency_phone'] ?? ''))), !$counter);
+        : $row('Telefon', $p['phone'] ?? null, $inp('phone', 'tel', 'maxlength="20"')) . $row('E-mel', $p['email'] ?? null, $inp('email', 'email', 'maxlength="120"'))
+            . ($edit ? '<div class="fm-pv-stack"><label class="fm-pv-l">Alamat</label>' . $ta('address', 'maxlength="255"') . '</div><div class="fm-pv-two"><div><label class="fm-pv-l">Poskod</label>' . $inp('postcode', 'text', 'maxlength="5" inputmode="numeric"') . '</div><div><label class="fm-pv-l">Negeri</label>' . $sl('state', array_combine(FmStaffProfiles::STATES, FmStaffProfiles::STATES)) . '</div></div>' : $row('Alamat', $loc))
+            . $row('Waris', trim((string) ($p['emergency_name'] ?? '') . ' ' . (string) ($p['emergency_phone'] ?? '')), $inp('emergency_name', 'text', 'maxlength="120" placeholder="Nama waris"') . $inp('emergency_phone', 'tel', 'maxlength="20" placeholder="Telefon waris"')), !$counter);
     if (!$counter) {
         $side .= '<section class="panel fm-card fm-pv-card"><h3>Ringkasan</h3><div class="fm-pv-stats">'
             . '<div class="fm-pv-stat"><span class="fm-pv-l">Tiket repair bulan ini</span><strong>' . (int) $p['tickets_month'] . '</strong></div>'
             . '<div class="fm-pv-stat"><span class="fm-pv-l">Tiket aktif</span><strong>' . (int) $p['tickets_active'] . '</strong></div>'
             . '<div class="fm-pv-stat"><span class="fm-pv-l">Tempoh berkhidmat</span><strong>' . fe(st_service($p['start_date'] ?? null)) . '</strong></div></div></section>';
     }
-    $main = $card('Maklumat peribadi', 'personal', '<div class="fm-pv-grid">' . $f('Nama penuh', $p['full_name'] ?? null) . $f('No. IC', $p['ic'] ?? null) . $f('Umur', $age === null ? null : $age . ' tahun')
-        . $f('Tarikh lahir', $p['dob'] ?? null) . $f('Jantina', $opt(FmStaffProfiles::GENDERS, $p['gender'] ?? null)) . $f('Status perkahwinan', $opt(FmStaffProfiles::MARITAL, $p['marital'] ?? null))
-        . $f('Warganegara', $p['nationality'] ?? null) . '</div>');
+    $main = $card('Maklumat peribadi', 'personal', '<div class="fm-pv-grid">'
+        . ($edit ? $f('Nama pertama', null, $inp('first_name', 'text', 'required maxlength="60"')) . $f('Nama akhir', null, $inp('last_name', 'text', 'maxlength="60"')) : $f('Nama penuh', $p['full_name'] ?? null))
+        . $f('No. IC', $p['ic'] ?? null, $inp('ic', 'text', 'maxlength="14"')) . $f('Tarikh lahir', $p['dob'] ?? null, $inp('dob', 'date'))
+        . $f('Umur', $age === null ? null : $age . ' tahun') . $f('Jantina', $opt(FmStaffProfiles::GENDERS, $p['gender'] ?? null), $sl('gender', FmStaffProfiles::GENDERS))
+        . $f('Status perkahwinan', $opt(FmStaffProfiles::MARITAL, $p['marital'] ?? null), $sl('marital', FmStaffProfiles::MARITAL))
+        . $f('Warganegara', $p['nationality'] ?? null, $inp('nationality', 'text', 'maxlength="40"')) . '</div>');
     if (!$counter) {
-        $main .= $card('Pekerjaan', 'employment', '<div class="fm-pv-grid">' . $f('Jawatan', $posName) . $f('Cawangan', $p['branch_name'] ?? null) . $f('Jenis pekerjaan', $opt(FmStaffProfiles::EMPLOYMENT, $p['employment_type'] ?? null))
-            . $f('Tarikh sertai', $p['start_date'] ?? null) . $f('Tarikh lantikan', $p['appointed_date'] ?? null) . '</div>');
+        $posOpts = $GLOBALS['st_pos'] + (isset($GLOBALS['st_pos_all'][$v['position'] ?? $p['position'] ?? '']) ? [($v['position'] ?? $p['position']) => $GLOBALS['st_pos_all'][$v['position'] ?? $p['position']]] : []);
+        $main .= $card('Pekerjaan', 'employment', '<div class="fm-pv-grid">' . $f('Jawatan', $posName, $sl('position', $posOpts)) . $f('Cawangan', $p['branch_name'] ?? null) . $f('Jenis pekerjaan', $opt(FmStaffProfiles::EMPLOYMENT, $p['employment_type'] ?? null), $sl('employment_type', FmStaffProfiles::EMPLOYMENT))
+            . $f('Tarikh sertai', $p['start_date'] ?? null, $inp('start_date', 'date')) . $f('Tarikh lantikan', $p['appointed_date'] ?? null, $inp('appointed_date', 'date')) . '</div>'
+            . ($edit ? '<p class="muted small">Cawangan ditukar di Akses sistem.</p>' : ''));
         if ($owner) {
-            $main .= $card('Bank & gaji', 'payroll', '<div class="fm-pv-grid">' . $f('Bank', $p['bank_name'] ?? null) . $f('No. akaun', $accShow) . $f('Gaji pokok', $rm($p['salary_sen'] ?? null))
-                . $f('Elaun', $rm($p['allowance_sen'] ?? null)) . $f('Elaun kehadiran', $rm($p['attendance_allowance_sen'] ?? null)) . $f('No. KWSP', $p['epf_no'] ?? null) . $f('No. PERKESO', $p['socso_no'] ?? null) . '</div>');
+            $main .= $card('Bank & gaji', 'payroll', '<div class="fm-pv-grid">' . $f('Bank', $p['bank_name'] ?? null, $inp('bank_name', 'text', 'maxlength="40"')) . $f('No. akaun', $accShow, $inp('bank_acc', 'text', 'maxlength="24" inputmode="numeric"'))
+                . $f('Gaji pokok (RM)', $rm($p['salary_sen'] ?? null), $inp('salary', 'text', 'inputmode="decimal"')) . $f('Elaun (RM)', $rm($p['allowance_sen'] ?? null), $inp('allowance', 'text', 'inputmode="decimal"'))
+                . $f('Elaun kehadiran (RM)', $rm($p['attendance_allowance_sen'] ?? null), $inp('attendance_allowance', 'text', 'inputmode="decimal"')) . $f('Komisen repair (%)', $p['commission_bp'] !== null ? rtrim(rtrim(number_format((int) $p['commission_bp'] / 100, 2, '.', ''), '0'), '.') . '%' : null, $inp('commission', 'text', 'inputmode="decimal"'))
+                . $f('No. KWSP', $p['epf_no'] ?? null, $inp('epf_no', 'text', 'maxlength="20"')) . $f('No. PERKESO', $p['socso_no'] ?? null, $inp('socso_no', 'text', 'maxlength="20"')) . '</div>');
         }
-        $main .= $card('Pendidikan', 'education', '<div class="fm-pv-grid">' . $f('Tahap', $opt(FmStaffProfiles::EDU, $p['edu_level'] ?? null)) . $f('Institusi', $p['edu_institution'] ?? null) . $f('Bidang', $p['edu_field'] ?? null) . $f('Tahun tamat', $p['edu_year'] ?? null) . '</div>');
+        $main .= $card('Pendidikan', 'education', '<div class="fm-pv-grid">' . $f('Tahap', $opt(FmStaffProfiles::EDU, $p['edu_level'] ?? null), $sl('edu_level', FmStaffProfiles::EDU)) . $f('Institusi', $p['edu_institution'] ?? null, $inp('edu_institution', 'text', 'maxlength="120"'))
+            . $f('Bidang', $p['edu_field'] ?? null, $inp('edu_field', 'text', 'maxlength="120"')) . $f('Tahun tamat', $p['edu_year'] ?? null, $inp('edu_year', 'number', 'min="1950" max="2100"')) . '</div>');
     }
-    $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid">' . $f('ID login', '@' . $u) . $f('Peranan', FmStaffProfiles::ROLES[$p['role']]) . $f('Status akaun', (int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</div>');
-    return $h . '<div class="fm-pv-cols"><div class="fm-pv-side">' . $side . '</div><div class="fm-pv-main">' . $main . '</div></div>';
+    $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid"><div><span class="fm-pv-l">ID login</span><strong class="fm-pv-v">@' . fe($u) . '</strong></div><div><span class="fm-pv-l">Peranan</span><strong class="fm-pv-v">' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</strong></div><div><span class="fm-pv-l">Status akaun</span><strong class="fm-pv-v">' . ((int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</strong></div></div>');
+    return $h . '<div class="fm-pv-cols"><div class="fm-pv-side">' . $side . '</div><div class="fm-pv-main">' . $main . '</div></div>' . ($edit ? '</form>' : '');
 }
 
 function st_profile(array $p, string $tab, array $branches, array $old = [], array $errors = [], string $notice = '', string $message = ''): string {
@@ -310,16 +345,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
             . $row('Cawangan', (string) $p['branch_name']) . $row('No. telefon', (string) ($p['branch_phone'] ?? '')) . $row('Alamat', (string) ($p['branch_address'] ?? ''))
             . '<p class="muted small">Diambil daripada Tetapan cawangan. Ubah alamat dan telefon di Tetapan, bukan di sini.</p></section>';
     }
-    $v = $old ?: [
-        'first_name' => $p['first_name'] ?? FmStaffProfiles::splitFull($p['full_name'] ?? '')[0], 'last_name' => $p['last_name'] ?? FmStaffProfiles::splitFull($p['full_name'] ?? '')[1], 'ic' => $p['ic'] ?? '', 'dob' => $p['dob'] ?? '', 'gender' => $p['gender'] ?? '', 'marital' => $p['marital'] ?? '', 'nationality' => $p['nationality'] ?? '',
-        'position' => $p['position'] ?? '', 'employment_type' => $p['employment_type'] ?? '', 'start_date' => $p['start_date'] ?? '', 'appointed_date' => $p['appointed_date'] ?? '',
-        'postcode' => $p['postcode'] ?? '', 'state' => $p['state'] ?? '',
-        'allowance' => st_rm(isset($p['allowance_sen']) ? (int) $p['allowance_sen'] : null), 'attendance_allowance' => st_rm(isset($p['attendance_allowance_sen']) ? (int) $p['attendance_allowance_sen'] : null),
-        'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '', 'address' => $p['address'] ?? '', 'emergency_name' => $p['emergency_name'] ?? '', 'emergency_phone' => $p['emergency_phone'] ?? '',
-        'bank_name' => $p['bank_name'] ?? '', 'bank_acc' => $p['bank_acc'] ?? '', 'salary' => $p['salary_sen'] !== null ? number_format((int) $p['salary_sen'] / 100, 2, '.', '') : '',
-        'commission' => $p['commission_bp'] !== null ? rtrim(rtrim(number_format((int) $p['commission_bp'] / 100, 2, '.', ''), '0'), '.') : '', 'epf_no' => $p['epf_no'] ?? '', 'socso_no' => $p['socso_no'] ?? '',
-        'edu_level' => $p['edu_level'] ?? '', 'edu_institution' => $p['edu_institution'] ?? '', 'edu_field' => $p['edu_field'] ?? '', 'edu_year' => (string) ($p['edu_year'] ?? ''),
-    ];
+    $v = $old ?: st_vals($p);
     $sel = fn (string $label, string $name, array $opts) => '<label>' . fe($label) . st_sel($name, $opts, (string) ($v[$name] ?? ''), '-') . st_err($errors, $name) . '</label>';
     $fields = match ($tab) {
         'personal' => st_in('Nama pertama', 'first_name', $v, $errors, 'text', 'required maxlength="60"') . st_in('Nama akhir', 'last_name', $v, $errors, 'text', 'maxlength="60"') . st_in('No. IC', 'ic', $v, $errors, 'text', 'maxlength="14"')
@@ -376,7 +402,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.230-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.231-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -575,6 +601,17 @@ try {
         $username = st_str($_POST, 'username', 64);
         $p = $username !== '' ? $svc->find($actor, strtolower($username)) : null;
         if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
+        if ($do === 'profile_all') {
+            $counterAcc = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
+            $errs = [];
+            foreach ($counterAcc ? ['personal'] : ['personal', 'employment', 'contact', 'payroll', 'education'] as $t) {
+                $r = $svc->save($actor, (string) $p['username'], $t, $in);
+                if (!$r['ok']) $errs += $r['errors'] ?? [];
+            }
+            if ($errs) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', '', true, $in, $errs)); }
+            $_SESSION['staff_notice'] = 'Profil disimpan.';
+            redirect('staff.php?u=' . rawurlencode((string) $p['username']));
+        }
         if ($do === 'profile') {
             $tab = st_str($_POST, 'tab', 20);
             $res = $svc->save($actor, (string) $p['username'], $tab, $in);
@@ -627,6 +664,7 @@ try {
         $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;
         if ($p === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>'); }
         if (isset($_GET['print'])) st_print($p);
+        if (isset($_GET['edit']) && !isset($_GET['section'])) st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', '', true));
         if (!isset($_GET['section'])) st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', $notice));
         $tab = fm_section($_GET['section'] ?? null, fm_staff_sections(), 'personal');
         if ($tab === null) { http_response_code(404); exit; }
