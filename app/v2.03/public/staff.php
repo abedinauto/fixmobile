@@ -18,8 +18,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.247-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.247-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.248-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.248-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -304,7 +304,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.247-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.248-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -328,7 +328,8 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
     $ta = static fn (string $n, string $attrs = ''): string => '<textarea class="fm-pv-in" name="' . fe($n) . '" rows="2" ' . $attrs . '>' . fe((string) ($v[$n] ?? '')) . '</textarea>' . st_err($errors, $n);
     $val = static fn ($x): string => ($x === null || $x === '') ? '<span class="muted">-</span>' : fe((string) $x);
     // $x = teks paparan; $ctl = kawalan borang (digunakan dalam mod edit)
-    $f = static fn (string $l, $x, ?string $ctl = null): string => '<div><' . ($edit && $ctl !== null ? 'label' : 'span') . ' class="fm-pv-l">' . fe($l) . '</' . ($edit && $ctl !== null ? 'label' : 'span') . '>'
+    // Mod lihat: baris label kiri / nilai tebal kanan (sama seperti kad Pekerjaan). Mod edit: label di atas medan.
+    $f = static fn (string $l, $x, ?string $ctl = null): string => !$edit ? '<div class="fm-pv-row"><span>' . fe($l) . '</span><strong>' . $val($x) . '</strong></div>' : '<div><' . ($edit && $ctl !== null ? 'label' : 'span') . ' class="fm-pv-l">' . fe($l) . '</' . ($edit && $ctl !== null ? 'label' : 'span') . '>'
         . ($edit && $ctl !== null ? $ctl : '<strong class="fm-pv-v">' . $val($x) . '</strong>') . '</div>';
     $row = static fn (string $l, $x, ?string $ctl = null): string => '<div class="fm-pv-row' . ($edit && $ctl !== null ? ' is-edit' : '') . '"><span>' . fe($l) . '</span>' . ($edit && $ctl !== null ? $ctl : '<strong>' . $val($x) . '</strong>') . '</div>';
     $card = static fn (string $t, string $sec, string $body, bool $link = true): string => '<section class="panel fm-card fm-pv-card"><h3>' . fe($t)
@@ -456,14 +457,14 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
             . $f('Bidang', $p['edu_field'] ?? null, $inp('edu_field', 'text', 'maxlength="120"')) . $f('Tahun tamat', $p['edu_year'] ?? null, $inp('edu_year', 'number', 'min="1950" max="2100"')) . '</div>');
     }
     if (!$edit && !$counter && $hr) $main .= st_hr_cards($p, $hr, $hrErr) . st_letters_card($p, $letters);
-    $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid"><div><span class="fm-pv-l">ID login</span><strong class="fm-pv-v">@' . fe($u) . '</strong></div><div><span class="fm-pv-l">Peranan</span><strong class="fm-pv-v">' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</strong></div><div><span class="fm-pv-l">Status akaun</span><strong class="fm-pv-v">' . ((int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</strong></div></div>');
+    $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid"><div class="fm-pv-row"><span>ID login</span><strong>@' . fe($u) . '</strong></div><div class="fm-pv-row"><span>Peranan</span><strong>' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</strong></div><div class="fm-pv-row"><span>Status akaun</span><strong>' . ((int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</strong></div></div>');
     $stepDlg = '';
     if ($edit && $owner) {
         $stepDlg = st_att_dlg('fm-steps', 'Urus tangga gaji', '<form method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '"><input type="hidden" name="do" value="salary_steps">'
             . '<p class="muted small">Senarai pilihan Gaji pokok untuk semua staf (RM). Tambah nombor baharu atau buang yang tidak perlu; asingkan dengan koma atau baris baharu. Gaji staf yang sedia ada tidak berubah.</p>'
             . '<textarea name="steps" rows="4" class="fm-pv-in">' . fe(implode(', ', st_salary_steps())) . '</textarea><div class="fm-btn-row"><button type="submit">Simpan tangga</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
     }
-    return strtr($h, ['{{CHIPS}}' => $chips, '{{STATS}}' => $hstats, '{{HC}}' => $contactBody]) . '<div class="fm-pv-main fm-pv-one">' . $main . '</div>' . ($edit ? '</form>' : '') . $stepDlg;
+    return strtr($h, ['{{CHIPS}}' => $chips, '{{STATS}}' => $hstats, '{{HC}}' => $contactBody]) . '<div class="fm-pv-main fm-pv-one' . ($edit ? '' : ' is-view') . '">' . $main . '</div>' . ($edit ? '</form>' : '') . $stepDlg;
 }
 
 /** Tangga gaji pokok (RM) untuk dropdown: fm_v2_settings 'salary_steps' (koma), jika tiada guna lalai. @return list<int> */
@@ -646,7 +647,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.247-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.248-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
