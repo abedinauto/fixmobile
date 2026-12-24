@@ -1782,3 +1782,5 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 @media(max-width:900px){.fm-pv-head .fm-pv-top{flex-wrap:wrap}}
 /* V2.242 ikon edit tangga gaji di hujung kanan atas medan */
 .fm-pv-salw{position:relative}.fm-repair .fm-pv-salw button.fm-kc-i{position:absolute;top:-22px;right:0;width:22px;height:22px;margin:0}
+/* V2.243 suis caruman */
+.fm-pv-co{margin-top:12px}.fm-pv-tbl tr.fm-pv-off td{color:var(--muted);text-decoration:line-through}.fm-pv-tbl tr.fm-pv-off td .muted{text-decoration:none}
