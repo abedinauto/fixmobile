@@ -62,10 +62,11 @@
 
 // V2.15: butang Cetak pada invois / resit / sticker Repair.
 (function () {
-  var b = document.querySelector('[data-fm-print]');
-  if (!b) return;
-  b.hidden = false;
-  b.addEventListener('click', function () { window.print(); });
+  var bs = document.querySelectorAll('[data-fm-print]');
+  for (var i = 0; i < bs.length; i++) {
+    bs[i].hidden = false;
+    bs[i].addEventListener('click', function () { window.print(); });
+  }
 })();
 
 // V2.14.11: pilih semua + kiraan untuk bayar sekali gus.
