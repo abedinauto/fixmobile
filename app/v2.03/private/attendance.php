@@ -499,6 +499,42 @@ final class FmAttPro
         return ['ok' => true, 'error' => ''];
     }
 
+    /**
+     * Edit sebaris Kehadiran bulanan: tetapkan Check In pertama dan Check Out terakhir untuk satu hari (owner).
+     * Kosong = padam punch itu. Semua perubahan diaudit dan ditanda manual.
+     */
+    public static function setDayTimes(PDO $db, array $actor, int $uid, string $day, string $in, string $out, ?int $nowTs = null): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $re = '/^([01]\d|2[0-3]):[0-5]\d$/D';
+        if (self::validDay($day) === null || ($in !== '' && preg_match($re, $in) !== 1) || ($out !== '' && preg_match($re, $out) !== 1)) return ['ok' => false, 'error' => 'Tarikh atau masa tidak sah.'];
+        if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
+        $now = $nowTs ?? time();
+        foreach ([$in, $out] as $t) if ($t !== '' && strtotime($day . ' ' . $t . ':00') > $now) return ['ok' => false, 'error' => 'Masa tidak boleh pada masa akan datang.'];
+        if ($in !== '' && $out !== '' && $out < $in) return ['ok' => false, 'error' => 'Masa keluar mesti selepas masa masuk.'];
+        $q = $db->prepare('SELECT id, kind, at_time FROM fm_v2_attendance_events WHERE user_id = ? AND at_time >= ? AND at_time < ? ORDER BY at_time, id');
+        $q->execute([$uid, $day . ' 00:00:00', self::nextDay($day) . ' 00:00:00']);
+        $firstIn = null; $lastOut = null;
+        foreach ($q->fetchAll() as $e) { if ($e['kind'] === 'in' && $firstIn === null) $firstIn = $e; if ($e['kind'] === 'out') $lastOut = $e; }
+        $aid = (int) ($actor['id'] ?? 0) ?: null; $stamp = date('Y-m-d H:i:s', $now);
+        $us = $db->prepare('SELECT branch_id FROM fm_v2_users WHERE id = ?'); $us->execute([$uid]);
+        $br = $us->fetchColumn(); $br = $br === false || $br === null ? null : (int) $br;
+        foreach ([['in', $in, $firstIn], ['out', $out, $lastOut]] as [$kind, $val, $ev]) {
+            $at = $day . ' ' . $val . ':00';
+            if ($val === '' && $ev !== null) {
+                $db->prepare('DELETE FROM fm_v2_attendance_events WHERE id = ?')->execute([(int) $ev['id']]);
+                self::audit($db, $aid, 'attendance_events', 'day_clear', $uid, $day, ['kind' => $kind, 'at' => $ev['at_time']], null);
+            } elseif ($val !== '' && $ev !== null && substr((string) $ev['at_time'], 11, 5) !== $val) {
+                $db->prepare('UPDATE fm_v2_attendance_events SET at_time = ?, manual = 1, edited_by = ?, edited_at = ? WHERE id = ?')->execute([$at, $aid, $stamp, (int) $ev['id']]);
+                self::audit($db, $aid, 'attendance_events', 'day_edit', $uid, $day, ['kind' => $kind, 'at' => $ev['at_time']], ['kind' => $kind, 'at' => $at]);
+            } elseif ($val !== '' && $ev === null) {
+                $db->prepare('INSERT INTO fm_v2_attendance_events (user_id, branch_id, kind, at_time, manual, note, edited_by, edited_at) VALUES (?,?,?,?,1,?,?,?)')->execute([$uid, $br, $kind, $at, 'Edit sebaris owner', $aid, $stamp]);
+                self::audit($db, $aid, 'attendance_events', 'manual', $uid, $day, null, ['kind' => $kind, 'at' => $at]);
+            }
+        }
+        return ['ok' => true, 'error' => ''];
+    }
+
     public static function pendingCount(PDO $db): int
     {
         return (int) $db->query("SELECT COUNT(*) FROM fm_v2_att_requests WHERE status = 'pending'")->fetchColumn();
