@@ -1851,3 +1851,11 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-mb .fm-hbar{display:flex;align-items:center;gap:8px;width:100%}.fm-mb .fm-hbar select{flex:1 1 auto;min-width:0;width:auto}.fm-mb .fm-hbar input[type=month]{flex:0 0 190px;width:190px}.fm-mb .fm-hbar button{flex:0 0 auto}
 @media(max-width:700px){.fm-mb .fm-hbar{flex-wrap:wrap}.fm-mb .fm-hbar select{flex:1 1 100%}}
 .fm-mb .row .fm-bback{order:2;margin-left:auto}
+/* V2.258 mod edit sebaris */
+.fm-repair .fm-mb-t .fm-mb-ti,.fm-repair .fm-mb-t button.fm-mb-save,.fm-repair .fm-mb-t button.fm-mb-cancel{display:none}
+.fm-repair .fm-mb-t tr.is-editing .fm-mb-val,.fm-repair .fm-mb-t tr.is-editing .fm-mb-edit{display:none}
+.fm-repair .fm-mb-t tr.is-editing .fm-mb-ti{display:block;width:100%;box-sizing:border-box;padding:4px 6px;font-size:13px}
+.fm-repair .fm-mb-t tr.is-editing button.fm-mb-save,.fm-repair .fm-mb-t tr.is-editing button.fm-mb-cancel{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;border:1px solid var(--line);margin:0 1px;background:transparent;cursor:pointer}
+.fm-repair .fm-mb-t tr.is-editing button.fm-mb-save{color:#22c55e;border-color:#22c55e}.fm-repair .fm-mb-t tr.is-editing button.fm-mb-cancel{color:#f87171;border-color:#f87171}
+.fm-mb-t tr.is-editing{background:rgba(245,179,1,.08)}
+.fm-mb-t th:nth-child(9){width:84px}

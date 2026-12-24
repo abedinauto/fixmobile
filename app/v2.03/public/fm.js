@@ -1133,3 +1133,16 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
   ['s', 'a', 'aa'].forEach(function (k) { if (f[k]) { f[k].addEventListener('input', go); f[k].addEventListener('change', go); } });
   ['epf', 'socso', 'eis'].forEach(function (k) { var c = form.elements['co_' + k]; if (c) c.addEventListener('change', go); });
 })();
+/* V2.258 edit sebaris jadual Kehadiran bulanan */
+(function () {
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-fm-rowedit],[data-fm-rowcancel]');
+    if (!b) return;
+    var tr = b.closest('tr');
+    if (!tr) return;
+    var on = b.hasAttribute('data-fm-rowedit');
+    tr.classList.toggle('is-editing', on);
+    if (on) { var i = tr.querySelector('.fm-mb-ti'); if (i) i.focus(); }
+    else tr.querySelectorAll('.fm-mb-ti').forEach(function (x) { x.value = x.defaultValue; });
+  });
+})();

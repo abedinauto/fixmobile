@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.257-bulanan-filter"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.257-bulanan-filter" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.258-bulanan-inline"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.258-bulanan-inline" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -31,7 +31,19 @@ function att_map_locs(PDO $pdo): array {
 }
 /** V2.221 Laporan HR (owner, baca sahaja). */
 /** V2.252 Butiran kehadiran sebulan untuk satu staf (owner), boleh dicetak / simpan PDF. */
-function att_month(PDO $pdo, array $u): never {
+function att_month(PDO $pdo, array $u, string $method = 'GET'): never {
+    $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
+    $error = '';
+    if ($method === 'POST') {
+        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        $pu = ctype_digit((string) ($_POST['uid'] ?? '')) ? (int) $_POST['uid'] : 0;
+        $res = (string) ($_POST['do'] ?? '') === 'dayedit'
+            ? FmAttPro::setDayTimes($pdo, $u, $pu, (string) ($_POST['day'] ?? ''), is_string($_POST['in'] ?? null) ? trim($_POST['in']) : '', is_string($_POST['out'] ?? null) ? trim($_POST['out']) : '')
+            : ['ok' => false, 'error' => 'Tindakan tidak sah.'];
+        $mm = FmAttPro::validMonth($_POST['m'] ?? null);
+        if ($res['ok']) { $_SESSION['att_notice'] = 'Kehadiran hari itu disimpan.'; redirect('attendance.php?' . http_build_query(['t' => 'bulanan', 'u' => $pu, 'm' => $mm])); }
+        $error = $res['error']; $_GET['u'] = (string) $pu; $_GET['m'] = $mm; http_response_code(422);
+    }
     $m = FmAttPro::validMonth($_GET['m'] ?? null);
     [$from, $to] = FmAttPro::monthRange($m);
     $staff = FmAttPro::staff($pdo);
@@ -39,7 +51,7 @@ function att_month(PDO $pdo, array $u): never {
     $who = null;
     foreach ($staff as $s) if ((int) $s['id'] === $uid) $who = $s;
     $days = $who === null ? [] : FmAttPro::computeDays(FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to, $uid), $uid, $from, $to);
-    ck_page($u, FmAttPages::bulanan($staff, $who, $days, $m), 'staff_attendance', 'Kehadiran bulanan');
+    ck_page($u, FmAttPages::bulanan($staff, $who, $days, $m, $notice, $error), 'staff_attendance', 'Kehadiran bulanan');
 }
 function att_reports(PDO $pdo, array $u): never {
     $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
@@ -246,7 +258,7 @@ try {
     $tab = is_string($_GET['t'] ?? $_POST['t'] ?? null) ? (string) ($_GET['t'] ?? $_POST['t']) : '';
     if ($owner) {
         if ($tab === 'laporan' && $method === 'GET') att_reports($pdo, $u);
-        if ($tab === 'bulanan' && $method === 'GET') att_month($pdo, $u);
+        if ($tab === 'bulanan') att_month($pdo, $u, $method);
         if (!isset(FmAttPages::OWNER_TABS[$tab])) redirect('staff.php?view=attendance');
         att_owner($pdo, $u, $tab, $method);
     }
