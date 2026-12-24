@@ -1730,7 +1730,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-top{display:flex;flex-wrap:wrap;align-items:center;gap:16px}.fm-pv-av{width:84px;height:84px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:900;background:linear-gradient(135deg,#ffd83a,#b88a00);color:#111;border:3px solid #000;box-shadow:0 0 0 2px var(--yellow)}
 .fm-pv-id{flex:1;min-width:200px}.fm-pv-id h2{margin:0;font-size:24px}.fm-pv-id p{margin:2px 0 0}.fm-pv-act{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.fm-pv-act .btn{padding:8px 14px;font-size:13px}
 .fm-pv-cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}.fm-pv-side,.fm-pv-main{display:grid;gap:14px;min-width:0}
-.fm-pv-cols .fm-card.panel.fm-pv-card{margin:0;padding:18px}.fm-pv-card h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;font-size:15px}.fm-pv-edit{font-size:12px;font-weight:800;color:var(--yellow);text-decoration:none}.fm-pv-edit:hover{text-decoration:underline}
+.fm-pv-cols .fm-card.panel.fm-pv-crd{margin:0;padding:18px}.fm-pv-crd h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;font-size:15px}.fm-pv-edit{font-size:12px;font-weight:800;color:var(--yellow);text-decoration:none}.fm-pv-edit:hover{text-decoration:underline}
 .fm-pv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 24px}.fm-pv-l{display:block;font-size:12px;color:var(--muted)}.fm-pv-v{display:block;margin-top:2px;overflow-wrap:anywhere}
 .fm-pv-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.fm-pv-row:last-child{border:0}.fm-pv-row span{color:var(--muted)}.fm-pv-row strong{text-align:right;overflow-wrap:anywhere}
 .fm-pv-stats{display:grid;gap:10px}.fm-pv-stat{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.fm-pv-stat strong{display:block;font-size:22px;margin-top:2px}
@@ -1745,7 +1745,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 /* V2.232 profil staf: padat (paparan dan edit) */
 .fm-card.panel.fm-pv-head{padding:12px 16px;margin:0 0 10px}.fm-pv-top{gap:12px}.fm-pv-av{width:54px;height:54px;font-size:19px;border-width:2px}.fm-pv-id h2{font-size:19px}.fm-pv-id p{margin:0}.fm-pv-act .btn,.fm-pv-save{padding:6px 12px;font-size:12px}
 .fm-pv-cols{grid-template-columns:260px minmax(0,1fr);gap:10px}.fm-pv-side,.fm-pv-main{gap:10px}
-.fm-pv-cols .fm-card.panel.fm-pv-card{padding:12px 14px}.fm-pv-card h3{margin:0 0 8px;font-size:14px}
+.fm-pv-cols .fm-card.panel.fm-pv-crd{padding:12px 14px}.fm-pv-crd h3{margin:0 0 8px;font-size:14px}
 .fm-pv-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 16px}.fm-pv-l{font-size:11px}.fm-pv-v{margin-top:0;font-size:13px}
 .fm-pv-row{padding:5px 0;font-size:13px}.fm-pv-stack{padding:5px 0}
 .fm-pv-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.fm-pv-stat{padding:6px 8px;border-radius:10px}.fm-pv-stat .fm-pv-l{font-size:10px;line-height:1.2}.fm-pv-stat strong{font-size:15px;margin-top:1px}
@@ -1761,3 +1761,9 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-pv-letter{white-space:pre-wrap;font-size:13px;line-height:1.5;background:#0b0b0c;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:60vh;overflow:auto}
 .fm-pv-form .fm-pv-letter-ta,textarea.fm-pv-letter-ta{min-height:300px;font:13px/1.5 system-ui,sans-serif}.fm-pv-letter-print{background:none;border:0;color:#111;max-height:none;font-size:14px}
 @media print{.fm-pv-letter-print{color:#000}}
+/* V2.236 jawatan tambahan */
+.fm-pv-xp{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:2px}.fm-pv-xp-l{display:block;margin-top:6px}
+.fm-pv-form label.fm-pv-chk{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:var(--fg)}
+.fm-pv-form label.fm-pv-chk input[type=checkbox]{display:inline-block;width:auto;margin:0;padding:0;accent-color:#ffd21a}
+/* V2.237 caruman auto */
+.fm-pv-cr{margin-top:12px}.fm-pv-cr .fm-pv-tbl{margin-top:4px}.fm-pv-cr .num{text-align:right}.fm-pv-cr-n{margin-top:10px}

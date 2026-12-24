@@ -264,7 +264,9 @@ function fm_tech_cap_section(): string {
     $db = db(); $caps = FmRepair::techCaps($db);
     $branches = $db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll();
     $f = (int) ($_GET['capb'] ?? 0);
-    $q = "SELECT u.id, u.username, COALESCE(NULLIF(sp.first_name, ''), u.username) AS dname, b.name AS branch FROM fm_v2_users u JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id AND sp.position = 'technician' LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1" . ($f > 0 ? ' AND u.branch_id = ' . $f : '') . ' ORDER BY b.name, u.username';
+    require_once __DIR__ . '/staff.php';
+    $xtech = implode(',', array_merge([0], array_map('intval', array_keys(array_filter(FmStaffProfiles::extraPositions($db), static fn ($c) => in_array('technician', $c, true))))));
+    $q = "SELECT u.id, u.username, COALESCE(NULLIF(sp.first_name, ''), u.username) AS dname, b.name AS branch FROM fm_v2_users u JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id AND (sp.position = 'technician' OR u.id IN (" . $xtech . ")) LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role IN ('staff','admin') AND u.active = 1" . ($f > 0 ? ' AND u.branch_id = ' . $f : '') . ' ORDER BY b.name, u.username';
     $rows = $db->query($q)->fetchAll();
     require_once __DIR__ . '/repair-pages.php';
     $per = 5; $total = count($rows); $pages = max(1, (int) ceil($total / $per)); $pg = min($pages, max(1, (int) ($_GET['cappg'] ?? 1)));
@@ -602,7 +604,7 @@ function fm_finance_page(array $user, PDO $db): void {
 </div>
 <section class="panel fm-card"><div class="fm-section-head"><h3>Ikut cawangan</h3></div><?php if (!$rows): ?><p class="muted">Tiada transaksi dalam tempoh ini.</p><?php else: ?><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Cawangan</th><th class="fm-num">Jualan</th><th class="fm-num">Kos</th><th class="fm-num">Untung</th><th class="fm-num">Margin</th></tr></thead><tbody><?php foreach ($rows as [$n, $sv, $cv, $pv]): $mg = $sv > 0 ? (int)round($pv * 100 / $sv) : 0; ?><tr><td><?= e($n) ?></td><td class="fm-num"><?= e(number_format($sv / 100)) ?></td><td class="fm-num"><?= e(number_format($cv / 100)) ?></td><td class="fm-num"><?= e(number_format($pv / 100)) ?></td><td class="fm-num"><span class="fm-pill <?= $mg >= 40 ? 'fm-ok' : ($mg >= 25 ? 'fm-warn' : 'fm-bad') ?>"><?= $mg ?>%</span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 </div>
-<script src="fm.js?v=2.235-profil"></script>
+<script src="fm.js?v=2.237-profil"></script>
 <?php
 }
 

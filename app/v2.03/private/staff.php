@@ -118,6 +118,21 @@ final class FmStaffProfiles
 
     public function __construct(private PDO $db) {}
 
+    /** Jawatan tambahan (selain jawatan utama) disimpan dalam fm_v2_settings 'xpos:<user_id>' = kod dipisah koma (tiada SQL baharu). @return array<int,list<string>> */
+    public static function extraPositions(PDO $db): array
+    {
+        $o = [];
+        try {
+            foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'xpos:%'")->fetchAll() as $r) {
+                $codes = array_values(array_filter(explode(',', (string) $r['value']), static fn ($c) => $c !== ''));
+                if ($codes) $o[(int) substr((string) $r['name'], 5)] = $codes;
+            }
+        } catch (\Throwable $e) {
+            // jadual tetapan belum ada: tiada jawatan tambahan
+        }
+        return $o;
+    }
+
     /** Umur (tahun) dari tarikh lahir; jika kosong, dari 6 digit awal No. IC (YYMMDD). */
     public static function age(?string $dob, ?string $ic, ?DateTimeImmutable $today = null): ?int
     {
@@ -258,6 +273,7 @@ final class FmStaffProfiles
         $r['ic'] = $r['ic_enc'] !== null ? FmSecret::openFor((string) $r['ic_enc'], 'fm-staff-ic:' . $r['id']) : null;
         $r['bank_acc'] = $r['bank_acc_enc'] !== null ? FmSecret::openFor((string) $r['bank_acc_enc'], 'fm-staff-bank:' . $r['id']) : null;
         unset($r['ic_enc'], $r['bank_acc_enc']);
+        $r['extra_positions'] = self::extraPositions($this->db)[$r['id']] ?? [];
         return $r;
     }
 
@@ -279,6 +295,15 @@ final class FmStaffProfiles
         try {
             $this->db->prepare('INSERT IGNORE INTO fm_v2_staff_profiles (user_id, full_name, updated_by) VALUES (?, ?, ?)')->execute([$u['id'], $u['username'], $actor['id']]);
             $this->write($u['id'], $vals, (int) $actor['id']);
+            if ($tab === 'employment' && isset($in['xp_present'])) {
+                $primary = (string) ($vals['position'] ?? $u['position'] ?? '');
+                $keep = [];
+                foreach (array_keys($this->positions()) as $code) {
+                    if ($code !== $primary && ($in['xp_' . $code] ?? '') === '1') $keep[] = $code;
+                }
+                if ($keep) $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['xpos:' . $u['id'], implode(',', $keep)]);
+                else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['xpos:' . $u['id']]);
+            }
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();
