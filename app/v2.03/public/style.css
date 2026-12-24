@@ -1834,9 +1834,9 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-table-wrap.fm-gdet td.num{white-space:nowrap;text-align:right}
 /* V2.254 butang kad Gaji: pastel bulat, hover = cahaya di sekeliling (isi tidak berubah) */
 .fm-gcard .fm-att-acts.fm-gacts>*{border:2px solid transparent;border-radius:12px;font-weight:700;cursor:pointer;transition:box-shadow .2s ease,border-color .2s ease}
-.fm-gcard .fm-att-acts.fm-gacts>:nth-child(1){background:#dbeafe;color:#1e3a8a}
-.fm-gcard .fm-att-acts.fm-gacts>:nth-child(2){background:#fef3c7;color:#78350f}
-.fm-gcard .fm-att-acts.fm-gacts>:nth-child(3){background:#e9d5ff;color:#4c1d95}
+.fm-gcard .fm-att-acts.fm-gacts>:nth-child(1){background:#dbeafe;color:#000}
+.fm-gcard .fm-att-acts.fm-gacts>:nth-child(2){background:#fef3c7;color:#000}
+.fm-gcard .fm-att-acts.fm-gacts>:nth-child(3){background:#e9d5ff;color:#000}
 .fm-gcard .fm-att-acts.fm-gacts>:nth-child(1):hover{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.35),0 0 18px 4px rgba(56,189,248,.6)}
 .fm-gcard .fm-att-acts.fm-gacts>:nth-child(2):hover{border-color:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.35),0 0 18px 4px rgba(251,191,36,.6)}
 .fm-gcard .fm-att-acts.fm-gacts>:nth-child(3):hover{border-color:#c084fc;box-shadow:0 0 0 3px rgba(192,132,252,.35),0 0 18px 4px rgba(192,132,252,.6)}
