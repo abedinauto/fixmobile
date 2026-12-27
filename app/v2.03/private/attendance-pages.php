@@ -684,25 +684,32 @@ final class FmAttPages
 
     // ---------- Owner: Gaji & laporan ----------
     /** V2.273 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
-    /** Slip gaji boleh cetak daripada gaji yang sudah disahkan (angka dikunci). @param array<string,mixed> $sn @param array<string,mixed> $staff */
-    public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji'): string
+    /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
+    public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
         $v = static fn (string $k): float => (int) ($sn[$k] ?? 0) / 100;
-        $late = $v('l'); $dd = $v('d');
-        $line = static fn (string $l, float $x): string => $x > 0.004 ? '<tr><td>' . $l . '</td><td class="num">' . number_format($x, 2) . '</td></tr>' : '';
+        $has = static fn (string $k): bool => array_key_exists($k, $sn);
+        $rm = static fn (float $x): string => 'RM ' . number_format($x, 2);
+        $late = $v('l'); $unpaid = $v('d'); $hol = $v('hp'); $basic = $v('b') - $hol;
+        $loan = $has('vl') ? $v('vl') : 0.0; $adv = $has('va') ? $v('va') : $v('v');
         $earn = $v('b') + $v('o') + $v('a') + $v('c');
-        $ded = $late + $dd + $v('v') + $v('e') + $v('s') + $v('i');
+        $ded = $late + $unpaid + $v('v') + $v('e') + $v('s') + $v('i');
+        $day = static fn (string $k): string => array_key_exists($k, $sn) ? (string) (int) $sn[$k] : '';
+        $er = static fn (string $l, string $d, float $x): string => '<tr><td>' . $l . '</td><td class="fm-slip-d">' . $d . '</td><td class="num">' . $rm($x) . '</td></tr>';
+        $dr = static fn (string $l, float $x): string => '<tr><td>' . $l . '</td><td class="num">' . $rm($x) . '</td></tr>';
+        $en = strtoupper(date('F Y', strtotime($month . '-01')));
         $h = '<div class="fm-slip"><div class="row fm-noprint"><a class="btn ghost" href="' . fe($back !== '' ? $back : 'attendance.php?t=senarai&m=' . $month) . '">&larr; ' . fe($backLabel) . '</a><button type="button" class="btn" data-fm-print>Cetak slip</button></div>'
-            . '<div class="fm-slip-doc"><div class="fm-slip-h"><div><strong>FIX MOBILE</strong><span>Slip gaji</span></div><div class="fm-slip-m">' . fe(FmHrPages::monthName($month)) . '</div></div>'
-            . '<table class="fm-slip-i"><tbody><tr><td>Nama</td><td><strong>' . fe((string) $staff['name']) . '</strong></td></tr><tr><td>Cawangan</td><td>' . fe((string) ($staff['branch_name'] ?? '')) . '</td></tr><tr><td>Disahkan</td><td>' . fe((string) ($sn['t'] ?? '')) . '</td></tr></tbody></table>'
-            . '<table class="fm-slip-t"><thead><tr><th>Pendapatan</th><th class="num">RM</th></tr></thead><tbody>'
-            . $line('Gaji asas (termasuk cuti bergaji dan cuti umum)', $v('b')) . $line('Kerja lebih masa (OT)', $v('o')) . $line('Elaun', $v('a')) . $line('Komisen', $v('c'))
-            . '<tr class="fm-slip-s"><td>Jumlah pendapatan</td><td class="num">' . number_format($earn, 2) . '</td></tr></tbody>'
-            . '<thead><tr><th>Potongan</th><th class="num">RM</th></tr></thead><tbody>'
-            . $line('Lewat', $late) . $line('Tidak hadir dan cuti tanpa gaji', $dd) . $line('Advance / pinjaman', $v('v')) . $line('KWSP pekerja', $v('e')) . $line('SOCSO pekerja', $v('s')) . $line('EIS pekerja', $v('i'))
-            . '<tr class="fm-slip-s"><td>Jumlah potongan</td><td class="num">' . number_format($ded, 2) . '</td></tr></tbody></table>'
-            . '<div class="fm-slip-n"><span>Gaji bersih</span><strong>RM ' . number_format($v('n'), 2) . '</strong></div>'
-            . '<p class="fm-slip-f">Slip dijana oleh sistem daripada gaji yang telah disahkan owner.</p></div></div>';
+            . '<div class="fm-slip-doc"><div class="fm-slip-copy">COPY</div><div class="fm-slip-box">'
+            . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div><strong>BRANCH : ' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div></div>'
+            . '<div class="fm-slip-r"><div><strong>NAME : ' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><strong>NO IC : ' . fe((string) ($id['ic'] ?? '')) . '</strong></div></div>'
+            . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
+            . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol) . $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('BONUS', '', 0.0) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0)
+            . '</tbody></table></div><div class="fm-slip-c"><table><thead><tr><th>DEDUCTIONS</th><th class="num">AMOUNT</th></tr></thead><tbody>'
+            . $dr('EPF', $v('e')) . $dr('SOCSO', $v('s')) . $dr('SIP', $v('i')) . $dr('LATE', $late) . $dr('ADVANCE', $adv) . $dr('LOAN', $loan) . $dr('TAKAFUL', 0.0) . $dr('OTHER', 0.0)
+            . $dr('UNPAID LEAVE - ' . ($has('ab') ? (int) $sn['ab'] : 0) . ' day', $unpaid) . $dr('UNCOMPLETE HOUR - ' . ($has('sm') ? (int) $sn['sm'] : 0) . ' minutes', 0.0)
+            . '</tbody></table></div><div class="fm-slip-c fm-slip-bank"><strong>BANK</strong><span>' . fe(strtoupper((string) ($id['bank'] ?? ''))) . '</span><strong>ACCOUNT NO</strong><span>' . fe((string) ($id['acc'] ?? '')) . '</span></div></div>'
+            . '<div class="fm-slip-t3"><div><span>TOTAL EARNINGS</span><strong>' . $rm($earn) . '</strong></div><div><span>TOTAL DEDUCTIONS</span><strong>' . $rm($ded) . '</strong></div><div class="fm-slip-gt"><span>GRAND TOTAL</span><strong>' . $rm($v('n')) . '</strong></div></div></div>'
+            . '<p class="fm-slip-f"><em>DOCUMENT FOR STAFF REVIEW</em> &middot; Disahkan ' . fe((string) ($sn['t'] ?? '')) . '</p></div></div>';
         return $h;
     }
 

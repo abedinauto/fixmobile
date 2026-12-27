@@ -1579,6 +1579,22 @@ final class FmPayRun
         return $out;
     }
 
+    /** No IC, bank dan akaun untuk slip (hanya dipanggil bagi owner atau staf sendiri). @return array{ic:string,bank:string,acc:string} */
+    public static function identity(PDO $db, int $uid): array
+    {
+        $o = ['ic' => '', 'bank' => '', 'acc' => ''];
+        try {
+            $q = $db->prepare('SELECT ic_enc, bank_name, bank_acc_enc FROM fm_v2_staff_profiles WHERE user_id = ?');
+            $q->execute([$uid]);
+            $r = $q->fetch();
+            if (!$r) return $o;
+            $o['bank'] = (string) ($r['bank_name'] ?? '');
+            if (($r['ic_enc'] ?? null) !== null) $o['ic'] = (string) (FmSecret::openFor((string) $r['ic_enc'], 'fm-staff-ic:' . $uid) ?? '');
+            if (($r['bank_acc_enc'] ?? null) !== null) $o['acc'] = (string) (FmSecret::openFor((string) $r['bank_acc_enc'], 'fm-staff-bank:' . $uid) ?? '');
+        } catch (Throwable) { /* tiada profil */ }
+        return $o;
+    }
+
     public static function saveComm(PDO $db, array $actor, int $uid, string $month, string $amount): array
     {
         if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
@@ -1606,7 +1622,9 @@ final class FmPayRun
             if ($r['snap'] !== null) continue;
             if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
-            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
+            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
+                'dy' => (int) $r['c']['presentDays'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
+                'va' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? 0.0 : (float) $a['amt'], $r['c']['adv']))), 'vl' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? (float) $a['amt'] : 0.0, $r['c']['adv'])))];
             self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
             FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm', (int) $r['uid'], null, null, ['month' => $month] + $j);
             $n++;

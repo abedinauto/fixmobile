@@ -196,7 +196,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $uq = ctype_digit((string) ($_GET['uid'] ?? '')) ? (int) $_GET['uid'] : 0;
         $sn = FmPayRun::snaps($pdo, $m)[$uq] ?? null; $who = $uq > 0 ? (FmAttPro::staff($pdo, 0, $uq)[0] ?? null) : null;
         if ($sn === null || $who === null) { $_SESSION['att_notice'] = 'Slip hanya ada selepas gaji disahkan (Sah).'; att_back('senarai', ['m' => $m]); }
-        $body = FmAttPages::slip($sn, $who, $m);
+        $body = FmAttPages::slip($sn, $who, $m, '', 'Senarai gaji', FmPayRun::identity($pdo, $uq));
     } elseif ($t === 'mingguan') {
         $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);
         $body = FmAttPages::mingguan(FmAttPay::week($pdo, $wk), $wk, $notice, $err);
@@ -259,7 +259,7 @@ function att_staff(PDO $pdo, array $u, string $t, string $method): never {
         $m = is_string($_GET['m'] ?? null) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $_GET['m']) === 1 ? $_GET['m'] : '';
         $sn = $m !== '' ? (FmPayRun::snaps($pdo, $m)[$uid] ?? null) : null;
         $who = FmAttPro::staff($pdo, 0, $uid)[0] ?? ['name' => (string) ($u['username'] ?? ''), 'branch_name' => ''];
-        if ($m !== '' && $sn !== null) $body = FmAttPages::slip($sn, $who, $m, 'attendance.php?t=slip', 'Slip saya');
+        if ($m !== '' && $sn !== null) $body = FmAttPages::slip($sn, $who, $m, 'attendance.php?t=slip', 'Slip saya', FmPayRun::identity($pdo, $uid));
         else {
             $items = [];
             for ($i = 0; $i < 12; $i++) { $mm = date('Y-m', strtotime(date('Y-m-01') . ' -' . $i . ' month')); $sx = FmPayRun::snaps($pdo, $mm)[$uid] ?? null; if ($sx !== null) $items[] = ['m' => $mm, 'n' => (int) ($sx['n'] ?? 0) / 100]; }
