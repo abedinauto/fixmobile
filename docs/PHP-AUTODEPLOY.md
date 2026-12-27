@@ -311,3 +311,7 @@ Hanya nama staf dijajarkan ke kiri; semua lajur data lain kekal di tengah. CSS s
 ## V2.272 - Senarai gaji: pop-up butiran komisen
 
 Klik angka Komisen dalam Senarai gaji untuk lihat pecahan Point staf ikut hari (tiket dan nombor tiket, Opay, hydrogel), komisen automatik, pembetulan owner dan jumlah dalam gaji; butang Betulkan komisen terus dari pop-up. Gaji disahkan papar jumlah dikunci. Kod sahaja, tiada SQL.
+
+## V2.273 - Slip gaji
+
+Selepas owner menekan Sah, butang Slip gaji muncul untuk staf itu di Kehadiran > Senarai gaji (attendance.php?t=slip&m=YYYY-MM&uid=N, owner sahaja). Staf melihat slip sendiri di Kedatangan saya > Slip gaji (attendance.php?t=slip): hanya bulan yang sudah disahkan dan hanya akaun sendiri (uid diambil daripada sesi, bukan URL). Angka slip ikut gaji yang dikunci; boleh dicetak. Kod sahaja, tiada SQL.
