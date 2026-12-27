@@ -700,9 +700,8 @@ final class FmAttPages
         $en = strtoupper(date('F Y', strtotime($month . '-01')));
         $h = '<div class="fm-slip"><div class="row fm-noprint"><a class="btn ghost" href="' . fe($back !== '' ? $back : 'attendance.php?t=senarai&m=' . $month) . '">&larr; ' . fe($backLabel) . '</a><button type="button" class="btn" data-fm-print>Cetak slip</button></div>'
             . '<div class="fm-slip-doc"><div class="fm-slip-copy">COPY</div><div class="fm-slip-box">'
-            . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div><strong>BRANCH : ' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div></div>'
-            . '<div class="fm-slip-r"><div><strong>NAME : ' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><strong>NO IC : ' . fe((string) ($id['ic'] ?? '')) . '</strong></div></div>'
-            . '<div class="fm-slip-r"><div><strong>HARI KERJA : ' . ($has('dy') ? (int) $sn['dy'] . ' hari' : '-') . '</strong></div><div><strong>STATUS : DISAHKAN ' . fe((string) ($sn['t'] ?? '')) . '</strong></div></div>'
+            . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div class="fm-slip-st"><strong>DISAHKAN ' . fe((string) ($sn['t'] ?? '')) . '</strong></div></div>'
+            . '<div class="fm-slip-w"><div><small>NAMA</small><strong>' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><small>NO IC</small><strong>' . fe((string) ($id['ic'] ?? '')) . '</strong></div><div><small>CAWANGAN</small><strong>' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div><div><small>HARI KERJA</small><strong>' . ($has('dy') ? (int) $sn['dy'] . ' hari' : '-') . '</strong></div></div>'
             . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
             . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol) . $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('BONUS', '', 0.0) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0)
             . '</tbody></table></div><div class="fm-slip-c"><table><thead><tr><th>DEDUCTIONS</th><th class="num">AMOUNT</th></tr></thead><tbody>'
