@@ -303,3 +303,7 @@ Klik angka Potongan dalam Kehadiran > Senarai gaji untuk buka pop-up pecahan: ti
 ## V2.270 - Senarai gaji padat
 
 Bahagian atas Kehadiran > Senarai gaji dipadatkan: penapis dan suis KWSP/SOCSO/EIS dalam satu bar, jumlah gaji bersih, disahkan dan Sah semua dalam satu baris. Pop-up pecahan potongan juga dipadatkan. Kod sahaja, tiada SQL.
+
+## V2.271 - Senarai gaji: lajur Staf di kiri
+
+Hanya nama staf dijajarkan ke kiri; semua lajur data lain kekal di tengah. CSS sahaja, tiada SQL.
