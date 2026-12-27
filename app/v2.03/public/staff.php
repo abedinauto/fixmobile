@@ -19,8 +19,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.278-waktu-syif-kad"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.278-waktu-syif-kad"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.279-waktu-syif-kad"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.279-waktu-syif-kad"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -307,7 +307,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.278-waktu-syif-kad"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.279-waktu-syif-kad"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -461,7 +461,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
             $salSel = '<div class="fm-pv-salw">' . $salSel . '</div>';
             $main .= $card('Bank & gaji', 'payroll', '<div class="fm-pv-grid">' . $f('Bank', $p['bank_name'] ?? null, $inp('bank_name', 'text', 'maxlength="40"')) . $f('No. akaun', $accShow, $inp('bank_acc', 'text', 'maxlength="24" inputmode="numeric"'))
                 . $f('Gaji pokok (RM)', $rm($p['salary_sen'] ?? null), $salSel) . $f('Elaun (RM)', $rm($p['allowance_sen'] ?? null), $inp('allowance', 'text', 'inputmode="decimal"'))
-                . $f('Elaun kehadiran (RM)', $rm($p['attendance_allowance_sen'] ?? null), $inp('attendance_allowance', 'text', 'inputmode="decimal"')) . $f('Komisen repair (%)', $p['commission_bp'] !== null ? rtrim(rtrim(number_format((int) $p['commission_bp'] / 100, 2, '.', ''), '0'), '.') . '%' : null, $inp('commission', 'text', 'inputmode="decimal"'))
+                . $f('Elaun kehadiran (RM)', $rm($p['attendance_allowance_sen'] ?? null), $inp('attendance_allowance', 'text', 'inputmode="decimal"'))
                 . $f('No. KWSP', $p['epf_no'] ?? null, $inp('epf_no', 'text', 'maxlength="20"')) . $f('No. PERKESO', $p['socso_no'] ?? null, $inp('socso_no', 'text', 'maxlength="20"'))
                 . $f('No. SIP / EIS', $p['eis_no'] ?? null, $inp('eis_no', 'text', 'maxlength="20"')) . $f('No. cukai', $p['tax_no'] ?? null, $inp('tax_no', 'text', 'maxlength="20"')) . '</div>' . $coSw . st_statutory($p, $edit));
         }
@@ -615,7 +615,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
             . $sel('Negeri', 'state', array_combine(FmStaffProfiles::STATES, FmStaffProfiles::STATES)) . st_in('Waris kecemasan', 'emergency_name', $v, $errors, 'text', 'maxlength="120"') . st_in('Telefon waris', 'emergency_phone', $v, $errors, 'tel', 'maxlength="20"'),
         'payroll' => st_in('Bank', 'bank_name', $v, $errors, 'text', 'maxlength="40" placeholder="cth. Maybank"') . st_in('No. akaun', 'bank_acc', $v, $errors, 'text', 'maxlength="24" inputmode="numeric"')
             . st_in('Gaji pokok (RM)', 'salary', $v, $errors, 'text', 'inputmode="decimal"') . st_in('Elaun (RM)', 'allowance', $v, $errors, 'text', 'inputmode="decimal"')
-            . st_in('Elaun kehadiran (RM)', 'attendance_allowance', $v, $errors, 'text', 'inputmode="decimal"') . st_in('Komisen repair (%)', 'commission', $v, $errors, 'text', 'inputmode="decimal"')
+            . st_in('Elaun kehadiran (RM)', 'attendance_allowance', $v, $errors, 'text', 'inputmode="decimal"')
             . st_in('No. KWSP', 'epf_no', $v, $errors, 'text', 'maxlength="20"') . st_in('No. PERKESO', 'socso_no', $v, $errors, 'text', 'maxlength="20"'),
         default => $sel('Tahap pendidikan', 'edu_level', FmStaffProfiles::EDU) . st_in('Institusi', 'edu_institution', $v, $errors, 'text', 'maxlength="120"')
             . st_in('Bidang', 'edu_field', $v, $errors, 'text', 'maxlength="120"') . st_in('Tahun tamat', 'edu_year', $v, $errors, 'number', 'min="1950" max="2100"'),
@@ -659,7 +659,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.278-waktu-syif-kad"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.279-waktu-syif-kad"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
