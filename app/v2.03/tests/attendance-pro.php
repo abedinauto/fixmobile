@@ -147,6 +147,7 @@ $dd = [$mkDay(['present' => true, 'worked' => 480.0, 'regular' => 420.0, 'ot' =>
 $pDaily = ['pay_type' => 'daily', 'rate_sen' => 5000, 'ot_rate_sen' => 1000, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 10000, 'pay_day' => 4];
 $c = FmAttPay::compute($dd, $pDaily, $setP, [], '2026-11');
 check(abs($c['base'] - 100.0) < 0.001 && abs($c['leavePay'] - 50.0) < 0.001 && abs($c['otPay'] - 10.0) < 0.001 && abs($c['lateDeduct'] - 10.0) < 0.001 && $c['absent'] === 1 && abs($c['net'] - (100 + 50 + 10 + 100 - 10)) < 0.001, 'gaji harian: asas, cuti berbayar, OT, lewat, elaun');
+check(count($c['otDays']) === 1 && $c['otDays'][0]['m'] === 60 && abs($c['otDays'][0]['rm'] - 10.0) < 0.001 && $c['otDays'][0]['k'] === 'normal', 'senarai OT diluluskan: tarikh, minit dan RM sepadan jumlah OT');
 $cm = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [['amt' => 100.0, 'n' => 1, 'of' => 2, 'kind' => 'loan']], '2026-11');
 check(abs($cm['absentDeduct'] - 100.0) < 0.001 && abs($cm['unpaidDeduct'] - 100.0) < 0.001 && abs($cm['net'] - (2600 - 100 - 100 - 100)) < 0.001, 'gaji bulanan: potong tidak hadir, cuti tanpa gaji, advance');
 $cw = FmAttPay::compute([], ['pay_type' => 'weekly', 'rate_sen' => 30000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-12');
