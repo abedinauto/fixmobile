@@ -287,3 +287,7 @@ Code-only, no SQL, no new files. OT with status "menunggu" is never paid (the `o
 ## V2.266 Kadar gaji tersalah jenis
 
 Code-only, no SQL, no new files. `FmAttPay::suspect()` flags rates that look like a monthly salary typed under another type (daily over RM500, hourly over RM100, weekly over RM3,000). If the staff profile has a salary the pay is treated as Bulanan automatically; otherwise Senarai gaji shows a warning and Sah is blocked. Saving such a rate in the Kadar pop-up is refused.
+
+## V2.267 Senarai gaji padat
+
+Code-only (PHP + CSS), no SQL, no new files. Senarai gaji shows the first name from the staff record (`FmAttPro::staffFirst`), drops the branch column (kept in the name tooltip), uses icon buttons (Sah, Edit, Buka semula) and fits the screen without sideways scrolling.

@@ -1883,3 +1883,12 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-ws-t td{padding:6px 8px}.fm-ws-cyc{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-bottom:10px}.fm-ws-cyc label{margin:0;min-width:110px}
 @media(max-width:800px){.fm-ws{grid-template-columns:1fr}}
 .fm-ws .fm-chips label.fm-chip{padding:5px 9px;font-size:12px}.fm-ws-cyc label{min-width:0}.fm-ws-cyc select{width:104px}
+
+/* V2.267 Senarai gaji padat: nama pertama, ikon, jadual muat skrin */
+.fm-sgl{width:100%}.fm-sgl th,.fm-sgl td{padding:5px 7px;font-size:12.5px;white-space:nowrap}.fm-sgl th{font-size:11.5px}.fm-sgl td.num{text-align:right;font-variant-numeric:tabular-nums}.fm-sgl .fm-sgl-n{max-width:150px;overflow:hidden;text-overflow:ellipsis}.fm-sgl-ot{display:block;font-size:10.5px;color:var(--muted,#9ca3af)}.fm-sgl .fm-badge{padding:2px 8px;font-size:11px}
+.fm-sgl-a{display:flex;gap:5px;align-items:center;justify-content:flex-end}.fm-sgl-a form{margin:0}.fm-sgl .fm-ibtn{width:28px!important;height:28px!important;border-radius:8px!important}.fm-sgl .fm-ibtn .fm-icon{width:15px;height:15px}
+.fm-att button.fm-ibtn-ok{color:#4ade80}.fm-att button.fm-ibtn-ok:hover:not([disabled]){background:#16a34a;border-color:#16a34a;color:#fff}.fm-att button.fm-ibtn-ok[disabled]{opacity:.35;cursor:not-allowed}.fm-att button.fm-ibtn-undo:hover{color:var(--yellow);border-color:var(--yellow)}
+.fm-sgl-chk{display:flex;align-items:center;gap:8px;margin:0;padding-bottom:10px;white-space:nowrap}.fm-sgl-chk input{width:auto;margin:0}
+.fm-sgl-sw{align-items:center;gap:8px;margin:0 0 10px}.fm-sgl-lbl{font-size:12.5px;color:var(--muted,#9ca3af)}.fm-sgl-sw form{margin:0}
+.fm-repair table.fm-sgl{min-width:0}.fm-repair table.fm-sgl td:nth-child(3){min-width:0}.fm-sgl-sw button.fm-chip,.fm-sgl-sw form{margin:0}
+.fm-repair form.inline label.fm-sgl-chk{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0 0 10px;font-size:13px}.fm-repair form.inline label.fm-sgl-chk input{width:auto;margin:0;flex:none}
