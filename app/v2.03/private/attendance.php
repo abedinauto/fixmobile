@@ -1623,7 +1623,7 @@ final class FmPayRun
             if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
             $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
-                'dy' => (int) $r['c']['presentDays'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
+                'dy' => (int) $r['c']['presentDays'] + (int) $r['c']['paidLeave'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
                 'va' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? 0.0 : (float) $a['amt'], $r['c']['adv']))), 'vl' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? (float) $a['amt'] : 0.0, $r['c']['adv'])))];
             self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
             FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm', (int) $r['uid'], null, null, ['month' => $month] + $j);
