@@ -295,3 +295,7 @@ Code-only (PHP + CSS), no SQL, no new files. Senarai gaji shows the first name f
 ## V2.268 - Senarai gaji: data di tengah, lajur Lewat, warna
 
 Kehadiran > Senarai gaji: semua data dijajarkan di tengah, lajur Lewat baharu (tolakan lewat masuk, merah) dipisahkan daripada Potongan, nilai tolakan berwarna merah, dan butang ikon berwarna (Sah hijau, Edit kuning, Buka semula biru). Gaji yang disahkan menyimpan kunci `l` (lewat); rekod lama tanpa `l` papar Lewat kosong dan jumlah dalam Potongan. Kod sahaja, tiada SQL.
+
+## V2.269 - Senarai gaji: pop-up pecahan potongan
+
+Klik angka Potongan dalam Kehadiran > Senarai gaji untuk buka pop-up pecahan: tidak hadir, cuti tanpa gaji, lewat, advance, KWSP/SOCSO/Lindung/EIS pekerja (dengan status suis) dan caruman majikan. Gaji yang sudah disahkan papar angka yang dikunci sahaja. Kod sahaja, tiada SQL.
