@@ -7,7 +7,7 @@ final class FmAttPages
     public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'mingguan' => 'Mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
-    public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch'];
+    public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch', 'slip' => 'Slip gaji'];
 
     private static function dlg(string $id, string $title, string $body): string
     {
@@ -683,7 +683,46 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.272 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.273 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
+    public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
+    {
+        $v = static fn (string $k): float => (int) ($sn[$k] ?? 0) / 100;
+        $has = static fn (string $k): bool => array_key_exists($k, $sn);
+        $rm = static fn (float $x): string => 'RM ' . number_format($x, 2);
+        $late = $v('l'); $unpaid = $v('d'); $hol = $v('hp'); $basic = $v('b') - $hol;
+        $loan = $has('vl') ? $v('vl') : 0.0; $adv = $has('va') ? $v('va') : $v('v');
+        $earn = $v('b') + $v('o') + $v('a') + $v('c');
+        $ded = $late + $unpaid + $v('v') + $v('e') + $v('s') + $v('i');
+        $day = static fn (string $k): string => array_key_exists($k, $sn) ? (string) (int) $sn[$k] : '';
+        $er = static fn (string $l, string $d, float $x): string => '<tr><td>' . $l . '</td><td class="fm-slip-d">' . $d . '</td><td class="num">' . $rm($x) . '</td></tr>';
+        $dr = static fn (string $l, float $x): string => '<tr><td>' . $l . '</td><td class="num">' . $rm($x) . '</td></tr>';
+        $en = strtoupper(date('F Y', strtotime($month . '-01')));
+        $h = '<div class="fm-slip"><div class="row fm-noprint"><a class="btn ghost" href="' . fe($back !== '' ? $back : 'attendance.php?t=senarai&m=' . $month) . '">&larr; ' . fe($backLabel) . '</a><button type="button" class="btn" data-fm-print>Cetak slip</button></div>'
+            . '<div class="fm-slip-doc"><div class="fm-slip-copy">COPY</div><div class="fm-slip-box">'
+            . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div class="fm-slip-st"><strong>DISAHKAN ' . fe((string) ($sn['t'] ?? '')) . '</strong></div></div>'
+            . '<div class="fm-slip-w"><div><small>NAMA</small><strong>' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><small>NO IC</small><strong>' . fe((string) ($id['ic'] ?? '')) . '</strong></div><div><small>CAWANGAN</small><strong>' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div><div><small>HARI KERJA</small><strong>' . ($has('dy') ? (int) $sn['dy'] . ' hari' : '-') . '</strong></div></div>'
+            . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
+            . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol) . $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('BONUS', '', 0.0) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0)
+            . '</tbody></table></div><div class="fm-slip-c"><table><thead><tr><th>DEDUCTIONS</th><th class="num">AMOUNT</th></tr></thead><tbody>'
+            . $dr('EPF', $v('e')) . $dr('SOCSO', $v('s')) . $dr('SIP', $v('i')) . $dr('LATE', $late) . $dr('ADVANCE', $adv) . $dr('LOAN', $loan) . $dr('TAKAFUL', 0.0) . $dr('OTHER', 0.0)
+            . $dr('UNPAID LEAVE - ' . ($has('ab') ? (int) $sn['ab'] : 0) . ' day', $unpaid) . $dr('UNCOMPLETE HOUR - ' . ($has('sm') ? (int) $sn['sm'] : 0) . ' minutes', 0.0)
+            . '</tbody></table></div><div class="fm-slip-c fm-slip-bank"><strong>BANK</strong><span>' . fe(strtoupper((string) ($id['bank'] ?? ''))) . '</span><strong>ACCOUNT NO</strong><span>' . fe((string) ($id['acc'] ?? '')) . '</span></div></div>'
+            . '<div class="fm-slip-t3"><div><span>TOTAL EARNINGS</span><strong>' . $rm($earn) . '</strong></div><div><span>TOTAL DEDUCTIONS</span><strong>' . $rm($ded) . '</strong></div><div class="fm-slip-gt"><span>GRAND TOTAL</span><strong>' . $rm($v('n')) . '</strong></div></div></div>'
+            . '<p class="fm-slip-f"><em>DOCUMENT FOR STAFF REVIEW</em></p></div></div>';
+        return $h;
+    }
+
+    /** Senarai slip gaji sendiri (bulan yang sudah disahkan). @param list<array{m:string,n:float}> $items */
+    public static function slipList(array $items): string
+    {
+        $h = '<div class="row"><h2>Slip gaji</h2></div>';
+        if (!$items) return $h . '<p class="muted">Belum ada slip. Slip muncul selepas owner mengesahkan gaji anda.</p>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl"><thead><tr><th>Bulan</th><th>Gaji bersih</th><th></th></tr></thead><tbody>';
+        foreach ($items as $i) $h .= '<tr><td class="fm-sgl-n"><strong>' . fe(FmHrPages::monthName($i['m'])) . '</strong></td><td class="num">RM ' . number_format($i['n'], 2) . '</td><td class="fm-sgl-a"><a class="btn ghost" href="attendance.php?t=slip&amp;m=' . fe($i['m']) . '">Buka slip</a></td></tr>';
+        return $h . '</tbody></table></div>';
+    }
+
     public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error, array $first = []): string
     {
         $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
@@ -711,7 +750,7 @@ final class FmAttPages
             $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($r['bad'] ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ''));
             $st = $sn !== null ? '<span class="fm-badge fm-badge-ok" title="' . fe((string) ($sn['t'] ?? '')) . '">Sah</span>' : ($warn !== '' ? '<span class="fm-badge fm-badge-0" title="' . fe($warn) . '">Semak</span>' : '<span class="fm-badge">Draf</span>');
             $act = $sn !== null
-                ? '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . self::sbtn('undo', 'Buka semula') . '</form>'
+                ? '<a class="fm-ibtn fm-ibtn-slip" href="attendance.php?t=slip&amp;m=' . fe($month) . '&amp;uid=' . $uid . '" title="Slip gaji" aria-label="Slip gaji"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg></a><form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . self::sbtn('undo', 'Buka semula') . '</form>'
                 : '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_sah', 'uid' => $uid] + $hid) . self::sbtn('ok', $warn !== '' ? 'Tidak boleh disahkan: ' . $warn : 'Sah', $warn !== '') . '</form>' . self::ibtn('pe-' . $uid, 'edit', 'Edit');
             $nm = (string) ($first[$uid] ?? $r['s']['name']);
             $tr .= '<tr><td class="fm-sgl-n" title="' . fe((string) $r['s']['name'] . ' · ' . (string) ($r['s']['branch_name'] ?? '')) . '"><strong>' . fe($nm) . '</strong></td><td class="num">' . $z($v['b']) . '</td><td class="num">' . $z($v['o']) . ($sn === null && $c['otPendingMin'] > 0 ? '<span class="fm-sgl-ot" title="OT menunggu kelulusan, belum dibayar">+' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . '</span>' : '') . '</td><td class="num">' . $z($v['a']) . '</td><td class="num"><button type="button" class="fm-sgl-lk" data-fm-open="pk-' . $uid . '" title="Lihat butiran komisen">' . $z($v['c']) . '</button>' . ($sn === null && $r['over'] !== null ? '<span class="muted" title="Diubah owner">*</span>' : '') . '</td>'

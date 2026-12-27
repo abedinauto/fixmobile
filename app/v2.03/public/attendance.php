@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.272-waktu-syif-kad"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.272-waktu-syif-kad" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.273-waktu-syif-kad"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.273-waktu-syif-kad" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -153,7 +153,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     }
     $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
     $pending = FmAttPro::pendingCount($pdo);
-    $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
+    $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t === 'slip' ? 'senarai' : $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
     $fs = is_string($_GET['st'] ?? $post['st'] ?? null) ? (string) ($_GET['st'] ?? $post['st']) : '';
     $fq = is_string($_GET['q'] ?? $post['q'] ?? null) ? mb_substr(trim(mb_scrub((string) ($_GET['q'] ?? $post['q']))), 0, 60) : '';
     if ($t === 'papan') {
@@ -191,6 +191,12 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $sf = ['branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
         $srows = FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1);
         $body = FmAttPages::senarai($srows, $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err, FmAttPro::staffFirst($pdo, array_column($srows, 's')));
+    } elseif ($t === 'slip') {
+        $m = FmAttPro::validMonth($_GET['m'] ?? null);
+        $uq = ctype_digit((string) ($_GET['uid'] ?? '')) ? (int) $_GET['uid'] : 0;
+        $sn = FmPayRun::snaps($pdo, $m)[$uq] ?? null; $who = $uq > 0 ? (FmAttPro::staff($pdo, 0, $uq)[0] ?? null) : null;
+        if ($sn === null || $who === null) { $_SESSION['att_notice'] = 'Slip hanya ada selepas gaji disahkan (Sah).'; att_back('senarai', ['m' => $m]); }
+        $body = FmAttPages::slip($sn, $who, $m, '', 'Senarai gaji', FmPayRun::identity($pdo, $uq));
     } elseif ($t === 'mingguan') {
         $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);
         $body = FmAttPages::mingguan(FmAttPay::week($pdo, $wk), $wk, $notice, $err);
@@ -249,7 +255,17 @@ function att_staff(PDO $pdo, array $u, string $t, string $method): never {
         http_response_code(422);
     }
     $uid = (int) $u['id'];
-    if ($t === 'rekod') {
+    if ($t === 'slip') {
+        $m = is_string($_GET['m'] ?? null) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $_GET['m']) === 1 ? $_GET['m'] : '';
+        $sn = $m !== '' ? (FmPayRun::snaps($pdo, $m)[$uid] ?? null) : null;
+        $who = FmAttPro::staff($pdo, 0, $uid)[0] ?? ['name' => (string) ($u['username'] ?? ''), 'branch_name' => ''];
+        if ($m !== '' && $sn !== null) $body = FmAttPages::slip($sn, $who, $m, 'attendance.php?t=slip', 'Slip saya', FmPayRun::identity($pdo, $uid));
+        else {
+            $items = [];
+            for ($i = 0; $i < 12; $i++) { $mm = date('Y-m', strtotime(date('Y-m-01') . ' -' . $i . ' month')); $sx = FmPayRun::snaps($pdo, $mm)[$uid] ?? null; if ($sx !== null) $items[] = ['m' => $mm, 'n' => (int) ($sx['n'] ?? 0) / 100]; }
+            $body = FmAttPages::slipList($items);
+        }
+    } elseif ($t === 'rekod') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         [$from, $to] = FmAttPro::monthRange($m);
         $days = FmAttPro::computeDays(FmAttPro::context($pdo, $from, $to), FmAttPro::events($pdo, $from, $to, $uid), $uid, $from, $to);
@@ -279,7 +295,7 @@ try {
     if ($owner) {
         if ($tab === 'laporan' && $method === 'GET') att_reports($pdo, $u);
         if ($tab === 'bulanan') att_month($pdo, $u, $method);
-        if (!isset(FmAttPages::OWNER_TABS[$tab])) redirect('staff.php?view=attendance');
+        if (!isset(FmAttPages::OWNER_TABS[$tab]) && $tab !== 'slip') redirect('staff.php?view=attendance');
         att_owner($pdo, $u, $tab, $method);
     }
     if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);

@@ -741,7 +741,7 @@ final class FmAttPro
             if ($ot > 0) {
                 if (($f['ot_status'] ?? null) === 'approved') { $otStatus = 'approved'; $otPaid = $f['ot_min'] !== null ? min((int) $f['ot_min'], (int) round($worked)) : $ot; }
                 elseif (($f['ot_status'] ?? null) === 'rejected') $otStatus = 'rejected';
-                else { $otStatus = 'pending'; $otPaid = 0; } // V2.272 OT belum lulus tidak pernah dibayar
+                else { $otStatus = 'pending'; $otPaid = 0; } // V2.273 OT belum lulus tidak pernah dibayar
             } elseif (($f['ot_status'] ?? null) === 'approved' && !empty($f['ot_min'])) { $otStatus = 'approved'; $otPaid = min((int) $f['ot_min'], (int) round($worked)); }
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
@@ -999,7 +999,7 @@ final class FmAttPay
      * OT, potongan lewat, komisen, hari kerja dan hari bayaran kekal daripada tetapan Kehadiran.
      * $fromProfile = false memulangkan data mentah fm_v2_att_pay sahaja (untuk simpan).
      */
-    /** V2.272 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
+    /** V2.273 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
     public static function suspect(?array $p): bool
     {
         if ($p === null) return false;
@@ -1413,7 +1413,7 @@ final class FmHrReport
         foreach (FmAttPay::month($db, $month) as $r) {
             if (!self::match($r['s'], $branch, $q)) continue;
             $c = $r['c'];
-            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.272 komisen Point staf
+            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.273 komisen Point staf
             if ($x > 0) { $c['comm'] += $x; $c['net'] += $x; }
             $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
             $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
@@ -1471,7 +1471,7 @@ final class FmHrReport
 }
 
 /**
- * V2.272 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
+ * V2.273 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
  * Tiada jadual baharu: semua disimpan dalam fm_v2_settings ('payded', 'paycomm:YYYY-MM:uid', 'payrun:YYYY-MM:uid').
  */
 final class FmPayRun
@@ -1579,6 +1579,22 @@ final class FmPayRun
         return $out;
     }
 
+    /** No IC, bank dan akaun untuk slip (hanya dipanggil bagi owner atau staf sendiri). @return array{ic:string,bank:string,acc:string} */
+    public static function identity(PDO $db, int $uid): array
+    {
+        $o = ['ic' => '', 'bank' => '', 'acc' => ''];
+        try {
+            $q = $db->prepare('SELECT ic_enc, bank_name, bank_acc_enc FROM fm_v2_staff_profiles WHERE user_id = ?');
+            $q->execute([$uid]);
+            $r = $q->fetch();
+            if (!$r) return $o;
+            $o['bank'] = (string) ($r['bank_name'] ?? '');
+            if (($r['ic_enc'] ?? null) !== null) $o['ic'] = (string) (FmSecret::openFor((string) $r['ic_enc'], 'fm-staff-ic:' . $uid) ?? '');
+            if (($r['bank_acc_enc'] ?? null) !== null) $o['acc'] = (string) (FmSecret::openFor((string) $r['bank_acc_enc'], 'fm-staff-bank:' . $uid) ?? '');
+        } catch (Throwable) { /* tiada profil */ }
+        return $o;
+    }
+
     public static function saveComm(PDO $db, array $actor, int $uid, string $month, string $amount): array
     {
         if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
@@ -1606,7 +1622,9 @@ final class FmPayRun
             if ($r['snap'] !== null) continue;
             if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
-            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
+            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
+                'dy' => (int) $r['c']['presentDays'] + (int) $r['c']['paidLeave'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
+                'va' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? 0.0 : (float) $a['amt'], $r['c']['adv']))), 'vl' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? (float) $a['amt'] : 0.0, $r['c']['adv'])))];
             self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
             FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm', (int) $r['uid'], null, null, ['month' => $month] + $j);
             $n++;
