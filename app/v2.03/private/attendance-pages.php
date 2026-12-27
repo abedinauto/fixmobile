@@ -141,6 +141,20 @@ final class FmAttPages
     }
 
     /** @param int $sel -1 = ikut jadual biasa, 0 = hari rehat, >0 = syif */
+    private static function shiftOptionsPlain(array $shifts, int $sel): string
+    {
+        $o = '';
+        foreach ($shifts as $s) if ((int) $s['active'] === 1 || (int) $s['id'] === $sel) $o .= '<option value="' . (int) $s['id'] . '"' . ((int) $s['id'] === $sel ? ' selected' : '') . '>' . fe($s['name'] . ' ' . FmAttPro::hhmm((string) $s['start_time']) . '–' . FmAttPro::hhmm((string) $s['end_time'])) . '</option>';
+        return $o;
+    }
+
+    private static function rotOptions(int $n, int $sel): string
+    {
+        $o = '';
+        for ($i = 1; $i <= $n; $i++) $o .= '<option value="' . $i . '"' . ($i === $sel ? ' selected' : '') . '>Bergilir, mula di minggu ' . $i . '</option>';
+        return $o;
+    }
+
     private static function shiftOptions(array $shifts, int $sel, bool $withRest): string
     {
         $o = $withRest ? '<option value="-1"' . ($sel === -1 ? ' selected' : '') . '>Ikut jadual biasa</option><option value="0"' . ($sel === 0 ? ' selected' : '') . '>Hari rehat</option>' : '<option value="0"' . ($sel === 0 ? ' selected' : '') . '>Waktu biasa (tetapan umum)</option>';
@@ -234,7 +248,7 @@ final class FmAttPages
         'cuti' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 11.5l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
     ];
 
-    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu', array $geos = [], array $old = []): string
+    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu', array $geos = [], array $old = [], array $cycle = []): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
         $days = FmAttPro::parseDays((string) $st['work_days']);
@@ -280,17 +294,44 @@ final class FmAttPages
                 }
                 $h .= '</tbody></table></div>';
             }
+            // Kitaran syif bergilir (minggu 1, 2, 3 ... berulang) dan jadual 6 minggu staf bergilir.
+            $h .= '<h3>Kitaran syif bergilir</h3><p class="muted small">Staf technician bertukar syif setiap minggu (Isnin–Ahad) mengikut urutan ini, kemudian kembali ke minggu 1. Staf pejabat tidak terlibat: tetapkan mereka ke syif waktu pejabat atau waktu biasa.</p>';
+            if (!$shifts) $h .= '<p class="muted">Tambah syif dahulu dengan butang "+ Syif baru".</p>';
+            else {
+                $h .= '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'cycle']) . '<div class="fm-cyc">';
+                for ($i = 0; $i < FmAttPro::CYCLE_MAX; $i++) $h .= '<label>Minggu ' . ($i + 1) . '<select name="cycle[]"><option value="0">—</option>' . self::shiftOptionsPlain($shifts, (int) ($cycle[$i] ?? 0)) . '</select></label>';
+                $h .= '</div><div class="fm-gk-save"><button type="submit">Simpan kitaran</button></div></form>';
+            }
+            $rot = array_filter($astaff, static fn (array $a): bool => (int) ($a['rot_start'] ?? 0) > 0);
+            if ($cycle && $rot) {
+                $mon = date('Y-m-d', strtotime('monday this week'));
+                $h .= '<h3>Jadual 6 minggu staf bergilir</h3><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th>';
+                for ($w = 0; $w < 6; $w++) $h .= '<th>' . fe(date('j/n', strtotime($mon . ' +' . $w . ' week'))) . '</th>';
+                $h .= '</tr></thead><tbody>';
+                foreach ($staff as $s) {
+                    $uid = (int) $s['id'];
+                    if (!isset($rot[$uid])) continue;
+                    $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td>';
+                    for ($w = 0; $w < 6; $w++) {
+                        $sid = FmAttPro::rotShiftId($cycle, (int) $rot[$uid]['rot_start'], date('Y-m-d', strtotime($mon . ' +' . $w . ' week')));
+                        $sh = $sid !== null ? ($shifts[$sid] ?? null) : null;
+                        $h .= '<td>' . ($sh ? '<span class="fm-rotchip" data-fm-style="background:' . fe((string) $sh['color']) . '" title="' . fe(FmAttPro::hhmm((string) $sh['start_time']) . '–' . FmAttPro::hhmm((string) $sh['end_time'])) . '">' . fe((string) $sh['name']) . '</span>' : '-') . '</td>';
+                    }
+                    $h .= '</tr>';
+                }
+                $h .= '</tbody></table></div><p class="muted small">Tukar syif untuk satu hari sahaja di Harian > Jadual.</p>';
+            }
         }
         if ($sec === 'staf') {
             $h .= $top() . $find;
             if (!$staff) $h .= '<p class="muted">Tiada staf.</p>';
             else {
-                $h .= '<div class="fm-table-wrap"><table class="fm-list" id="fm-set-tbl"><thead><tr><th>Staf</th><th>Cawangan</th><th>Syif lalai</th><th>Hari kerja</th><th>Tindakan</th></tr></thead><tbody>';
+                $h .= '<div class="fm-table-wrap"><table class="fm-list" id="fm-set-tbl"><thead><tr><th>Staf</th><th>Cawangan</th><th>Jenis</th><th>Syif</th><th>Hari kerja</th><th>Tindakan</th></tr></thead><tbody>';
                 foreach ($staff as $s) {
-                    $uid = (int) $s['id']; $a = $astaff[$uid] ?? ['shift_id' => null, 'work_days' => []];
-                    $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe((string) ($s['branch_name'] ?? '-')) . '</td><td>' . fe($a['shift_id'] !== null && isset($shifts[$a['shift_id']]) ? (string) $shifts[$a['shift_id']]['name'] : 'Waktu biasa') . '</td><td>' . fe($a['work_days'] ? implode(', ', array_map(static fn (int $i): string => mb_substr(FmAttPro::DAYS[$i], 0, 3), $a['work_days'])) : 'Ikut umum') . '</td><td>' . self::btn('ss-' . $uid, 'Edit') . '</td></tr>';
+                    $uid = (int) $s['id']; $a = $astaff[$uid] ?? ['shift_id' => null, 'work_days' => [], 'rot_start' => 0]; $rs = (int) ($a['rot_start'] ?? 0);
+                    $h .= '<tr><td><strong>' . fe((string) $s['name']) . '</strong></td><td>' . fe((string) ($s['branch_name'] ?? '-')) . '</td><td>' . ($rs > 0 ? 'Bergilir' : 'Tetap') . '</td><td>' . fe($rs > 0 ? 'Minggu ' . $rs . ' · ikut kitaran' : ($a['shift_id'] !== null && isset($shifts[$a['shift_id']]) ? (string) $shifts[$a['shift_id']]['name'] : 'Waktu biasa')) . '</td><td>' . fe($a['work_days'] ? implode(', ', array_map(static fn (int $i): string => mb_substr(FmAttPro::DAYS[$i], 0, 3), $a['work_days'])) : 'Ikut umum') . '</td><td>' . self::btn('ss-' . $uid, 'Edit') . '</td></tr>';
                     $dl .= self::dlg('ss-' . $uid, 'Jadual ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'staff_sched', 'uid' => $uid])
-                        . '<label>Syif lalai<select name="shift">' . self::shiftOptions($shifts, (int) ($a['shift_id'] ?? 0), false) . '</select></label><p class="small">Hari kerja (kosong = ikut tetapan umum)</p><div class="fm-btn-row">' . $dayChecks($a['work_days']) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
+                        . '<label>Jenis jadual<select name="rot"><option value="0"' . ($rs === 0 ? ' selected' : '') . '>Waktu pejabat / tetap</option>' . self::rotOptions(count($cycle), $rs) . '</select></label><label>Syif tetap (jika bukan bergilir)<select name="shift">' . self::shiftOptions($shifts, (int) ($a['shift_id'] ?? 0), false) . '</select></label><p class="small">Hari kerja (kosong = ikut tetapan umum)</p><div class="fm-btn-row">' . $dayChecks($a['work_days']) . '</div><div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>');
                 }
                 $h .= '</tbody></table></div>';
             }

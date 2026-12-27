@@ -92,6 +92,7 @@ expected_pro_sql=$(printf '%s\n' "$expected_clock_sql" "19eb03b0521fab8f80b6728c
 expected_comm_sql=$(printf '%s\n' "$expected_pro_sql" "5930b8c5cde54b0965539433a8265d81c54ea96c8b5421f55e87d03b02ad8ed5  testing-attendance-comm.sql" | sort -k2)
 expected_loc_sql=$(printf '%s\n' "$expected_comm_sql" "0f68e4d6ec7238bce613ec13bab841ce08df5e69375208710de115a2ae7a23eb  testing-attendance-loc.sql" | sort -k2)
 expected_hr_sql=$(printf '%s\n' "$expected_loc_sql" "db88c8ff0717f92997e104b22355e5658b66b4281c24b1fed063bb15c262c351  testing-staff-hr.sql" "056fd6a0c08bb7599390cbbc07b3250c373f4ae07d28ad3142b55952aab57d87  testing-staff-letters.sql" | sort -k2)
+expected_rot_sql=$(printf '%s\n' "$expected_hr_sql" "0acc2674b3b90d0de6a5d144150da4d8da78e1ddeec70ee3980318958201e6bb  testing-attendance-rot.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -115,8 +116,35 @@ clock_schema=0
 pro_schema=0
 comm_schema=0
 loc_schema=0
+rot_schema=0
 hr_schema=0
-if [[ "$actual_sql" == "$expected_hr_sql" ]]; then
+if [[ "$actual_sql" == "$expected_rot_sql" ]]; then
+  rot_schema=1
+  hr_schema=1
+  loc_schema=1
+  comm_schema=1
+  pro_schema=1
+  clock_schema=1
+  attendance_schema=1
+  cashdep_schema=1
+  pv_schema=1
+  expenses_schema=1
+  leaves_schema=1
+  names_schema=1
+  complaints_schema=1
+  setup_schema=1
+  bankreceipt_schema=1
+  itemrefund_schema=1
+  cashier_schema=1
+  receipt_schema=1
+  claims_schema=1
+  purchasenote_schema=1
+  purchasecost_schema=1
+  branchprofile_schema=1
+  partwarranty_schema=1
+  supplier_schema=1
+  intake_schema=1
+elif [[ "$actual_sql" == "$expected_hr_sql" ]]; then
   hr_schema=1
   loc_schema=1
   comm_schema=1
@@ -548,6 +576,10 @@ fi
 # Staff HR records and letters must already be applied manually; validate without modifying data.
 if (( hr_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT birth_place, religion, race, children, dependants, mail_address, emergency_relation, tax_no, eis_no FROM fm_v2_staff_profiles LIMIT 0"); foreach (["fm_v2_staff_exp","fm_v2_staff_timeline","fm_v2_staff_cases","fm_v2_staff_letters"] as $t) $p->query("SELECT 1 FROM $t LIMIT 0"); echo "STAFF HR DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"STAFF HR DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Rotating-shift table and column must already be applied manually; validate without modifying data.
+if (( rot_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT pos,shift_id FROM fm_v2_att_cycle LIMIT 0"); $p->query("SELECT rot_start FROM fm_v2_att_staff LIMIT 0"); echo "ATTENDANCE ROT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE ROT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

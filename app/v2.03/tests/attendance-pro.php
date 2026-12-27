@@ -15,7 +15,8 @@ $db->exec("CREATE TABLE fm_v2_attendance_events (id INTEGER PRIMARY KEY AUTOINCR
 $db->exec("CREATE TABLE fm_v2_att_settings (id INT PRIMARY KEY, work_start TEXT DEFAULT '09:00:00', work_end TEXT DEFAULT '18:00:00', work_days TEXT DEFAULT '0,1,2,3,4,6', grace_min INT DEFAULT 10, ot_min_minutes INT DEFAULT 30, ot_offday_all INT DEFAULT 1, ot_restday_mult TEXT DEFAULT '1.33', ot_ph_mult TEXT DEFAULT '2.00', break_min INT DEFAULT 0, ot_require_approval INT DEFAULT 0, kpi_attend_pct INT DEFAULT 95, kpi_ontime_pct INT DEFAULT 90, kpi_late_max INT DEFAULT 2, kpi_absent_max TEXT DEFAULT '0.0', track_enabled INT DEFAULT 1, track_interval_min INT DEFAULT 5, track_stale_min INT DEFAULT 15)");
 $db->exec("INSERT INTO fm_v2_att_settings (id) VALUES (1)");
 $db->exec("CREATE TABLE fm_v2_att_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, start_time TEXT, end_time TEXT, break_min INT, color TEXT, active INT)");
-$db->exec("CREATE TABLE fm_v2_att_staff (user_id INT PRIMARY KEY, shift_id INT, work_days TEXT, loc_mode TEXT NOT NULL DEFAULT 'default', loc_ids TEXT)");
+$db->exec("CREATE TABLE fm_v2_att_staff (user_id INT PRIMARY KEY, shift_id INT, work_days TEXT, loc_mode TEXT NOT NULL DEFAULT 'default', loc_ids TEXT, rot_start INT)");
+$db->exec("CREATE TABLE fm_v2_att_cycle (pos INT PRIMARY KEY, shift_id INT NOT NULL)");
 $db->exec("CREATE TABLE fm_v2_att_locs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, lat REAL, lng REAL, radius_m INT, branch_id INT, active INT NOT NULL DEFAULT 1)");
 $db->exec("CREATE TABLE fm_v2_att_roster (user_id INT, day TEXT, shift_id INT, note TEXT, PRIMARY KEY (user_id, day))");
 $db->exec("CREATE TABLE fm_v2_att_holidays (day TEXT PRIMARY KEY, name TEXT, kind TEXT)");
@@ -43,6 +44,24 @@ check(!FmAttPro::saveShift($db, $owner, 0, ['name' => 'X', 'start_time' => '10:0
 $sid = (int) array_key_first(FmAttPro::shifts($db));
 check(FmAttPro::saveStaffSched($db, $owner, 2, $sid, ['1', '2', '3', '4', '5'])['ok'] && FmAttPro::staffSched($db)[2]['shift_id'] === $sid && FmAttPro::staffSched($db)[2]['work_days'] === [1, 2, 3, 4, 5], 'syif lalai staf');
 check(!FmAttPro::saveStaffSched($db, $owner, 3, $sid, [])['ok'] && !FmAttPro::saveStaffSched($db, $owner, 2, 999, [])['ok'], 'staf kaunter / syif tiada ditolak');
+// syif bergilir ikut minggu
+$s2 = (int) $db->query("SELECT COALESCE(MAX(id),0)+1 FROM fm_v2_att_shifts")->fetchColumn();
+check(FmAttPro::saveShift($db, $owner, 0, ['name' => 'S2', 'start_time' => '12:00', 'end_time' => '20:00', 'break_min' => '60', 'color' => '#b58bff', 'active' => '1'])['ok'], 'syif kedua');
+$s3 = $s2 + 1;
+check(FmAttPro::saveShift($db, $owner, 0, ['name' => 'S3', 'start_time' => '14:00', 'end_time' => '22:00', 'break_min' => '60', 'color' => '#ff9b3d', 'active' => '1'])['ok'], 'syif ketiga');
+check(!FmAttPro::saveCycle($db, $ali, [(string) $sid])['ok'] && !FmAttPro::saveCycle($db, $owner, ['999'])['ok'], 'kitaran: bukan owner / syif tiada ditolak');
+check(!FmAttPro::saveStaffSched($db, $owner, 2, 0, [], 1)['ok'], 'bergilir tanpa kitaran ditolak');
+check(FmAttPro::saveCycle($db, $owner, [(string) $sid, (string) $s2, (string) $s3, '0', '0', '0'])['ok'] && FmAttPro::cycle($db) === [$sid, $s2, $s3], 'simpan kitaran 3 minggu');
+check(FmAttPro::saveStaffSched($db, $owner, 2, 0, ['1', '2', '3', '4', '5', '6'], 2)['ok'] && FmAttPro::staffSched($db)[2]['rot_start'] === 2, 'staf bergilir mula minggu 2');
+check(!FmAttPro::saveStaffSched($db, $owner, 2, 0, [], 4)['ok'], 'minggu mula melebihi kitaran ditolak');
+$cy = FmAttPro::cycle($db);
+// 2025-01-06 (Isnin) = minggu 0: mula=1 -> syif 1; mula=2 -> syif 2
+check(FmAttPro::rotShiftId($cy, 1, '2025-01-06') === $sid && FmAttPro::rotShiftId($cy, 2, '2025-01-06') === $s2 && FmAttPro::rotShiftId($cy, 1, '2025-01-12') === $sid, 'minggu Isnin–Ahad sama syif');
+check(FmAttPro::rotShiftId($cy, 1, '2025-01-13') === $s2 && FmAttPro::rotShiftId($cy, 1, '2025-01-27') === $sid && FmAttPro::rotShiftId($cy, 1, '2025-01-05') === $s3, 'kitaran berulang, termasuk sebelum tarikh asal');
+$ctx = FmAttPro::context($db, '2026-12-21', '2026-12-29');
+$a = FmAttPro::schedFor($ctx, 2, '2026-12-21'); $b = FmAttPro::schedFor($ctx, 2, '2026-12-28');
+check($a['shiftId'] !== $b['shiftId'] && in_array($a['shiftId'], $cy, true) && in_array($b['shiftId'], $cy, true), 'jadual harian ikut syif bergilir minggu itu');
+check(FmAttPro::saveStaffSched($db, $owner, 2, $sid, ['1', '2', '3', '4', '5'], 0)['ok'] && FmAttPro::staffSched($db)[2]['rot_start'] === 0, 'kembali ke syif tetap');
 
 // kiraan (Isnin 2026-12-21 = hari kerja syif 08:30-17:30; Ahad 12-20 = hari rehat staf ini)
 $ev = static function (int $uid, string $kind, string $at) use ($db): void { $db->prepare('INSERT INTO fm_v2_attendance_events (user_id, kind, at_time) VALUES (?,?,?)')->execute([$uid, $kind, $at]); };
