@@ -683,7 +683,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.268 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.269 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error, array $first = []): string
     {
         $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
@@ -715,7 +715,28 @@ final class FmAttPages
                 : '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_sah', 'uid' => $uid] + $hid) . self::sbtn('ok', $warn !== '' ? 'Tidak boleh disahkan: ' . $warn : 'Sah', $warn !== '') . '</form>' . self::ibtn('pe-' . $uid, 'edit', 'Edit');
             $nm = (string) ($first[$uid] ?? $r['s']['name']);
             $tr .= '<tr><td class="fm-sgl-n" title="' . fe((string) $r['s']['name'] . ' · ' . (string) ($r['s']['branch_name'] ?? '')) . '"><strong>' . fe($nm) . '</strong></td><td class="num">' . $z($v['b']) . '</td><td class="num">' . $z($v['o']) . ($sn === null && $c['otPendingMin'] > 0 ? '<span class="fm-sgl-ot" title="OT menunggu kelulusan, belum dibayar">+' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . '</span>' : '') . '</td><td class="num">' . $z($v['a']) . '</td><td class="num">' . $z($v['c']) . ($sn === null && $r['over'] !== null ? '<span class="muted" title="Diubah owner">*</span>' : '') . '</td>'
-                . '<td class="num fm-neg" title="' . fe(($sn === null && $c['lateMin'] > 0) ? 'Lewat ' . FmAttPro::fmtMin((int) $c['lateMin']) : '') . '">' . $z($v['l'], '-') . '</td><td class="num fm-neg">' . $z($v['d'], '-') . '</td><td class="num fm-neg">' . $z($v['v'], '-') . '</td><td class="num fm-neg">' . $z($v['e'], '-') . '</td><td class="num fm-neg">' . $z($v['s'], '-') . '</td><td class="num fm-neg">' . $z($v['i'], '-') . '</td><td class="num"><strong>' . number_format($v['n'], 2) . '</strong></td><td>' . $st . '</td><td class="fm-noprint fm-sgl-a">' . $act . '</td></tr>';
+                . '<td class="num fm-neg" title="' . fe(($sn === null && $c['lateMin'] > 0) ? 'Lewat ' . FmAttPro::fmtMin((int) $c['lateMin']) : '') . '">' . $z($v['l'], '-') . '</td><td class="num fm-neg"><button type="button" class="fm-sgl-lk" data-fm-open="pd-' . $uid . '" title="Lihat pecahan potongan">' . $z($v['d'], '-') . '</button></td><td class="num fm-neg">' . $z($v['v'], '-') . '</td><td class="num fm-neg">' . $z($v['e'], '-') . '</td><td class="num fm-neg">' . $z($v['s'], '-') . '</td><td class="num fm-neg">' . $z($v['i'], '-') . '</td><td class="num"><strong>' . number_format($v['n'], 2) . '</strong></td><td>' . $st . '</td><td class="fm-noprint fm-sgl-a">' . $act . '</td></tr>';
+            $live = $sn === null; $stt = $r['st']; $m = static fn (float $x): string => 'RM ' . number_format($x, 2);
+            $row = static fn (string $l, string $d, float $x, string $cls = ''): string => '<tr' . ($cls !== '' ? ' class="' . $cls . '"' : '') . '><td>' . $l . ($d !== '' ? '<small>' . $d . '</small>' : '') . '</td><td class="num">' . ($x > 0.004 ? $m($x) : '&ndash;') . '</td></tr>';
+            $abs = $live ? (int) $c['absent'] : 0; $unp = $live ? (int) $c['unpaidLeave'] : 0;
+            $lw = $live && $c['lateMin'] > 0 ? 'Lewat ' . FmAttPro::fmtMin((int) $c['lateMin']) . ' (' . (int) $c['lateCount'] . ' kali)' : '';
+            $stat = static fn (string $k) => in_array($k, $on, true) ? 'Ditolak' : 'Tidak ditolak (suis Mati)';
+            $pd = '<table class="fm-sgl-pd"><tbody><tr class="fm-sgl-pdh"><th colspan="2">Tolakan kehadiran</th></tr>'
+                . $row('Tidak hadir', $abs > 0 ? $abs . ' hari tanpa cuti' : '', $live ? (float) $c['absentDeduct'] : 0.0)
+                . $row('Cuti tanpa gaji', $unp > 0 ? $unp . ' hari' : '', $live ? (float) $c['unpaidDeduct'] : 0.0)
+                . $row('Lewat', $lw, (float) $v['l'])
+                . '<tr class="fm-sgl-pdt"><td>Jumlah tolakan kehadiran</td><td class="num">' . $m((float) $v['l'] + (float) $v['d']) . '</td></tr>'
+                . '<tr class="fm-sgl-pdh"><th colspan="2">Potongan lain</th></tr>'
+                . $row('Advance / pinjaman', '', (float) $v['v'])
+                . $row('KWSP pekerja', $live ? $stat('epf') : '', $live ? $stt['epfEe'] / 100 : (float) $v['e'])
+                . $row('SOCSO pekerja', $live ? $stat('socso') : '', $live ? $stt['socEe'] / 100 : (float) $v['s'])
+                . ($live && $stt['lindung'] > 0 ? $row('Lindung 24 Jam', $stat('socso'), $stt['lindung'] / 100) : '')
+                . $row('EIS pekerja', $live ? $stat('eis') : '', $live ? $stt['eisEe'] / 100 : (float) $v['i'])
+                . '<tr class="fm-sgl-pdt"><td>Ditolak daripada gaji</td><td class="num">' . $m((float) $v['l'] + (float) $v['d'] + (float) $v['v'] + (float) $v['e'] + (float) $v['s'] + (float) $v['i']) . '</td></tr>'
+                . ($live ? '<tr class="fm-sgl-pdh"><th colspan="2">Caruman majikan (bukan tolakan staf)</th></tr>' . $row('KWSP majikan', '', $stt['epfEr'] / 100) . $row('SOCSO majikan', '', $stt['socEr'] / 100) . $row('EIS majikan', '', $stt['eisEr'] / 100) : '')
+                . '</tbody></table>' . ($live ? '<p class="muted small">KWSP, SOCSO dan EIS hanya ditolak daripada gaji bersih jika suis Hidup.</p>' : '<p class="muted small">Gaji sudah disahkan: angka dikunci. Pecahan kehadiran lengkap dipaparkan selepas dibuka semula.</p>')
+                . '<div class="fm-actions"><button type="button" class="ghost" data-fm-close>Tutup</button></div>';
+            $dl .= self::dlg('pd-' . $uid, 'Pecahan potongan ' . $nm, $pd);
             if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
                 . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . ': automatik ' . self::rm($r['auto']) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>'
                 . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>'
