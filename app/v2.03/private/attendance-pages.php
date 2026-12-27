@@ -689,7 +689,19 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.286 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.287 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** Kepala slip: logo, nama syarikat, Reg No, cawangan, alamat dan telefon (sama dengan kepala resit) serta tajuk SLIP GAJI. @param array<string,mixed> $staff */
+    private static function slipHead(array $staff): string
+    {
+        $i = function_exists('fm_receipt_info') ? fm_receipt_info((int) ($staff['branch_id'] ?? 0)) : ['reg_no' => '', 'address' => '', 'phone' => ''];
+        $t = '<div class="fm-slip-h"><img src="dashboard.php?logo=1" alt="" width="53" height="51"><div class="fm-slip-hn"><b>FIX MOBILE SALE &amp; SERVICE</b>';
+        if ($i['reg_no'] !== '') $t .= '<span>Reg No : ' . fe($i['reg_no']) . '</span>';
+        $t .= '<span>Cawangan : ' . fe((string) ($staff['branch_name'] ?? '')) . '</span>';
+        $ap = trim($i['address'] . ($i['address'] !== '' && $i['phone'] !== '' ? ' · ' : '') . $i['phone']);
+        if ($ap !== '') $t .= '<span>' . fe($ap) . '</span>';
+        return $t . '</div><div class="fm-slip-ht">SLIP GAJI</div></div>';
+    }
+
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -706,6 +718,7 @@ final class FmAttPages
         $en = strtoupper(date('F Y', strtotime($month . '-01')));
         $h = '<div class="fm-slip"><div class="row fm-noprint"><a class="btn ghost" href="' . fe($back !== '' ? $back : 'attendance.php?t=senarai&m=' . $month) . '">&larr; ' . fe($backLabel) . '</a><button type="button" class="btn" data-fm-print>Cetak slip</button></div>'
             . '<div class="fm-slip-doc"><div class="fm-slip-copy">COPY</div><div class="fm-slip-box">'
+            . self::slipHead($staff)
             . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div class="fm-slip-st"><strong>DISAHKAN ' . fe((string) ($sn['t'] ?? '')) . '</strong></div></div>'
             . '<div class="fm-slip-w"><div><small>NAMA</small><strong>' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><small>NO IC</small><strong>' . fe((string) ($id['ic'] ?? '')) . '</strong></div><div><small>CAWANGAN</small><strong>' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div><div><small>HARI KERJA</small><strong>' . ($has('dy') ? (int) $sn['dy'] . ' hari' : '-') . '</strong></div></div>'
             . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
