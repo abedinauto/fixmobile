@@ -741,7 +741,7 @@ final class FmAttPro
             if ($ot > 0) {
                 if (($f['ot_status'] ?? null) === 'approved') { $otStatus = 'approved'; $otPaid = $f['ot_min'] !== null ? min((int) $f['ot_min'], (int) round($worked)) : $ot; }
                 elseif (($f['ot_status'] ?? null) === 'rejected') $otStatus = 'rejected';
-                else { $otStatus = 'pending'; $otPaid = 0; } // V2.274 OT belum lulus tidak pernah dibayar
+                else { $otStatus = 'pending'; $otPaid = 0; } // V2.275 OT belum lulus tidak pernah dibayar
             } elseif (($f['ot_status'] ?? null) === 'approved' && !empty($f['ot_min'])) { $otStatus = 'approved'; $otPaid = min((int) $f['ot_min'], (int) round($worked)); }
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
@@ -999,7 +999,7 @@ final class FmAttPay
      * OT, potongan lewat, komisen, hari kerja dan hari bayaran kekal daripada tetapan Kehadiran.
      * $fromProfile = false memulangkan data mentah fm_v2_att_pay sahaja (untuk simpan).
      */
-    /** V2.274 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
+    /** V2.275 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
     public static function suspect(?array $p): bool
     {
         if ($p === null) return false;
@@ -1413,7 +1413,7 @@ final class FmHrReport
         foreach (FmAttPay::month($db, $month) as $r) {
             if (!self::match($r['s'], $branch, $q)) continue;
             $c = $r['c'];
-            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.274 komisen Point staf
+            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.275 komisen Point staf
             if ($x > 0) { $c['comm'] += $x; $c['net'] += $x; }
             $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
             $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
@@ -1471,7 +1471,7 @@ final class FmHrReport
 }
 
 /**
- * V2.274 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
+ * V2.275 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
  * Tiada jadual baharu: semua disimpan dalam fm_v2_settings ('payded', 'paycomm:YYYY-MM:uid', 'payrun:YYYY-MM:uid').
  */
 final class FmPayRun
@@ -1565,6 +1565,8 @@ final class FmPayRun
         foreach (self::candidates($db, $month) as $u) { $auto[$u] = self::pointComm($db, $u, $month); $pdays[$u] = FmStaffPoints::days($db, $u, $month); }
         $add = $auto;
         foreach ($over as $u => $sen) $add[$u] = $sen / 100;
+        $imb = []; $rules = self::imbuhanRules($db); $lvls = FmStaffPoints::levels($db);
+        foreach ($pdays as $u => $dd) { $imb[$u] = self::imbuhan($dd, $lvls[$u] ?? 'lama', $rules); $add[$u] = ($add[$u] ?? 0.0) + $imb[$u]['rm']; }
         $out = [];
         foreach (FmHrReport::payroll($db, $month, $branch, $q, $lindung, $add) as $r) {
             $uid = (int) $r['s']['id']; $c = $r['c']; $st = $r['st'];
@@ -1573,7 +1575,7 @@ final class FmPayRun
             $eis = in_array('eis', $on, true) ? $st['eisEe'] / 100 : 0.0;
             $out[] = ['s' => $r['s'], 'c' => $c, 'st' => $st, 'uid' => $uid, 'auto' => $auto[$uid] ?? 0.0, 'over' => isset($over[$uid]) ? $over[$uid] / 100 : null, 'pc' => $add[$uid] ?? 0.0,
                 'base' => $c['base'] + $c['leavePay'] + $c['holidayPay'], 'ot' => $c['otPay'], 'allow' => $c['allowance'], 'comm' => $c['comm'],
-                'p' => $r['p'] ?? null, 'pdays' => $pdays[$uid] ?? [], 'late' => $c['lateDeduct'], 'ded' => $c['absentDeduct'] + $c['unpaidDeduct'], 'adv' => $c['advDeduct'], 'epf' => $epf, 'socso' => $soc, 'eis' => $eis,
+                'imb' => $imb[$uid] ?? null, 'p' => $r['p'] ?? null, 'pdays' => $pdays[$uid] ?? [], 'late' => $c['lateDeduct'], 'ded' => $c['absentDeduct'] + $c['unpaidDeduct'], 'adv' => $c['advDeduct'], 'epf' => $epf, 'socso' => $soc, 'eis' => $eis,
                 'net' => $c['net'] - $epf - $soc - $eis, 'snap' => $snaps[$uid] ?? null, 'bad' => FmAttPay::suspect($r['p'] ?? null)];
         }
         return $out;
@@ -1593,6 +1595,47 @@ final class FmPayRun
             if (($r['bank_acc_enc'] ?? null) !== null) $o['acc'] = (string) (FmSecret::openFor((string) $r['bank_acc_enc'], 'fm-staff-bank:' . $uid) ?? '');
         } catch (Throwable) { /* tiada profil */ }
         return $o;
+    }
+
+    /** Imbuhan sasaran Point repair sebulan, ikut tahap (lama = Tahap 1, baru = Tahap 2). @return array<string,array{t:int,rm:float}> */
+    public static function imbuhanRules(PDO $db): array
+    {
+        $o = ['lama' => ['t' => 0, 'rm' => 0.0], 'baru' => ['t' => 0, 'rm' => 0.0]];
+        try {
+            foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'imb:%'")->fetchAll() as $r) {
+                $x = explode(':', (string) $r['name']);
+                if (count($x) !== 3 || !isset($o[$x[1]])) continue;
+                if ($x[2] === 't') $o[$x[1]]['t'] = (int) $r['value']; elseif ($x[2] === 'rm') $o[$x[1]]['rm'] = (int) $r['value'] / 100.0;
+            }
+        } catch (PDOException) { /* tiada tetapan */ }
+        return $o;
+    }
+
+    /** @param array<string,string> $in */
+    public static function saveImbuhan(PDO $db, array $actor, array $in): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $vals = [];
+        foreach (['lama', 'baru'] as $lv) {
+            $t = trim((string) ($in['t_' . $lv] ?? '')); $a = trim(str_replace(',', '', (string) ($in['rm_' . $lv] ?? '')));
+            if ($t === '') $t = '0';
+            if ($a === '') $a = '0';
+            if (preg_match('/^\d{1,4}$/D', $t) !== 1 || preg_match('/^\d{1,5}(\.\d{1,2})?$/D', $a) !== 1) return ['ok' => false, 'error' => 'Sasaran point (nombor bulat) dan imbuhan (RM) tidak sah.'];
+            $vals[$lv] = [(int) $t, (int) round((float) $a * 100)];
+        }
+        foreach ($vals as $lv => [$t, $sen]) { self::put($db, 'imb:' . $lv . ':t', (string) $t); self::put($db, 'imb:' . $lv . ':rm', (string) $sen); }
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'imbuhan', null, null, null, $vals);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** @param array<int|string,array<string,mixed>> $days data harian Point staf. @param array<string,array{t:int,rm:float}> $rules @return array{pts:int,target:int,rm:float,hit:bool,level:string} */
+    public static function imbuhan(array $days, string $level, array $rules): array
+    {
+        $pts = 0;
+        foreach ($days as $d) $pts += (int) ($d['pts'] ?? 0);
+        $r = $rules[$level] ?? ['t' => 0, 'rm' => 0.0];
+        $hit = $r['t'] > 0 && $r['rm'] > 0 && $pts >= $r['t'];
+        return ['pts' => $pts, 'target' => (int) $r['t'], 'rm' => $hit ? (float) $r['rm'] : 0.0, 'hit' => $hit, 'level' => $level];
     }
 
     /** Tukar gaji pokok bulanan terus dari Senarai gaji (disimpan ke kadar Kehadiran dan profil staf). */

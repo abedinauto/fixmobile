@@ -319,3 +319,7 @@ Selepas owner menekan Sah, butang Slip gaji muncul untuk staf itu di Kehadiran >
 ## V2.274 - Senarai gaji: tukar gaji pokok terus di butang Edit
 
 Butang Edit di Senarai gaji kini ada Gaji pokok bulanan (dropdown tangga gaji; nilai semasa di luar tangga ditanda "semasa, bukan dalam tangga") bersama Komisen. Disimpan ke kadar Kehadiran dan profil staf melalui FmPayRun::saveBase (guna FmAttPay::save, ada audit). Ditolak jika gaji bulan itu sudah disahkan atau jenis gaji bukan bulanan. Kod sahaja, tiada SQL.
+
+## V2.275 - Imbuhan sasaran point repair
+
+Senarai gaji ada butang Imbuhan sasaran: owner tetapkan sasaran point repair sebulan dan imbuhan RM bagi Tahap 1 dan Tahap 2 (disimpan dalam fm_v2_settings sebagai imb:<tahap>:t dan imb:<tahap>:rm; 0 = mati). Staf yang jumlah point tiket dibayar sebulan mencapai sasaran mendapat imbuhan tetap yang ditambah ke Komisen dalam gaji (di atas komisen automatik atau pembetulan owner). Pop-up butiran komisen menunjukkan baris imbuhan dan jumlah komisen dan imbuhan. Kod sahaja, tiada SQL.
