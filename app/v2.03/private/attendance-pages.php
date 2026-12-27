@@ -689,7 +689,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.288 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.289 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Kepala slip: logo, nama syarikat, Reg No, cawangan, alamat dan telefon (sama dengan kepala resit) serta tajuk SLIP GAJI. @param array<string,mixed> $staff */
     private static function slipHead(array $staff): string
     {
@@ -697,8 +697,8 @@ final class FmAttPages
         $t = '<div class="fm-slip-h"><img src="dashboard.php?logo=1" alt="" width="53" height="51"><div class="fm-slip-hn"><b>FIX MOBILE SALE &amp; SERVICE</b>';
         if ($i['reg_no'] !== '') $t .= '<span>Reg No : ' . fe($i['reg_no']) . '</span>';
         $t .= '<span>Cawangan : ' . fe((string) ($staff['branch_name'] ?? '')) . '</span>';
-        $ap = trim($i['address'] . ($i['address'] !== '' && $i['phone'] !== '' ? ' · ' : '') . $i['phone']);
-        if ($ap !== '') $t .= '<span>' . fe($ap) . '</span>';
+        if ($i['address'] !== '') $t .= '<span>' . fe($i['address']) . '</span>';
+        if ($i['phone'] !== '') $t .= '<span>Tel : ' . fe($i['phone']) . '</span>';
         return $t . '</div><div class="fm-slip-ht">SLIP GAJI</div></div>';
     }
 
