@@ -741,7 +741,7 @@ final class FmAttPro
             if ($ot > 0) {
                 if (($f['ot_status'] ?? null) === 'approved') { $otStatus = 'approved'; $otPaid = $f['ot_min'] !== null ? min((int) $f['ot_min'], (int) round($worked)) : $ot; }
                 elseif (($f['ot_status'] ?? null) === 'rejected') $otStatus = 'rejected';
-                else { $otStatus = 'pending'; $otPaid = 0; } // V2.283 OT belum lulus tidak pernah dibayar
+                else { $otStatus = 'pending'; $otPaid = 0; } // V2.284 OT belum lulus tidak pernah dibayar
             } elseif (($f['ot_status'] ?? null) === 'approved' && !empty($f['ot_min'])) { $otStatus = 'approved'; $otPaid = min((int) $f['ot_min'], (int) round($worked)); }
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
@@ -999,7 +999,7 @@ final class FmAttPay
      * OT, potongan lewat, komisen, hari kerja dan hari bayaran kekal daripada tetapan Kehadiran.
      * $fromProfile = false memulangkan data mentah fm_v2_att_pay sahaja (untuk simpan).
      */
-    /** V2.283 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
+    /** V2.284 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
     public static function suspect(?array $p): bool
     {
         if ($p === null) return false;
@@ -1128,6 +1128,12 @@ final class FmAttPay
         $week = $opt['week'] ?? null; $manual = $opt['manual'] ?? []; $commSum = (float) ($opt['comm'] ?? 0.0);
         $pay = $p === null ? null : ['type' => $p['pay_type'], 'rate' => (int) $p['rate_sen'] / 100, 'ot' => (int) $p['ot_rate_sen'] / 100, 'late_mode' => $p['late_mode'], 'late_rate' => (int) $p['late_rate_sen'] / 100, 'md' => max(1, (int) $p['monthly_workdays']), 'allow' => (int) $p['allowance_sen'] / 100, 'pay_day' => (int) $p['pay_day']];
         $pay ??= ['type' => 'daily', 'rate' => 0.0, 'ot' => 0.0, 'late_mode' => 'none', 'late_rate' => 0.0, 'md' => 26, 'allow' => 0.0, 'pay_day' => 4];
+        // Kadar OT sejam: ikut kadar yang diisi; jika kosong, lalai Akta Kerja 1955 (gaji bulanan ÷ 26 ÷ 8, kadar harian ÷ 8, kadar sejam).
+        $otAuto = false;
+        if ($pay['ot'] <= 0 && $pay['rate'] > 0) {
+            $auto = match ($pay['type']) { 'monthly' => $pay['rate'] / 26 / 8, 'daily' => $pay['rate'] / 8, 'hourly' => $pay['rate'], default => 0.0 };
+            if ($auto > 0) { $pay['ot'] = round($auto, 2); $otAuto = true; }
+        }
         if ($pay['type'] === 'weekly' && $manual) {
             $weekOf = static function (string $k) use ($pay): string { while ((int) date('w', strtotime($k)) !== $pay['pay_day']) $k = FmAttPro::nextDay($k); return $k; };
             $days = array_values(array_filter($days, static fn (array $d): bool => !isset($manual[$weekOf($d['key'])])));
@@ -1183,7 +1189,7 @@ final class FmAttPay
         if ($week !== null) { $pds = self::paydays(substr($week, 0, 7), $pay['pay_day']); $lastWk = $pds !== [] && end($pds) === $week; if (!$lastWk) { $adv = []; $pay['allow'] = 0.0; } }
         $advDeduct = array_sum(array_column($adv, 'amt'));
         $net = $commSum + $base + $leavePay + $holidayPay + $otPay + $pay['allow'] - $lateDeduct - $absentDeduct - $unpaidDeduct - $advDeduct;
-        return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otDays' => (static function () use ($days, $pay, $rM, $pM): array { $o = []; foreach ($days as $d) { if ($d['otPaid'] > 0) $o[] = ['d' => (string) $d['key'], 'k' => (string) $d['otKind'], 'm' => (int) $d['otPaid'], 'rm' => $d['otPaid'] / 60 * $pay['ot'] * ($d['otKind'] === 'rest' ? $rM : ($d['otKind'] === 'ph' ? $pM : 1.0))]; } return $o; })(), 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
+        return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otRate' => (float) $pay['ot'], 'otAuto' => $otAuto, 'otDays' => (static function () use ($days, $pay, $rM, $pM): array { $o = []; foreach ($days as $d) { if ($d['otPaid'] > 0) $o[] = ['d' => (string) $d['key'], 'k' => (string) $d['otKind'], 'm' => (int) $d['otPaid'], 'rm' => $d['otPaid'] / 60 * $pay['ot'] * ($d['otKind'] === 'rest' ? $rM : ($d['otKind'] === 'ph' ? $pM : 1.0))]; } return $o; })(), 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
             'advDeduct' => $advDeduct, 'adv' => $adv, 'comm' => $commSum, 'lastWk' => $lastWk, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
             'lateMin' => (int) $lateMin, 'lateCount' => $lateCount, 'shortMin' => $shortMin, 'shortDays' => $shortDays, 'openDays' => $openDays];
     }
@@ -1413,7 +1419,7 @@ final class FmHrReport
         foreach (FmAttPay::month($db, $month) as $r) {
             if (!self::match($r['s'], $branch, $q)) continue;
             $c = $r['c'];
-            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.283 komisen Point staf
+            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.284 komisen Point staf
             if ($x > 0) { $c['comm'] += $x; $c['net'] += $x; }
             $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
             $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
@@ -1471,7 +1477,7 @@ final class FmHrReport
 }
 
 /**
- * V2.283 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
+ * V2.284 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
  * Tiada jadual baharu: semua disimpan dalam fm_v2_settings ('payded', 'paycomm:YYYY-MM:uid', 'payrun:YYYY-MM:uid').
  */
 final class FmPayRun
@@ -1576,7 +1582,7 @@ final class FmPayRun
             $out[] = ['s' => $r['s'], 'c' => $c, 'st' => $st, 'uid' => $uid, 'auto' => $auto[$uid] ?? 0.0, 'over' => isset($over[$uid]) ? $over[$uid] / 100 : null, 'pc' => $add[$uid] ?? 0.0,
                 'base' => $c['base'] + $c['leavePay'] + $c['holidayPay'], 'ot' => $c['otPay'], 'allow' => $c['allowance'], 'comm' => $c['comm'],
                 'imb' => $imb[$uid] ?? null, 'imbu' => $rules['u'][$uid] ?? null, 'p' => $r['p'] ?? null, 'pdays' => $pdays[$uid] ?? [], 'late' => $c['lateDeduct'], 'ded' => $c['absentDeduct'] + $c['unpaidDeduct'], 'adv' => $c['advDeduct'], 'epf' => $epf, 'socso' => $soc, 'eis' => $eis,
-                'net' => $c['net'] - $epf - $soc - $eis, 'snap' => $snaps[$uid] ?? null, 'bad' => FmAttPay::suspect($r['p'] ?? null)];
+                'net' => $c['net'] - $epf - $soc - $eis, 'snap' => $snaps[$uid] ?? null, 'bad' => FmAttPay::suspect($r['p'] ?? null), 'otNoRate' => $c['otMin'] > 0 && $c['otRate'] <= 0];
         }
         return $out;
     }
@@ -1699,7 +1705,7 @@ final class FmPayRun
         foreach ($rows as $r) {
             if ($only && !in_array($r['uid'], $only, true)) continue;
             if ($r['snap'] !== null) continue;
-            if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad']) { $skip++; continue; }
+            if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad'] || $r['otNoRate']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
             $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
                 'dy' => (int) $r['c']['presentDays'] + (int) $r['c']['paidLeave'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],

@@ -689,7 +689,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.283 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.284 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -757,7 +757,7 @@ final class FmAttPages
             $uid = $r['uid']; $c = $r['c']; $sn = $r['snap'];
             $v = $sn !== null ? ['b' => $sn['b'] / 100, 'o' => $sn['o'] / 100, 'a' => $sn['a'] / 100, 'c' => $sn['c'] / 100, 'l' => ($sn['l'] ?? 0) / 100, 'd' => ($sn['d'] - ($sn['l'] ?? 0)) / 100, 'v' => $sn['v'] / 100, 'e' => $sn['e'] / 100, 's' => $sn['s'] / 100, 'i' => $sn['i'] / 100, 'n' => $sn['n'] / 100]
                 : ['b' => $r['base'], 'o' => $r['ot'], 'a' => $r['allow'], 'c' => $r['comm'], 'l' => $r['late'], 'd' => $r['ded'], 'v' => $r['adv'], 'e' => $r['epf'], 's' => $r['socso'], 'i' => $r['eis'], 'n' => $r['net']];
-            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($r['bad'] ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ''));
+            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($r['bad'] ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : (!empty($r['otNoRate']) ? 'OT diluluskan tiada kadar OT. Isi Kadar OT di Gaji' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : '')));
             $st = $sn !== null ? '<span class="fm-badge fm-badge-ok" title="' . fe((string) ($sn['t'] ?? '')) . '">Sah</span>' : ($warn !== '' ? '<span class="fm-badge fm-badge-0" title="' . fe($warn) . '">Semak</span>' : '<span class="fm-badge">Draf</span>');
             $act = $sn !== null
                 ? '<a class="fm-ibtn fm-ibtn-slip" href="attendance.php?t=slip&amp;m=' . fe($month) . '&amp;uid=' . $uid . '" title="Slip gaji" aria-label="Slip gaji"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg></a><form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . self::sbtn('undo', 'Buka semula') . '</form>'
@@ -788,6 +788,7 @@ final class FmAttPages
             $kn = ['normal' => 'Hari kerja', 'rest' => 'Hari rehat', 'ph' => 'Cuti umum']; $ot = ''; $otm = 0; $otr = 0.0;
             foreach ($c['otDays'] ?? [] as $od) { $otm += $od['m']; $otr += $od['rm']; $ot .= '<tr><td>' . fe(date('d/m/Y', strtotime($od['d']))) . '</td><td>' . fe($kn[$od['k']] ?? '') . '</td><td class="num">' . fe(FmAttPro::fmtMin($od['m'])) . '</td><td class="num">' . self::rm($od['rm']) . '</td></tr>'; }
             $ot = '<table class="fm-sgl-pd fm-sgl-ot-t"><thead><tr><th>Tarikh</th><th>Jenis</th><th>Jam</th><th>RM</th></tr></thead><tbody>' . ($ot !== '' ? $ot : '<tr><td colspan="4" class="muted">Tiada OT diluluskan bulan ini.</td></tr>') . '</tbody>' . ($ot !== '' ? '<tfoot><tr><td colspan="2">Jumlah OT diluluskan</td><td class="num">' . fe(FmAttPro::fmtMin($otm)) . '</td><td class="num">' . self::rm($otr) . '</td></tr></tfoot>' : '') . '</table>'
+                . '<p class="small' . (($c['otRate'] ?? 0) > 0 ? ' muted' : ' fm-neg') . '">' . (($c['otRate'] ?? 0) > 0 ? 'Kadar OT sejam: ' . self::rm((float) $c['otRate']) . (!empty($c['otAuto']) ? ' (lalai ikut gaji pokok, gaji ÷ 26 ÷ 8)' : ' (ditetapkan)') : ($c['otMin'] > 0 ? 'Kadar OT belum ditetapkan. Isi Kadar OT staf ini di Gaji sebelum Sah.' : 'Kadar OT belum ditetapkan.')) . '</p>'
                 . ($c['otPendingMin'] > 0 ? '<p class="muted small">OT menunggu kelulusan: ' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . ' (belum dibayar).</p>' : '')
                 . ($sn !== null ? '<p class="muted small">Dikira dari kehadiran semasa; jumlah gaji yang disahkan dikunci.</p>' : '');
             $dl .= self::dlg('po-' . $uid, 'OT diluluskan ' . $nm, $ot);
