@@ -683,7 +683,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.273 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.274 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -791,9 +791,13 @@ final class FmAttPages
                 . ($sn !== null ? '<p class="muted small">Gaji sudah disahkan: jumlah dikunci walaupun data Point berubah.</p>' : '')
                 . '<div class="fm-actions">' . ($sn === null ? self::btn('pe-' . $uid, 'Betulkan komisen') . ' ' : '') . '<button type="button" class="ghost" data-fm-close>Tutup</button></div>';
             $dl .= self::dlg('pk-' . $uid, 'Butiran komisen ' . $nm . ' ' . $month, $kb);
+$mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 2, '.', ''); $stp = self::$steps ?: [1200, 1300, 1350, 1500, 1550, 1600, 1700, 1800, 1900, 2000, 2300]; $opt = ''; $hit = false;
+            foreach ($stp as $o) { $isCur = (float) $curS === (float) $o; $hit = $hit || $isCur; $opt .= '<option value="' . $o . '.00"' . ($isCur ? ' selected' : '') . '>' . $o . '</option>'; }
+            if (!$hit && (float) $curS > 0) $opt .= '<option value="' . fe($curS) . '" selected>' . fe(rtrim(rtrim($curS, '0'), '.')) . ' (semasa, bukan dalam tangga)</option>';
+            $baseF = $mo ? '<label>Gaji pokok bulanan (RM)<select name="rate">' . $opt . '</select></label><p class="muted small">Disimpan juga ke profil staf dan terpakai pada kadar semasa.</p>' : '<p class="muted small">Jenis gaji bukan bulanan: ubah kadar di tab Gaji.</p>';
             if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
                 . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . ': automatik ' . self::rm($r['auto']) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>'
-                . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>'
+                . $baseF . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>'
                 . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>'
                 . '<p class="small"><a href="attendance.php?t=gaji&amp;m=' . fe($month) . '">Kadar, OT dan pecahan gaji</a></p>');
         }
