@@ -153,7 +153,7 @@ try {
         $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
         if ($do === 'submit') {
             if (!FmStaffRequests::canRequest($u)) fail_page(403);
-            $kind = 'claim'; // V2.267 permohonan OT baharu ditutup
+            $kind = 'claim'; // V2.268 permohonan OT baharu ditutup
             $file = $_FILES['receipt'] ?? null;
             $file = is_array($file) && is_int($file['error'] ?? null) && is_string($file['tmp_name'] ?? null) ? $file : null;
             $res = $svc->submit($u, $kind, $in, $kind === 'claim' ? $file : null);
@@ -192,7 +192,7 @@ try {
         cl_page($u, FmClaims::no($r), $msg . cl_detail($u, $r), '');
     }
     $new = cl_str($_GET, 'new', 5);
-    if (!$owner && $new === 'ot') redirect('claim.php?new=claim'); // V2.267 OT daripada Kehadiran sahaja
+    if (!$owner && $new === 'ot') redirect('claim.php?new=claim'); // V2.268 OT daripada Kehadiran sahaja
     if (!$owner && $new === 'claim') cl_page($u, $new === 'ot' ? 'Overtime' : 'Claim perbelanjaan', cl_form($new, $myName()), $new);
     if ($owner) {
         $st = cl_str($_GET, 'status', 10);

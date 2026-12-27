@@ -291,3 +291,7 @@ Code-only, no SQL, no new files. `FmAttPay::suspect()` flags rates that look lik
 ## V2.267 Senarai gaji padat
 
 Code-only (PHP + CSS), no SQL, no new files. Senarai gaji shows the first name from the staff record (`FmAttPro::staffFirst`), drops the branch column (kept in the name tooltip), uses icon buttons (Sah, Edit, Buka semula) and fits the screen without sideways scrolling.
+
+## V2.268 - Senarai gaji: data di tengah, lajur Lewat, warna
+
+Kehadiran > Senarai gaji: semua data dijajarkan di tengah, lajur Lewat baharu (tolakan lewat masuk, merah) dipisahkan daripada Potongan, nilai tolakan berwarna merah, dan butang ikon berwarna (Sah hijau, Edit kuning, Buka semula biru). Gaji yang disahkan menyimpan kunci `l` (lewat); rekod lama tanpa `l` papar Lewat kosong dan jumlah dalam Potongan. Kod sahaja, tiada SQL.
