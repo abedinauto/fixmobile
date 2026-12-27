@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.275-waktu-syif-kad"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.275-waktu-syif-kad" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.277-waktu-syif-kad"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.277-waktu-syif-kad" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -143,6 +143,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if ($do === 'pr_comm') {
                 $res = FmPayRun::saveComm($pdo, $u, $uid, $pm, (string) ($post['amount'] ?? '')); $msg = 'Komisen disimpan.';
                 if ($res['ok'] && is_string($post['rate'] ?? null) && $post['rate'] !== '') { $res = FmPayRun::saveBase($pdo, $u, $uid, $pm, $post['rate']); $msg = 'Komisen dan gaji pokok disimpan.'; }
+                if ($res['ok'] && array_key_exists('imb_t', $post)) { $res = FmPayRun::saveImbuhanStaff($pdo, $u, $uid, (string) $post['imb_t'], (string) ($post['imb_rm'] ?? '')); $msg = 'Maklumat gaji staf disimpan.'; }
             }
             elseif ($do === 'pr_open') { $res = FmPayRun::reopen($pdo, $u, $uid, $pm); $msg = 'Gaji dibuka semula.'; }
             else {

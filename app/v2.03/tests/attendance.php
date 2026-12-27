@@ -36,8 +36,8 @@ check($ct['present'] === 1 && $ct['absent'] === 1, 'kiraan hadir / tidak hadir')
 check(!FmAttendance::deleteRecord($db, ['role' => 'admin'], $rid) && FmAttendance::deleteRecord($db, $owner, $rid) && !FmAttendance::deleteRecord($db, $owner, $rid), 'padam rekod: owner sahaja, sekali');
 
 // ---- FmClock ----
-$p = FmClock::parseMap('https://www.google.com/maps/place/X/@6.096789,102.275222,17z/data=!3m1');
-check($p !== null && abs($p['lat'] - 6.096789) < 1e-9 && abs($p['lng'] - 102.275222) < 1e-9, 'peta: @lat,long');
+$p = FmClock::parseMap('https://www.google.com/maps/place/X/@6.096789,102.277222,17z/data=!3m1');
+check($p !== null && abs($p['lat'] - 6.096789) < 1e-9 && abs($p['lng'] - 102.277222) < 1e-9, 'peta: @lat,long');
 check(FmClock::parseMap('6.1, 102.3') === ['lat' => 6.1, 'lng' => 102.3] && FmClock::parseMap('https://x/?q=6.1,102.3') !== null && FmClock::parseMap('https://maps.app.goo.gl/abc') === null && FmClock::parseMap('99.1, 102.3') === null, 'peta: lat,long / q= / pautan pendek / luar julat');
 check(FmClock::distance(6.0, 102.0, 6.0, 102.0) < 0.01 && abs(FmClock::distance(6.0, 102.0, 6.0009, 102.0) - 100) < 2, 'jarak haversine ~100m');
 $e = [['kind' => 'in', 'at_time' => '2026-12-22 09:00:00'], ['kind' => 'restin', 'at_time' => '2026-12-22 13:00:00']];
@@ -46,19 +46,19 @@ $e[] = ['kind' => 'restout', 'at_time' => '2026-12-22 14:15:00'];
 check(FmClock::rests($e)[0]['min'] === 75 && FmClock::state($e)['allowed'] === ['out', 'restin'], 'rehat 75 minit');
 $db->exec("CREATE TABLE fm_v2_settings (name TEXT PRIMARY KEY, value TEXT)");
 $db->exec("CREATE TABLE fm_v2_attendance_events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, branch_id INT, kind TEXT, at_time TEXT, lat REAL, lng REAL, accuracy_m INT, distance_m INT, photo TEXT)");
-$db->exec("INSERT INTO fm_v2_settings VALUES ('geo:1','6.096789,102.275222,40')");
+$db->exec("INSERT INTO fm_v2_settings VALUES ('geo:1','6.096789,102.277222,40')");
 check(FmClock::geo($db, 1)['radius'] === 40 && FmClock::geo($db, 2) === null, 'geo cawangan dibaca');
 $tmp = sys_get_temp_dir() . '/fm-att-' . bin2hex(random_bytes(4));
 define('FM_RUNTIME_DIR', $tmp);
 $img = imagecreatetruecolor(200, 150); ob_start(); imagejpeg($img); $jpg = ob_get_clean();
 $photo = 'data:image/jpeg;base64,' . base64_encode($jpg);
 $u = ['id' => 2, 'role' => 'staff', 'active' => 1, 'branch_id' => 1];
-$base = ['kind' => 'in', 'lat' => '6.096789', 'lng' => '102.275222', 'acc' => '19', 'photo' => $photo];
+$base = ['kind' => 'in', 'lat' => '6.096789', 'lng' => '102.277222', 'acc' => '19', 'photo' => $photo];
 $T = '2026-12-22 09:00:00';
 check(!FmClock::record($db, $u, ['kind' => 'out'] + $base, $T)['ok'], 'check out sebelum check in ditolak');
 check(!FmClock::record($db, $u, ['lat' => '6.1'] + $base, $T)['ok'], 'di luar radius ditolak');
 check(!FmClock::record($db, $u, ['acc' => '300'] + $base, $T)['ok'], 'GPS tidak tepat ditolak');
-check(!FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'kind' => 'out'] + $base, $T)['ok'] && FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'lng' => '102.27522200000001'] + $base, '2026-12-23 09:00:00')['ok'], 'GPS dengan banyak titik perpuluhan (nilai JS) diterima');
+check(!FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'kind' => 'out'] + $base, $T)['ok'] && FmClock::record($db, $u, ['lat' => '6.0967620000000004', 'lng' => '102.27722200000001'] + $base, '2026-12-23 09:00:00')['ok'], 'GPS dengan banyak titik perpuluhan (nilai JS) diterima');
 check(!FmClock::record($db, $u, ['photo' => ''] + $base, $T)['ok'], 'tanpa selfie ditolak');
 check(!FmClock::record($db, $u, ['photo' => 'data:image/jpeg;base64,AAAA'] + $base, $T)['ok'], 'gambar rosak ditolak');
 check(!FmClock::record($db, ['id' => 9, 'role' => 'staff', 'active' => 1, 'branch_id' => 2], $base, $T)['ok'], 'cawangan tanpa lokasi ditolak');

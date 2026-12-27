@@ -323,3 +323,7 @@ Butang Edit di Senarai gaji kini ada Gaji pokok bulanan (dropdown tangga gaji; n
 ## V2.275 - Imbuhan sasaran point repair
 
 Senarai gaji ada butang Imbuhan sasaran: owner tetapkan sasaran point repair sebulan dan imbuhan RM bagi Tahap 1 dan Tahap 2 (disimpan dalam fm_v2_settings sebagai imb:<tahap>:t dan imb:<tahap>:rm; 0 = mati). Staf yang jumlah point tiket dibayar sebulan mencapai sasaran mendapat imbuhan tetap yang ditambah ke Komisen dalam gaji (di atas komisen automatik atau pembetulan owner). Pop-up butiran komisen menunjukkan baris imbuhan dan jumlah komisen dan imbuhan. Kod sahaja, tiada SQL.
+
+## V2.276 - Imbuhan di kad Total Servis (Point staf)
+
+Kad Total Servis di Point staf > butiran bulanan staf kini ada baris Imbuhan sasaran (point semasa / sasaran Tahap staf dan jumlah RM), sumber sama dengan Senarai gaji. Jumlah imbuhan sudah masuk ke Komisen dalam gaji (V2.275). Kod sahaja, tiada SQL.

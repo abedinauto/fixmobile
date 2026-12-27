@@ -3,6 +3,7 @@ declare(strict_types=1);
 // V2.10 Staf & HR: senarai staf, staf baru (akaun + profil), profil bertab. Owner sahaja.
 require dirname(__DIR__) . '/private/staff.php';
 require_once dirname(__DIR__) . '/private/repair-pages.php';
+require_once dirname(__DIR__) . '/private/attendance.php';
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
@@ -18,8 +19,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.275-waktu-syif-kad"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.275-waktu-syif-kad"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.277-waktu-syif-kad"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.277-waktu-syif-kad"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -88,7 +89,7 @@ function st_list(array $rows, array $f, array $branches, string $notice, array $
 }
 
 /** V2.119 Paparan point tech sebulan ikut hari (kad harian) bersama jualan Opay. */
-function st_pointmonth(array $p, string $ym, array $days, string $level): string {
+function st_pointmonth(array $p, string $ym, array $days, string $level, array $imb = []): string {
     $name = (string) ($p['full_name'] ?? $p['username']);
     $T = ['pts' => 0, 'rm' => 0, 'sale' => 0, 'rp' => 0, 'acc' => 0, 'acc_rm' => 0.0, 'hg' => 0, 'hg_rm' => 0, 'opay' => 0];
     foreach ($days as $d) {
@@ -122,7 +123,9 @@ function st_pointmonth(array $p, string $ym, array $days, string $level): string
             . '<p><span>Hydrogel</span><i>' . $d['hydro_pcs'] . ' pcs</i></p><p><span>Kom. hydrogel</span><i>RM ' . $d['hydro_rm'] . '</i></p></div></article>';
     }
     $h .= '</div><div class="fm-pm-tot">'
-        . '<article class="fm-pm-cell"><h4>Total Servis</h4><div class="fm-pm-body"><p><span>Point servis</span><i>' . $T['pts'] . ' pt</i></p><p><span>Jualan servis</span><i>' . fe($rm($T['sale'])) . '</i></p><p><span>Komisen servis</span><i>RM ' . number_format($T['rm'], 2) . '</i></p></div></article>'
+        . '<article class="fm-pm-cell"><h4>Total Servis</h4><div class="fm-pm-body"><p><span>Point servis</span><i>' . $T['pts'] . ' pt</i></p><p><span>Jualan servis</span><i>' . fe($rm($T['sale'])) . '</i></p><p><span>Komisen servis</span><i>RM ' . number_format($T['rm'], 2) . '</i></p>'
+            . ($imb === [] ? '' : '<p class="fm-pm-imb' . ($imb['hit'] ? ' is-hit' : '') . '"><span>Imbuhan sasaran' . ($imb['target'] > 0 ? ' <small>(' . (int) $imb['pts'] . ' / ' . (int) $imb['target'] . ' pt)</small>' : ' <small>(belum ditetapkan)</small>') . '</span><i>RM ' . number_format($imb['rm'], 2) . '</i></p>')
+            . '</div></article>'
         . '<article class="fm-pm-cell"><h4>Total Opay</h4><div class="fm-pm-body"><p><span>Jualan Opay</span><i>' . fe($rm($T['opay'])) . '</i></p><p><span>Point Opay</span><i>' . $T['acc'] . ' pt</i></p><p><span>Komisen aksesori</span><i>RM ' . number_format($T['acc_rm'], 2) . '</i></p><p><span>Hydrogel</span><i>' . $T['hg'] . ' pcs</i></p><p><span>Komisen hydrogel</span><i>RM ' . $T['hg_rm'] . '</i></p></div></article>'
         . '<article class="fm-pm-cell"><h4>Total Return</h4><div class="fm-pm-body"><p><span>Point tambahan (refund)</span><i>' . $T['rp'] . ' pt</i></p></div></article></div>';
     return $h;
@@ -304,7 +307,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.275-waktu-syif-kad"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.277-waktu-syif-kad"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -656,7 +659,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.275-waktu-syif-kad"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.277-waktu-syif-kad"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -937,7 +940,8 @@ try {
         if ($pp === null) { http_response_code(404); st_page($actor, 'Tidak dijumpai', '<p class="muted">Staf tidak dijumpai.</p>', 'staff_point'); }
         $pym = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', st_str($_GET, 'm', 7)) === 1 && st_str($_GET, 'm', 7) <= date('Y-m') ? st_str($_GET, 'm', 7) : date('Y-m');
         $plv = FmStaffPoints::levels($pdo)[(int) $pp['id']] ?? 'lama';
-        st_page($actor, 'Point ' . (string) ($pp['full_name'] ?? $pp['username']), st_pointmonth($pp, $pym, FmStaffPoints::days($pdo, (int) $pp['id'], $pym), $plv), 'staff_point');
+        $pdays = FmStaffPoints::days($pdo, (int) $pp['id'], $pym);
+        st_page($actor, 'Point ' . (string) ($pp['full_name'] ?? $pp['username']), st_pointmonth($pp, $pym, $pdays, $plv, FmPayRun::imbuhan($pdays, FmPayRun::imbuhanRules($pdo), (int) $pp['id'])), 'staff_point');
     }
     if (isset($_GET['u'])) {
         $p = is_string($_GET['u']) ? $svc->find($actor, strtolower(mb_substr($_GET['u'], 0, 64))) : null;

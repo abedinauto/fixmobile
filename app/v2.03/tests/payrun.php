@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// V2.275 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
+// V2.277 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
 require dirname(__DIR__) . '/private/staff.php';
 require dirname(__DIR__) . '/private/attendance.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -72,7 +72,7 @@ if ($cf['n'] === 1) {
     check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'selepas dibuka semula komisen boleh diubah');
 }
 
-// V2.275 kadar tersalah jenis (gaji bulanan dalam jenis harian)
+// V2.277 kadar tersalah jenis (gaji bulanan dalam jenis harian)
 check(FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 190000]) && !FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 6500]) && !FmAttPay::suspect(['pay_type' => 'monthly', 'rate_sen' => 190000]) && FmAttPay::suspect(['pay_type' => 'hourly', 'rate_sen' => 190000]) && !FmAttPay::suspect(null), 'kadar mencurigakan dikesan');
 $sv = FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '1900', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'monthly_workdays' => '26', 'allowance' => '0', 'pay_day' => '4']);
 check(!$sv['ok'] && str_contains($sv['error'], 'Bulanan'), 'simpan harian RM1,900 ditolak');
@@ -85,15 +85,24 @@ $r = FmPayRun::rows($db, $m, 0, '', false)[0];
 $cf = FmPayRun::confirm($db, $owner, $m, [$r]);
 check($r['bad'] && $cf['n'] === 0 && $cf['skip'] === 1 && FmPayRun::snaps($db, $m) === [], 'tanpa gaji pokok profil: ditandai salah dan tidak boleh disahkan');
 $days = [['pts' => 4], ['pts' => 3], ['pts' => 5]];
-$rules = ['lama' => ['t' => 12, 'rm' => 50.0], 'baru' => ['t' => 0, 'rm' => 0.0]];
-$im = FmPayRun::imbuhan($days, 'lama', $rules);
+$rules = ['all' => ['t' => 12, 'rm' => 50.0], 'u' => []];
+$im = FmPayRun::imbuhan($days, $rules);
 check($im['hit'] && $im['pts'] === 12 && $im['rm'] === 50.0, 'imbuhan: capai sasaran point sebulan dapat imbuhan');
-$im = FmPayRun::imbuhan([['pts' => 11]], 'lama', $rules);
+$im = FmPayRun::imbuhan([['pts' => 11]], $rules);
 check(!$im['hit'] && $im['rm'] === 0.0, 'imbuhan: belum capai sasaran tiada imbuhan');
-check(!FmPayRun::imbuhan($days, 'baru', $rules)['hit'], 'imbuhan: sasaran 0 = dimatikan');
-$sv = FmPayRun::saveImbuhan($db, $owner, ['t_lama' => '12', 'rm_lama' => '50', 't_baru' => '14', 'rm_baru' => '60.50']);
+check(!FmPayRun::imbuhan($days, ['all' => ['t' => 0, 'rm' => 0.0], 'u' => []])['hit'], 'imbuhan: sasaran 0 = dimatikan');
+$sv = FmPayRun::saveImbuhan($db, $owner, ['t_all' => '12', 'rm_all' => '50.50']);
 $ir = FmPayRun::imbuhanRules($db);
-check($sv['ok'] && $ir['lama']['t'] === 12 && $ir['lama']['rm'] === 50.0 && $ir['baru']['t'] === 14 && $ir['baru']['rm'] === 60.5, 'imbuhan: tetapan disimpan dan dibaca semula');
-check(!FmPayRun::saveImbuhan($db, $owner, ['t_lama' => 'abc', 'rm_lama' => '1', 't_baru' => '1', 'rm_baru' => '1'])['ok'], 'imbuhan: input tidak sah ditolak');
-check(!FmPayRun::saveImbuhan($db, ['id' => 9, 'role' => 'staff', 'active' => 1], ['t_lama' => '1', 'rm_lama' => '1', 't_baru' => '1', 'rm_baru' => '1'])['ok'], 'imbuhan: bukan owner ditolak');
+check($sv['ok'] && $ir['all']['t'] === 12 && $ir['all']['rm'] === 50.5, 'imbuhan: sasaran lalai disimpan dan dibaca semula');
+check(!FmPayRun::saveImbuhan($db, $owner, ['t_all' => 'abc', 'rm_all' => '1'])['ok'], 'imbuhan: input tidak sah ditolak');
+check(!FmPayRun::saveImbuhan($db, ['id' => 9, 'role' => 'staff', 'active' => 1], ['t_all' => '1', 'rm_all' => '1'])['ok'], 'imbuhan: bukan owner ditolak');
+$sv = FmPayRun::saveImbuhanStaff($db, $owner, 2, '5', '30');
+$ir = FmPayRun::imbuhanRules($db);
+check($sv['ok'] && $ir['u'][2]['t'] === 5 && $ir['u'][2]['rm'] === 30.0, 'imbuhan staf: tetapan khas disimpan');
+$im = FmPayRun::imbuhan([['pts' => 6]], $ir, 2);
+check($im['own'] && $im['hit'] && $im['rm'] === 30.0, 'imbuhan staf: sasaran khas mengatasi lalai');
+$im = FmPayRun::imbuhan([['pts' => 6]], $ir, 3);
+check(!$im['own'] && !$im['hit'], 'imbuhan staf: staf lain ikut lalai (12 pt)');
+check(FmPayRun::saveImbuhanStaff($db, $owner, 2, '', '')['ok'] && !isset(FmPayRun::imbuhanRules($db)['u'][2]), 'imbuhan staf: kosongkan = ikut lalai semula');
+check(!FmPayRun::saveImbuhanStaff($db, $owner, 2, 'x', '1')['ok'], 'imbuhan staf: input tidak sah ditolak');
 echo "ALL OK\n";
