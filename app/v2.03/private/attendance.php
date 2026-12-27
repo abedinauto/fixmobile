@@ -1291,7 +1291,7 @@ final class FmAttPay
             $uid = (int) $s['id'];
             $days = FmAttPro::computeDays($ctx, $ev, $uid, $a, $b, $nowTs);
             $cm = self::commissions($db, $uid, $a, $b);
-            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month, ['manual' => $cm['manual'], 'comm' => $cm['sum']])];
+            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month, ['manual' => $cm['manual'], 'comm' => (($pp[$uid]['pay_type'] ?? '') === 'weekly') ? $cm['sum'] : 0.0])]; // V2.285: komisen bulanan/harian/sejam hanya dari Point staf; rekod komisen lama tidak ditambah lagi
         }
         return $out;
     }

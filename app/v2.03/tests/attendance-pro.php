@@ -160,6 +160,10 @@ $a11 = FmAttPay::advances($db, 2, '2026-11'); $a12 = FmAttPay::advances($db, 2, 
 check(count($a11) === 2 && abs(array_sum(array_column($a11, 'amt')) - 3000.0 / 1 * 0 - 300.0) < 0.001 && count($a12) === 1 && abs($a12[0]['amt'] - 100.0) < 0.001 && $a09 === [], 'advance/pinjaman: bulan mula, ansuran, belum bayar diabaikan');
 $mm = FmAttPay::month($db, '2026-12', strtotime('2026-12-27 10:00:00'));
 check(count($mm) === 1 && $mm[0]['c']['hasPay'] && count($mm[0]['days']) === 31, 'gaji sebulan semua staf');
+$db->exec("INSERT INTO fm_v2_att_comm (user_id, pay_date, kind, amount_sen) VALUES (2, '2026-12-10', 'comm', 5000)");
+$mc = FmAttPay::month($db, '2026-12', strtotime('2026-12-27 10:00:00'));
+check($mc[0]['p']['pay_type'] !== 'weekly' && abs($mc[0]['c']['comm']) < 0.001, 'komisen lama (rekod manual) tidak ditambah pada gaji bulanan: komisen hanya dari Point staf');
+$db->exec("DELETE FROM fm_v2_att_comm WHERE kind = 'comm'");
 
 // ---- jejak lokasi ----
 $db->exec("CREATE TABLE fm_v2_att_pings (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, branch_id INT, at_time TEXT, lat REAL, lng REAL, accuracy_m INT, distance_m INT, inside INT)");
