@@ -30,6 +30,13 @@ final class FmAttPages
         return '<button type="button" class="fm-ibtn fm-ibtn-' . $icon . '" data-fm-open="' . fe($dlg) . '" title="' . fe($label) . '" aria-label="' . fe($label) . '"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $p[$icon] . '</svg></button>';
     }
 
+    /** Butang ikon hantar borang (sah / buka semula). */
+    private static function sbtn(string $icon, string $label, bool $off = false): string
+    {
+        $p = ['ok' => '<path d="M5 12.5l4.5 4.5L19 7.5"/>', 'undo' => '<path d="M9 7L4 12l5 5M4 12h10a6 6 0 010 8h-3"/>'];
+        return '<button type="submit" class="fm-ibtn fm-ibtn-' . $icon . '" title="' . fe($label) . '" aria-label="' . fe($label) . '"' . ($off ? ' disabled' : '') . '><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $p[$icon] . '</svg></button>';
+    }
+
     private const WARN = '<svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19zM12 10v4.5M12 17.2v.1"/></svg>';
 
     private static function hid(string $t, array $extra = []): string
@@ -676,8 +683,8 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.266 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
-    public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error): string
+    /** V2.267 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error, array $first = []): string
     {
         $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
         $net = 0.0; $done = 0; $dl = ''; $tr = '';
@@ -685,8 +692,8 @@ final class FmAttPages
         $h = '<div class="fm-gaji"><div class="row"><h2>Senarai gaji</h2><button type="button" class="btn ghost fm-noprint" data-fm-print>Cetak</button></div>' . self::notice($notice, $error)
             . '<form class="panel fm-card inline fm-noprint" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="senarai"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
         foreach ($branches as $b) $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
-        $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label><label class="fm-check"><input type="checkbox" name="l" value="1"' . ($f['l'] === 1 ? ' checked' : '') . '> Lindung 24 Jam (warganegara)</label></form>';
-        $h .= '<div class="fm-chips fm-noprint" role="group" aria-label="Potongan caruman dalam gaji bersih"><span class="muted small">Tolak daripada gaji bersih:</span>';
+        $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label><label class="fm-sgl-chk"><input type="checkbox" name="l" value="1"' . ($f['l'] === 1 ? ' checked' : '') . '> Lindung 24 Jam (warganegara)</label></form>';
+        $h .= '<div class="fm-chips fm-sgl-sw fm-noprint" role="group" aria-label="Potongan caruman dalam gaji bersih"><span class="fm-sgl-lbl">Tolak daripada gaji bersih:</span>';
         foreach (FmPayRun::DED as $k => $l) {
             $is = in_array($k, $on, true);
             $h .= '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_ded', 'key' => $k, 'on' => $is ? '0' : '1'] + $hid) . '<button class="fm-chip' . ($is ? ' fm-chip-on' : '') . '" type="submit">' . fe($l) . ': ' . ($is ? 'Hidup' : 'Mati') . '</button></form>';
@@ -696,25 +703,27 @@ final class FmAttPages
         $h .= '<p class="fm-noprint">' . self::btn('pr-all', 'Sah semua') . ' <span class="muted small">Staf tanpa kadar gaji atau ada hari tiada Check Out dilangkau.</span></p>';
         $dl .= self::dlg('pr-all', 'Sah semua gaji ' . $month, '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_sah_all'] + $hid) . '<p>Sahkan dan kunci gaji semua staf yang belum disahkan bagi ' . fe(FmHrPages::monthName($month)) . '?</p><div class="fm-actions"><button type="submit">Ya, sahkan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
         $tr = '';
+        $z = static fn (float $v, string $sg = ''): string => $v > 0.004 ? $sg . number_format($v, 2) : '&ndash;';
         foreach ($rows as $r) {
             $uid = $r['uid']; $c = $r['c']; $sn = $r['snap'];
             $v = $sn !== null ? ['b' => $sn['b'] / 100, 'o' => $sn['o'] / 100, 'a' => $sn['a'] / 100, 'c' => $sn['c'] / 100, 'd' => $sn['d'] / 100, 'v' => $sn['v'] / 100, 'e' => $sn['e'] / 100, 's' => $sn['s'] / 100, 'i' => $sn['i'] / 100, 'n' => $sn['n'] / 100]
                 : ['b' => $r['base'], 'o' => $r['ot'], 'a' => $r['allow'], 'c' => $r['comm'], 'd' => $r['ded'], 'v' => $r['adv'], 'e' => $r['epf'], 's' => $r['socso'], 'i' => $r['eis'], 'n' => $r['net']];
-            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : (($r['bad'] ?? false) ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ''));
-            $st = $sn !== null ? '<span class="fm-badge fm-badge-ok" title="' . fe((string) ($sn['t'] ?? '')) . '">Disahkan</span>' : ($warn !== '' ? '<span class="fm-badge fm-badge-0">' . fe($warn) . '</span>' : '<span class="fm-badge">Draf</span>');
+            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($r['bad'] ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ''));
+            $st = $sn !== null ? '<span class="fm-badge fm-badge-ok" title="' . fe((string) ($sn['t'] ?? '')) . '">Sah</span>' : ($warn !== '' ? '<span class="fm-badge fm-badge-0" title="' . fe($warn) . '">Semak</span>' : '<span class="fm-badge">Draf</span>');
             $act = $sn !== null
-                ? '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . '<button type="submit" class="ghost">Buka semula</button></form>'
-                : '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_sah', 'uid' => $uid] + $hid) . '<button type="submit"' . ($warn !== '' ? ' disabled' : '') . '>Sah</button></form> ' . self::btn('pe-' . $uid, 'Edit');
-            $tr .= '<tr><td><strong>' . fe((string) $r['s']['name']) . '</strong></td><td>' . fe((string) ($r['s']['branch_name'] ?? '')) . '</td><td class="num">' . self::rm($v['b']) . '</td><td class="num">' . self::rm($v['o']) . ($sn === null && $c['otMin'] > 0 ? '<br><span class="muted small">' . fe(FmAttPro::fmtMin($c['otMin'])) . ' lulus</span>' : '') . ($sn === null && $c['otPendingMin'] > 0 ? '<br><span class="muted small">+' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . ' menunggu</span>' : '') . '</td><td class="num">' . self::rm($v['a']) . '</td><td class="num">' . self::rm($v['c']) . ($sn === null && $r['over'] !== null ? ' <span class="muted small" title="Diubah owner">*</span>' : '') . '</td>'
-                . '<td class="num">-' . self::rm($v['d']) . '</td><td class="num">-' . self::rm($v['v']) . '</td><td class="num">-' . self::rm($v['e']) . '</td><td class="num">-' . self::rm($v['s']) . '</td><td class="num">-' . self::rm($v['i']) . '</td><td class="num"><strong>' . self::rm($v['n']) . '</strong></td><td>' . $st . '</td><td class="fm-noprint">' . $act . '</td></tr>';
+                ? '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . self::sbtn('undo', 'Buka semula') . '</form>'
+                : '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_sah', 'uid' => $uid] + $hid) . self::sbtn('ok', $warn !== '' ? 'Tidak boleh disahkan: ' . $warn : 'Sah', $warn !== '') . '</form>' . self::ibtn('pe-' . $uid, 'edit', 'Edit');
+            $nm = (string) ($first[$uid] ?? $r['s']['name']);
+            $tr .= '<tr><td class="fm-sgl-n" title="' . fe((string) $r['s']['name'] . ' · ' . (string) ($r['s']['branch_name'] ?? '')) . '"><strong>' . fe($nm) . '</strong></td><td class="num">' . $z($v['b']) . '</td><td class="num">' . $z($v['o']) . ($sn === null && $c['otPendingMin'] > 0 ? '<span class="fm-sgl-ot" title="OT menunggu kelulusan, belum dibayar">+' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . '</span>' : '') . '</td><td class="num">' . $z($v['a']) . '</td><td class="num">' . $z($v['c']) . ($sn === null && $r['over'] !== null ? '<span class="muted" title="Diubah owner">*</span>' : '') . '</td>'
+                . '<td class="num">' . $z($v['d'], '-') . '</td><td class="num">' . $z($v['v'], '-') . '</td><td class="num">' . $z($v['e'], '-') . '</td><td class="num">' . $z($v['s'], '-') . '</td><td class="num">' . $z($v['i'], '-') . '</td><td class="num"><strong>' . number_format($v['n'], 2) . '</strong></td><td>' . $st . '</td><td class="fm-noprint fm-sgl-a">' . $act . '</td></tr>';
             if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
                 . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . ': automatik ' . self::rm($r['auto']) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>'
                 . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>'
                 . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>'
                 . '<p class="small"><a href="attendance.php?t=gaji&amp;m=' . fe($month) . '">Kadar, OT dan pecahan gaji</a></p>');
         }
-        return $h . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Cawangan</th><th>Asas</th><th>OT</th><th>Elaun</th><th>Komisen</th><th>Potongan</th><th>Advance</th><th>KWSP</th><th>SOCSO</th><th>EIS</th><th>Bersih</th><th>Status</th><th class="fm-noprint">Tindakan</th></tr></thead><tbody>' . $tr . '</tbody></table></div>'
-            . '<p class="muted small">Potongan = lewat, tidak hadir dan cuti tanpa gaji. KWSP/SOCSO/EIS ditolak hanya jika suis Hidup. Komisen bertanda * diubah owner. Gaji disahkan dikunci: kehadiran atau kadar yang diubah kemudian tidak mengubah angka ini sehingga dibuka semula.</p></div>' . $dl;
+        return $h . '<div class="fm-table-wrap"><table class="fm-list fm-sgl"><thead><tr><th>Staf</th><th>Asas</th><th>OT</th><th>Elaun</th><th>Komisen</th><th>Potongan</th><th>Advance</th><th>KWSP</th><th>SOCSO</th><th>EIS</th><th>Bersih</th><th>Status</th><th class="fm-noprint"></th></tr></thead><tbody>' . $tr . '</tbody></table></div>'
+            . '<p class="muted small">Semua jumlah dalam RM. Potongan = lewat, tidak hadir dan cuti tanpa gaji. KWSP/SOCSO/EIS ditolak hanya jika suis Hidup. Komisen bertanda * diubah owner. Gaji disahkan dikunci: kehadiran atau kadar yang diubah kemudian tidak mengubah angka ini sehingga dibuka semula.</p></div>' . $dl;
     }
 
     public static function gaji(array $rows, string $month, string $notice, string $error): string

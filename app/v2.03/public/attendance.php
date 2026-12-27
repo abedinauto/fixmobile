@@ -189,7 +189,8 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
         $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
         $sf = ['branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
-        $body = FmAttPages::senarai(FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1), $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err);
+        $srows = FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1);
+        $body = FmAttPages::senarai($srows, $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err, FmAttPro::staffFirst($pdo, array_column($srows, 's')));
     } elseif ($t === 'mingguan') {
         $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);
         $body = FmAttPages::mingguan(FmAttPay::week($pdo, $wk), $wk, $notice, $err);
