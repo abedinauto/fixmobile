@@ -17,9 +17,9 @@ function cl_back(string $b): string { return preg_match('/^claim\.php(\?[A-Za-z0
 function cl_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['claim.php', 'Menunggu'], 'approved' => ['claim.php?status=approved', 'Untuk dibayar'], 'all' => ['claim.php?status=all', 'Semua']]
-        : ['mine' => ['claim.php', 'Permohonan saya'], 'ot' => ['claim.php?new=ot', 'Overtime'], 'claim' => ['claim.php?new=claim', 'Claim perbelanjaan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.264-tangga-kadar"><script src="fm.js?v=2.264-tangga-kadar" defer></script></head><body>
-<?php fm_shell_start($u, 'claim', 'Overtime & claim / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-claim"><nav class="fm-rtabs" aria-label="Overtime & claim"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
+        : ['mine' => ['claim.php', 'Permohonan saya'], 'claim' => ['claim.php?new=claim', 'Claim perbelanjaan']];
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.265-tangga-kadar"><script src="fm.js?v=2.265-tangga-kadar" defer></script></head><body>
+<?php fm_shell_start($u, 'claim', 'Claim staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-claim"><nav class="fm-rtabs" aria-label="Claim staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
 function cl_detail_text(array $r): string {
@@ -153,7 +153,7 @@ try {
         $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
         if ($do === 'submit') {
             if (!FmStaffRequests::canRequest($u)) fail_page(403);
-            $kind = cl_str($_POST, 'kind', 5) === 'ot' ? 'ot' : 'claim';
+            $kind = 'claim'; // V2.265 permohonan OT baharu ditutup
             $file = $_FILES['receipt'] ?? null;
             $file = is_array($file) && is_int($file['error'] ?? null) && is_string($file['tmp_name'] ?? null) ? $file : null;
             $res = $svc->submit($u, $kind, $in, $kind === 'claim' ? $file : null);
@@ -192,7 +192,8 @@ try {
         cl_page($u, FmClaims::no($r), $msg . cl_detail($u, $r), '');
     }
     $new = cl_str($_GET, 'new', 5);
-    if (!$owner && in_array($new, ['ot', 'claim'], true)) cl_page($u, $new === 'ot' ? 'Overtime' : 'Claim perbelanjaan', cl_form($new, $myName()), $new);
+    if (!$owner && $new === 'ot') redirect('claim.php?new=claim'); // V2.265 OT daripada Kehadiran sahaja
+    if (!$owner && $new === 'claim') cl_page($u, $new === 'ot' ? 'Overtime' : 'Claim perbelanjaan', cl_form($new, $myName()), $new);
     if ($owner) {
         $st = cl_str($_GET, 'status', 10);
         $status = isset(FmStaffRequests::STATUSES[$st]) || $st === 'all' ? $st : 'pending';
@@ -222,10 +223,10 @@ try {
         foreach (FmStaffRequests::STATUSES as $k => $label) $so .= '<option value="' . $k . '"' . ($k === $status ? ' selected' : '') . '>' . fe($label) . '</option>';
         $filter = '<form class="filters fm-adv-search" method="get" action="claim.php" data-fm-auto><input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $bo . '</select><select name="cat" aria-label="Kategori">' . $co . '</select><select name="status" aria-label="Status">' . $so . '</select><input type="month" name="month" value="' . fe($month) . '" aria-label="Bulan"><button type="submit">Tapis</button>'
             . ($search !== '' || $branch || $cat || $month || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="claim.php?status=all">Reset</a>' : '') . '</form>';
-        cl_page($u, 'Permohonan staf', $msg . '<h2>Overtime & claim staf</h2>' . $cards . $filter . cl_table($svc->list($u, $status === 'all' ? '' : $status, $cat, 0, $month, $search, $branch), true, $url([])), $tab);
+        cl_page($u, 'Permohonan staf', $msg . '<h2>Claim staf</h2>' . $cards . $filter . cl_table($svc->list($u, $status === 'all' ? '' : $status, $cat, 0, $month, $search, $branch), true, $url([])), $tab);
     }
     $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', cl_str($_GET, 'month', 7)) ? cl_str($_GET, 'month', 7) : '';
-    cl_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="claim.php?new=ot">+ Overtime</a><a class="btn" href="claim.php?new=claim">+ Claim</a></div></div><form class="filters fm-adv-year" method="get" action="claim.php" data-fm-auto><input type="month" name="month" value="' . fe($month) . '" aria-label="Bulan"><button type="submit">Tapis</button></form>' . cl_table($svc->list($u, '', '', 0, $month), false), 'mine');
+    cl_page($u, 'Permohonan saya', $msg . '<div class="row"><h2>Permohonan saya</h2><div class="fm-btn-row"><a class="btn" href="claim.php?new=claim">+ Claim</a></div></div><form class="filters fm-adv-year" method="get" action="claim.php" data-fm-auto><input type="month" name="month" value="' . fe($month) . '" aria-label="Bulan"><button type="submit">Tapis</button></form>' . cl_table($svc->list($u, '', '', 0, $month), false), 'mine');
 } catch (Throwable $ex) {
     error_log('Fix Mobile testing claims unavailable: ' . $ex::class);
     fail_page(503);

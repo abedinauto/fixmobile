@@ -279,3 +279,7 @@ No new public files. Adds `sql/testing-attendance-rot.sql` (`0acc2674…e6bb`; t
 ## V2.264 Senarai gaji bulanan
 
 No new public files and no new SQL. Adds tab `attendance.php?t=senarai` (owner only): switches for deducting KWSP/SOCSO/EIS from net pay, Point staf commission (tickets, Opay, hydrogel) added to pay with an owner override, and Sah / Buka semula (month lock). All state lives in `fm_v2_settings` (`payded`, `paycomm:YYYY-MM:uid`, `payrun:YYYY-MM:uid`), so the runner file list and SQL set are unchanged. Code-only: cron deploys after the pin.
+
+## V2.265 OT daripada Kehadiran sahaja
+
+Code-only, no SQL, no new files. OT with status "menunggu" is never paid (the `ot_require_approval` setting is now always in force; its checkbox is replaced by a note). Only OT approved in Kehadiran > Kelulusan counts in pay and Senarai gaji (OT column shows approved and pending minutes). New OT claims in Overtime & claim are closed (tab removed, `kind=ot` refused); existing OT claims stay visible and can still be approved, paid or rejected.
