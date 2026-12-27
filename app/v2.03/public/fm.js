@@ -1146,3 +1146,13 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
     else tr.querySelectorAll('.fm-mb-ti').forEach(function (x) { x.value = x.defaultValue; });
   });
 })();
+
+/* Kadar gaji: Bulanan = dropdown tangga gaji, lain-lain = input kadar */
+document.addEventListener('change', function (e) {
+  var t = e.target;
+  if (!t || t.name !== 'pay_type' || !t.form) return;
+  var sel = t.form.querySelector('[data-fm-ratesel]'), inp = t.form.querySelector('[data-fm-rateinp]');
+  if (!sel || !inp) return;
+  var m = t.value === 'monthly';
+  sel.hidden = !m; sel.disabled = !m; inp.hidden = m; inp.disabled = m; inp.required = !m;
+});
