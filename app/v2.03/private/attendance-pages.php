@@ -702,6 +702,7 @@ final class FmAttPages
             . '<div class="fm-slip-doc"><div class="fm-slip-copy">COPY</div><div class="fm-slip-box">'
             . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div><strong>BRANCH : ' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div></div>'
             . '<div class="fm-slip-r"><div><strong>NAME : ' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><strong>NO IC : ' . fe((string) ($id['ic'] ?? '')) . '</strong></div></div>'
+            . '<div class="fm-slip-r"><div><strong>HARI KERJA : ' . ($has('dy') ? (int) $sn['dy'] . ' hari' : '-') . '</strong></div><div><strong>STATUS : DISAHKAN ' . fe((string) ($sn['t'] ?? '')) . '</strong></div></div>'
             . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
             . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol) . $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('BONUS', '', 0.0) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0)
             . '</tbody></table></div><div class="fm-slip-c"><table><thead><tr><th>DEDUCTIONS</th><th class="num">AMOUNT</th></tr></thead><tbody>'
@@ -709,7 +710,7 @@ final class FmAttPages
             . $dr('UNPAID LEAVE - ' . ($has('ab') ? (int) $sn['ab'] : 0) . ' day', $unpaid) . $dr('UNCOMPLETE HOUR - ' . ($has('sm') ? (int) $sn['sm'] : 0) . ' minutes', 0.0)
             . '</tbody></table></div><div class="fm-slip-c fm-slip-bank"><strong>BANK</strong><span>' . fe(strtoupper((string) ($id['bank'] ?? ''))) . '</span><strong>ACCOUNT NO</strong><span>' . fe((string) ($id['acc'] ?? '')) . '</span></div></div>'
             . '<div class="fm-slip-t3"><div><span>TOTAL EARNINGS</span><strong>' . $rm($earn) . '</strong></div><div><span>TOTAL DEDUCTIONS</span><strong>' . $rm($ded) . '</strong></div><div class="fm-slip-gt"><span>GRAND TOTAL</span><strong>' . $rm($v('n')) . '</strong></div></div></div>'
-            . '<p class="fm-slip-f"><em>DOCUMENT FOR STAFF REVIEW</em> &middot; Disahkan ' . fe((string) ($sn['t'] ?? '')) . '</p></div></div>';
+            . '<p class="fm-slip-f"><em>DOCUMENT FOR STAFF REVIEW</em></p></div></div>';
         return $h;
     }
 
