@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// V2.280 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
+// V2.278 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
 require dirname(__DIR__) . '/private/staff.php';
 require dirname(__DIR__) . '/private/attendance.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -72,7 +72,7 @@ if ($cf['n'] === 1) {
     check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'selepas dibuka semula komisen boleh diubah');
 }
 
-// V2.280 kadar tersalah jenis (gaji bulanan dalam jenis harian)
+// V2.278 kadar tersalah jenis (gaji bulanan dalam jenis harian)
 check(FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 190000]) && !FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 6500]) && !FmAttPay::suspect(['pay_type' => 'monthly', 'rate_sen' => 190000]) && FmAttPay::suspect(['pay_type' => 'hourly', 'rate_sen' => 190000]) && !FmAttPay::suspect(null), 'kadar mencurigakan dikesan');
 $sv = FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '1900', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'monthly_workdays' => '26', 'allowance' => '0', 'pay_day' => '4']);
 check(!$sv['ok'] && str_contains($sv['error'], 'Bulanan'), 'simpan harian RM1,900 ditolak');

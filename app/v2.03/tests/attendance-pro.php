@@ -162,7 +162,7 @@ check(count($mm) === 1 && $mm[0]['c']['hasPay'] && count($mm[0]['days']) === 31,
 // ---- jejak lokasi ----
 $db->exec("CREATE TABLE fm_v2_att_pings (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, branch_id INT, at_time TEXT, lat REAL, lng REAL, accuracy_m INT, distance_m INT, inside INT)");
 $db->exec("CREATE TABLE fm_v2_settings (name TEXT PRIMARY KEY, value TEXT)");
-$db->exec("INSERT INTO fm_v2_settings VALUES ('geo:1','6.100000,102.280000,50')");
+$db->exec("INSERT INTO fm_v2_settings VALUES ('geo:1','6.100000,102.278000,50')");
 FmAttPro::saveSettings($db, $owner, $in + ['track_enabled' => '1']);
 $alib = ['id' => 2, 'role' => 'staff', 'active' => 1, 'branch_id' => 1];
 $T = '2026-12-28';
