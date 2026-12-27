@@ -689,7 +689,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.285 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.286 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -751,7 +751,7 @@ final class FmAttPages
             . '<fieldset class="fm-imb-f"><legend>Sasaran lalai semua staf</legend><label>Sasaran point sebulan<input name="t_all" inputmode="numeric" maxlength="4" value="' . (int) $ir['t'] . '"></label><label>Imbuhan (RM)<input name="rm_all" inputmode="decimal" maxlength="8" value="' . number_format((float) $ir['rm'], 2, '.', '') . '"></label></fieldset>'
             . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
         $dl .= self::dlg('pr-all', 'Sah semua gaji ' . $month, '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_sah_all'] + $hid) . '<p>Sahkan dan kunci gaji semua staf yang belum disahkan bagi ' . fe(FmHrPages::monthName($month)) . '?</p><div class="fm-actions"><button type="submit">Ya, sahkan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
-        $tr = '';
+        $tr = ''; $bilS = 0;
         $z = static fn (float $v, string $sg = ''): string => $v > 0.004 ? $sg . number_format($v, 2) : '&ndash;';
         foreach ($rows as $r) {
             $uid = $r['uid']; $c = $r['c']; $sn = $r['snap'];
@@ -763,7 +763,7 @@ final class FmAttPages
                 ? '<a class="fm-ibtn fm-ibtn-slip" href="attendance.php?t=slip&amp;m=' . fe($month) . '&amp;uid=' . $uid . '" title="Slip gaji" aria-label="Slip gaji"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg></a><form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . self::sbtn('undo', 'Buka semula') . '</form>'
                 : '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_sah', 'uid' => $uid] + $hid) . self::sbtn('ok', $warn !== '' ? 'Tidak boleh disahkan: ' . $warn : 'Sah', $warn !== '') . '</form>' . self::ibtn('pe-' . $uid, 'edit', 'Edit');
             $nm = (string) ($first[$uid] ?? $r['s']['name']);
-            $tr .= '<tr><td class="fm-sgl-n" title="' . fe((string) $r['s']['name'] . ' · ' . (string) ($r['s']['branch_name'] ?? '')) . '"><strong>' . fe($nm) . '</strong></td><td class="num">' . $z($v['b']) . '</td><td class="num"><button type="button" class="fm-sgl-lk" data-fm-open="po-' . $uid . '" title="Lihat senarai OT">' . $z($v['o']) . '</button>' . ($sn === null && $c['otPendingMin'] > 0 ? '<span class="fm-sgl-ot" title="OT menunggu kelulusan, belum dibayar">+' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . '</span>' : '') . '</td><td class="num">' . $z($v['a']) . '</td><td class="num"><button type="button" class="fm-sgl-lk" data-fm-open="pk-' . $uid . '" title="Lihat butiran komisen">' . $z($v['c']) . '</button>' . ($sn === null && $r['over'] !== null ? '<span class="muted" title="Diubah owner">*</span>' : '') . '</td>'
+            $tr .= '<tr><td class="fm-bil">' . ++$bilS . '</td><td class="fm-sgl-n" title="' . fe((string) $r['s']['name'] . ' · ' . (string) ($r['s']['branch_name'] ?? '')) . '"><strong>' . fe($nm) . '</strong></td><td class="num">' . $z($v['b']) . '</td><td class="num"><button type="button" class="fm-sgl-lk" data-fm-open="po-' . $uid . '" title="Lihat senarai OT">' . $z($v['o']) . '</button>' . ($sn === null && $c['otPendingMin'] > 0 ? '<span class="fm-sgl-ot" title="OT menunggu kelulusan, belum dibayar">+' . fe(FmAttPro::fmtMin($c['otPendingMin'])) . '</span>' : '') . '</td><td class="num">' . $z($v['a']) . '</td><td class="num"><button type="button" class="fm-sgl-lk" data-fm-open="pk-' . $uid . '" title="Lihat butiran komisen">' . $z($v['c']) . '</button>' . ($sn === null && $r['over'] !== null ? '<span class="muted" title="Diubah owner">*</span>' : '') . '</td>'
                 . '<td class="num fm-neg" title="' . fe(($sn === null && $c['lateMin'] > 0) ? 'Lewat ' . FmAttPro::fmtMin((int) $c['lateMin']) : '') . '">' . $z($v['l'], '-') . '</td><td class="num fm-neg"><button type="button" class="fm-sgl-lk" data-fm-open="pd-' . $uid . '" title="Lihat pecahan potongan">' . $z($v['d'], '-') . '</button></td><td class="num fm-neg">' . $z($v['v'], '-') . '</td><td class="num fm-neg">' . $z($v['e'], '-') . '</td><td class="num fm-neg">' . $z($v['s'], '-') . '</td><td class="num fm-neg">' . $z($v['i'], '-') . '</td><td class="num"><strong>' . number_format($v['n'], 2) . '</strong></td><td>' . $st . '</td><td class="fm-noprint fm-sgl-a">' . $act . '</td></tr>';
             $live = $sn === null; $stt = $r['st']; $m = static fn (float $x): string => 'RM ' . number_format($x, 2);
             $row = static fn (string $l, string $d, float $x, string $cls = ''): string => '<tr' . ($cls !== '' ? ' class="' . $cls . '"' : '') . '><td>' . $l . ($d !== '' ? '<small>' . $d . '</small>' : '') . '</td><td class="num">' . ($x > 0.004 ? $m($x) : '&ndash;') . '</td></tr>';
@@ -826,7 +826,7 @@ $mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r
                 . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>'
                 . '<p class="small"><a href="attendance.php?t=gaji&amp;m=' . fe($month) . '">Kadar, OT dan pecahan gaji</a></p>');
         }
-        return $h . '<div class="fm-table-wrap"><table class="fm-list fm-sgl"><thead><tr><th>Staf</th><th>Asas</th><th>OT</th><th>Elaun</th><th>Komisen</th><th>Lewat</th><th>Potongan</th><th>Advance</th><th>KWSP</th><th>SOCSO</th><th>EIS</th><th>Bersih</th><th>Status</th><th class="fm-noprint"></th></tr></thead><tbody>' . $tr . '</tbody></table></div>'
+        return $h . '<div class="fm-table-wrap"><table class="fm-list fm-sgl"><thead><tr><th class="fm-bil">Bil</th><th>Staf</th><th>Asas</th><th>OT</th><th>Elaun</th><th>Komisen</th><th>Lewat</th><th>Potongan</th><th>Advance</th><th>KWSP</th><th>SOCSO</th><th>EIS</th><th>Bersih</th><th>Status</th><th class="fm-noprint"></th></tr></thead><tbody>' . $tr . '</tbody></table></div>'
             . '<p class="muted small">Semua jumlah dalam RM. Lewat = tolakan lewat masuk. Potongan = tidak hadir dan cuti tanpa gaji. KWSP/SOCSO/EIS ditolak hanya jika suis Hidup. Komisen bertanda * diubah owner. Gaji disahkan dikunci: kehadiran atau kadar yang diubah kemudian tidak mengubah angka ini sehingga dibuka semula.</p></div>' . $dl;
     }
 
