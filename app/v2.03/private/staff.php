@@ -856,6 +856,7 @@ final class FmClaims
     public function submit(array $u, string $kind, array $in, ?array $file = null): array
     {
         if (!FmStaffRequests::canRequest($u)) throw new DomainException('Akses ditolak.');
+        if ($kind === 'ot') throw new DomainException('Permohonan OT baharu ditutup. OT dikira daripada Kehadiran dan diluluskan di tab Kelulusan.');
         $c = $this->check($kind, $in);
         $receipt = null;
         if ($kind === 'claim') {

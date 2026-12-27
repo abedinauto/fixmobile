@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// V2.264 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
+// V2.265 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
 require dirname(__DIR__) . '/private/staff.php';
 require dirname(__DIR__) . '/private/attendance.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');

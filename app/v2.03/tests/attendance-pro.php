@@ -71,7 +71,7 @@ $now = strtotime('2026-12-22 10:00:00');
 $ctx = FmAttPro::context($db, '2026-12-20', '2026-12-23');
 $days = FmAttPro::computeDays($ctx, FmAttPro::events($db, '2026-12-20', '2026-12-23'), 2, '2026-12-20', '2026-12-23', $now);
 $by = array_column($days, null, 'key');
-check($by['2026-12-21']['late'] === 25 && (int) round($by['2026-12-21']['worked']) === 515 && $by['2026-12-21']['ot'] === 60 && $by['2026-12-21']['otStatus'] === 'pending' && $by['2026-12-21']['otPaid'] === 60, 'lewat 25 min, kerja 7j35m, OT 60 min menunggu');
+check($by['2026-12-21']['late'] === 25 && (int) round($by['2026-12-21']['worked']) === 515 && $by['2026-12-21']['ot'] === 60 && $by['2026-12-21']['otStatus'] === 'pending' && $by['2026-12-21']['otPaid'] === 0, 'lewat 25 min, kerja 7j35m, OT 60 min menunggu (belum dibayar)');
 check($by['2026-12-20']['type'] === 'rest' && $by['2026-12-20']['ot'] === 240 && $by['2026-12-20']['otKind'] === 'rest', 'kerja hari rehat = OT penuh');
 check($by['2026-12-22']['workday'] && !$by['2026-12-22']['present'] && $by['2026-12-22']['future'], 'hari ini belum tamat syif: belum dikira tidak hadir');
 $sum = FmAttPro::summarize($days);
