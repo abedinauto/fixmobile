@@ -12,7 +12,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.263-tangga-kadar"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.263-tangga-kadar" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.264-tangga-kadar"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.264-tangga-kadar" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -132,6 +132,18 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         elseif ($do === 'comm_add') { $res = FmAttPay::addComm($pdo, $u, $uid, (string) ($post['pay_date'] ?? ''), 'comm', $post['amount'] ?? '', $post['basis'] ?? '', (string) ($post['note'] ?? '')); $msg = 'Komisen ditambah.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
         elseif ($do === 'wk_manual') { $res = FmAttPay::addComm($pdo, $u, $uid, (string) ($post['pay_date'] ?? ''), 'salary', $post['amount'] ?? '', '', (string) ($post['note'] ?? '')); $msg = 'Gaji manual disimpan.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
         elseif ($do === 'comm_del') { $res = FmAttPay::deleteComm($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Rekod tidak dijumpai.']; $msg = 'Komisen dipadam.'; $keep = ['d' => (string) ($post['d'] ?? '')]; }
+        elseif ($do === 'pr_ded') { $res = FmPayRun::setDeduct($pdo, $u, (string) ($post['key'] ?? ''), (string) ($post['on'] ?? '') === '1'); $msg = 'Suis potongan dikemas kini.'; }
+        elseif (in_array($do, ['pr_comm', 'pr_sah', 'pr_sah_all', 'pr_open'], true)) {
+            $pm = FmAttPro::validMonth($post['m'] ?? null); $pb = ctype_digit((string) ($post['branch'] ?? '')) ? (int) $post['branch'] : 0; $pq = mb_substr(trim(mb_scrub((string) ($post['q'] ?? ''))), 0, 60); $pl = ($post['l'] ?? '') === '1' ? 1 : 0;
+            $keep = ['m' => $pm, 'branch' => $pb, 'q' => $pq, 'l' => $pl];
+            if ($do === 'pr_comm') { $res = FmPayRun::saveComm($pdo, $u, $uid, $pm, (string) ($post['amount'] ?? '')); $msg = 'Komisen disimpan.'; }
+            elseif ($do === 'pr_open') { $res = FmPayRun::reopen($pdo, $u, $uid, $pm); $msg = 'Gaji dibuka semula.'; }
+            else {
+                $cf = FmPayRun::confirm($pdo, $u, $pm, FmPayRun::rows($pdo, $pm, $pb, $pq, $pl === 1), $do === 'pr_sah' ? [$uid] : []);
+                $res = ['ok' => $cf['ok'], 'error' => $cf['error']]; $msg = $cf['n'] . ' gaji disahkan.' . ($cf['skip'] > 0 ? ' ' . $cf['skip'] . ' dilangkau (tiada kadar gaji atau ada hari tiada Check Out).' : '');
+                if ($cf['ok'] && $cf['n'] === 0 && $cf['skip'] === 0) $msg = 'Tiada gaji untuk disahkan.';
+            }
+        }
         elseif ($do === 'kpi') { $res = FmAttPro::saveKpi($pdo, $u, $post); $msg = 'Penanda aras KPI disimpan.'; $keep = ['m' => (string) ($post['m'] ?? '')]; }
         elseif ($do === 'req') { $res = FmAttPro::decideRequest($pdo, $u, $id, (string) ($post['decision'] ?? '') === 'approve', (string) ($post['note'] ?? '')); $msg = 'Tuntutan diputuskan.'; }
         if ($t === 'harian') foreach (['st', 'q'] as $k) if (is_string($post[$k] ?? null)) $keep[$k] = $post[$k];
@@ -173,6 +185,11 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         }
         FmAttPages::$steps = FmAttPay::steps($pdo);
         $body = FmAttPages::gaji(FmAttPay::month($pdo, $m), $m, $notice, $err);
+    } elseif ($t === 'senarai') {
+        $m = FmAttPro::validMonth($_GET['m'] ?? $_POST['m'] ?? null);
+        $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
+        $sf = ['branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
+        $body = FmAttPages::senarai(FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1), $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err);
     } elseif ($t === 'mingguan') {
         $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);
         $body = FmAttPages::mingguan(FmAttPay::week($pdo, $wk), $wk, $notice, $err);

@@ -1398,12 +1398,14 @@ final class FmHrReport
     }
 
     /** Gaji dan caruman sebulan. @return list<array{s:array,c:array,st:array,gross:float,ded:float,net:float}> */
-    public static function payroll(PDO $db, string $month, int $branch, string $q, bool $lindung): array
+    public static function payroll(PDO $db, string $month, int $branch, string $q, bool $lindung, array $addComm = []): array
     {
         $pr = self::profiles($db); $out = [];
         foreach (FmAttPay::month($db, $month) as $r) {
             if (!self::match($r['s'], $branch, $q)) continue;
             $c = $r['c'];
+            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.264 komisen Point staf
+            if ($x > 0) { $c['comm'] += $x; $c['net'] += $x; }
             $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
             $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
             $ded = $c['lateDeduct'] + $c['absentDeduct'] + $c['unpaidDeduct'];
@@ -1456,5 +1458,158 @@ final class FmHrReport
             if ($r['status'] === 'approved') $o[$id]['cat'][$r['category']] = ($o[$id]['cat'][$r['category']] ?? 0) + $d;
         }
         return array_values($o);
+    }
+}
+
+/**
+ * V2.264 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
+ * Tiada jadual baharu: semua disimpan dalam fm_v2_settings ('payded', 'paycomm:YYYY-MM:uid', 'payrun:YYYY-MM:uid').
+ */
+final class FmPayRun
+{
+    public const DED = ['epf' => 'KWSP', 'socso' => 'SOCSO', 'eis' => 'EIS'];
+
+    private static function owner(array $a): bool { return ($a['role'] ?? '') === 'owner' && (int) ($a['active'] ?? 1) === 1; }
+
+    private static function put(PDO $db, string $name, string $value): void
+    {
+        $u = $db->prepare('UPDATE fm_v2_settings SET value = ? WHERE name = ?'); $u->execute([$value, $name]); // sah pada MySQL dan SQLite ujian
+        if ($u->rowCount() === 0) {
+            $q = $db->prepare('SELECT COUNT(*) FROM fm_v2_settings WHERE name = ?'); $q->execute([$name]);
+            if ((int) $q->fetchColumn() === 0) $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?)')->execute([$name, $value]);
+        }
+    }
+
+    /** Caruman pekerja yang ditolak daripada gaji bersih. @return list<string> */
+    public static function deductOn(PDO $db): array
+    {
+        try {
+            $q = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'payded'"); $q->execute(); $v = $q->fetchColumn();
+        } catch (PDOException) { return []; }
+        return is_string($v) ? array_values(array_intersect(array_keys(self::DED), explode(',', $v))) : [];
+    }
+
+    public static function setDeduct(PDO $db, array $actor, string $key, bool $on): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!isset(self::DED[$key])) return ['ok' => false, 'error' => 'Jenis potongan tidak sah.'];
+        $old = self::deductOn($db);
+        $new = array_values(array_unique($on ? [...$old, $key] : array_diff($old, [$key])));
+        self::put($db, 'payded', implode(',', $new));
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'deduct', null, null, $old, $new);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Komisen yang diubah owner (sen) bagi bulan: uid => sen. */
+    public static function overrides(PDO $db, string $month): array
+    {
+        $o = [];
+        try {
+            $q = $db->prepare('SELECT name, value FROM fm_v2_settings WHERE name LIKE ?'); $q->execute(['paycomm:' . $month . ':%']);
+            foreach ($q->fetchAll() as $r) $o[(int) substr((string) $r['name'], 16)] = (int) $r['value'];
+        } catch (PDOException) { /* tiada tetapan */ }
+        return $o;
+    }
+
+    /** @return array<int,array<string,mixed>> uid => gambar gaji yang disahkan */
+    public static function snaps(PDO $db, string $month): array
+    {
+        $o = [];
+        try {
+            $q = $db->prepare('SELECT name, value FROM fm_v2_settings WHERE name LIKE ?'); $q->execute(['payrun:' . $month . ':%']);
+            foreach ($q->fetchAll() as $r) { $j = json_decode((string) $r['value'], true); if (is_array($j)) $o[(int) substr((string) $r['name'], 15)] = $j; }
+        } catch (PDOException) { /* tiada tetapan */ }
+        return $o;
+    }
+
+    /** Staf yang ada data Point bulan itu (tiket dibayar, refund atau jualan Opay). @return list<int> */
+    private static function candidates(PDO $db, string $month): array
+    {
+        require_once __DIR__ . '/staff.php';
+        $ids = array_keys(FmStaffPoints::month($db, $month));
+        [$a, $b] = FmAttPro::monthRange($month);
+        try {
+            $q = $db->prepare("SELECT DISTINCT created_by FROM fm_v2_sales WHERE status = 'paid' AND created_at >= ? AND created_at < ?"); $q->execute([$a, $b]);
+            foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $u) $ids[] = (int) $u;
+        } catch (PDOException) { /* jadual jualan tiada */ }
+        return array_values(array_unique(array_filter(array_map('intval', $ids))));
+    }
+
+    /** Jumlah komisen RM Point staf bulan itu (tiket + aksesori Opay + hydrogel). */
+    public static function pointComm(PDO $db, int $uid, string $month): float
+    {
+        require_once __DIR__ . '/staff.php';
+        $t = 0.0;
+        foreach (FmStaffPoints::days($db, $uid, $month) as $d) $t += (float) $d['rm'] + (float) $d['acc_rm'] + (float) $d['hydro_rm'];
+        return round($t, 2);
+    }
+
+    /**
+     * @return list<array<string,mixed>> satu baris setiap staf: s, c, st, auto, over, pc (komisen Point dipakai), income, ded, adv, epf, socso, eis, net, snap
+     */
+    public static function rows(PDO $db, string $month, int $branch, string $q, bool $lindung): array
+    {
+        $over = self::overrides($db, $month); $snaps = self::snaps($db, $month); $on = self::deductOn($db);
+        $auto = [];
+        foreach (self::candidates($db, $month) as $u) $auto[$u] = self::pointComm($db, $u, $month);
+        $add = $auto;
+        foreach ($over as $u => $sen) $add[$u] = $sen / 100;
+        $out = [];
+        foreach (FmHrReport::payroll($db, $month, $branch, $q, $lindung, $add) as $r) {
+            $uid = (int) $r['s']['id']; $c = $r['c']; $st = $r['st'];
+            $epf = in_array('epf', $on, true) ? $st['epfEe'] / 100 : 0.0;
+            $soc = in_array('socso', $on, true) ? ($st['socEe'] + $st['lindung']) / 100 : 0.0;
+            $eis = in_array('eis', $on, true) ? $st['eisEe'] / 100 : 0.0;
+            $out[] = ['s' => $r['s'], 'c' => $c, 'st' => $st, 'uid' => $uid, 'auto' => $auto[$uid] ?? 0.0, 'over' => isset($over[$uid]) ? $over[$uid] / 100 : null, 'pc' => $add[$uid] ?? 0.0,
+                'base' => $c['base'] + $c['leavePay'] + $c['holidayPay'], 'ot' => $c['otPay'], 'allow' => $c['allowance'], 'comm' => $c['comm'],
+                'ded' => $c['lateDeduct'] + $c['absentDeduct'] + $c['unpaidDeduct'], 'adv' => $c['advDeduct'], 'epf' => $epf, 'socso' => $soc, 'eis' => $eis,
+                'net' => $c['net'] - $epf - $soc - $eis, 'snap' => $snaps[$uid] ?? null];
+        }
+        return $out;
+    }
+
+    public static function saveComm(PDO $db, array $actor, int $uid, string $month, string $amount): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1 || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf atau bulan tidak sah.'];
+        if (isset(self::snaps($db, $month)[$uid])) return ['ok' => false, 'error' => 'Gaji staf ini sudah disahkan. Buka semula dahulu.'];
+        $amount = trim(str_replace(',', '', $amount)); $name = 'paycomm:' . $month . ':' . $uid;
+        $old = self::overrides($db, $month)[$uid] ?? null;
+        if ($amount === '') { $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$name]); $new = null; }
+        else {
+            if (preg_match('/^\d{1,6}(\.\d{1,2})?$/D', $amount) !== 1) return ['ok' => false, 'error' => 'Komisen: RM sahaja, maksimum 2 perpuluhan.'];
+            $new = (int) round((float) $amount * 100); self::put($db, $name, (string) $new);
+        }
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'comm', $uid, null, ['month' => $month, 'sen' => $old], ['month' => $month, 'sen' => $new]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Sahkan (kunci) gaji. $only = [] untuk semua baris dalam $rows. @return array{ok:bool,error:string,n:int,skip:int} */
+    public static function confirm(PDO $db, array $actor, string $month, array $rows, array $only = []): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'n' => 0, 'skip' => 0];
+        if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1 || $month > date('Y-m')) return ['ok' => false, 'error' => 'Bulan tidak sah.', 'n' => 0, 'skip' => 0];
+        $n = 0; $skip = 0;
+        foreach ($rows as $r) {
+            if ($only && !in_array($r['uid'], $only, true)) continue;
+            if ($r['snap'] !== null) continue;
+            if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0) { $skip++; continue; }
+            $sen = static fn (float $v): int => (int) round($v * 100);
+            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
+            self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
+            FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm', (int) $r['uid'], null, null, ['month' => $month] + $j);
+            $n++;
+        }
+        return ['ok' => true, 'error' => '', 'n' => $n, 'skip' => $skip];
+    }
+
+    public static function reopen(PDO $db, array $actor, int $uid, string $month): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1) return ['ok' => false, 'error' => 'Bulan tidak sah.'];
+        $old = self::snaps($db, $month)[$uid] ?? null;
+        $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['payrun:' . $month . ':' . $uid]);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'reopen', $uid, null, $old === null ? null : ['month' => $month] + $old, null);
+        return ['ok' => true, 'error' => ''];
     }
 }
