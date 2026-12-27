@@ -685,7 +685,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.277 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.278 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -807,9 +807,11 @@ $mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r
             $baseF = $mo ? '<label>Gaji pokok bulanan (RM)<select name="rate">' . $opt . '</select></label><p class="muted small">Disimpan juga ke profil staf dan terpakai pada kadar semasa.</p>' : '<p class="muted small">Jenis gaji bukan bulanan: ubah kadar di tab Gaji.</p>';
             $iu = $r['imbu'] ?? null; $ird = self::$imbRules['all'] ?? ['t' => 0, 'rm' => 0.0];
             $impF = '<fieldset class="fm-imb-f"><legend>Sasaran dan imbuhan staf ini</legend><label>Sasaran point sebulan<input name="imb_t" inputmode="numeric" maxlength="4" value="' . ($iu !== null ? (int) $iu['t'] : '') . '" placeholder="' . (int) $ird['t'] . '"></label><label>Imbuhan (RM)<input name="imb_rm" inputmode="decimal" maxlength="8" value="' . ($iu !== null ? number_format((float) $iu['rm'], 2, '.', '') : '') . '" placeholder="' . number_format((float) $ird['rm'], 2, '.', '') . '"></label><p class="muted small">Kosongkan untuk ikut sasaran lalai (cadangan dalam kotak). Isi 0 untuk matikan bagi staf ini.</p></fieldset>';
-            if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
-                . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . ': automatik ' . self::rm($r['auto']) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>'
-                . $baseF . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>' . $impF
+            $tk = $op = $hy = 0.0; foreach (($r['pdays'] ?? []) as $pd) { $tk += (float) ($pd['rm'] ?? 0); $op += (float) ($pd['acc_rm'] ?? 0); $hy += (float) ($pd['hydro_rm'] ?? 0); }
+            $brk = '<table class="fm-sgl-pd fm-pe-brk"><tr><td>Komisen tiket repair</td><td>' . self::rm($tk) . '</td></tr><tr><td>Komisen Opay</td><td>' . self::rm($op) . '</td></tr><tr><td>Komisen hydrogel</td><td>' . self::rm($hy) . '</td></tr><tr><td><strong>Jumlah automatik</strong></td><td><strong>' . self::rm($r['auto']) . '</strong></td></tr></table>';
+            if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit komisen ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
+                . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>' . $brk
+                . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>' . $impF
                 . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>'
                 . '<p class="small"><a href="attendance.php?t=gaji&amp;m=' . fe($month) . '">Kadar, OT dan pecahan gaji</a></p>');
         }
