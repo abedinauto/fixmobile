@@ -685,7 +685,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.276 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.277 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -742,9 +742,10 @@ final class FmAttPages
         $h .= '</div></div>';
         if (!$rows) return $h . '<p class="muted">Tiada staf.</p></div>';
         $h .= '<div class="fm-sgl-sum"><span class="fm-sgl-st fm-sgl-st-w">Jumlah gaji bersih <strong>' . self::rm($net) . '</strong></span><span class="fm-sgl-st fm-sgl-st-g">Disahkan <strong>' . $done . ' / ' . count($rows) . '</strong></span><span class="fm-noprint">' . self::btn('pr-all', 'Sah semua') . '</span> <span class="fm-noprint">' . self::btn('imb-set', 'Imbuhan sasaran') . '</span><span class="muted small fm-noprint">Staf tanpa kadar gaji atau ada hari tiada Check Out dilangkau.</span></div>';
-        $ir = self::$imbRules;
-        $dl .= self::dlg('imb-set', 'Imbuhan sasaran point repair', '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_imb'] + $hid) . '<p class="muted small">Staf yang capai jumlah point repair sebulan (tiket dibayar) mendapat imbuhan tetap yang masuk ke Komisen dalam gaji. Isi 0 untuk matikan.</p>'
-            . '<fieldset class="fm-imb-f"><legend>Tahap 1</legend><label>Sasaran point sebulan<input name="t_lama" inputmode="numeric" maxlength="4" value="' . (int) ($ir['lama']['t'] ?? 0) . '"></label><label>Imbuhan (RM)<input name="rm_lama" inputmode="decimal" maxlength="8" value="' . number_format((float) ($ir['lama']['rm'] ?? 0), 2, '.', '') . '"></label></fieldset><fieldset class="fm-imb-f"><legend>Tahap 2</legend><label>Sasaran point sebulan<input name="t_baru" inputmode="numeric" maxlength="4" value="' . (int) ($ir['baru']['t'] ?? 0) . '"></label><label>Imbuhan (RM)<input name="rm_baru" inputmode="decimal" maxlength="8" value="' . number_format((float) ($ir['baru']['rm'] ?? 0), 2, '.', '') . '"></label></fieldset><div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
+        $ir = self::$imbRules['all'] ?? ['t' => 0, 'rm' => 0.0];
+        $dl .= self::dlg('imb-set', 'Imbuhan sasaran point repair', '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_imb'] + $hid) . '<p class="muted small">Staf yang capai jumlah point repair sebulan (tiket dibayar) mendapat imbuhan tetap yang masuk ke Komisen dalam gaji. Ini sasaran lalai semua staf; untuk staf tertentu guna butang Edit pada baris staf itu. Isi 0 untuk matikan.</p>'
+            . '<fieldset class="fm-imb-f"><legend>Sasaran lalai semua staf</legend><label>Sasaran point sebulan<input name="t_all" inputmode="numeric" maxlength="4" value="' . (int) $ir['t'] . '"></label><label>Imbuhan (RM)<input name="rm_all" inputmode="decimal" maxlength="8" value="' . number_format((float) $ir['rm'], 2, '.', '') . '"></label></fieldset>'
+            . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
         $dl .= self::dlg('pr-all', 'Sah semua gaji ' . $month, '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_sah_all'] + $hid) . '<p>Sahkan dan kunci gaji semua staf yang belum disahkan bagi ' . fe(FmHrPages::monthName($month)) . '?</p><div class="fm-actions"><button type="submit">Ya, sahkan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
         $tr = '';
         $z = static fn (float $v, string $sg = ''): string => $v > 0.004 ? $sg . number_format($v, 2) : '&ndash;';
@@ -792,7 +793,7 @@ final class FmAttPages
                 . '<tr class="fm-sgl-pdt"><td colspan="3">Jumlah Point staf</td><td class="num">' . number_format($kt['p'], 2) . '</td><td class="num">' . number_format($kt['o'], 2) . '</td><td class="num">' . number_format($kt['h'], 2) . '</td><td class="num">' . number_format($kt['p'] + $kt['o'] + $kt['h'], 2) . '</td></tr></tbody></table>';
             $im = $r['imb'] ?? null;
             $imLine = $im === null || $im['target'] <= 0 ? '<tr><td>Imbuhan sasaran point<small>Belum ditetapkan</small></td><td class="num">&ndash;</td></tr>'
-                : '<tr><td>Imbuhan sasaran ' . fe(FmStaffPoints::LEVELS[$im['level']] ?? '') . '<small>' . (int) $im['pts'] . ' / ' . (int) $im['target'] . ' point repair sebulan: ' . ($im['hit'] ? 'tercapai' : 'belum capai') . '</small></td><td class="num">' . ($im['hit'] ? self::rm($im['rm']) : '&ndash;') . '</td></tr>';
+                : '<tr><td>Imbuhan sasaran ' . ($im['own'] ? '(khas staf)' : '(lalai)') . '<small>' . (int) $im['pts'] . ' / ' . (int) $im['target'] . ' point repair sebulan: ' . ($im['hit'] ? 'tercapai' : 'belum capai') . '</small></td><td class="num">' . ($im['hit'] ? self::rm($im['rm']) : '&ndash;') . '</td></tr>';
             $kb .= '<table class="fm-sgl-pd"><tbody><tr><td>Komisen automatik (Point staf)</td><td class="num">' . self::rm($r['auto']) . '</td></tr>'
                 . ($r['over'] !== null ? '<tr><td>Dibetulkan owner</td><td class="num">' . self::rm($r['over']) . '</td></tr>' : '')
                 . ($sn === null ? $imLine : '')
@@ -804,9 +805,11 @@ $mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r
             foreach ($stp as $o) { $isCur = (float) $curS === (float) $o; $hit = $hit || $isCur; $opt .= '<option value="' . $o . '.00"' . ($isCur ? ' selected' : '') . '>' . $o . '</option>'; }
             if (!$hit && (float) $curS > 0) $opt .= '<option value="' . fe($curS) . '" selected>' . fe(rtrim(rtrim($curS, '0'), '.')) . ' (semasa, bukan dalam tangga)</option>';
             $baseF = $mo ? '<label>Gaji pokok bulanan (RM)<select name="rate">' . $opt . '</select></label><p class="muted small">Disimpan juga ke profil staf dan terpakai pada kadar semasa.</p>' : '<p class="muted small">Jenis gaji bukan bulanan: ubah kadar di tab Gaji.</p>';
+            $iu = $r['imbu'] ?? null; $ird = self::$imbRules['all'] ?? ['t' => 0, 'rm' => 0.0];
+            $impF = '<fieldset class="fm-imb-f"><legend>Sasaran dan imbuhan staf ini</legend><label>Sasaran point sebulan<input name="imb_t" inputmode="numeric" maxlength="4" value="' . ($iu !== null ? (int) $iu['t'] : '') . '" placeholder="' . (int) $ird['t'] . '"></label><label>Imbuhan (RM)<input name="imb_rm" inputmode="decimal" maxlength="8" value="' . ($iu !== null ? number_format((float) $iu['rm'], 2, '.', '') : '') . '" placeholder="' . number_format((float) $ird['rm'], 2, '.', '') . '"></label><p class="muted small">Kosongkan untuk ikut sasaran lalai (cadangan dalam kotak). Isi 0 untuk matikan bagi staf ini.</p></fieldset>';
             if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
                 . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . ': automatik ' . self::rm($r['auto']) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>'
-                . $baseF . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>'
+                . $baseF . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>' . $impF
                 . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>'
                 . '<p class="small"><a href="attendance.php?t=gaji&amp;m=' . fe($month) . '">Kadar, OT dan pecahan gaji</a></p>');
         }
