@@ -283,3 +283,7 @@ No new public files and no new SQL. Adds tab `attendance.php?t=senarai` (owner o
 ## V2.265 OT daripada Kehadiran sahaja
 
 Code-only, no SQL, no new files. OT with status "menunggu" is never paid (the `ot_require_approval` setting is now always in force; its checkbox is replaced by a note). Only OT approved in Kehadiran > Kelulusan counts in pay and Senarai gaji (OT column shows approved and pending minutes). New OT claims in Overtime & claim are closed (tab removed, `kind=ot` refused); existing OT claims stay visible and can still be approved, paid or rejected.
+
+## V2.266 Kadar gaji tersalah jenis
+
+Code-only, no SQL, no new files. `FmAttPay::suspect()` flags rates that look like a monthly salary typed under another type (daily over RM500, hourly over RM100, weekly over RM3,000). If the staff profile has a salary the pay is treated as Bulanan automatically; otherwise Senarai gaji shows a warning and Sah is blocked. Saving such a rate in the Kadar pop-up is refused.

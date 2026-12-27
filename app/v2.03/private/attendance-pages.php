@@ -671,7 +671,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.265 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.266 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error): string
     {
         $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
@@ -695,7 +695,7 @@ final class FmAttPages
             $uid = $r['uid']; $c = $r['c']; $sn = $r['snap'];
             $v = $sn !== null ? ['b' => $sn['b'] / 100, 'o' => $sn['o'] / 100, 'a' => $sn['a'] / 100, 'c' => $sn['c'] / 100, 'd' => $sn['d'] / 100, 'v' => $sn['v'] / 100, 'e' => $sn['e'] / 100, 's' => $sn['s'] / 100, 'i' => $sn['i'] / 100, 'n' => $sn['n'] / 100]
                 : ['b' => $r['base'], 'o' => $r['ot'], 'a' => $r['allow'], 'c' => $r['comm'], 'd' => $r['ded'], 'v' => $r['adv'], 'e' => $r['epf'], 's' => $r['socso'], 'i' => $r['eis'], 'n' => $r['net']];
-            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : '');
+            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : (($r['bad'] ?? false) ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ''));
             $st = $sn !== null ? '<span class="fm-badge fm-badge-ok" title="' . fe((string) ($sn['t'] ?? '')) . '">Disahkan</span>' : ($warn !== '' ? '<span class="fm-badge fm-badge-0">' . fe($warn) . '</span>' : '<span class="fm-badge">Draf</span>');
             $act = $sn !== null
                 ? '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . '<button type="submit" class="ghost">Buka semula</button></form>'
@@ -743,7 +743,7 @@ final class FmAttPages
             $base = $c['base'] + $c['leavePay'] + $c['holidayPay'];
             $tot['base'] += $base; $tot['ot'] += $c['otPay']; $tot['ded'] += $ded; $tot['net'] += $c['net'];
             $ini = strtoupper(mb_substr((string) $r['s']['name'], 0, 2));
-            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ($c['otPendingMin'] > 0 ? 'OT ' . FmAttPro::fmtMin($c['otPendingMin']) . ' menunggu' : ''));
+            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : (FmAttPay::suspect($r['p'] ?? null) ? 'Kadar nampak salah: ' . strtolower(FmAttPay::TYPES[$c['type']] ?? '') . ' RM' . number_format((int) ($r['p']['rate_sen'] ?? 0) / 100, 0) . '. Tukar kepada Bulanan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : ($c['otPendingMin'] > 0 ? 'OT ' . FmAttPro::fmtMin($c['otPendingMin']) . ' menunggu' : '')));
             $stat = static fn (string $l, string $v, string $cl = ''): string => '<div class="fm-gst' . ($cl !== '' ? ' ' . $cl : '') . '"><span>' . fe($l) . '</span><b>' . $v . '</b></div>';
             $h .= '<article class="fm-gcard" data-fm-g="' . (!$c['hasPay'] || $c['openDays'] > 0 ? 'chk' : 'ok') . ' ' . ($c['hasPay'] ? fe($c['type']) : 'none') . '"><header><span class="fm-av">' . fe($ini) . '</span><div><strong>' . fe((string) $r['s']['name']) . '</strong><p class="muted small">' . ($c['hasPay'] ? fe(FmAttPay::TYPES[$c['type']]) . ' · ' . self::rm((int) $p['rate_sen'] / 100) : 'Tetapan gaji belum dibuat') . '</p></div><div class="fm-gnet"><span>Gaji bersih</span><strong>' . ($c['hasPay'] ? self::rm($c['net']) : '-') . '</strong></div></header>'
                 . ($warn !== '' ? '<p class="fm-gwarn">' . fe($warn) . '</p>' : '')
