@@ -204,9 +204,10 @@ final class FmAttPages
         $h .= '<form method="get" action="attendance.php" class="fm-lu-f" data-fm-auto><input type="hidden" name="t" value="lulus"><input type="search" name="q" value="' . fe($oq) . '" placeholder="Cari nama staf" autocomplete="off" aria-label="Cari nama staf"><select name="branch" aria-label="Cawangan">' . $bo . '</select>' . ($ofil ? '<a class="btn ghost fm-hreset" href="attendance.php?t=lulus#lu-ot">Reset</a><span class="muted small">' . count($pendingOt) . ' daripada ' . $otTotal . '</span>' : '') . '</form>';
         if (!$pendingOt) $h .= '<p class="muted">' . ($ofil ? 'Tiada OT menunggu sepadan dengan penapis.' : 'Tiada OT menunggu.') . '</p>';
         else {
-            $h .= '<div class="fm-table-wrap fm-lu-scroll"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Masa</th><th>OT</th><th>Minit lulus</th><th>Tindakan</th></tr></thead><tbody>';
+            $h .= '<div class="fm-table-wrap fm-lu-scroll"><table class="fm-list fm-lu-ot"><thead><tr><th class="fm-bil">Bil</th><th>Staf</th><th>Hari</th><th>Masa</th><th>OT</th><th>Minit lulus</th><th>Tindakan</th></tr></thead><tbody>';
+            $bil = 0;
             foreach ($pendingOt as $o) {
-                $h .= '<tr><td><strong>' . fe($o['name']) . '</strong></td><td>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($o['day']))] . ', ' . date('j/n', strtotime($o['day']))) . '</td><td>' . fe((string) ($o['span'] ?? '-')) . '</td><td>' . fe(FmAttPro::fmtMin($o['ot'])) . '</td>'
+                $h .= '<tr><td class="fm-bil">' . ++$bil . '</td><td><strong>' . fe($o['name']) . '</strong></td><td>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($o['day']))] . ', ' . date('j/n', strtotime($o['day']))) . '</td><td>' . fe((string) ($o['span'] ?? '-')) . '</td><td>' . fe(FmAttPro::fmtMin($o['ot'])) . '</td>'
                     . '<td colspan="2"><form method="post" action="attendance.php" class="fm-att-acts">' . self::hid('lulus', ['do' => 'flag', 'uid' => $o['uid'], 'day' => $o['day']]) . '<input class="fm-min" name="ot_min" inputmode="numeric" maxlength="4" value="' . (int) $o['ot'] . '" aria-label="Minit OT diluluskan"><button type="submit" name="ot_status" value="approved">Lulus</button><button type="submit" class="fm-btn-no" name="ot_status" value="rejected">Tolak</button></form></td></tr>';
             }
             $h .= '</tbody></table></div>';
@@ -688,7 +689,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.282 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.283 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
