@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// V2.265 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
+// V2.266 Senarai gaji: suis caruman, komisen Point, Sah / buka semula. Jalankan: php tests/payrun.php
 require dirname(__DIR__) . '/private/staff.php';
 require dirname(__DIR__) . '/private/attendance.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -71,4 +71,17 @@ if ($cf['n'] === 1) {
     check(!FmPayRun::reopen($db, $ali, 2, $m)['ok'] && FmPayRun::reopen($db, $owner, 2, $m)['ok'] && FmPayRun::snaps($db, $m) === [], 'buka semula: owner sahaja');
     check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'selepas dibuka semula komisen boleh diubah');
 }
+
+// V2.266 kadar tersalah jenis (gaji bulanan dalam jenis harian)
+check(FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 190000]) && !FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 6500]) && !FmAttPay::suspect(['pay_type' => 'monthly', 'rate_sen' => 190000]) && FmAttPay::suspect(['pay_type' => 'hourly', 'rate_sen' => 190000]) && !FmAttPay::suspect(null), 'kadar mencurigakan dikesan');
+$sv = FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '1900', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'monthly_workdays' => '26', 'allowance' => '0', 'pay_day' => '4']);
+check(!$sv['ok'] && str_contains($sv['error'], 'Bulanan'), 'simpan harian RM1,900 ditolak');
+$db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'payrun:%'");
+$db->exec("UPDATE fm_v2_att_pay SET pay_type = 'daily', rate_sen = 190000 WHERE user_id = 2");
+$r = FmPayRun::rows($db, $m, 0, '', false)[0];
+check($r['c']['type'] === 'monthly' && !$r['bad'], 'profil ada gaji pokok: rekod harian tersalah dibetulkan jadi bulanan');
+$db->exec("UPDATE fm_v2_staff_profiles SET salary_sen = NULL WHERE user_id = 2");
+$r = FmPayRun::rows($db, $m, 0, '', false)[0];
+$cf = FmPayRun::confirm($db, $owner, $m, [$r]);
+check($r['bad'] && $cf['n'] === 0 && $cf['skip'] === 1 && FmPayRun::snaps($db, $m) === [], 'tanpa gaji pokok profil: ditandai salah dan tidak boleh disahkan');
 echo "ALL OK\n";
