@@ -741,7 +741,7 @@ final class FmAttPro
             if ($ot > 0) {
                 if (($f['ot_status'] ?? null) === 'approved') { $otStatus = 'approved'; $otPaid = $f['ot_min'] !== null ? min((int) $f['ot_min'], (int) round($worked)) : $ot; }
                 elseif (($f['ot_status'] ?? null) === 'rejected') $otStatus = 'rejected';
-                else { $otStatus = 'pending'; $otPaid = 0; } // V2.284 OT belum lulus tidak pernah dibayar
+                else { $otStatus = 'pending'; $otPaid = 0; } // V2.285 OT belum lulus tidak pernah dibayar
             } elseif (($f['ot_status'] ?? null) === 'approved' && !empty($f['ot_min'])) { $otStatus = 'approved'; $otPaid = min((int) $f['ot_min'], (int) round($worked)); }
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
@@ -999,7 +999,7 @@ final class FmAttPay
      * OT, potongan lewat, komisen, hari kerja dan hari bayaran kekal daripada tetapan Kehadiran.
      * $fromProfile = false memulangkan data mentah fm_v2_att_pay sahaja (untuk simpan).
      */
-    /** V2.284 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
+    /** V2.285 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
     public static function suspect(?array $p): bool
     {
         if ($p === null) return false;
@@ -1053,6 +1053,10 @@ final class FmAttPay
         $rate = self::sen($in['rate'] ?? null); $ot = self::sen($in['ot_rate'] ?? null); $lr = self::sen($in['late_rate'] ?? null); $al = self::sen($in['allowance'] ?? null);
         $md = is_string($in['monthly_workdays'] ?? null) && preg_match('/^\d{1,2}$/D', $in['monthly_workdays']) === 1 ? (int) $in['monthly_workdays'] : 0;
         $pd = is_string($in['pay_day'] ?? null) && preg_match('/^[0-6]$/D', $in['pay_day']) === 1 ? (int) $in['pay_day'] : -1;
+        if (!array_key_exists('commission_type', $in)) { // komisen kini dari Point staf: kekalkan tetapan lama (komisen mingguan) tanpa mengubahnya
+            $q0 = $db->prepare('SELECT commission_type, commission_rate_sen FROM fm_v2_att_pay WHERE user_id = ?'); $q0->execute([$uid]); $o0 = $q0->fetch();
+            $in['commission_type'] = is_array($o0) ? (string) $o0['commission_type'] : 'none'; $in['commission_rate'] = is_array($o0) ? number_format((int) $o0['commission_rate_sen'] / 100, 2, '.', '') : '0';
+        }
         $ct = (string) ($in['commission_type'] ?? 'none'); $cr = self::sen($in['commission_rate'] ?? '0');
         if (!isset(self::COMM[$ct]) || $cr === null) return ['ok' => false, 'error' => 'Jenis atau kadar komisen tidak sah.'];
         if (in_array(null, [$rate, $ot, $lr, $al], true)) return ['ok' => false, 'error' => 'Jumlah wang tidak sah (RM, maksimum 2 perpuluhan).'];
@@ -1287,7 +1291,7 @@ final class FmAttPay
             $uid = (int) $s['id'];
             $days = FmAttPro::computeDays($ctx, $ev, $uid, $a, $b, $nowTs);
             $cm = self::commissions($db, $uid, $a, $b);
-            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month, ['manual' => $cm['manual'], 'comm' => $cm['sum']])];
+            $out[] = ['s' => $s, 'days' => $days, 'p' => $pp[$uid] ?? null, 'c' => self::compute($days, $pp[$uid] ?? null, $ctx['settings'], self::advances($db, $uid, $month), $month, ['manual' => $cm['manual'], 'comm' => (($pp[$uid]['pay_type'] ?? '') === 'weekly') ? $cm['sum'] : 0.0])]; // V2.285: komisen bulanan/harian/sejam hanya dari Point staf; rekod komisen lama tidak ditambah lagi
         }
         return $out;
     }
@@ -1419,7 +1423,7 @@ final class FmHrReport
         foreach (FmAttPay::month($db, $month) as $r) {
             if (!self::match($r['s'], $branch, $q)) continue;
             $c = $r['c'];
-            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.284 komisen Point staf
+            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.285 komisen Point staf
             if ($x > 0) { $c['comm'] += $x; $c['net'] += $x; }
             $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
             $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
@@ -1477,7 +1481,7 @@ final class FmHrReport
 }
 
 /**
- * V2.284 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
+ * V2.285 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
  * Tiada jadual baharu: semua disimpan dalam fm_v2_settings ('payded', 'paycomm:YYYY-MM:uid', 'payrun:YYYY-MM:uid').
  */
 final class FmPayRun

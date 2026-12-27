@@ -160,6 +160,10 @@ $a11 = FmAttPay::advances($db, 2, '2026-11'); $a12 = FmAttPay::advances($db, 2, 
 check(count($a11) === 2 && abs(array_sum(array_column($a11, 'amt')) - 3000.0 / 1 * 0 - 300.0) < 0.001 && count($a12) === 1 && abs($a12[0]['amt'] - 100.0) < 0.001 && $a09 === [], 'advance/pinjaman: bulan mula, ansuran, belum bayar diabaikan');
 $mm = FmAttPay::month($db, '2026-12', strtotime('2026-12-27 10:00:00'));
 check(count($mm) === 1 && $mm[0]['c']['hasPay'] && count($mm[0]['days']) === 31, 'gaji sebulan semua staf');
+$db->exec("INSERT INTO fm_v2_att_comm (user_id, pay_date, kind, amount_sen) VALUES (2, '2026-12-10', 'comm', 5000)");
+$mc = FmAttPay::month($db, '2026-12', strtotime('2026-12-27 10:00:00'));
+check($mc[0]['p']['pay_type'] !== 'weekly' && abs($mc[0]['c']['comm']) < 0.001, 'komisen lama (rekod manual) tidak ditambah pada gaji bulanan: komisen hanya dari Point staf');
+$db->exec("DELETE FROM fm_v2_att_comm WHERE kind = 'comm'");
 
 // ---- jejak lokasi ----
 $db->exec("CREATE TABLE fm_v2_att_pings (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, branch_id INT, at_time TEXT, lat REAL, lng REAL, accuracy_m INT, distance_m INT, inside INT)");
@@ -185,6 +189,7 @@ check(FmAttPro::ping($db, $alib, '6.1', '102.28', '10', "$T 17:30:00")['reason']
 // ---- komisen + gaji mingguan manual ----
 check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'weekly', 'rate' => '300', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '80', 'monthly_workdays' => '26', 'pay_day' => '4', 'commission_type' => 'percent', 'commission_rate' => '2'])['ok'] && FmAttPay::profiles($db)[2]['commission_type'] === 'percent' && FmAttPay::profiles($db)[2]['commission_rate_sen'] == 200, 'kadar mingguan + komisen disimpan');
 check(!FmAttPay::save($db, $owner, 2, ['pay_type' => 'weekly', 'rate' => '1', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4', 'commission_type' => 'zzz', 'commission_rate' => '0'])['ok'], 'jenis komisen tidak sah ditolak');
+check(FmAttPay::save($db, $owner, 2, ['pay_type' => 'weekly', 'rate' => '300', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '80', 'monthly_workdays' => '26', 'pay_day' => '4'])['ok'] && FmAttPay::profiles($db)[2]['commission_type'] === 'percent' && FmAttPay::profiles($db)[2]['commission_rate_sen'] == 200, 'simpan kadar tanpa medan komisen: tetapan komisen lama dikekalkan');
 check(FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'comm', '12.50', '625', 'Axia')['ok'] && FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'comm', '7.50', '', '')['ok'], 'tambah komisen');
 check(!FmAttPay::addComm($db, $ali, 2, '2026-12-03', 'comm', '1', '', '')['ok'] && !FmAttPay::addComm($db, $owner, 2, '2026-12-03', 'comm', '0', '', '')['ok'] && !FmAttPay::addComm($db, $owner, 2, 'bad', 'comm', '1', '', '')['ok'] && !FmAttPay::addComm($db, $owner, 3, '2026-12-03', 'comm', '1', '', '')['ok'], 'komisen: bukan owner / sifar / tarikh / kaunter ditolak');
 $w1 = FmAttPay::week($db, '2026-12-03', strtotime('2026-12-28 10:00:00'));

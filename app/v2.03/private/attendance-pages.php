@@ -689,7 +689,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.284 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.285 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
@@ -883,7 +883,7 @@ $mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r
                 . '<div class="fm-btn-row"><label>Kadar (RM sehari / sejam / seminggu) atau Gaji pokok (bulanan)<span class="fm-ratew">' . self::rateField($p) . '</span></label><label>Kadar OT (RM sejam)<input name="ot_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['ot_rate_sen'] / 100, 2, '.', '')) . '" required></label></div>'
                 . '<label>Potongan lewat<select name="late_mode">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . ($p['late_mode'] === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::LATE), FmAttPay::LATE)) . '</select></label>'
                 . '<div class="fm-btn-row"><label>Kadar potongan lewat (RM seminit / sekali)<input name="late_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['late_rate_sen'] / 100, 2, '.', '')) . '" required></label><label>Elaun tetap sebulan (RM)<input name="allowance" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) $p['allowance_sen'] / 100, 2, '.', '')) . '" required></label></div>'
-                . '<div class="fm-btn-row"><label>Komisen<select name="commission_type">' . implode('', array_map(static fn (string $k, string $l): string => '<option value="' . $k . '"' . (($p['commission_type'] ?? 'none') === $k ? ' selected' : '') . '>' . fe($l) . '</option>', array_keys(FmAttPay::COMM), FmAttPay::COMM)) . '</select></label><label>Kadar komisen (% atau RM seunit)<input name="commission_rate" inputmode="decimal" maxlength="9" value="' . fe(number_format((int) ($p['commission_rate_sen'] ?? 0) / 100, 2, '.', '')) . '"></label></div>'
+                . '<p class="muted small">Komisen dikira automatik dari Point staf (tiket repair, Opay dan hydrogel), sama dengan pengiraan point. Lihat dan ubah di Senarai gaji.</p>'
                 . '<div class="fm-btn-row"><label>Hari kerja sebulan (gaji bulanan)<input name="monthly_workdays" inputmode="numeric" maxlength="2" value="' . (int) $p['monthly_workdays'] . '" required></label><label>Hari bayaran (gaji mingguan)<select name="pay_day">' . implode('', array_map(static fn (int $i): string => '<option value="' . $i . '"' . ((int) $p['pay_day'] === $i ? ' selected' : '') . '>' . fe(FmAttPro::DAYS[$i]) . '</option>', range(0, 6))) . '</select></label></div>'
                 . '<div class="fm-btn-row"><button type="submit">Simpan kadar</button>' . self::CLOSE . '</div></form>');
         }
