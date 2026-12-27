@@ -683,14 +683,14 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.269 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.270 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error, array $first = []): string
     {
         $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
         $net = 0.0; $done = 0; $dl = ''; $tr = '';
         foreach ($rows as $r) { $net += $r['snap'] !== null ? $r['snap']['n'] / 100 : $r['net']; if ($r['snap'] !== null) $done++; }
         $h = '<div class="fm-gaji"><div class="row"><h2>Senarai gaji</h2><button type="button" class="btn ghost fm-noprint" data-fm-print>Cetak</button></div>' . self::notice($notice, $error)
-            . '<form class="panel fm-card inline fm-noprint" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="senarai"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
+            . '<div class="fm-sgl-bar fm-noprint"><form class="inline fm-sgl-f" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="senarai"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
         foreach ($branches as $b) $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
         $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label><label class="fm-sgl-chk"><input type="checkbox" name="l" value="1"' . ($f['l'] === 1 ? ' checked' : '') . '> Lindung 24 Jam (warganegara)</label></form>';
         $h .= '<div class="fm-chips fm-sgl-sw fm-noprint" role="group" aria-label="Potongan caruman dalam gaji bersih"><span class="fm-sgl-lbl">Tolak daripada gaji bersih:</span>';
@@ -698,9 +698,9 @@ final class FmAttPages
             $is = in_array($k, $on, true);
             $h .= '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_ded', 'key' => $k, 'on' => $is ? '0' : '1'] + $hid) . '<button class="fm-chip' . ($is ? ' fm-chip-on' : '') . '" type="submit">' . fe($l) . ': ' . ($is ? 'Hidup' : 'Mati') . '</button></form>';
         }
-        $h .= '</div><div class="fm-tiles"><div class="fm-tile fm-tile-warn"><span>Jumlah gaji bersih</span><strong>' . self::rm($net) . '</strong></div><div class="fm-tile fm-tile-ok"><span>Disahkan</span><strong>' . $done . ' / ' . count($rows) . '</strong></div></div>';
+        $h .= '</div></div>';
         if (!$rows) return $h . '<p class="muted">Tiada staf.</p></div>';
-        $h .= '<p class="fm-noprint">' . self::btn('pr-all', 'Sah semua') . ' <span class="muted small">Staf tanpa kadar gaji atau ada hari tiada Check Out dilangkau.</span></p>';
+        $h .= '<div class="fm-sgl-sum"><span class="fm-sgl-st fm-sgl-st-w">Jumlah gaji bersih <strong>' . self::rm($net) . '</strong></span><span class="fm-sgl-st fm-sgl-st-g">Disahkan <strong>' . $done . ' / ' . count($rows) . '</strong></span><span class="fm-noprint">' . self::btn('pr-all', 'Sah semua') . '</span><span class="muted small fm-noprint">Staf tanpa kadar gaji atau ada hari tiada Check Out dilangkau.</span></div>';
         $dl .= self::dlg('pr-all', 'Sah semua gaji ' . $month, '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_sah_all'] + $hid) . '<p>Sahkan dan kunci gaji semua staf yang belum disahkan bagi ' . fe(FmHrPages::monthName($month)) . '?</p><div class="fm-actions"><button type="submit">Ya, sahkan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
         $tr = '';
         $z = static fn (float $v, string $sg = ''): string => $v > 0.004 ? $sg . number_format($v, 2) : '&ndash;';
