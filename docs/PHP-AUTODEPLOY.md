@@ -299,3 +299,7 @@ Kehadiran > Senarai gaji: semua data dijajarkan di tengah, lajur Lewat baharu (t
 ## V2.269 - Senarai gaji: pop-up pecahan potongan
 
 Klik angka Potongan dalam Kehadiran > Senarai gaji untuk buka pop-up pecahan: tidak hadir, cuti tanpa gaji, lewat, advance, KWSP/SOCSO/Lindung/EIS pekerja (dengan status suis) dan caruman majikan. Gaji yang sudah disahkan papar angka yang dikunci sahaja. Kod sahaja, tiada SQL.
+
+## V2.270 - Senarai gaji padat
+
+Bahagian atas Kehadiran > Senarai gaji dipadatkan: penapis dan suis KWSP/SOCSO/EIS dalam satu bar, jumlah gaji bersih, disahkan dan Sah semua dalam satu baris. Pop-up pecahan potongan juga dipadatkan. Kod sahaja, tiada SQL.
