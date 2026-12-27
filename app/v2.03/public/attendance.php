@@ -11,8 +11,15 @@ web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
+/** Staf bagi penapis nama dan cawangan di tab Kelulusan (digunakan oleh paparan dan oleh Lulus semua). @return list<array<string,mixed>> */
+function att_lulus_staff(PDO $pdo, string $q, int $branch): array
+{
+    $q = mb_strtolower(trim($q)); $staff = FmAttPro::staff($pdo, $branch); $short = FmAttPro::staffFirst($pdo, $staff);
+    return array_values(array_filter($staff, static fn (array $s): bool => $q === '' || str_contains(mb_strtolower((string) $s['name']), $q) || str_contains(mb_strtolower((string) ($short[(int) $s['id']] ?? '')), $q)));
+}
+
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.280-waktu-syif-kad"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.280-waktu-syif-kad" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.281-waktu-syif-kad"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.281-waktu-syif-kad" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -121,8 +128,10 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         elseif ($do === 'punch') { $res = FmAttPro::manualPunch($pdo, $u, $uid, $day, (string) ($post['kind'] ?? ''), (string) ($post['time'] ?? ''), (string) ($post['note'] ?? '')); $msg = 'Punch manual disimpan.'; $keep = ['d' => $day, 'branch' => (int) ($post['branch'] ?? 0)]; }
         elseif ($do === 'ot_all') {
             $okN = 0; $res = ['ok' => true, 'error' => ''];
+            // Hanya staf yang sepadan dengan penapis nama dan cawangan yang sedang dipaparkan (disemak di pelayan).
+            $allowU = array_flip(array_map('intval', array_column(att_lulus_staff($pdo, (string) ($_POST['q'] ?? ''), ctype_digit((string) ($_POST['branch'] ?? '')) ? (int) $_POST['branch'] : 0), 'id')));
             foreach (array_slice(array_filter((array) ($_POST['ot'] ?? []), 'is_string'), 0, 200) as $pair) {
-                if (preg_match('/^(\d{1,9})\|(\d{4}-\d{2}-\d{2})$/D', $pair, $mm) !== 1) continue;
+                if (preg_match('/^(\d{1,9})\|(\d{4}-\d{2}-\d{2})$/D', $pair, $mm) !== 1 || !isset($allowU[(int) $mm[1]])) continue;
                 $r1 = FmAttPro::saveFlag($pdo, $u, (int) $mm[1], $mm[2], ['ot_status' => 'approved']);
                 if ($r1['ok']) $okN++;
             }
@@ -231,16 +240,19 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $ev = FmAttPro::events($pdo, $from, $next);
         $pend = []; $iss = ['late' => [], 'rec' => []];
         $staff = FmAttPro::staff($pdo); $short = FmAttPro::staffFirst($pdo, $staff);
+        $lq = trim((string) ($_GET['q'] ?? '')); $lb = ctype_digit((string) ($_GET['branch'] ?? '')) ? (int) $_GET['branch'] : 0;
+        $fu = array_flip(array_map('intval', array_column(att_lulus_staff($pdo, $lq, $lb), 'id'))); $otAll = 0;
         foreach ($staff as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) {
             $nm = (string) $s['name']; $uid = (int) $s['id'];
-            if ($d['otStatus'] === 'pending') $pend[] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'kind' => $d['otKind'], 'ot' => $d['ot'], 'span' => ($d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-') . ' – ' . ($d['lastOut'] !== null ? date('h:i A', strtotime((string) $d['lastOut']['at_time'])) : '-')];
+            if ($d['otStatus'] === 'pending') $otAll++;
+            if ($d['otStatus'] === 'pending' && isset($fu[$uid])) $pend[] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'kind' => $d['otKind'], 'ot' => $d['ot'], 'span' => ($d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-') . ' – ' . ($d['lastOut'] !== null ? date('h:i A', strtotime((string) $d['lastOut']['at_time'])) : '-')];
             if ($d['lateRaw'] > 0 && !$d['lateExcused']) $iss['late'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'late' => $d['lateRaw'], 'in' => $d['firstIn'] !== null ? date('h:i A', strtotime((string) $d['firstIn']['at_time'])) : '-', 'sched' => 'syif ' . FmAttPro::schedText($d['sched'])];
             if (!$d['future'] && $d['workday'] && !$d['present'] && $d['leave'] === null) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'issue' => 'Tidak hadir tanpa cuti'];
             elseif ($d['open'] && $d['key'] < date('Y-m-d')) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'issue' => 'Tiada punch balik'];
         }
         foreach (['late', 'rec'] as $k) usort($iss[$k], static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
         usort($pend, static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
-        $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err, $iss);
+        $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err, $iss, ['q' => $lq, 'branch' => $lb, 'total' => $otAll, 'branches' => $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll()]);
     } else {
         $from = date('Y-m-01'); $to = date('Y-m-d', strtotime($from . ' +1 year'));
         $geos = [];

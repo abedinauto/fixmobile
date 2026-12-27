@@ -18,7 +18,7 @@ function cl_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['claim.php', 'Menunggu'], 'approved' => ['claim.php?status=approved', 'Untuk dibayar'], 'all' => ['claim.php?status=all', 'Semua']]
         : ['mine' => ['claim.php', 'Permohonan saya'], 'claim' => ['claim.php?new=claim', 'Claim perbelanjaan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.280-waktu-syif-kad"><script src="fm.js?v=2.280-waktu-syif-kad" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.281-waktu-syif-kad"><script src="fm.js?v=2.281-waktu-syif-kad" defer></script></head><body>
 <?php fm_shell_start($u, 'claim', 'Claim staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-claim"><nav class="fm-rtabs" aria-label="Claim staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -153,7 +153,7 @@ try {
         $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
         if ($do === 'submit') {
             if (!FmStaffRequests::canRequest($u)) fail_page(403);
-            $kind = 'claim'; // V2.280 permohonan OT baharu ditutup
+            $kind = 'claim'; // V2.281 permohonan OT baharu ditutup
             $file = $_FILES['receipt'] ?? null;
             $file = is_array($file) && is_int($file['error'] ?? null) && is_string($file['tmp_name'] ?? null) ? $file : null;
             $res = $svc->submit($u, $kind, $in, $kind === 'claim' ? $file : null);
@@ -192,7 +192,7 @@ try {
         cl_page($u, FmClaims::no($r), $msg . cl_detail($u, $r), '');
     }
     $new = cl_str($_GET, 'new', 5);
-    if (!$owner && $new === 'ot') redirect('claim.php?new=claim'); // V2.280 OT daripada Kehadiran sahaja
+    if (!$owner && $new === 'ot') redirect('claim.php?new=claim'); // V2.281 OT daripada Kehadiran sahaja
     if (!$owner && $new === 'claim') cl_page($u, $new === 'ot' ? 'Overtime' : 'Claim perbelanjaan', cl_form($new, $myName()), $new);
     if ($owner) {
         $st = cl_str($_GET, 'status', 10);

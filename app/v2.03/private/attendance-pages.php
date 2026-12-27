@@ -170,13 +170,14 @@ final class FmAttPages
     }
 
     // ---------- Owner: Kelulusan ----------
-    public static function lulus(array $reqs, array $pendingOt, string $notice, string $error, array $issues = []): string
+    public static function lulus(array $reqs, array $pendingOt, string $notice, string $error, array $issues = [], array $of = []): string
     {
+        $oq = (string) ($of['q'] ?? ''); $ob = (int) ($of['branch'] ?? 0); $otTotal = (int) ($of['total'] ?? count($pendingOt)); $ofil = $oq !== '' || $ob > 0;
         $late = $issues['late'] ?? []; $rec = $issues['rec'] ?? [];
         $open = count(array_filter($reqs, static fn (array $r): bool => $r['status'] === 'pending'));
         $jump = static fn (string $to, string $l, int $n): string => '<a class="fm-chip' . ($n > 0 ? ' fm-lu-on' : '') . '" href="#' . $to . '">' . $l . ': <strong>' . $n . '</strong></a>';
         $h = '<div class="row"><h2>Kelulusan</h2></div>' . self::notice($notice, $error)
-            . '<div class="fm-hbar"><p class="fm-chips">' . $jump('lu-req', 'Tuntutan menunggu', $open) . $jump('lu-ot', 'OT menunggu', count($pendingOt)) . $jump('lu-late', 'Lewat', count($late)) . $jump('lu-rec', 'Isu rekod', count($rec)) . '</p><span class="muted small">OT, lewat dan isu rekod: 31 hari lepas</span></div>'
+            . '<div class="fm-hbar"><p class="fm-chips">' . $jump('lu-req', 'Tuntutan menunggu', $open) . $jump('lu-ot', 'OT menunggu', $otTotal) . $jump('lu-late', 'Lewat', count($late)) . $jump('lu-rec', 'Isu rekod', count($rec)) . '</p><span class="muted small">OT, lewat dan isu rekod: 31 hari lepas</span></div>'
             . '<div class="fm-lu"><section class="fm-apanel' . ($reqs || $pendingOt ? ' fm-lu-wide' : '') . '" id="lu-req"><h3>Tuntutan punch tertinggal <span class="fm-badge' . ($open ? '' : ' fm-badge-0') . '">' . $open . '</span></h3>';
         $dl = '';
         if (!$reqs) $h .= '<p class="muted">Tiada tuntutan.</p>';
@@ -194,12 +195,14 @@ final class FmAttPages
         }
         $h .= '</section><section class="fm-apanel' . ($reqs || $pendingOt ? ' fm-lu-wide' : '') . '" id="lu-ot"><div class="fm-ahead"><h3>OT menunggu kelulusan <span class="fm-badge' . ($pendingOt ? '' : ' fm-badge-0') . '">' . count($pendingOt) . '</span></h3>';
         if ($pendingOt) {
-            $h .= '<form method="post" action="attendance.php">' . self::hid('lulus', ['do' => 'ot_all']);
+            $h .= '<form method="post" action="attendance.php">' . self::hid('lulus', ['do' => 'ot_all']) . '<input type="hidden" name="q" value="' . fe($oq) . '"><input type="hidden" name="branch" value="' . $ob . '">';
             foreach ($pendingOt as $o) $h .= '<input type="hidden" name="ot[]" value="' . fe($o['uid'] . '|' . $o['day']) . '">';
             $h .= '<button type="submit">Lulus semua</button></form>';
         }
         $h .= '</div>';
-        if (!$pendingOt) $h .= '<p class="muted">Tiada OT menunggu.</p>';
+        $bo = '<option value="0">Semua cawangan</option>'; foreach (($of['branches'] ?? []) as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $ob ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        $h .= '<form method="get" action="attendance.php" class="fm-lu-f" data-fm-auto><input type="hidden" name="t" value="lulus"><input type="search" name="q" value="' . fe($oq) . '" placeholder="Cari nama staf" autocomplete="off" aria-label="Cari nama staf"><select name="branch" aria-label="Cawangan">' . $bo . '</select>' . ($ofil ? '<a class="btn ghost fm-hreset" href="attendance.php?t=lulus#lu-ot">Reset</a><span class="muted small">' . count($pendingOt) . ' daripada ' . $otTotal . '</span>' : '') . '</form>';
+        if (!$pendingOt) $h .= '<p class="muted">' . ($ofil ? 'Tiada OT menunggu sepadan dengan penapis.' : 'Tiada OT menunggu.') . '</p>';
         else {
             $h .= '<div class="fm-table-wrap fm-lu-scroll"><table class="fm-list"><thead><tr><th>Staf</th><th>Hari</th><th>Masa</th><th>OT</th><th>Minit lulus</th><th>Tindakan</th></tr></thead><tbody>';
             foreach ($pendingOt as $o) {
@@ -685,7 +688,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.280 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.281 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Slip gaji boleh cetak (susun atur slip lama) daripada gaji yang sudah disahkan. @param array<string,mixed> $sn @param array<string,mixed> $staff @param array{ic?:string,bank?:string,acc?:string} $id */
     public static function slip(array $sn, array $staff, string $month, string $back = '', string $backLabel = 'Senarai gaji', array $id = []): string
     {
