@@ -741,7 +741,7 @@ final class FmAttPro
             if ($ot > 0) {
                 if (($f['ot_status'] ?? null) === 'approved') { $otStatus = 'approved'; $otPaid = $f['ot_min'] !== null ? min((int) $f['ot_min'], (int) round($worked)) : $ot; }
                 elseif (($f['ot_status'] ?? null) === 'rejected') $otStatus = 'rejected';
-                else { $otStatus = 'pending'; $otPaid = 0; } // V2.279 OT belum lulus tidak pernah dibayar
+                else { $otStatus = 'pending'; $otPaid = 0; } // V2.280 OT belum lulus tidak pernah dibayar
             } elseif (($f['ot_status'] ?? null) === 'approved' && !empty($f['ot_min'])) { $otStatus = 'approved'; $otPaid = min((int) $f['ot_min'], (int) round($worked)); }
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
@@ -999,7 +999,7 @@ final class FmAttPay
      * OT, potongan lewat, komisen, hari kerja dan hari bayaran kekal daripada tetapan Kehadiran.
      * $fromProfile = false memulangkan data mentah fm_v2_att_pay sahaja (untuk simpan).
      */
-    /** V2.279 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
+    /** V2.280 Kadar yang kelihatan seperti gaji bulanan tersalah jenis (cth. harian RM1,900). */
     public static function suspect(?array $p): bool
     {
         if ($p === null) return false;
@@ -1183,7 +1183,7 @@ final class FmAttPay
         if ($week !== null) { $pds = self::paydays(substr($week, 0, 7), $pay['pay_day']); $lastWk = $pds !== [] && end($pds) === $week; if (!$lastWk) { $adv = []; $pay['allow'] = 0.0; } }
         $advDeduct = array_sum(array_column($adv, 'amt'));
         $net = $commSum + $base + $leavePay + $holidayPay + $otPay + $pay['allow'] - $lateDeduct - $absentDeduct - $unpaidDeduct - $advDeduct;
-        return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
+        return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otDays' => (static function () use ($days, $pay, $rM, $pM): array { $o = []; foreach ($days as $d) { if ($d['otPaid'] > 0) $o[] = ['d' => (string) $d['key'], 'k' => (string) $d['otKind'], 'm' => (int) $d['otPaid'], 'rm' => $d['otPaid'] / 60 * $pay['ot'] * ($d['otKind'] === 'rest' ? $rM : ($d['otKind'] === 'ph' ? $pM : 1.0))]; } return $o; })(), 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
             'advDeduct' => $advDeduct, 'adv' => $adv, 'comm' => $commSum, 'lastWk' => $lastWk, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
             'lateMin' => (int) $lateMin, 'lateCount' => $lateCount, 'shortMin' => $shortMin, 'shortDays' => $shortDays, 'openDays' => $openDays];
     }
@@ -1413,7 +1413,7 @@ final class FmHrReport
         foreach (FmAttPay::month($db, $month) as $r) {
             if (!self::match($r['s'], $branch, $q)) continue;
             $c = $r['c'];
-            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.279 komisen Point staf
+            $x = (float) ($addComm[(int) $r['s']['id']] ?? 0.0); // V2.280 komisen Point staf
             if ($x > 0) { $c['comm'] += $x; $c['net'] += $x; }
             $st = FmStatutory::staff($c, $pr[(int) $r['s']['id']] ?? [], $month, $lindung);
             $gross = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['otPay'] + $c['allowance'] + $c['comm'];
@@ -1471,7 +1471,7 @@ final class FmHrReport
 }
 
 /**
- * V2.279 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
+ * V2.280 Senarai gaji bulanan semua staf: suis potongan caruman, komisen Point staf (boleh diedit) dan butang Sah (kunci bulan).
  * Tiada jadual baharu: semua disimpan dalam fm_v2_settings ('payded', 'paycomm:YYYY-MM:uid', 'payrun:YYYY-MM:uid').
  */
 final class FmPayRun
