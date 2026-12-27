@@ -1884,7 +1884,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 @media(max-width:800px){.fm-ws{grid-template-columns:1fr}}
 .fm-ws .fm-chips label.fm-chip{padding:5px 9px;font-size:12px}.fm-ws-cyc label{min-width:0}.fm-ws-cyc select{width:104px}
 
-/* V2.267 Senarai gaji padat: nama pertama, ikon, jadual muat skrin */
+/* V2.268 Senarai gaji padat: nama pertama, ikon, jadual muat skrin */
 .fm-sgl{width:100%}.fm-sgl th,.fm-sgl td{padding:5px 7px;font-size:12.5px;white-space:nowrap}.fm-sgl th{font-size:11.5px}.fm-sgl td.num{text-align:right;font-variant-numeric:tabular-nums}.fm-sgl .fm-sgl-n{max-width:150px;overflow:hidden;text-overflow:ellipsis}.fm-sgl-ot{display:block;font-size:10.5px;color:var(--muted,#9ca3af)}.fm-sgl .fm-badge{padding:2px 8px;font-size:11px}
 .fm-sgl-a{display:flex;gap:5px;align-items:center;justify-content:flex-end}.fm-sgl-a form{margin:0}.fm-sgl .fm-ibtn{width:28px!important;height:28px!important;border-radius:8px!important}.fm-sgl .fm-ibtn .fm-icon{width:15px;height:15px}
 .fm-att button.fm-ibtn-ok{color:#4ade80}.fm-att button.fm-ibtn-ok:hover:not([disabled]){background:#16a34a;border-color:#16a34a;color:#fff}.fm-att button.fm-ibtn-ok[disabled]{opacity:.35;cursor:not-allowed}.fm-att button.fm-ibtn-undo:hover{color:var(--yellow);border-color:var(--yellow)}
@@ -1892,3 +1892,9 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-sgl-sw{align-items:center;gap:8px;margin:0 0 10px}.fm-sgl-lbl{font-size:12.5px;color:var(--muted,#9ca3af)}.fm-sgl-sw form{margin:0}
 .fm-repair table.fm-sgl{min-width:0}.fm-repair table.fm-sgl td:nth-child(3){min-width:0}.fm-sgl-sw button.fm-chip,.fm-sgl-sw form{margin:0}
 .fm-repair form.inline label.fm-sgl-chk{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0 0 10px;font-size:13px}.fm-repair form.inline label.fm-sgl-chk input{width:auto;margin:0;flex:none}
+
+/* V2.268 Senarai gaji: data di tengah, potongan merah, butang ikon berwarna */
+.fm-repair table.fm-sgl th,.fm-repair table.fm-sgl td,.fm-repair table.fm-sgl td.num,.fm-sgl .fm-sgl-n{text-align:center}.fm-sgl td.fm-neg{color:#f87171}.fm-sgl-a{justify-content:center}
+.fm-att .fm-sgl button.fm-ibtn-ok{background:#16a34a;border-color:#16a34a;color:#fff}.fm-att .fm-sgl button.fm-ibtn-ok:hover:not([disabled]){background:#22c55e;border-color:#22c55e}.fm-att .fm-sgl button.fm-ibtn-ok[disabled]{background:#1f2a22;border-color:#2b3b30;color:#6b8f78}
+.fm-att .fm-sgl button.fm-ibtn-edit{background:#facc15;border-color:#facc15;color:#111}.fm-att .fm-sgl button.fm-ibtn-edit:hover{background:#fde047;border-color:#fde047;color:#111}
+.fm-att .fm-sgl button.fm-ibtn-undo{background:#2563eb;border-color:#2563eb;color:#fff}.fm-att .fm-sgl button.fm-ibtn-undo:hover{background:#3b82f6;border-color:#3b82f6;color:#fff}
