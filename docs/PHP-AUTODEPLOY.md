@@ -275,3 +275,7 @@ No new public files. Adds `sql/testing-staff-hr.sql` (`db88c8ff…c351`; 9 colum
 ## V2.262 Syif bergilir ikut minggu
 
 No new public files. Adds `sql/testing-attendance-rot.sql` (`0acc2674…e6bb`; table `fm_v2_att_cycle` and column `fm_v2_att_staff.rot_start`), never run by the runner. The runner accepts exactly the previous reviewed SQL set plus this file, and its read-only DB preflight checks the table and column. Import the SQL manually first, reinstall the runner by hand and confirm `grep -c testing-attendance-rot.sql ~/fixmobile-deploy/sync-php.sh` prints 1, then `--check`, `--apply`. Code is safe before the SQL is imported (no rotation, no error).
+
+## V2.264 Senarai gaji bulanan
+
+No new public files and no new SQL. Adds tab `attendance.php?t=senarai` (owner only): switches for deducting KWSP/SOCSO/EIS from net pay, Point staf commission (tickets, Opay, hydrogel) added to pay with an owner override, and Sah / Buka semula (month lock). All state lives in `fm_v2_settings` (`payded`, `paycomm:YYYY-MM:uid`, `payrun:YYYY-MM:uid`), so the runner file list and SQL set are unchanged. Code-only: cron deploys after the pin.

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class FmAttPages
 {
-    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'mingguan' => 'Mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'mingguan' => 'Mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
     public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch'];
@@ -671,6 +671,47 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
+    /** V2.264 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error): string
+    {
+        $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
+        $net = 0.0; $done = 0; $dl = ''; $tr = '';
+        foreach ($rows as $r) { $net += $r['snap'] !== null ? $r['snap']['n'] / 100 : $r['net']; if ($r['snap'] !== null) $done++; }
+        $h = '<div class="fm-gaji"><div class="row"><h2>Senarai gaji</h2><button type="button" class="btn ghost fm-noprint" data-fm-print>Cetak</button></div>' . self::notice($notice, $error)
+            . '<form class="panel fm-card inline fm-noprint" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="senarai"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
+        foreach ($branches as $b) $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label><label class="fm-check"><input type="checkbox" name="l" value="1"' . ($f['l'] === 1 ? ' checked' : '') . '> Lindung 24 Jam (warganegara)</label></form>';
+        $h .= '<div class="fm-chips fm-noprint" role="group" aria-label="Potongan caruman dalam gaji bersih"><span class="muted small">Tolak daripada gaji bersih:</span>';
+        foreach (FmPayRun::DED as $k => $l) {
+            $is = in_array($k, $on, true);
+            $h .= '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_ded', 'key' => $k, 'on' => $is ? '0' : '1'] + $hid) . '<button class="fm-chip' . ($is ? ' fm-chip-on' : '') . '" type="submit">' . fe($l) . ': ' . ($is ? 'Hidup' : 'Mati') . '</button></form>';
+        }
+        $h .= '</div><div class="fm-tiles"><div class="fm-tile fm-tile-warn"><span>Jumlah gaji bersih</span><strong>' . self::rm($net) . '</strong></div><div class="fm-tile fm-tile-ok"><span>Disahkan</span><strong>' . $done . ' / ' . count($rows) . '</strong></div></div>';
+        if (!$rows) return $h . '<p class="muted">Tiada staf.</p></div>';
+        $h .= '<p class="fm-noprint">' . self::btn('pr-all', 'Sah semua') . ' <span class="muted small">Staf tanpa kadar gaji atau ada hari tiada Check Out dilangkau.</span></p>';
+        $dl .= self::dlg('pr-all', 'Sah semua gaji ' . $month, '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_sah_all'] + $hid) . '<p>Sahkan dan kunci gaji semua staf yang belum disahkan bagi ' . fe(FmHrPages::monthName($month)) . '?</p><div class="fm-actions"><button type="submit">Ya, sahkan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
+        $tr = '';
+        foreach ($rows as $r) {
+            $uid = $r['uid']; $c = $r['c']; $sn = $r['snap'];
+            $v = $sn !== null ? ['b' => $sn['b'] / 100, 'o' => $sn['o'] / 100, 'a' => $sn['a'] / 100, 'c' => $sn['c'] / 100, 'd' => $sn['d'] / 100, 'v' => $sn['v'] / 100, 'e' => $sn['e'] / 100, 's' => $sn['s'] / 100, 'i' => $sn['i'] / 100, 'n' => $sn['n'] / 100]
+                : ['b' => $r['base'], 'o' => $r['ot'], 'a' => $r['allow'], 'c' => $r['comm'], 'd' => $r['ded'], 'v' => $r['adv'], 'e' => $r['epf'], 's' => $r['socso'], 'i' => $r['eis'], 'n' => $r['net']];
+            $warn = !$c['hasPay'] ? 'Gaji belum ditetapkan' : ($c['openDays'] > 0 ? $c['openDays'] . ' hari tiada punch balik' : '');
+            $st = $sn !== null ? '<span class="fm-badge fm-badge-ok" title="' . fe((string) ($sn['t'] ?? '')) . '">Disahkan</span>' : ($warn !== '' ? '<span class="fm-badge fm-badge-0">' . fe($warn) . '</span>' : '<span class="fm-badge">Draf</span>');
+            $act = $sn !== null
+                ? '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_open', 'uid' => $uid] + $hid) . '<button type="submit" class="ghost">Buka semula</button></form>'
+                : '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('senarai', ['do' => 'pr_sah', 'uid' => $uid] + $hid) . '<button type="submit"' . ($warn !== '' ? ' disabled' : '') . '>Sah</button></form> ' . self::btn('pe-' . $uid, 'Edit');
+            $tr .= '<tr><td><strong>' . fe((string) $r['s']['name']) . '</strong></td><td>' . fe((string) ($r['s']['branch_name'] ?? '')) . '</td><td class="num">' . self::rm($v['b']) . '</td><td class="num">' . self::rm($v['o']) . '</td><td class="num">' . self::rm($v['a']) . '</td><td class="num">' . self::rm($v['c']) . ($sn === null && $r['over'] !== null ? ' <span class="muted small" title="Diubah owner">*</span>' : '') . '</td>'
+                . '<td class="num">-' . self::rm($v['d']) . '</td><td class="num">-' . self::rm($v['v']) . '</td><td class="num">-' . self::rm($v['e']) . '</td><td class="num">-' . self::rm($v['s']) . '</td><td class="num">-' . self::rm($v['i']) . '</td><td class="num"><strong>' . self::rm($v['n']) . '</strong></td><td>' . $st . '</td><td class="fm-noprint">' . $act . '</td></tr>';
+            if ($sn === null) $dl .= self::dlg('pe-' . $uid, 'Edit gaji ' . $r['s']['name'], '<form method="post" action="attendance.php">' . self::hid('senarai', ['do' => 'pr_comm', 'uid' => $uid] + $hid)
+                . '<p class="muted small">Komisen Point staf (tiket, Opay dan hydrogel) bulan ' . fe($month) . ': automatik ' . self::rm($r['auto']) . '. Isi jumlah lain jika ada kekeliruan, kosongkan untuk guna automatik.</p>'
+                . '<label>Komisen (RM)<input name="amount" inputmode="decimal" value="' . ($r['over'] !== null ? fe(number_format($r['over'], 2, '.', '')) : '') . '" placeholder="' . fe(number_format($r['auto'], 2, '.', '')) . '" autocomplete="off"></label>'
+                . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>'
+                . '<p class="small"><a href="attendance.php?t=gaji&amp;m=' . fe($month) . '">Kadar, OT dan pecahan gaji</a></p>');
+        }
+        return $h . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Cawangan</th><th>Asas</th><th>OT</th><th>Elaun</th><th>Komisen</th><th>Potongan</th><th>Advance</th><th>KWSP</th><th>SOCSO</th><th>EIS</th><th>Bersih</th><th>Status</th><th class="fm-noprint">Tindakan</th></tr></thead><tbody>' . $tr . '</tbody></table></div>'
+            . '<p class="muted small">Potongan = lewat, tidak hadir dan cuti tanpa gaji. KWSP/SOCSO/EIS ditolak hanya jika suis Hidup. Komisen bertanda * diubah owner. Gaji disahkan dikunci: kehadiran atau kadar yang diubah kemudian tidak mengubah angka ini sehingga dibuka semula.</p></div>' . $dl;
+    }
+
     public static function gaji(array $rows, string $month, string $notice, string $error): string
     {
         $dl = '';
