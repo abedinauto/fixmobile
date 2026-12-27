@@ -213,9 +213,9 @@ try {
     // Overtime & claim (V2.60)
     $cs = new FmClaims($db);
     check(rejects(fn()=>$cs->submit($own, 'claim', []), DomainException::class), 'owner cannot submit claim');
-    check(rejects(fn()=>$cs->submit($su, 'ot', ['claim_date' => date('Y-m-d'), 'start_time' => '18:00', 'end_time' => '20:00', 'reason' => 'Ujian OT', 'location' => 'Kedai']), DomainException::class), 'V2.270 permohonan OT baharu ditutup');
+    check(rejects(fn()=>$cs->submit($su, 'ot', ['claim_date' => date('Y-m-d'), 'start_time' => '18:00', 'end_time' => '20:00', 'reason' => 'Ujian OT', 'location' => 'Kedai']), DomainException::class), 'V2.271 permohonan OT baharu ditutup');
     $db->prepare("INSERT INTO fm_v2_claims (user_id, category, claim_date, start_time, end_time, minutes, reason, location) VALUES (?, 'ot', CURDATE(), '18:00', '20:00', 120, 'Ujian OT lama', 'Kedai')")->execute([$su['id']]);
-    $ot = ['ok' => true, 'id' => (int) $db->lastInsertId()]; // OT lama (sebelum V2.270) masih boleh diputuskan
+    $ot = ['ok' => true, 'id' => (int) $db->lastInsertId()]; // OT lama (sebelum V2.271) masih boleh diputuskan
     check(($cs->submit($su, 'claim', ['category' => 'fuel', 'claim_date' => date('Y-m-d')])['errors']['receipt'] ?? '') === 'Ambil gambar resit.', 'claim without photo rejected');
     $db->prepare("INSERT INTO fm_v2_claims (user_id, category, claim_date, reason) VALUES (?, 'fuel', CURDATE(), 'Ujian minyak')")->execute([$su['id']]);
     $cm = ['ok' => true, 'id' => (int) $db->lastInsertId()];
