@@ -228,7 +228,7 @@ final class FmAttPages
     // ---------- Owner: Tetapan ----------
     /** Menu Tetapan: kunci => [tajuk, keterangan, warna]. */
     private const SET_MENU = [
-        'waktu' => ['Waktu kerja', 'Waktu masuk, balik dan hari bekerja.', 'blue'], 'syif' => ['Syif & jadual', 'Syif staf dan tempoh rehatnya.', 'teal'], 'staf' => ['Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue'], 'rehat' => ['Rehat', 'Tempoh rehat lalai.', 'green'],
+        'syif' => ['Waktu kerja & syif', 'Waktu pejabat, syif dan kitaran bergilir mingguan.', 'teal'], 'staf' => ['Jadual individu staf', 'Syif dan hari kerja setiap staf.', 'blue'], 'rehat' => ['Rehat', 'Tempoh rehat lalai.', 'green'],
         'peraturan' => ['Peraturan kehadiran', 'Tempoh bertolak ansur lewat.', 'amber'], 'ot' => ['Kiraan gaji / OT', 'Kadar kerja lebih masa dan kelulusan OT.', 'pur'], 'kpi' => ['Sasaran KPI', 'Sasaran kehadiran staf.', 'indigo'],
         'lokasi' => ['Lokasi tag (GPS)', 'Lokasi Check In setiap cawangan dan lokasi tambahan.', 'red'], 'lokasi-staf' => ['Lokasi punch individu', 'Lokasi dibenarkan untuk setiap staf.', 'blue'], 'jejak' => ['Jejak lokasi', 'Ping lokasi semasa bekerja.', 'red'], 'cuti' => ['Lain-lain', 'Cuti umum dan cuti syarikat.', 'grey'],
     ];
@@ -248,7 +248,7 @@ final class FmAttPages
         'cuti' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 11.5l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
     ];
 
-    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'waktu', array $geos = [], array $old = [], array $cycle = []): string
+    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'syif', array $geos = [], array $old = [], array $cycle = []): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
         $days = FmAttPro::parseDays((string) $st['work_days']);
@@ -258,7 +258,8 @@ final class FmAttPages
             return $o;
         };
         $num = static fn (string $n, string $l, mixed $v, string $mode = 'numeric'): string => '<label>' . fe($l) . '<input name="' . $n . '" inputmode="' . $mode . '" maxlength="5" value="' . fe((string) $v) . '" required></label>';
-        if (!isset(self::SET_MENU[$sec])) $sec = 'waktu';
+        if ($sec === 'waktu') $sec = 'syif';
+        if (!isset(self::SET_MENU[$sec])) $sec = 'syif';
         $h = '<nav class="fm-set-nav" aria-label="Menu tetapan kehadiran">';
         foreach (self::SET_MENU as $k => [$t, $d, $c]) $h .= '<a class="fm-set-a fm-set-' . $c . ($k === $sec ? ' is-on" aria-current="page' : '') . '" href="attendance.php?t=tetapan&amp;s=' . $k . '" title="' . fe($d) . '"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . self::SET_ICON[$k] . '</svg><span>' . fe($t) . '</span></a>';
         $h .= '</nav>' . self::notice($notice, $error) . '<section class="fm-apanel fm-set-body">';
@@ -275,7 +276,9 @@ final class FmAttPages
         if (isset($form[$sec])) $h .= $top() . '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings', 's' => $sec]) . $form[$sec] . '<div class="fm-gk-save"><button type="submit">Simpan</button></div></form>';
         $dl = '';
         if ($sec === 'syif') {
-            $h .= $top('<button type="button" class="btn" data-fm-open="sh-0">+ Syif baru</button>');
+            $h .= $top('<button type="button" class="btn" data-fm-open="sh-0">+ Syif baru</button>')
+                . '<h3>Waktu kerja biasa (pejabat)</h3><p class="muted small">Untuk staf tanpa syif: waktu masuk, balik dan hari bekerja.</p><form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings', 's' => 'waktu']) . $form['waktu'] . '<div class="fm-gk-save"><button type="submit">Simpan</button></div></form>'
+                . '<h3>Syif</h3>';
             $shiftForm = static function (array $s) use ($chk, $sec): string {
                 return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift', 'id' => (int) ($s['id'] ?? 0)])
                     . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($s['name'] ?? '')) . '" required></label><div class="fm-btn-row"><label>Mula<input type="time" name="start_time" value="' . fe(FmAttPro::hhmm((string) ($s['start_time'] ?? '09:00'))) . '" required></label><label>Tamat<input type="time" name="end_time" value="' . fe(FmAttPro::hhmm((string) ($s['end_time'] ?? '18:00'))) . '" required></label></div>'
