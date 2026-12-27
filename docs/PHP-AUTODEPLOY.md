@@ -307,3 +307,7 @@ Bahagian atas Kehadiran > Senarai gaji dipadatkan: penapis dan suis KWSP/SOCSO/E
 ## V2.271 - Senarai gaji: lajur Staf di kiri
 
 Hanya nama staf dijajarkan ke kiri; semua lajur data lain kekal di tengah. CSS sahaja, tiada SQL.
+
+## V2.272 - Senarai gaji: pop-up butiran komisen
+
+Klik angka Komisen dalam Senarai gaji untuk lihat pecahan Point staf ikut hari (tiket dan nombor tiket, Opay, hydrogel), komisen automatik, pembetulan owner dan jumlah dalam gaji; butang Betulkan komisen terus dari pop-up. Gaji disahkan papar jumlah dikunci. Kod sahaja, tiada SQL.
