@@ -1393,7 +1393,18 @@ final class FmStatutory
         if (in_array('socso', $off, true)) { $p['ee1'] = 0; $p['er1'] = 0; $p['er2'] = 0; $lin = 0; }
         if (in_array('eis', $off, true)) $eis = 0;
         $r = ['wageEpf' => $wE, 'wageSocso' => $wS, 'epfEe' => $e['ee'], 'epfEr' => $e['er'], 'socEe' => $senior ? 0 : $p['ee1'], 'socEr' => $senior ? $p['er2'] : $p['er1'], 'lindung' => $lin, 'eisEe' => $eis, 'eisEr' => $eis, 'flags' => $flags];
-        $r['ee'] = $r['epfEe'] + $r['socEe'] + $lin + $eis; $r['er'] = $r['epfEr'] + $r['socEr'] + $eis;
+        // Jumlah yang ditetapkan sendiri oleh owner (kad Caruman bulanan, mod edit) menggantikan angka auto, kecuali caruman itu dimatikan.
+        $amt = (array) ($prof['stat_amt'] ?? []);
+        if ($amt) {
+            $blocked = [
+                'epfEe' => in_array('epf', $off, true), 'epfEr' => in_array('epf', $off, true),
+                'socEe' => in_array('socso', $off, true), 'socEr' => in_array('socso', $off, true),
+                'eisEe' => in_array('eis', $off, true), 'eisEr' => in_array('eis', $off, true),
+                'lindung' => in_array('socso', $off, true) || $month < self::LINDUNG_FROM || ($f !== true && $out),
+            ];
+            foreach ($blocked as $k => $b) if (!$b && isset($amt[$k])) $r[$k] = max(0, (int) $amt[$k]);
+        }
+        $r['ee'] = $r['epfEe'] + $r['socEe'] + $r['lindung'] + $r['eisEe']; $r['er'] = $r['epfEr'] + $r['socEr'] + $r['eisEr'];
         return $r;
     }
 }
@@ -1410,6 +1421,7 @@ final class FmHrReport
         $o = [];
         foreach ($db->query('SELECT user_id, dob, nationality, epf_no, socso_no FROM fm_v2_staff_profiles')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
         foreach (FmStaffProfiles::statOff($db) as $uid => $l) if (isset($o[$uid])) $o[$uid]['stat_off'] = $l;
+        foreach (FmStaffProfiles::statAmt($db) as $uid => $l) if (isset($o[$uid])) $o[$uid]['stat_amt'] = $l;
         return $o;
     }
 

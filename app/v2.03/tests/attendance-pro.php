@@ -265,6 +265,10 @@ $x = FmStatutory::staff($pk, ['dob' => '1995-01-01', 'nationality' => 'Malaysia'
 check($x['wageEpf'] === 170000 && $x['wageSocso'] === 170000, 'komisen/imbuhan, elaun, OT dan upah cuti umum tidak masuk caruman; tolak tidak hadir tidak mengurangkannya');
 $x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'stat_off' => ['lindung']], '2026-12', true);
 check($x['lindung'] === 0 && $x['socEe'] === 825 && $x['ee'] === 18700 + 825 + 330, 'warganegara opt-out: tiada Lindung 24 Jam, SOCSO biasa kekal');
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'stat_amt' => ['epfEe' => 20000, 'epfEr' => 25000, 'socEe' => 1000, 'lindung' => 1500]], '2026-12', false);
+check($x['epfEe'] === 20000 && $x['epfEr'] === 25000 && $x['socEe'] === 1000 && $x['socEr'] === 2885 && $x['lindung'] === 1500 && $x['eisEe'] === 330 && $x['ee'] === 20000 + 1000 + 330 + 1500 && $x['er'] === 25000 + 2885 + 330, 'jumlah ditetapkan owner menggantikan angka auto; yang lain kekal auto');
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'stat_off' => ['epf', 'lindung'], 'stat_amt' => ['epfEe' => 20000, 'epfEr' => 25000, 'lindung' => 1500]], '2026-12', false);
+check($x['epfEe'] === 0 && $x['epfEr'] === 0 && $x['lindung'] === 0, 'caruman yang dimatikan atau opt-out tidak diganti jumlah ditetapkan');
 $x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Nepal', 'stat_off' => ['lindung']], '2026-12', false);
 check($x['lindung'] === 1235, 'warga asing: opt-out tidak terpakai (wajib)');
 $x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'stat_off' => ['socso']], '2026-12', false);

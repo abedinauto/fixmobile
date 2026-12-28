@@ -1125,6 +1125,7 @@ Array.prototype.forEach.call(document.querySelectorAll('select[data-fm-cat]'), f
       var q = 'staff.php?u=' + encodeURIComponent(box.getAttribute('data-fm-calc')) + '&calc=1';
       ['s', 'a', 'aa'].forEach(function (k) { q += '&' + k + '=' + encodeURIComponent(f[k] ? f[k].value : ''); });
       var off = []; ['epf', 'socso', 'eis', 'lindung'].forEach(function (k) { var c = form.elements['co_' + k]; if (c && !c.checked) off.push(k); }); q += '&off=' + off.join(',');
+      box.querySelectorAll('.fm-pv-ca').forEach(function (i) { if (i.value.trim() !== '' && i.value.trim() !== i.getAttribute('data-auto')) q += '&' + i.name + '=' + encodeURIComponent(i.value.trim()); });
       fetch(q, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
         if (h && box.parentNode) { var d = document.createElement('div'); d.innerHTML = h; var n = d.firstChild; box.parentNode.replaceChild(n, box); box = n; }
       }).catch(function () {});
