@@ -238,7 +238,7 @@ final class FmAttPro
         $p = [];
         if ($branch > 0) { $w .= ' AND u.branch_id = ?'; $p[] = $branch; }
         if ($onlyUser > 0) { $w .= ' AND u.id = ?'; $p[] = $onlyUser; }
-        $q = $db->prepare("SELECT u.id, u.username, u.branch_id, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, b.name AS branch_name FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE {$w} ORDER BY name");
+        $q = $db->prepare("SELECT u.id, u.username, u.branch_id, COALESCE(NULLIF(pr.full_name, ''), u.username) AS name, COALESCE(pr.position, '') AS position, b.name AS branch_name FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE {$w} ORDER BY name");
         $q->execute($p);
         return $q->fetchAll();
     }
