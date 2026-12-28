@@ -984,7 +984,7 @@ final class FmAttPro
 final class FmAttPay
 {
     public const TYPES = ['daily' => 'Harian', 'hourly' => 'Sejam', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan'];
-    public const LATE = ['none' => 'Tiada potongan', 'per_minute' => 'Ikut minit lewat', 'per_late' => 'Ikut bilangan lewat', 'pay_rate' => 'Ikut kadar gaji (maks 8 jam sehari)'];
+    public const LATE = ['none' => 'Tiada potongan', 'per_minute' => 'Ikut minit lewat', 'per_late' => 'Ikut bilangan lewat', 'pay_rate' => 'Ikut kadar gaji (maks 8 jam sehari)', 'salary_min' => 'Gaji ÷ 26 ÷ 7.5 ÷ 60 × minit lewat', 'off' => 'Tiada potongan (tegas)'];
     private const FULL = 480;
 
     public static function defaults(): array
@@ -1188,7 +1188,10 @@ final class FmAttPay
             $sm = (int) round($sm); if ($sm === 0) continue;
             $shortMin += $sm; $shortDays++; $latePayRate += $sm * $dayRate / self::FULL;
         }
-        $lateDeduct = match ($pay['late_mode']) { 'pay_rate' => $latePayRate, 'per_minute' => $lateMin * $pay['late_rate'], 'per_late' => $lateCount * $pay['late_rate'], default => 0.0 };
+        // V2.298: staf bulanan tanpa mod lewat dipilih = gaji ÷ hari kerja ÷ 7.5 jam ÷ 60 minit × minit lewat; 'off' = tiada potongan
+        $lm = $pay['late_mode'] === 'none' && $pay['type'] === 'monthly' ? 'salary_min' : $pay['late_mode'];
+        $lateSalary = $lm === 'salary_min' ? $lateMin * $rate / max(1, (int) $pay['md']) / 7.5 / 60 : 0.0;
+        $lateDeduct = match ($lm) { 'salary_min' => round($lateSalary, 2), 'pay_rate' => $latePayRate, 'per_minute' => $lateMin * $pay['late_rate'], 'per_late' => $lateCount * $pay['late_rate'], default => 0.0 };
         $lastWk = true;
         if ($week !== null) { $pds = self::paydays(substr($week, 0, 7), $pay['pay_day']); $lastWk = $pds !== [] && end($pds) === $week; if (!$lastWk) { $adv = []; $pay['allow'] = 0.0; } }
         $advDeduct = array_sum(array_column($adv, 'amt'));
