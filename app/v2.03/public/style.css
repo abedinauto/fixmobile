@@ -1952,3 +1952,7 @@ dialog:has(.fm-sgl-pk) .fm-sgl-pdt td{color:#4ade80}
 
 .fm-shell.is-collapsed .fm-mono{background:#0b0b0d url(dashboard.php?fmmark=1) center/28px auto no-repeat;border:2px solid #3f3f46;border-radius:12px;color:transparent;font-size:0}
 .fm-card.panel.fm-pv-head{max-width:none;box-sizing:border-box}
+
+.fm-pv-ca{width:96px;max-width:100%;text-align:right;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:#0b0b0d;color:var(--fg);font:inherit}.fm-pv-ca.is-set{border-color:#facc15;color:#facc15}.fm-pv-set{color:#facc15}
+.fm-pv-cr .fm-pv-tbl input.fm-pv-ca{width:92px;height:30px;min-height:0;padding:2px 8px;margin:0;border-radius:8px;text-align:right;font-size:14px}
+.fm-pv-cr .fm-pv-tbl td:has(input.fm-pv-ca){padding-top:4px;padding-bottom:4px}

@@ -1373,10 +1373,9 @@ final class FmStatutory
     public static function staff(array $c, array $prof, string $month, bool $lindung): array
     {
         $sen = static fn (float $v): int => max(0, (int) round($v * 100));
-        $base = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['allowance'] + $c['comm'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct'];
-        // KWSP: gaji pokok sahaja (asas + cuti bergaji, ditolak lewat/tidak hadir/cuti tanpa gaji); komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
-        $wE = $sen($c['base'] + $c['leavePay'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct']);
-        $wS = $sen($base + $c['otPay']); // SOCSO dan EIS: semua upah termasuk OT
+        // KWSP, SOCSO, EIS dan Lindung 24 Jam: semua daripada gaji pokok penuh yang ditetapkan owner di profil staf (asas + cuti bergaji), TANPA tolak lewat/tidak hadir/cuti tanpa gaji; komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
+        $wE = $sen($c['base'] + $c['leavePay']);
+        $wS = $wE;
         $f = self::foreign($prof['nationality'] ?? null); $age = self::age($prof['dob'] ?? null, $month);
         $senior = $age !== null && $age >= 60;
         $e = self::epf($wE, $f === true, $senior); $p = self::perkeso($wS);
@@ -1394,7 +1393,18 @@ final class FmStatutory
         if (in_array('socso', $off, true)) { $p['ee1'] = 0; $p['er1'] = 0; $p['er2'] = 0; $lin = 0; }
         if (in_array('eis', $off, true)) $eis = 0;
         $r = ['wageEpf' => $wE, 'wageSocso' => $wS, 'epfEe' => $e['ee'], 'epfEr' => $e['er'], 'socEe' => $senior ? 0 : $p['ee1'], 'socEr' => $senior ? $p['er2'] : $p['er1'], 'lindung' => $lin, 'eisEe' => $eis, 'eisEr' => $eis, 'flags' => $flags];
-        $r['ee'] = $r['epfEe'] + $r['socEe'] + $lin + $eis; $r['er'] = $r['epfEr'] + $r['socEr'] + $eis;
+        // Jumlah yang ditetapkan sendiri oleh owner (kad Caruman bulanan, mod edit) menggantikan angka auto, kecuali caruman itu dimatikan.
+        $amt = (array) ($prof['stat_amt'] ?? []);
+        if ($amt) {
+            $blocked = [
+                'epfEe' => in_array('epf', $off, true), 'epfEr' => in_array('epf', $off, true),
+                'socEe' => in_array('socso', $off, true), 'socEr' => in_array('socso', $off, true),
+                'eisEe' => in_array('eis', $off, true), 'eisEr' => in_array('eis', $off, true),
+                'lindung' => in_array('socso', $off, true) || $month < self::LINDUNG_FROM || ($f !== true && $out),
+            ];
+            foreach ($blocked as $k => $b) if (!$b && isset($amt[$k])) $r[$k] = max(0, (int) $amt[$k]);
+        }
+        $r['ee'] = $r['epfEe'] + $r['socEe'] + $r['lindung'] + $r['eisEe']; $r['er'] = $r['epfEr'] + $r['socEr'] + $r['eisEr'];
         return $r;
     }
 }
@@ -1411,6 +1421,7 @@ final class FmHrReport
         $o = [];
         foreach ($db->query('SELECT user_id, dob, nationality, epf_no, socso_no FROM fm_v2_staff_profiles')->fetchAll() as $r) $o[(int) $r['user_id']] = $r;
         foreach (FmStaffProfiles::statOff($db) as $uid => $l) if (isset($o[$uid])) $o[$uid]['stat_off'] = $l;
+        foreach (FmStaffProfiles::statAmt($db) as $uid => $l) if (isset($o[$uid])) $o[$uid]['stat_amt'] = $l;
         return $o;
     }
 

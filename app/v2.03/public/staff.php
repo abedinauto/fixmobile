@@ -19,8 +19,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.294-kad-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.294-kad-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.297-kad-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.297-kad-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -307,7 +307,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.294-kad-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.297-kad-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -545,30 +545,40 @@ function st_workdays_label(array $days): string {
 }
 
 /** Caruman berkanun bulanan (auto) daripada gaji pokok + elaun mengikut kadar rasmi FmStatutory (sama seperti Laporan HR). */
-function st_statutory(array $p, bool $edit, ?int $override = null, ?array $offIn = null, ?int $epfSen = null): string {
+function st_statutory(array $p, bool $edit, ?int $override = null, ?array $offIn = null, ?int $epfSen = null, ?array $amtIn = null): string {
     require_once __DIR__ . '/../private/attendance.php';
-    $sen = $override ?? ((int) ($p['salary_sen'] ?? 0) + (int) ($p['allowance_sen'] ?? 0) + (int) ($p['attendance_allowance_sen'] ?? 0));
+    $epfSen ??= max(0, (int) ($p['salary_sen'] ?? 0)); // semua caruman dikira daripada gaji pokok sahaja (tanpa elaun, komisen dan OT)
+    $sen = $epfSen;
     $o = '<div class="fm-pv-cr" id="fm-cr"' . ($edit ? ' data-fm-calc="' . fe((string) $p['username']) . '"' : '') . '>';
     if ($sen <= 0) return $o . '<p class="muted small fm-pv-cr-n">Caruman KWSP, PERKESO dan SIP dikira automatik selepas gaji pokok dipilih.</p></div>';
     $f = FmStatutory::foreign($p['nationality'] ?? null);
     $age = FmStatutory::age($p['dob'] ?? null, date('Y-m'));
     $senior = $age !== null && $age >= 60;
-    $epfSen ??= max(0, (int) ($p['salary_sen'] ?? 0)); // KWSP dikira daripada gaji pokok sahaja
     $e = FmStatutory::epf($epfSen, $f === true, $senior);
     $k = FmStatutory::perkeso($sen);
     $eis = $f === true || $senior || ($age !== null && $age < 18) ? 0 : $k['eis'];
     $rm = static fn (int $v): string => number_format($v / 100, 2);
     $off = $offIn ?? (array) ($p['stat_off'] ?? []);
-    $rows = [['KWSP (EPF)', $e['ee'], $e['er'], 'epf'], ['PERKESO (SOCSO)', $k['ee1'], $k['er1'], 'socso'], ['SIP (EIS)', $eis, $eis, 'eis']];
-    if (date('Y-m') >= FmStatutory::LINDUNG_FROM) $rows[] = ['LINDUNG 24 Jam', $k['lindung'], 0, 'lindung'];
-    $t = $o . '<span class="fm-pv-l">Caruman bulanan (auto)</span><table class="fm-pv-tbl"><thead><tr><th>Caruman</th><th class="num">Pekerja (RM)</th><th class="num">Majikan (RM)</th></tr></thead><tbody>';
-    foreach ($rows as [$n, $ee, $er, $key]) {
-        $x = in_array($key, $off, true) && !($key === 'lindung' && $f === true);
-        if ($key === 'lindung' && in_array('socso', $off, true)) $x = true;
-        $t .= '<tr' . ($x ? ' class="fm-pv-off"' : '') . '><td>' . fe($n) . ($x ? ' <span class="muted small">(tidak dikenakan)</span>' : '') . '</td><td class="num">' . ($x ? '0.00' : $rm((int) $ee)) . '</td><td class="num">' . ($x ? '0.00' : $rm((int) $er)) . '</td></tr>';
+    $amt = $amtIn ?? (array) ($p['stat_amt'] ?? []); // jumlah yang ditetapkan sendiri oleh owner (sen), menggantikan angka auto
+    // [nama, kunci pekerja, auto pekerja, kunci majikan, auto majikan, suis]
+    $rows = [['KWSP (EPF)', 'epfEe', $e['ee'], 'epfEr', $e['er'], 'epf'], ['PERKESO (SOCSO)', 'socEe', $k['ee1'], 'socEr', $k['er1'], 'socso'], ['SIP (EIS)', 'eisEe', $eis, 'eisEr', $eis, 'eis']];
+    if (date('Y-m') >= FmStatutory::LINDUNG_FROM) $rows[] = ['LINDUNG 24 Jam', 'lindung', $k['lindung'], null, 0, 'lindung'];
+    $cell = static function (?string $key, int $auto) use ($edit, $amt, $rm): string {
+        if ($key === null) return '<td class="num">' . $rm($auto) . '</td>';
+        $set = isset($amt[$key]); $val = $set ? (int) $amt[$key] : $auto;
+        if (!$edit) return '<td class="num' . ($set ? ' fm-pv-set' : '') . '">' . $rm($val) . ($set ? ' <span class="muted small" title="Ditetapkan oleh owner">*</span>' : '') . '</td>';
+        return '<td class="num"><input type="text" inputmode="decimal" class="fm-pv-ca' . ($set ? ' is-set' : '') . '" name="ca_' . $key . '" value="' . fe($rm($val)) . '" data-auto="' . fe($rm($auto)) . '" aria-label="' . fe($key) . '" autocomplete="off"><input type="hidden" name="caa_' . $key . '" value="' . fe($rm($auto)) . '"></td>';
+    };
+    $t = $o . '<span class="fm-pv-l">Caruman bulanan (' . ($amt ? 'ada angka ditetapkan' : 'auto') . ')</span>' . ($edit ? '<input type="hidden" name="ca_present" value="1">' : '') . '<table class="fm-pv-tbl"><thead><tr><th>Caruman</th><th class="num">Pekerja (RM)</th><th class="num">Majikan (RM)</th></tr></thead><tbody>';
+    foreach ($rows as [$n, $kEe, $aEe, $kEr, $aEr, $sw]) {
+        $x = in_array($sw, $off, true) && !($sw === 'lindung' && $f === true);
+        if ($sw === 'lindung' && in_array('socso', $off, true)) $x = true;
+        if ($x) { $t .= '<tr class="fm-pv-off"><td>' . fe($n) . ' <span class="muted small">(tidak dikenakan)</span></td><td class="num">0.00</td><td class="num">0.00</td></tr>'; continue; }
+        $t .= '<tr><td>' . fe($n) . '</td>' . $cell($kEe, (int) $aEe) . $cell($kEr, (int) $aEr) . '</tr>';
     }
-    return $t . '</tbody></table><p class="muted small">KWSP dikira daripada gaji pokok sahaja (RM' . $rm($epfSen) . '); PERKESO dan SIP daripada gaji pokok + elaun (RM' . $rm($sen) . '), ikut kadar rasmi 2026'
-        . ($f === true ? ', warga asing' : '') . ($age === null ? '; tiada tarikh lahir (dikira bawah 60)' : '') . '.' . ($edit ? ' Berubah terus bila gaji diubah; tekan Simpan untuk kekalkan.' : '') . '</p></div>';
+    return $t . '</tbody></table><p class="muted small">Semua caruman dikira daripada gaji pokok sahaja (RM' . $rm($sen) . ') ikut kadar rasmi 2026'
+        . ($f === true ? ', warga asing' : '') . ($age === null ? '; tiada tarikh lahir (dikira bawah 60)' : '') . '.'
+        . ($edit ? ' Angka auto berubah terus bila gaji diubah. Boleh ubah mana-mana angka untuk tetapkan sendiri; samakan semula dengan angka auto untuk kembali ke auto. Tekan Simpan untuk kekalkan.' : ($amt ? ' * ditetapkan oleh owner.' : '')) . '</p></div>';
 }
 
 function st_profile(array $p, string $tab, array $branches, array $old = [], array $errors = [], string $notice = '', string $message = ''): string {
@@ -662,7 +672,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.294-kad-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.297-kad-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -953,7 +963,12 @@ try {
             $sn = static fn (string $k): int => max(0, min(100000000, (int) round((float) str_replace(',', '', st_str($_GET, $k, 12)) * 100)));
             header('Content-Type: text/html; charset=utf-8');
             $offQ = array_values(array_intersect(['epf', 'socso', 'eis', 'lindung'], explode(',', st_str($_GET, 'off', 30))));
-            echo st_statutory($p, true, $sn('s') + $sn('a') + $sn('aa'), $offQ, $sn('s'));
+            $amtQ = [];
+            foreach (FmStaffProfiles::STAT_KEYS as $ck) {
+                $cv = str_replace(',', '', st_str($_GET, 'ca_' . $ck, 12));
+                if ($cv !== '' && is_numeric($cv) && (float) $cv >= 0 && (float) $cv <= 99999.99) $amtQ[$ck] = (int) round((float) $cv * 100);
+            }
+            echo st_statutory($p, true, $sn('s') + $sn('a') + $sn('aa'), $offQ, $sn('s'), $amtQ);
             exit;
         }
         if (isset($_GET['print']) && isset($_GET['letter'])) {

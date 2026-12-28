@@ -133,6 +133,27 @@ final class FmStaffProfiles
         return $o;
     }
 
+    /** Kunci caruman yang boleh ditetapkan sendiri oleh owner (sen) di kad Caruman bulanan. */
+    public const STAT_KEYS = ['epfEe', 'epfEr', 'socEe', 'socEr', 'eisEe', 'eisEr', 'lindung'];
+
+    /** Jumlah caruman yang ditetapkan sendiri per staf (menggantikan angka auto): fm_v2_settings 'statamt:<id>' = JSON {kunci: sen}. @return array<int,array<string,int>> */
+    public static function statAmt(PDO $db): array
+    {
+        $o = [];
+        try {
+            foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'statamt:%'")->fetchAll() as $r) {
+                $j = json_decode((string) $r['value'], true);
+                if (!is_array($j)) continue;
+                $l = [];
+                foreach (self::STAT_KEYS as $k) if (isset($j[$k]) && is_int($j[$k]) && $j[$k] >= 0 && $j[$k] <= 9999999) $l[$k] = $j[$k];
+                if ($l) $o[(int) substr((string) $r['name'], 8)] = $l;
+            }
+        } catch (\Throwable $e) {
+            // tiada tetapan: semua auto
+        }
+        return $o;
+    }
+
     /** Caruman berkanun yang dimatikan per staf (epf, socso, eis; lindung = opt-out Lindung 24 Jam): fm_v2_settings 'statoff:<id>'. @return array<int,list<string>> */
     public static function statOff(PDO $db): array
     {
@@ -290,6 +311,7 @@ final class FmStaffProfiles
         unset($r['ic_enc'], $r['bank_acc_enc']);
         $r['extra_positions'] = self::extraPositions($this->db)[$r['id']] ?? [];
         $r['stat_off'] = self::statOff($this->db)[$r['id']] ?? [];
+        $r['stat_amt'] = self::statAmt($this->db)[$r['id']] ?? [];
         return $r;
     }
 
@@ -332,6 +354,17 @@ final class FmStaffProfiles
                 $off = array_values(array_filter(['epf', 'socso', 'eis', 'lindung'], static fn ($k) => ($in['co_' . $k] ?? '') !== '1'));
                 if ($off) $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['statoff:' . $u['id'], implode(',', $off)]);
                 else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['statoff:' . $u['id']]);
+                if (isset($in['ca_present'])) { // jumlah caruman yang diubah sendiri (berbeza daripada angka auto)
+                    $amt = [];
+                    foreach (self::STAT_KEYS as $k) {
+                        $v = str_replace(',', '', trim((string) ($in['ca_' . $k] ?? ''))); $a = str_replace(',', '', trim((string) ($in['caa_' . $k] ?? '')));
+                        if ($v === '' || !is_numeric($v) || (float) $v < 0 || (float) $v > 99999.99) continue;
+                        if ($a !== '' && is_numeric($a) && abs((float) $v - (float) $a) < 0.005) continue;
+                        $amt[$k] = (int) round((float) $v * 100);
+                    }
+                    if ($amt) $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['statamt:' . $u['id'], json_encode($amt)]);
+                    else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['statamt:' . $u['id']]);
+                }
             }
             $this->db->commit();
         } catch (Throwable $e) {
