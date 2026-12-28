@@ -313,8 +313,52 @@ final class FmAttPro
     {
         $o = [];
         $rot = self::hasRot($db);
-        foreach ($db->query('SELECT user_id, shift_id, work_days' . ($rot ? ', rot_start' : '') . ' FROM fm_v2_att_staff')->fetchAll() as $r) $o[(int) $r['user_id']] = ['shift_id' => $r['shift_id'] === null ? null : (int) $r['shift_id'], 'work_days' => self::parseDays($r['work_days']), 'rot_start' => $rot && $r['rot_start'] !== null ? (int) $r['rot_start'] : 0];
+        foreach ($db->query('SELECT user_id, shift_id, work_days' . ($rot ? ', rot_start' : '') . ' FROM fm_v2_att_staff')->fetchAll() as $r) $o[(int) $r['user_id']] = ['shift_id' => $r['shift_id'] === null ? null : (int) $r['shift_id'], 'work_days' => self::parseDays($r['work_days']), 'rot_start' => $rot && $r['rot_start'] !== null ? (int) $r['rot_start'] : 0, 'shifts' => []];
+        foreach (self::staffShifts($db) as $uid => $ids) {
+            $o[$uid] ??= ['shift_id' => null, 'work_days' => [], 'rot_start' => 0, 'shifts' => []];
+            $o[$uid]['shifts'] = $ids;
+        }
         return $o;
+    }
+
+    /** Syif yang dibenarkan bagi setiap staf (pilihan kotak tanda), disimpan dalam fm_v2_settings 'staff_shifts' (JSON uid => [id]), tanpa SQL baharu. @return array<int,list<int>> */
+    public static function staffShifts(PDO $db): array
+    {
+        try {
+            $q = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'staff_shifts'"); $q->execute();
+            $j = json_decode((string) ($q->fetchColumn() ?: ''), true);
+        } catch (Throwable $e) { return []; }
+        $o = [];
+        if (is_array($j)) foreach ($j as $uid => $ids) if (ctype_digit((string) $uid) && is_array($ids)) { $l = array_values(array_unique(array_map('intval', array_filter($ids, 'is_numeric')))); if ($l) $o[(int) $uid] = $l; }
+        return $o;
+    }
+
+    public static function saveStaffShifts(PDO $db, array $actor, int $uid, array $ids): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
+        $all = self::shifts($db);
+        $l = [];
+        foreach ($ids as $x) {
+            if (!is_string($x) || !ctype_digit($x)) continue;
+            if (!isset($all[(int) $x])) return ['ok' => false, 'error' => 'Syif tidak dijumpai.'];
+            $l[(int) $x] = (int) $x;
+        }
+        try {
+            $m = self::staffShifts($db); $old = $m[$uid] ?? [];
+            if ($l) $m[$uid] = array_values($l); else unset($m[$uid]);
+            $v = (string) json_encode((object) $m);
+            $u = $db->prepare("UPDATE fm_v2_settings SET value = ? WHERE name = 'staff_shifts'"); $u->execute([$v]);
+            if ($u->rowCount() === 0) {
+                $c = $db->prepare("SELECT COUNT(*) FROM fm_v2_settings WHERE name = 'staff_shifts'"); $c->execute();
+                if ((int) $c->fetchColumn() === 0) $db->prepare("INSERT INTO fm_v2_settings (name, value) VALUES ('staff_shifts', ?)")->execute([$v]);
+            }
+        } catch (Throwable $e) {
+            error_log('Fix Mobile staff shifts save failed');
+            return ['ok' => false, 'error' => 'Gagal menyimpan syif staf.'];
+        }
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'staff_shifts', 'update', $uid, null, ['shifts' => $old], ['shifts' => array_values($l)]);
+        return ['ok' => true, 'error' => ''];
     }
 
     // ---------- syif bergilir ikut minggu ----------
@@ -716,13 +760,24 @@ final class FmAttPro
     }
 
     /** @return array{start:int,end:int,brk:int,name:string,color:?string,shiftId:?int,type:string,normallyWork:bool,ph:?array,rostered:bool} */
-    public static function schedFor(array $ctx, int $uid, string $k): array
+    public static function schedFor(array $ctx, int $uid, string $k, ?int $firstInMin = null): array
     {
         $st = $ctx['settings'];
         $a = $ctx['astaff'][$uid] ?? [];
         $r = $ctx['roster'][$uid . '|' . $k] ?? null;
         $ph = $ctx['holidays'][$k] ?? null;
         $def = isset($a['shift_id']) && $a['shift_id'] !== null ? ($ctx['shifts'][$a['shift_id']] ?? null) : null;
+        if (empty($a['rot_start']) && !empty($a['shifts'])) {
+            // Beberapa syif dibenarkan: pilih yang waktu mulanya paling hampir dengan waktu masuk (tanpa rekod masuk: yang paling awal).
+            $best = null; $bd = PHP_INT_MAX;
+            foreach ($a['shifts'] as $sid) {
+                if (!isset($ctx['shifts'][$sid])) continue;
+                $sm = self::minOf(substr((string) $ctx['shifts'][$sid]['start_time'], 0, 5));
+                $d = $firstInMin === null ? $sm : abs($sm - $firstInMin);
+                if ($d < $bd) { $bd = $d; $best = $ctx['shifts'][$sid]; }
+            }
+            if ($best !== null) $def = $best;
+        }
         if (!empty($a['rot_start'])) {
             $rid = self::rotShiftId($ctx['cycle'] ?? [], (int) $a['rot_start'], $k);
             if ($rid !== null && isset($ctx['shifts'][$rid])) $def = $ctx['shifts'][$rid];
@@ -775,6 +830,7 @@ final class FmAttPro
                 elseif ($p['kind'] === 'restout') { if ($restOpen) { $rest += $mins($restOpen, $p); $restOpen = null; $restCount++; } }
                 elseif ($p['kind'] === 'out' && $open) { $gross += $mins($open, $p); if ($restOpen) { $rest += $mins($restOpen, $p); $restOpen = null; $restCount++; } $open = null; $lastOut = $p; }
             }
+            if ($firstIn !== null && count($ctx['astaff'][$uid]['shifts'] ?? []) > 1) $sc = self::schedFor($ctx, $uid, $k, self::minOf((string) $firstIn['at_time']));
             $autoBreak = !$restCount && $sc['brk'] > 0 && $gross - $rest >= 360 ? $sc['brk'] : 0;
             $worked = max(0.0, $gross - $rest - $autoBreak);
             $restOver = $restCount && $sc['brk'] > 0 && $rest > $sc['brk'] + 5 ? $rest - $sc['brk'] : 0;

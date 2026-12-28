@@ -299,4 +299,16 @@ $of = array_values(array_filter(FmAttPro::shifts($db), static fn (array $x): boo
 check(FmAttPro::shiftKind($kd, $of) === 'o', 'nama office* = waktu pejabat secara lalai');
 check(FmAttPro::saveShift($db, $owner, (int) $of['id'], ['name' => 'office2', 'start_time' => '08:30', 'end_time' => '17:30', 'break_min' => '60', 'color' => '#5aa9ff', 'active' => '1', 'kind' => 's'])['ok'] && FmAttPro::shiftKind(FmAttPro::shiftKinds($db), $of) === 's', 'jenis boleh ditukar ke syif');
 check(FmAttPro::saveShift($db, $owner, 0, ['name' => 'Cawangan B', 'start_time' => '09:00', 'end_time' => '18:00', 'break_min' => '60', 'color' => '#e8b10b', 'active' => '1', 'kind' => 'o'])['ok'] && count(array_filter(FmAttPro::shifts($db), static fn (array $x): bool => FmAttPro::shiftKind(FmAttPro::shiftKinds($db), $x) === 'o' && $x['name'] === 'Cawangan B')) === 1, 'rekod baru jenis waktu pejabat');
+// beberapa syif dibenarkan bagi satu staf (kotak tanda)
+$a1 = (int) FmAttPro::shifts($db) ? array_key_first(FmAttPro::shifts($db)) : 0;
+$byName = []; foreach (FmAttPro::shifts($db) as $x) $byName[$x['name']] = (int) $x['id'];
+check(FmAttPro::saveStaffSched($db, $owner, 2, 0, ['1', '2', '3', '4', '5'], 0)['ok'] && FmAttPro::saveStaffShifts($db, $owner, 2, [(string) $byName['Shift2'], (string) $byName['Shift7'], (string) $byName['Shift8']])['ok'], 'simpan syif dibenarkan');
+check(FmAttPro::staffSched($db)[2]['shifts'] === [$byName['Shift2'], $byName['Shift7'], $byName['Shift8']], 'syif dibenarkan dibaca semula');
+check(!FmAttPro::saveStaffShifts($db, $ali, 2, [])['ok'] && !FmAttPro::saveStaffShifts($db, $owner, 2, ['99999'])['ok'] && !FmAttPro::saveStaffShifts($db, $owner, 3, [])['ok'], 'syif dibenarkan: bukan owner / syif tiada / staf kaunter ditolak');
+$ctx2 = FmAttPro::context($db, '2026-12-28', '2026-12-29');
+$noIn = FmAttPro::schedFor($ctx2, 2, '2026-12-28');
+$eve = FmAttPro::schedFor($ctx2, 2, '2026-12-28', 13 * 60 + 5);
+$mid = FmAttPro::schedFor($ctx2, 2, '2026-12-28', 14 * 60 + 20);
+check($noIn['shiftId'] === $byName['Shift2'] && $eve['shiftId'] === $byName['Shift7'] && $mid['shiftId'] === $byName['Shift8'], 'syif dipilih ikut waktu masuk paling hampir');
+check(FmAttPro::saveStaffShifts($db, $owner, 2, [])['ok'] && !isset(FmAttPro::staffShifts($db)[2]), 'kosongkan syif dibenarkan');
 echo "ALL OK\n";
