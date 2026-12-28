@@ -19,8 +19,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.295-kad-profil"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.295-kad-profil"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.296-kad-profil"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.296-kad-profil"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -307,7 +307,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.295-kad-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.296-kad-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -547,13 +547,13 @@ function st_workdays_label(array $days): string {
 /** Caruman berkanun bulanan (auto) daripada gaji pokok + elaun mengikut kadar rasmi FmStatutory (sama seperti Laporan HR). */
 function st_statutory(array $p, bool $edit, ?int $override = null, ?array $offIn = null, ?int $epfSen = null): string {
     require_once __DIR__ . '/../private/attendance.php';
-    $sen = $override ?? ((int) ($p['salary_sen'] ?? 0) + (int) ($p['allowance_sen'] ?? 0) + (int) ($p['attendance_allowance_sen'] ?? 0));
+    $epfSen ??= max(0, (int) ($p['salary_sen'] ?? 0)); // semua caruman dikira daripada gaji pokok sahaja (tanpa elaun, komisen dan OT)
+    $sen = $epfSen;
     $o = '<div class="fm-pv-cr" id="fm-cr"' . ($edit ? ' data-fm-calc="' . fe((string) $p['username']) . '"' : '') . '>';
     if ($sen <= 0) return $o . '<p class="muted small fm-pv-cr-n">Caruman KWSP, PERKESO dan SIP dikira automatik selepas gaji pokok dipilih.</p></div>';
     $f = FmStatutory::foreign($p['nationality'] ?? null);
     $age = FmStatutory::age($p['dob'] ?? null, date('Y-m'));
     $senior = $age !== null && $age >= 60;
-    $epfSen ??= max(0, (int) ($p['salary_sen'] ?? 0)); // KWSP dikira daripada gaji pokok sahaja
     $e = FmStatutory::epf($epfSen, $f === true, $senior);
     $k = FmStatutory::perkeso($sen);
     $eis = $f === true || $senior || ($age !== null && $age < 18) ? 0 : $k['eis'];
@@ -567,7 +567,7 @@ function st_statutory(array $p, bool $edit, ?int $override = null, ?array $offIn
         if ($key === 'lindung' && in_array('socso', $off, true)) $x = true;
         $t .= '<tr' . ($x ? ' class="fm-pv-off"' : '') . '><td>' . fe($n) . ($x ? ' <span class="muted small">(tidak dikenakan)</span>' : '') . '</td><td class="num">' . ($x ? '0.00' : $rm((int) $ee)) . '</td><td class="num">' . ($x ? '0.00' : $rm((int) $er)) . '</td></tr>';
     }
-    return $t . '</tbody></table><p class="muted small">KWSP dikira daripada gaji pokok sahaja (RM' . $rm($epfSen) . '); PERKESO dan SIP daripada gaji pokok + elaun (RM' . $rm($sen) . '), ikut kadar rasmi 2026'
+    return $t . '</tbody></table><p class="muted small">Semua caruman dikira daripada gaji pokok sahaja (RM' . $rm($sen) . ') ikut kadar rasmi 2026'
         . ($f === true ? ', warga asing' : '') . ($age === null ? '; tiada tarikh lahir (dikira bawah 60)' : '') . '.' . ($edit ? ' Berubah terus bila gaji diubah; tekan Simpan untuk kekalkan.' : '') . '</p></div>';
 }
 
@@ -662,7 +662,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.295-kad-profil"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.296-kad-profil"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;

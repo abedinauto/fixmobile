@@ -1373,10 +1373,9 @@ final class FmStatutory
     public static function staff(array $c, array $prof, string $month, bool $lindung): array
     {
         $sen = static fn (float $v): int => max(0, (int) round($v * 100));
-        $base = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['allowance'] + $c['comm'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct'];
-        // KWSP: gaji pokok penuh yang ditetapkan owner (asas + cuti bergaji), TANPA tolak lewat/tidak hadir/cuti tanpa gaji; komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
+        // KWSP, SOCSO, EIS dan Lindung 24 Jam: semua daripada gaji pokok penuh yang ditetapkan owner di profil staf (asas + cuti bergaji), TANPA tolak lewat/tidak hadir/cuti tanpa gaji; komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
         $wE = $sen($c['base'] + $c['leavePay']);
-        $wS = $sen($base + $c['otPay']); // SOCSO dan EIS: semua upah termasuk OT
+        $wS = $wE;
         $f = self::foreign($prof['nationality'] ?? null); $age = self::age($prof['dob'] ?? null, $month);
         $senior = $age !== null && $age >= 60;
         $e = self::epf($wE, $f === true, $senior); $p = self::perkeso($wS);
