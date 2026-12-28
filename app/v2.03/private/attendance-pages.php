@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class FmAttPages
 {
-    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'mingguan' => 'Mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual mingguan', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'mingguan' => 'Mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
     public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch', 'slip' => 'Slip gaji'];
@@ -167,6 +167,44 @@ final class FmAttPages
         $o = $withRest ? '<option value="-1"' . ($sel === -1 ? ' selected' : '') . '>Ikut jadual biasa</option><option value="0"' . ($sel === 0 ? ' selected' : '') . '>Hari rehat</option>' : '<option value="0"' . ($sel === 0 ? ' selected' : '') . '>Waktu biasa (tetapan umum)</option>';
         foreach ($shifts as $s) if ((int) $s['active'] === 1 || (int) $s['id'] === $sel) $o .= '<option value="' . (int) $s['id'] . '"' . ((int) $s['id'] === $sel ? ' selected' : '') . '>' . fe($s['name'] . ' ' . FmAttPro::hhmm((string) $s['start_time']) . '–' . FmAttPro::hhmm((string) $s['end_time'])) . '</option>';
         return $o;
+    }
+
+    // ---------- Owner: Jadual mingguan (hari rehat / syif tech setiap minggu) ----------
+    public static function jadual(array $staff, array $short, array $ctx, array $shifts, string $monday, int $branch, int $all, array $branches, string $notice, string $error): string
+    {
+        $prev = date('Y-m-d', strtotime($monday . ' -7 day')); $next = date('Y-m-d', strtotime($monday . ' +7 day'));
+        $qs = static fn (string $w): string => 'attendance.php?' . http_build_query(['t' => 'jadual', 'w' => $w] + ($branch > 0 ? ['branch' => $branch] : []) + ($all === 1 ? ['all' => 1] : []));
+        $hid = static fn (string $do): string => self::hid('jadual', ['do' => $do, 'w' => $monday, 'branch' => $branch, 'all' => $all]);
+        $bo = '<option value="0">Semua cawangan</option>';
+        foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
+        $dn = ['Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab', 'Aha'];
+        $end = date('Y-m-d', strtotime($monday . ' +6 day'));
+        $h = '<div class="row"><h2>Jadual mingguan</h2></div>' . self::notice($notice, $error)
+            . '<section class="panel fm-card fm-jd"><div class="fm-jd-bar"><div class="fm-jd-nav"><a class="fm-chip" href="' . fe($qs($prev)) . '" aria-label="Minggu lepas">‹</a><strong>' . fe(date('d/m', strtotime($monday)) . ' – ' . date('d/m/Y', strtotime($end))) . '</strong><a class="fm-chip" href="' . fe($qs($next)) . '" aria-label="Minggu depan">›</a><a class="fm-chip" href="' . fe($qs(date('Y-m-d'))) . '">Minggu ini</a></div>'
+            . '<form method="get" action="attendance.php" data-fm-auto class="fm-jd-f"><input type="hidden" name="t" value="jadual"><input type="hidden" name="w" value="' . fe($monday) . '"><select name="branch" aria-label="Cawangan">' . $bo . '</select><label class="fm-chip"><input type="checkbox" name="all" value="1"' . ($all === 1 ? ' checked' : '') . '> Semua staf</label></form></div>';
+        if (!$staff) return $h . '<p class="muted">Tiada ' . ($all === 1 ? 'staf' : 'staf teknikal') . ' untuk dipaparkan.</p></section>';
+        $h .= '<p class="muted small">Pilih hari rehat atau syif untuk setiap hari. "Biasa" = ikut jadual tetap/bergilir staf itu. Simpan sekali untuk seluruh minggu.</p>'
+            . '<form method="post" action="attendance.php">' . $hid('jadual_save') . '<div class="fm-table-wrap"><table class="fm-list fm-jd-t"><thead><tr><th>Staf</th>';
+        for ($i = 0; $i < 7; $i++) $h .= '<th>' . $dn[$i] . '<br><span class="muted small">' . date('d/m', strtotime($monday . ' +' . $i . ' day')) . '</span></th>';
+        $h .= '</tr></thead><tbody>';
+        foreach ($staff as $s) {
+            $uid = (int) $s['id'];
+            $h .= '<tr><td><strong>' . fe((string) ($short[$uid] ?? $s['name'])) . '</strong><br><span class="muted small">' . fe((string) ($s['branch_name'] ?? '')) . '</span></td>';
+            for ($i = 0; $i < 7; $i++) {
+                $k = date('Y-m-d', strtotime($monday . ' +' . $i . ' day'));
+                $r = $ctx['roster'][$uid . '|' . $k] ?? null;
+                $sel = $r === null ? -1 : (int) ($r['shift_id'] ?? 0);
+                $sc = FmAttPro::schedFor($ctx, $uid, $k);
+                $base = $sc['type'] === 'rest' && $r === null ? 'rehat' : (string) $sc['name'];
+                if ($r === null && $sc['type'] === 'ph') $base = 'cuti umum';
+                $o = '<option value="-1"' . ($sel === -1 ? ' selected' : '') . '>Biasa: ' . fe($base) . '</option><option value="0"' . ($sel === 0 ? ' selected' : '') . '>Rehat</option>' . self::shiftOptionsPlain($shifts, $sel, true);
+                $h .= '<td><select class="fm-jd-s' . ($sel === 0 ? ' fm-jd-rest' : ($sel > 0 ? ' fm-jd-set' : '')) . '" name="c[' . $uid . '][' . $i . ']" aria-label="' . fe(($short[$uid] ?? '') . ' ' . $dn[$i]) . '">' . $o . '</select></td>';
+            }
+            $h .= '</tr>';
+        }
+        $h .= '</tbody></table></div><div class="fm-btn-row"><button type="submit">Simpan minggu ini</button></div></form>'
+            . '<form method="post" action="attendance.php" class="fm-jd-copy">' . $hid('jadual_copy') . '<button type="submit" class="ghost">Salin minggu lepas</button><span class="muted small">Menggantikan isian minggu ini dengan isian minggu lepas.</span></form></section>';
+        return $h;
     }
 
     // ---------- Owner: Kelulusan ----------

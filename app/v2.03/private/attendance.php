@@ -759,6 +759,62 @@ final class FmAttPro
         return ['start' => self::minOf(substr((string) $sh['start_time'], 0, 5)), 'end' => self::minOf(substr((string) $sh['end_time'], 0, 5)), 'brk' => (int) $sh['break_min'], 'name' => (string) $sh['name'], 'color' => (string) $sh['color'], 'shiftId' => (int) $sh['id']];
     }
 
+    /** Isnin bagi minggu yang mengandungi tarikh itu (tarikh tidak sah = minggu ini). */
+    public static function weekStart(mixed $d): string
+    {
+        $k = self::validDay($d) ?? date('Y-m-d');
+        return date('Y-m-d', strtotime('monday this week', strtotime($k)));
+    }
+
+    /** Siapa boleh ubah jadual seorang staf. Sekarang owner sahaja; akses manager ikut cawangan boleh ditambah di sini. */
+    private static function canRoster(array $actor, int $uid): bool
+    {
+        return self::isOwner($actor);
+    }
+
+    /**
+     * Isi jadual seminggu: $cells[uid][0..6] (Isnin..Ahad) = -1 ikut biasa, 0 hari rehat, >0 syif.
+     * Hanya sel yang berubah disimpan; nota sedia ada dikekalkan. $uids = staf yang dibenarkan dalam paparan.
+     * @return array{ok:bool,error:string,n:int}
+     */
+    public static function saveRosterWeek(PDO $db, array $actor, string $monday, array $cells, array $uids): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'n' => 0];
+        $mon = self::weekStart($monday);
+        $cur = self::roster($db, $mon, date('Y-m-d', strtotime($mon . ' +7 day')));
+        $allowed = array_flip(array_map('intval', $uids));
+        $n = 0;
+        foreach ($cells as $uid => $row) {
+            $uid = (int) $uid;
+            if (!isset($allowed[$uid]) || !is_array($row) || !self::canRoster($actor, $uid)) continue;
+            for ($i = 0; $i < 7; $i++) {
+                $v = $row[$i] ?? null;
+                if (!is_string($v) || preg_match('/^(-1|\d+)$/D', $v) !== 1) continue;
+                $v = (int) $v; $day = date('Y-m-d', strtotime($mon . ' +' . $i . ' day'));
+                $c = $cur[$uid . '|' . $day] ?? null;
+                $was = $c === null ? -1 : (int) ($c['shift_id'] ?? 0);
+                if ($v === $was) continue;
+                $r = self::saveRoster($db, $actor, $uid, $day, $v, (string) ($c['note'] ?? ''));
+                if (!$r['ok']) return ['ok' => false, 'error' => $r['error'], 'n' => $n];
+                $n++;
+            }
+        }
+        return ['ok' => true, 'error' => '', 'n' => $n];
+    }
+
+    /** Salin jadual minggu lepas (pengecualian hari rehat/syif) ke minggu ini untuk staf dalam paparan. */
+    public static function copyRosterWeek(PDO $db, array $actor, string $monday, array $uids): array
+    {
+        $mon = self::weekStart($monday); $prev = date('Y-m-d', strtotime($mon . ' -7 day'));
+        $old = self::roster($db, $prev, $mon);
+        $cells = [];
+        foreach ($uids as $uid) for ($i = 0; $i < 7; $i++) {
+            $r = $old[(int) $uid . '|' . date('Y-m-d', strtotime($prev . ' +' . $i . ' day'))] ?? null;
+            $cells[(int) $uid][$i] = (string) ($r === null ? -1 : (int) ($r['shift_id'] ?? 0));
+        }
+        return self::saveRosterWeek($db, $actor, $mon, $cells, $uids);
+    }
+
     /** @return array{start:int,end:int,brk:int,name:string,color:?string,shiftId:?int,type:string,normallyWork:bool,ph:?array,rostered:bool} */
     public static function schedFor(array $ctx, int $uid, string $k, ?int $firstInMin = null): array
     {
