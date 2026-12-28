@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.307-staf-waktu-pejabat"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.307-staf-waktu-pejabat" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.308-jadual-mingguan"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.308-jadual-mingguan" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -89,6 +89,10 @@ function att_reports(PDO $pdo, array $u): never {
     $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
     ck_page($u, $v === 'cuti' ? FmHrPages::cuti($rows, $lv, $f, $branches) : FmHrPages::$v($rows, $f, $branches), 'reports', 'Laporan HR');
 }
+/** Staf untuk Jadual mingguan: teknikal sahaja melainkan $all = 1. */
+function att_jadual_staff(PDO $pdo, int $branch, int $all): array {
+    return array_values(array_filter(FmAttPro::staff($pdo, $branch), static fn (array $x): bool => $all === 1 || ($x['position'] ?? '') === 'technician'));
+}
 function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     $err = '';
     $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
@@ -107,6 +111,12 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         elseif ($do === 'shift_seed') { $res = FmAttPro::seedLegacyShifts($pdo, $u); $msg = $res['ok'] ? ($res['added'] > 0 ? $res['added'] . ' syif sistem lama dimasukkan.' : 'Semua syif sistem lama sudah ada.') : ''; }
         elseif ($do === 'shift_del') { $res = FmAttPro::deleteShift($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Syif tidak dijumpai.']; $msg = 'Syif dipadam.'; }
         elseif ($do === 'staff_sched') { $res = FmAttPro::saveStaffSched($pdo, $u, $uid, ctype_digit((string) ($post['shift'] ?? '')) ? (int) $post['shift'] : 0, (array) ($post['work_days'] ?? []), ctype_digit((string) ($post['rot'] ?? '')) ? (int) $post['rot'] : 0); if ($res['ok']) $res = FmAttPro::saveStaffShifts($pdo, $u, $uid, (array) ($post['sshift'] ?? [])); $msg = 'Jadual staf disimpan.'; }
+        elseif ($do === 'jadual_save' || $do === 'jadual_copy') {
+            $jw = FmAttPro::weekStart($post['w'] ?? ''); $jb = ctype_digit((string) ($post['branch'] ?? '')) ? (int) $post['branch'] : 0; $ja = ($post['all'] ?? '') === '1' ? 1 : 0;
+            $ids = array_map(static fn (array $x): int => (int) $x['id'], att_jadual_staff($pdo, $jb, $ja));
+            $res = $do === 'jadual_save' ? FmAttPro::saveRosterWeek($pdo, $u, $jw, is_array($post['c'] ?? null) ? $post['c'] : [], $ids) : FmAttPro::copyRosterWeek($pdo, $u, $jw, $ids);
+            $msg = $do === 'jadual_save' ? 'Jadual minggu disimpan (' . (int) ($res['n'] ?? 0) . ' perubahan).' : 'Jadual minggu lepas disalin.'; $keep = ['w' => $jw, 'branch' => $jb, 'all' => $ja];
+        }
         elseif ($do === 'cycle') { $res = FmAttPro::saveCycle($pdo, $u, (array) ($post['cycle'] ?? [])); $msg = 'Kitaran syif disimpan.'; }
         elseif ($do === 'holiday') { $res = FmAttPro::saveHoliday($pdo, $u, $day, (string) ($post['name'] ?? ''), (string) ($post['kind'] ?? 'umum'), (string) ($post['old'] ?? '')); $msg = 'Cuti disimpan.'; }
         elseif ($do === 'holiday_del') { $res = FmAttPro::deleteHoliday($pdo, $u, $day) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Cuti tidak dijumpai.']; $msg = 'Cuti dipadam.'; }
@@ -178,6 +188,11 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $b = is_string($_GET['branch'] ?? null) && ctype_digit($_GET['branch']) ? (int) $_GET['branch'] : 0;
         $today = date('Y-m-d');
         $body = FmAttPages::papan(FmAttPro::board($pdo, $today, $b), $today, $pending, FmAttPro::holidays($pdo, $today, FmAttPro::nextDay($today))[$today] ?? [], $branches, $b, $fs, $fq);
+    } elseif ($t === 'jadual') {
+        $jw = FmAttPro::weekStart($_GET['w'] ?? $_POST['w'] ?? null);
+        $jb = is_string($_GET['branch'] ?? null) && ctype_digit($_GET['branch']) ? (int) $_GET['branch'] : 0; $ja = ($_GET['all'] ?? '') === '1' ? 1 : 0;
+        $jst = att_jadual_staff($pdo, $jb, $ja);
+        $body = FmAttPages::jadual($jst, FmAttPro::staffFirst($pdo, $jst), FmAttPro::context($pdo, $jw, date('Y-m-d', strtotime($jw . ' +7 day'))), FmAttPro::shifts($pdo), $jw, $jb, $ja, $branches, $notice, $err);
     } elseif ($t === 'kalendar') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         [$from, $to] = FmAttPro::monthRange($m);

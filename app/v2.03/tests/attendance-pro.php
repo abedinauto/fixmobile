@@ -311,4 +311,15 @@ $eve = FmAttPro::schedFor($ctx2, 2, '2026-12-28', 13 * 60 + 5);
 $mid = FmAttPro::schedFor($ctx2, 2, '2026-12-28', 14 * 60 + 20);
 check($noIn['shiftId'] === $byName['Shift2'] && $eve['shiftId'] === $byName['Shift7'] && $mid['shiftId'] === $byName['Shift8'], 'syif dipilih ikut waktu masuk paling hampir');
 check(FmAttPro::saveStaffShifts($db, $owner, 2, [])['ok'] && !isset(FmAttPro::staffShifts($db)[2]), 'kosongkan syif dibenarkan');
+// jadual mingguan
+$mon = '2026-12-28';
+check(FmAttPro::weekStart('2027-01-03') === '2026-12-28' && FmAttPro::weekStart('2026-12-28') === '2026-12-28', 'weekStart Isnin');
+$rw = FmAttPro::saveRosterWeek($db, $owner, $mon, [2 => ['0' => '-1', '1' => '0', '2' => (string) $byName['Shift2'], '6' => '0'], 99 => ['0' => '0']], [2]);
+$rr = FmAttPro::roster($db, $mon, '2027-01-04');
+check($rw['ok'] && $rw['n'] === 3 && array_key_exists('2|2026-12-29', $rr) && $rr['2|2026-12-29']['shift_id'] === null && $rr['2|2026-12-30']['shift_id'] === $byName['Shift2'] && isset($rr['2|2027-01-03']) && !isset($rr['99|2026-12-28']), 'jadual mingguan simpan sel berubah sahaja');
+check(FmAttPro::saveRosterWeek($db, $owner, $mon, [2 => ['1' => '0']], [2])['n'] === 0, 'jadual mingguan tiada perubahan = 0');
+check(!FmAttPro::saveRosterWeek($db, ['id' => 5, 'role' => 'staff'], $mon, [2 => ['3' => '0']], [2])['ok'], 'jadual mingguan owner sahaja');
+$cp = FmAttPro::copyRosterWeek($db, $owner, '2027-01-04', [2]);
+$r2 = FmAttPro::roster($db, '2027-01-04', '2027-01-11');
+check($cp['ok'] && $cp['n'] === 3 && array_key_exists('2|2027-01-05', $r2) && $r2['2|2027-01-05']['shift_id'] === null && $r2['2|2027-01-06']['shift_id'] === $byName['Shift2'], 'salin minggu lepas');
 echo "ALL OK\n";
