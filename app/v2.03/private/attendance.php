@@ -162,6 +162,29 @@ final class FmAttPro
         return ['ok' => true, 'error' => ''];
     }
 
+    /** Senarai syif dari sistem lama (Shift1–Shift9): nama, mula, tamat, warna. */
+    public const LEGACY_SHIFTS = [
+        ['Shift1', '08:30', '17:30', '#3ec1a5'], ['Shift2', '09:30', '18:30', '#5aa9ff'], ['Shift3', '09:00', '18:00', '#e8b10b'],
+        ['Shift4', '10:00', '19:00', '#f472b6'], ['Shift5', '13:00', '22:00', '#b58bff'], ['Shift6', '14:00', '23:00', '#ff9b3d'],
+        ['Shift7', '13:00', '22:00', '#a3e635'], ['Shift8', '14:30', '22:00', '#22d3ee'], ['Shift9', '14:30', '23:00', '#f87171'],
+    ];
+
+    /** Masukkan syif sistem lama yang belum ada (ikut nama). Selamat diulang. @return array{ok:bool,error:string,added:int} */
+    public static function seedLegacyShifts(PDO $db, array $actor): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'added' => 0];
+        $have = [];
+        foreach (self::shifts($db) as $r) $have[mb_strtolower((string) $r['name'])] = true;
+        $n = 0;
+        foreach (self::LEGACY_SHIFTS as [$name, $a, $b, $c]) {
+            if (isset($have[mb_strtolower($name)])) continue;
+            $r = self::saveShift($db, $actor, 0, ['name' => $name, 'start_time' => $a, 'end_time' => $b, 'break_min' => '60', 'color' => $c, 'active' => '1']);
+            if (!$r['ok']) return ['ok' => false, 'error' => $r['error'], 'added' => $n];
+            $n++;
+        }
+        return ['ok' => true, 'error' => '', 'added' => $n];
+    }
+
     public static function deleteShift(PDO $db, array $actor, int $id): bool
     {
         if (!self::isOwner($actor)) return false;

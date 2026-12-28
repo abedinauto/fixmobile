@@ -285,4 +285,11 @@ check($x['eisEe'] === 0 && $x['lindung'] === 1235 && $x['epfEe'] === 3400 && FmS
 $x = FmStatutory::staff($pc, ['dob' => '1960-01-01'], '2026-12', false);
 check($x['socEe'] === 0 && $x['socEr'] === 2060 && $x['eisEr'] === 0 && $x['epfEe'] === 0 && $x['epfEr'] === 6800, 'umur 60+: SOCSO kategori 2, tiada EIS');
 check(FmHrReport::months('2026-02', 3) === ['2025-12', '2026-01', '2026-02'], 'julat bulan OT');
+// syif sistem lama
+$before = count(FmAttPro::shifts($db));
+$r = FmAttPro::seedLegacyShifts($db, $owner);
+check($r['ok'] && $r['added'] === 9 && count(FmAttPro::shifts($db)) === $before + 9, 'masukkan 9 syif sistem lama');
+$r2 = FmAttPro::seedLegacyShifts($db, $owner);
+check($r2['ok'] && $r2['added'] === 0 && count(FmAttPro::shifts($db)) === $before + 9, 'masukkan syif lama diulang: tiada pendua');
+check(!FmAttPro::seedLegacyShifts($db, $ali)['ok'], 'syif lama: bukan owner ditolak');
 echo "ALL OK\n";
