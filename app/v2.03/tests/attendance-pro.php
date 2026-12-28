@@ -292,4 +292,11 @@ check($r['ok'] && $r['added'] === 9 && count(FmAttPro::shifts($db)) === $before 
 $r2 = FmAttPro::seedLegacyShifts($db, $owner);
 check($r2['ok'] && $r2['added'] === 0 && count(FmAttPro::shifts($db)) === $before + 9, 'masukkan syif lama diulang: tiada pendua');
 check(!FmAttPro::seedLegacyShifts($db, $ali)['ok'], 'syif lama: bukan owner ditolak');
+// jenis waktu pejabat / syif (tanpa SQL: fm_v2_settings 'shift_kinds')
+check(FmAttPro::saveShift($db, $owner, 0, ['name' => 'office2', 'start_time' => '08:30', 'end_time' => '17:30', 'break_min' => '60', 'color' => '#5aa9ff', 'active' => '1'])['ok'], 'simpan office2');
+$kd = FmAttPro::shiftKinds($db);
+$of = array_values(array_filter(FmAttPro::shifts($db), static fn (array $x): bool => $x['name'] === 'office2'))[0];
+check(FmAttPro::shiftKind($kd, $of) === 'o', 'nama office* = waktu pejabat secara lalai');
+check(FmAttPro::saveShift($db, $owner, (int) $of['id'], ['name' => 'office2', 'start_time' => '08:30', 'end_time' => '17:30', 'break_min' => '60', 'color' => '#5aa9ff', 'active' => '1', 'kind' => 's'])['ok'] && FmAttPro::shiftKind(FmAttPro::shiftKinds($db), $of) === 's', 'jenis boleh ditukar ke syif');
+check(FmAttPro::saveShift($db, $owner, 0, ['name' => 'Cawangan B', 'start_time' => '09:00', 'end_time' => '18:00', 'break_min' => '60', 'color' => '#e8b10b', 'active' => '1', 'kind' => 'o'])['ok'] && count(array_filter(FmAttPro::shifts($db), static fn (array $x): bool => FmAttPro::shiftKind(FmAttPro::shiftKinds($db), $x) === 'o' && $x['name'] === 'Cawangan B')) === 1, 'rekod baru jenis waktu pejabat');
 echo "ALL OK\n";
