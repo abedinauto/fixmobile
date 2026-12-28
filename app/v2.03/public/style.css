@@ -1966,3 +1966,4 @@ dialog:has(.fm-sgl-pk) .fm-sgl-pdt td{color:#4ade80}
 .fm-ws-hd .btn{padding:6px 12px;font-size:13px;min-height:0;line-height:1.2;width:auto;white-space:nowrap}
 .fm-ws-hd .btn{min-width:150px;text-align:center}
 .fm-ws-t td{white-space:nowrap}.fm-ws-t .muted{font-size:12px}
+.fm-imb-t{display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}.fm-imb-t label{display:inline-block;margin-right:0}

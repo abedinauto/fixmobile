@@ -1733,32 +1733,69 @@ final class FmPayRun
     /** Imbuhan sasaran Point repair sebulan: lalai semua staf ('all') dan khas bagi seorang staf ('u'). Tidak berkait dengan Tahap Point staf. @return array<string,mixed> */
     public static function imbuhanRules(PDO $db): array
     {
-        $o = ['all' => ['t' => 0, 'rm' => 0.0], 'u' => []];
+        $o = ['all' => ['t' => 0, 'rm' => 0.0, 'x' => []], 'u' => []];
         try {
             foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'imb:%'")->fetchAll() as $r) {
                 $x = explode(':', (string) $r['name']);
-                if (count($x) === 4 && $x[1] === 'u' && ctype_digit($x[2]) && ($x[3] === 't' || $x[3] === 'rm')) { // khas bagi seorang staf
-                    $u = (int) $x[2]; $o['u'][$u] ??= ['t' => 0, 'rm' => 0.0];
-                    if ($x[3] === 't') $o['u'][$u]['t'] = (int) $r['value']; else $o['u'][$u]['rm'] = (int) $r['value'] / 100.0;
+                if (count($x) === 4 && $x[1] === 'u' && ctype_digit($x[2]) && in_array($x[3], ['t', 'rm', 'x'], true)) { // khas bagi seorang staf
+                    $u = (int) $x[2]; $o['u'][$u] ??= ['t' => 0, 'rm' => 0.0, 'x' => []];
+                    if ($x[3] === 't') $o['u'][$u]['t'] = (int) $r['value']; elseif ($x[3] === 'rm') $o['u'][$u]['rm'] = (int) $r['value'] / 100.0; else $o['u'][$u]['x'] = self::parseTiers((string) $r['value']);
                 } elseif (count($x) === 3 && $x[1] === 'all') {
-                    if ($x[2] === 't') $o['all']['t'] = (int) $r['value']; elseif ($x[2] === 'rm') $o['all']['rm'] = (int) $r['value'] / 100.0;
+                    if ($x[2] === 't') $o['all']['t'] = (int) $r['value']; elseif ($x[2] === 'rm') $o['all']['rm'] = (int) $r['value'] / 100.0; elseif ($x[2] === 'x') $o['all']['x'] = self::parseTiers((string) $r['value']);
                 }
             }
         } catch (PDOException) { /* tiada tetapan */ }
         return $o;
     }
 
-    /** Sasaran lalai semua staf. @param array<string,string> $in */
+    /** Tingkat tambahan "point:sen,point:sen" -> [[point, RM], ...]. */
+    private static function parseTiers(string $v): array
+    {
+        $o = [];
+        foreach (explode(',', $v) as $p) {
+            $q = explode(':', $p);
+            if (count($q) === 2 && ctype_digit($q[0]) && ctype_digit($q[1]) && (int) $q[0] > 0) $o[] = [(int) $q[0], (int) $q[1] / 100.0];
+        }
+        return $o;
+    }
+
+    /** Baca tingkat tambahan (tingkat 2 hingga 5) daripada borang: [csv, ralat]. @param array<string,string> $in */
+    private static function formTiers(array $in, string $tk, string $rk): array
+    {
+        $o = [];
+        for ($i = 2; $i <= 5; $i++) {
+            $t = trim((string) ($in[$tk . $i] ?? '')); $a = trim(str_replace(',', '', (string) ($in[$rk . $i] ?? '')));
+            if ($t === '' && $a === '') continue;
+            if ($t === '') $t = '0';
+            if ($a === '') $a = '0';
+            if (preg_match('/^\d{1,4}$/D', $t) !== 1 || preg_match('/^\d{1,5}(\.\d{1,2})?$/D', $a) !== 1) return ['', false];
+            if ((int) $t > 0 && (float) $a > 0) $o[] = (int) $t . ':' . (int) round((float) $a * 100);
+        }
+        return [implode(',', $o), true];
+    }
+
+    /** Sasaran lalai semua staf (tingkat 1 + tingkat tambahan). @param array<string,string> $in */
     public static function saveImbuhan(PDO $db, array $actor, array $in): array
     {
         if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $t = trim((string) ($in['t_all'] ?? '')); $a = trim(str_replace(',', '', (string) ($in['rm_all'] ?? '')));
         if ($t === '') $t = '0';
         if ($a === '') $a = '0';
-        if (preg_match('/^\d{1,4}$/D', $t) !== 1 || preg_match('/^\d{1,5}(\.\d{1,2})?$/D', $a) !== 1) return ['ok' => false, 'error' => 'Sasaran point (nombor bulat) dan imbuhan (RM) tidak sah.'];
-        self::put($db, 'imb:all:t', (string) (int) $t); self::put($db, 'imb:all:rm', (string) (int) round((float) $a * 100));
-        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'imbuhan', null, null, null, ['t' => (int) $t, 'rm' => (float) $a]);
+        [$x, $okx] = self::formTiers($in, 't_all', 'rm_all');
+        if (!$okx || preg_match('/^\d{1,4}$/D', $t) !== 1 || preg_match('/^\d{1,5}(\.\d{1,2})?$/D', $a) !== 1) return ['ok' => false, 'error' => 'Sasaran point (nombor bulat) dan imbuhan (RM) tidak sah.'];
+        self::put($db, 'imb:all:t', (string) (int) $t); self::put($db, 'imb:all:rm', (string) (int) round((float) $a * 100)); self::put($db, 'imb:all:x', $x);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'imbuhan', null, null, null, ['t' => (int) $t, 'rm' => (float) $a, 'x' => $x]);
         return ['ok' => true, 'error' => ''];
+    }
+
+    /** Senarai tingkat sah (point menaik): tingkat 1 + tambahan. @param array<string,mixed> $r @return list<array{0:int,1:float}> */
+    public static function tiers(array $r): array
+    {
+        $o = [];
+        if ((int) ($r['t'] ?? 0) > 0 && (float) ($r['rm'] ?? 0) > 0) $o[] = [(int) $r['t'], (float) $r['rm']];
+        foreach (($r['x'] ?? []) as $x) if ((int) $x[0] > 0 && (float) $x[1] > 0) $o[] = [(int) $x[0], (float) $x[1]];
+        usort($o, static fn (array $p, array $q): int => $p[0] <=> $q[0]);
+        return $o;
     }
 
     /** @param array<int|string,array<string,mixed>> $days data harian Point staf. @param array<string,mixed> $rules @return array{pts:int,target:int,rm:float,hit:bool,own:bool} */
@@ -1767,27 +1804,32 @@ final class FmPayRun
         $pts = 0;
         foreach ($days as $d) $pts += (int) ($d['pts'] ?? 0);
         $own = $uid > 0 && isset($rules['u'][$uid]);
-        $r = $own ? $rules['u'][$uid] : ($rules['all'] ?? ['t' => 0, 'rm' => 0.0]);
-        $hit = $r['t'] > 0 && $r['rm'] > 0 && $pts >= $r['t'];
-        return ['pts' => $pts, 'target' => (int) $r['t'], 'rm' => $hit ? (float) $r['rm'] : 0.0, 'hit' => $hit, 'own' => $own];
+        $r = $own ? $rules['u'][$uid] : ($rules['all'] ?? ['t' => 0, 'rm' => 0.0, 'x' => []]);
+        // tingkat bertingkat: dapat imbuhan bagi tingkat tertinggi yang dicapai sahaja (tidak dijumlahkan)
+        $tiers = self::tiers($r); $got = null; $next = null;
+        foreach ($tiers as $t) { if ($pts >= $t[0]) $got = $t; elseif ($next === null) $next = $t; }
+        $shown = $next ?? $got;
+        return ['pts' => $pts, 'target' => $shown !== null ? $shown[0] : 0, 'rm' => $got !== null ? $got[1] : 0.0, 'hit' => $got !== null, 'own' => $own, 'tier' => $got !== null ? $got[0] : 0];
     }
 
     /** Sasaran point dan imbuhan khas bagi seorang staf. Kosong kedua-duanya = ikut Tahap. */
-    public static function saveImbuhanStaff(PDO $db, array $actor, int $uid, string $target, string $amount): array
+    public static function saveImbuhanStaff(PDO $db, array $actor, int $uid, string $target, string $amount, array $in = []): array
     {
         if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $t = trim($target); $a = trim(str_replace(',', '', $amount));
         $names = ['imb:u:' . $uid . ':t', 'imb:u:' . $uid . ':rm'];
-        if ($t === '' && $a === '') {
-            $db->prepare('DELETE FROM fm_v2_settings WHERE name IN (?, ?)')->execute($names);
+        [$x, $okx] = self::formTiers($in, 'imb_t', 'imb_rm');
+        if (!$okx) return ['ok' => false, 'error' => 'Sasaran point (nombor bulat) dan imbuhan (RM) tidak sah.'];
+        if ($t === '' && $a === '' && $x === '') {
+            $db->prepare('DELETE FROM fm_v2_settings WHERE name IN (?, ?, ?)')->execute([$names[0], $names[1], 'imb:u:' . $uid . ':x']);
             return ['ok' => true, 'error' => ''];
         }
         if ($t === '') $t = '0';
         if ($a === '') $a = '0';
         if (preg_match('/^\d{1,4}$/D', $t) !== 1 || preg_match('/^\d{1,5}(\.\d{1,2})?$/D', $a) !== 1) return ['ok' => false, 'error' => 'Sasaran point (nombor bulat) dan imbuhan (RM) tidak sah.'];
-        self::put($db, $names[0], (string) (int) $t); self::put($db, $names[1], (string) (int) round((float) $a * 100));
-        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'imbuhan_staf', $uid, null, null, ['t' => (int) $t, 'rm' => (float) $a]);
+        self::put($db, $names[0], (string) (int) $t); self::put($db, $names[1], (string) (int) round((float) $a * 100)); self::put($db, 'imb:u:' . $uid . ':x', $x);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'imbuhan_staf', $uid, null, null, ['t' => (int) $t, 'rm' => (float) $a, 'x' => $x]);
         return ['ok' => true, 'error' => ''];
     }
 
