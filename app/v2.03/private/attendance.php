@@ -984,7 +984,7 @@ final class FmAttPro
 final class FmAttPay
 {
     public const TYPES = ['daily' => 'Harian', 'hourly' => 'Sejam', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan'];
-    public const LATE = ['none' => 'Tiada potongan', 'per_minute' => 'Ikut minit lewat', 'per_late' => 'Ikut bilangan lewat', 'pay_rate' => 'Ikut kadar gaji (maks 8 jam sehari)', 'salary_min' => 'Gaji ÷ 26 ÷ 7.5 ÷ 60 × minit lewat', 'off' => 'Tiada potongan (tegas)'];
+    public const LATE = ['none' => 'Tiada potongan', 'per_minute' => 'Ikut minit lewat', 'per_late' => 'Ikut bilangan lewat', 'pay_rate' => 'Ikut kadar gaji (maks 8 jam sehari)'];
     private const FULL = 480;
 
     public static function defaults(): array
