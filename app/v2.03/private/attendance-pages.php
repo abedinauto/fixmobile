@@ -689,7 +689,7 @@ final class FmAttPages
     }
 
     // ---------- Owner: Gaji & laporan ----------
-    /** V2.290 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
+    /** V2.291 Senarai gaji bulanan semua staf: suis caruman, komisen Point (boleh edit), Sah (kunci). */
     /** Kepala slip: logo, nama syarikat, Reg No, cawangan, alamat dan telefon (sama dengan kepala resit) serta tajuk SLIP GAJI. @param array<string,mixed> $staff */
     private static function slipHead(array $staff): string
     {

@@ -37,7 +37,7 @@ try {
     } else { http_response_code(405); exit; }
 } catch (Throwable $ex) { error_log('Fix Mobile setup unavailable'); fail_page(503); }
 ?>
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Sediakan akaun | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><meta name="referrer" content="no-referrer"><title>Sediakan akaun | Fix Mobile</title><link rel="stylesheet" href="style.css"></head><body>
 <header><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="tag">TESTING</span></header>
 <main class="login"><section><p class="kicker">KALI PERTAMA SAHAJA</p><h1>Sediakan<br><b>akaun anda.</b></h1><p class="muted">Pilih ID pengguna dan kata laluan anda sendiri. Selepas ini, log masuk seperti biasa.</p></section><section class="panel">
 <?php if ($mode === 'done'): ?><h2>Siap</h2><p>Akaun anda sudah disediakan. Sila log masuk dengan ID dan kata laluan baharu.</p><p><a href="index.php">Ke halaman log masuk</a></p>
