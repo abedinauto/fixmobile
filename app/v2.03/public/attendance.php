@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.300-waktu-lain-senarai"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.300-waktu-lain-senarai" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.301-waktu-syif-asing"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.301-waktu-syif-asing" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -258,7 +258,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $from = date('Y-m-01'); $to = date('Y-m-d', strtotime($from . ' +1 year'));
         $geos = [];
         foreach ($pdo->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) $geos[] = ['id' => (int) $b['id'], 'name' => (string) $b['name'], 'geo' => FmClock::geo($pdo, (int) $b['id'])];
-        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err, FmAttPro::locs($pdo), FmAttPro::staffLocs($pdo), $branches, att_map_locs($pdo), is_string($_GET['s'] ?? $_POST['s'] ?? null) ? (string) ($_GET['s'] ?? $_POST['s']) : 'waktu', $geos, $err !== '' && ($post['do'] ?? '') === 'geo' ? $post : [], FmAttPro::cycle($pdo));
+        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err, FmAttPro::locs($pdo), FmAttPro::staffLocs($pdo), $branches, att_map_locs($pdo), is_string($_GET['s'] ?? $_POST['s'] ?? null) ? (string) ($_GET['s'] ?? $_POST['s']) : 'waktu', $geos, $err !== '' && ($post['do'] ?? '') === 'geo' ? $post : [], FmAttPro::cycle($pdo), FmAttPro::shiftKinds($pdo));
     }
     ck_page($u, $tabs . $body, 'staff_attendance', 'Kehadiran');
 }

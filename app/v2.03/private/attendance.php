@@ -157,9 +157,44 @@ final class FmAttPro
             $db->prepare('UPDATE fm_v2_att_shifts SET name=?, start_time=?, end_time=?, break_min=?, color=?, active=? WHERE id=?')->execute([$name, $s . ':00', $e . ':00', $brk, $color, $active, $id]);
         } else {
             $db->prepare('INSERT INTO fm_v2_att_shifts (name, start_time, end_time, break_min, color, active) VALUES (?,?,?,?,?,?)')->execute([$name, $s . ':00', $e . ':00', $brk, $color, $active]);
+            $id = (int) $db->lastInsertId();
         }
+        self::setShiftKind($db, $id, (string) ($in['kind'] ?? ''));
         self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'shift', $id > 0 ? 'update' : 'insert', null, null, null, ['name' => $name, 'start' => $s, 'end' => $e, 'break' => $brk]);
         return ['ok' => true, 'error' => ''];
+    }
+
+    /** Jenis rekod syif: 'o' = waktu pejabat, 's' = syif. Disimpan dalam fm_v2_settings 'shift_kinds' (JSON id => jenis), tanpa SQL baharu. @return array<int,string> */
+    public static function shiftKinds(PDO $db): array
+    {
+        try {
+            $q = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'shift_kinds'"); $q->execute();
+            $j = json_decode((string) ($q->fetchColumn() ?: ''), true);
+        } catch (Throwable $e) { return []; }
+        $o = [];
+        if (is_array($j)) foreach ($j as $k => $v) if (ctype_digit((string) $k) && ($v === 'o' || $v === 's')) $o[(int) $k] = $v;
+        return $o;
+    }
+
+    /** Jenis satu syif: pilihan tersimpan, jika tiada: nama bermula "office"/"pejabat" = waktu pejabat. */
+    public static function shiftKind(array $kinds, array $shift): string
+    {
+        $id = (int) ($shift['id'] ?? 0);
+        return $kinds[$id] ?? (preg_match('/^\s*(office|pejabat)/i', (string) ($shift['name'] ?? '')) === 1 ? 'o' : 's');
+    }
+
+    private static function setShiftKind(PDO $db, int $id, string $kind): void
+    {
+        if ($id < 1 || ($kind !== 'o' && $kind !== 's')) return;
+        try {
+            $k = self::shiftKinds($db); $k[$id] = $kind;
+            $v = (string) json_encode($k);
+            $u = $db->prepare("UPDATE fm_v2_settings SET value = ? WHERE name = 'shift_kinds'"); $u->execute([$v]);
+            if ($u->rowCount() === 0) {
+                $c = $db->prepare("SELECT COUNT(*) FROM fm_v2_settings WHERE name = 'shift_kinds'"); $c->execute();
+                if ((int) $c->fetchColumn() === 0) $db->prepare("INSERT INTO fm_v2_settings (name, value) VALUES ('shift_kinds', ?)")->execute([$v]);
+            }
+        } catch (Throwable $e) { error_log('Fix Mobile shift kind save failed'); }
     }
 
     /** Senarai syif dari sistem lama (Shift1–Shift9): nama, mula, tamat, warna. */

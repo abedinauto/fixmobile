@@ -259,7 +259,7 @@ final class FmAttPages
         'cuti' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 11.5l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"/>',
     ];
 
-    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'syif', array $geos = [], array $old = [], array $cycle = []): string
+    public static function tetapan(array $st, array $shifts, array $staff, array $astaff, array $holidays, string $notice, string $error, array $locs = [], array $sloc = [], array $branches = [], array $mapLocs = [], string $sec = 'syif', array $geos = [], array $old = [], array $cycle = [], array $kinds = []): string
     {
         $chk = static fn (string $n, bool $on, string $l): string => '<label class="fm-chip"><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '> ' . fe($l) . '</label>';
         $days = FmAttPro::parseDays((string) $st['work_days']);
@@ -287,27 +287,31 @@ final class FmAttPages
         if (isset($form[$sec])) $h .= $top() . '<form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings', 's' => $sec]) . $form[$sec] . '<div class="fm-gk-save"><button type="submit">Simpan</button></div></form>';
         $dl = '';
         if ($sec === 'syif') {
+            $office = array_filter($shifts, static fn (array $x): bool => FmAttPro::shiftKind($kinds, $x) === 'o');
+            $rota = array_filter($shifts, static fn (array $x): bool => FmAttPro::shiftKind($kinds, $x) !== 'o');
             $h .= $top('<button type="button" class="btn" data-fm-open="sh-0">+ Syif baru</button>') . '<div class="fm-ws"><section class="fm-ws-c"><h3>Waktu pejabat</h3><form method="post" action="attendance.php">' . self::hid('tetapan', ['do' => 'settings', 's' => 'waktu'])
                 . '<div class="fm-ws-row"><label>Mula<input type="time" name="work_start" value="' . fe(FmAttPro::hhmm((string) $st['work_start'])) . '" required></label><span>–</span><label>Tamat<input type="time" name="work_end" value="' . fe(FmAttPro::hhmm((string) $st['work_end'])) . '" required></label></div>'
-                . '<p class="muted small">Hari kerja (staf tanpa syif)</p><div class="fm-chips">' . $dayChecks($days) . '</div><div class="fm-ws-save"><button type="submit">Simpan</button></div></form><p class="muted small">Staf pejabat yang waktunya berbeza: tambah waktu lain, kemudian pilih untuk staf itu di Jadual individu staf.</p><button type="button" class="ghost" data-fm-open="sh-0">+ Waktu pejabat lain</button>' . ($shifts ? '<p class="small"><strong>Waktu lain sedia ada (' . count($shifts) . ')</strong></p><ul class="fm-ws-lst">' . implode('', array_map(static fn (array $x): string => '<li><span class="fm-rotchip" data-fm-style="background:' . fe((string) $x['color']) . '">' . fe((string) $x['name']) . '</span> ' . fe(FmAttPro::hhmm((string) $x['start_time']) . '–' . FmAttPro::hhmm((string) $x['end_time'])) . ' ' . self::ibtn('sh-' . (int) $x['id'], 'edit', 'Edit') . '</li>', $shifts)) . '</ul>' : '<p class="muted small">Belum ada waktu lain.</p>') . '</section><section class="fm-ws-c"><h3>Syif &amp; waktu lain</h3>';
+                . '<p class="muted small">Hari kerja (staf tanpa syif)</p><div class="fm-chips">' . $dayChecks($days) . '</div><div class="fm-ws-save"><button type="submit">Simpan</button></div></form><p class="muted small">Staf pejabat yang waktunya berbeza: tambah waktu lain, kemudian pilih untuk staf itu di Jadual individu staf.</p><button type="button" class="ghost" data-fm-open="ho-0">+ Waktu pejabat lain</button>' . ($office ? '<ul class="fm-ws-lst">' . implode('', array_map(static fn (array $x): string => '<li><span class="fm-rotchip" data-fm-style="background:' . fe((string) $x['color']) . '">' . fe((string) $x['name']) . '</span> ' . fe(FmAttPro::hhmm((string) $x['start_time']) . '–' . FmAttPro::hhmm((string) $x['end_time'])) . ' <span class="fm-att-acts">' . self::ibtn('sh-' . (int) $x['id'], 'edit', 'Edit') . self::ibtn('shx-' . (int) $x['id'], 'del', 'Padam') . '</span></li>', $office)) . '</ul>' : '<p class="muted small">Belum ada waktu pejabat lain.</p>') . '</section><section class="fm-ws-c"><h3>Syif</h3>';
             $haveNames = array_map(static fn (array $r): string => mb_strtolower((string) $r['name']), $shifts);
             $missing = array_filter(FmAttPro::LEGACY_SHIFTS, static fn (array $l): bool => !in_array(mb_strtolower($l[0]), $haveNames, true));
             if ($missing) $h .= '<form method="post" action="attendance.php" class="fm-ws-seed">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift_seed']) . '<span class="muted small">' . count($missing) . ' syif sistem lama belum ada (Shift1 08:30–17:30 hingga Shift9 14:30–23:00).</span><button type="submit" class="ghost">Masukkan syif sistem lama</button></form>';
-            $shiftForm = static function (array $s) use ($chk, $sec): string {
+            $shiftForm = static function (array $s, string $kind = 's') use ($chk, $sec): string {
                 return '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift', 'id' => (int) ($s['id'] ?? 0)])
-                    . '<label>Nama<input name="name" maxlength="60" value="' . fe((string) ($s['name'] ?? '')) . '" required></label><div class="fm-btn-row"><label>Mula<input type="time" name="start_time" value="' . fe(FmAttPro::hhmm((string) ($s['start_time'] ?? '09:00'))) . '" required></label><label>Tamat<input type="time" name="end_time" value="' . fe(FmAttPro::hhmm((string) ($s['end_time'] ?? '18:00'))) . '" required></label></div>'
+                    . '<label>Jenis<select name="kind"><option value="o"' . ($kind === 'o' ? ' selected' : '') . '>Waktu pejabat</option><option value="s"' . ($kind === 's' ? ' selected' : '') . '>Syif</option></select></label><label>Nama<input name="name" maxlength="60" value="' . fe((string) ($s['name'] ?? '')) . '" required></label><div class="fm-btn-row"><label>Mula<input type="time" name="start_time" value="' . fe(FmAttPro::hhmm((string) ($s['start_time'] ?? '09:00'))) . '" required></label><label>Tamat<input type="time" name="end_time" value="' . fe(FmAttPro::hhmm((string) ($s['end_time'] ?? '18:00'))) . '" required></label></div>'
                     . '<div class="fm-btn-row"><label>Rehat (minit)<input name="break_min" inputmode="numeric" maxlength="3" value="' . fe((string) ($s['break_min'] ?? 60)) . '" required></label><label>Warna<input type="color" name="color" value="' . fe((string) ($s['color'] ?? '#e8b10b')) . '"></label></div>'
                     . $chk('active', (int) ($s['active'] ?? 1) === 1, 'Aktif') . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
             };
-            $dl .= self::dlg('sh-0', 'Syif / waktu pejabat baru', $shiftForm([]));
-            if (!$shifts) $h .= '<p class="muted">Belum ada syif. Tanpa syif, semua staf ikut waktu kerja umum.</p>';
+            $dl .= self::dlg('sh-0', 'Syif baru', $shiftForm([], 's')) . self::dlg('ho-0', 'Waktu pejabat baru', $shiftForm([], 'o'));
+            foreach ($shifts as $s) {
+                $dl .= self::dlg('sh-' . (int) $s['id'], 'Edit ' . $s['name'], $shiftForm($s, FmAttPro::shiftKind($kinds, $s)));
+                $dl .= self::dlg('shx-' . (int) $s['id'], 'Padam ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift_del', 'id' => (int) $s['id']]) . '<p>Padam ini? Staf yang menggunakannya kembali ke waktu kerja umum.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
+            }
+            if (!$rota) $h .= '<p class="muted">Belum ada syif.</p>';
             else {
                 $h .= '<table class="fm-list fm-ws-t"><tbody>';
-                foreach ($shifts as $s) {
+                foreach ($rota as $s) {
                     $n = count(array_filter($astaff, static fn (array $a): bool => ($a['shift_id'] ?? null) === (int) $s['id'] || ((int) ($a['rot_start'] ?? 0) > 0 && in_array((int) $s['id'], $cycle, true))));
                     $h .= '<tr><td><span class="fm-rotchip" data-fm-style="background:' . fe((string) $s['color']) . '">' . fe((string) $s['name']) . '</span>' . ((int) $s['active'] === 1 ? '' : ' <span class="muted small">(tidak aktif)</span>') . '</td><td>' . fe(FmAttPro::hhmm((string) $s['start_time']) . '–' . FmAttPro::hhmm((string) $s['end_time'])) . '</td><td class="muted small">' . (in_array((int) $s['id'], $cycle, true) ? 'bergilir' : 'tetap') . ' · rehat ' . (int) $s['break_min'] . 'm</td><td class="muted small">' . $n . ' staf</td><td><div class="fm-att-acts">' . self::ibtn('sh-' . (int) $s['id'], 'edit', 'Edit syif') . self::ibtn('shx-' . (int) $s['id'], 'del', 'Padam syif') . '</div></td></tr>';
-                    $dl .= self::dlg('sh-' . (int) $s['id'], 'Edit syif ' . $s['name'], $shiftForm($s));
-                    $dl .= self::dlg('shx-' . (int) $s['id'], 'Padam syif ' . $s['name'], '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'shift_del', 'id' => (int) $s['id']]) . '<p>Padam syif ini? Staf yang menggunakannya kembali ke waktu kerja umum.</p><div class="fm-btn-row"><button class="fm-btn-no" type="submit">Ya, padam</button>' . self::CLOSE . '</div></form>');
                 }
                 $h .= '</tbody></table>';
             }
@@ -317,7 +321,7 @@ final class FmAttPages
             if (!$shifts) $h .= '<p class="muted">Tambah syif dahulu dengan butang "+ Syif baru".</p>';
             else {
                 $h .= '<form method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'cycle']) . '<div class="fm-ws-cyc">';
-                for ($i = 0; $i < FmAttPro::CYCLE_MAX; $i++) $h .= ($i ? '<span class="muted">→</span>' : '') . '<label>M' . ($i + 1) . '<select name="cycle[]"><option value="0">—</option>' . self::shiftOptionsPlain($shifts, (int) ($cycle[$i] ?? 0), true) . '</select></label>';
+                for ($i = 0; $i < FmAttPro::CYCLE_MAX; $i++) $h .= ($i ? '<span class="muted">→</span>' : '') . '<label>M' . ($i + 1) . '<select name="cycle[]"><option value="0">—</option>' . self::shiftOptionsPlain($rota, (int) ($cycle[$i] ?? 0), true) . '</select></label>';
                 $h .= '<button type="submit">Simpan</button></div></form>';
             }
             $rot = array_filter($astaff, static fn (array $a): bool => (int) ($a['rot_start'] ?? 0) > 0);
