@@ -1884,7 +1884,7 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 @media(max-width:800px){.fm-ws{grid-template-columns:1fr}}
 .fm-ws .fm-chips label.fm-chip{padding:5px 9px;font-size:12px}.fm-ws-cyc label{min-width:0}.fm-ws-cyc select{width:104px}
 
-/* V2.289 Senarai gaji padat: nama pertama, ikon, jadual muat skrin */
+/* V2.291 Senarai gaji padat: nama pertama, ikon, jadual muat skrin */
 .fm-sgl{width:100%}.fm-sgl th,.fm-sgl td{padding:5px 7px;font-size:12.5px;white-space:nowrap}.fm-sgl th{font-size:11.5px}.fm-sgl td.num{text-align:right;font-variant-numeric:tabular-nums}.fm-sgl .fm-sgl-n{max-width:150px;overflow:hidden;text-overflow:ellipsis}.fm-sgl-ot{display:block;font-size:10.5px;color:var(--muted,#9ca3af)}.fm-sgl .fm-badge{padding:2px 8px;font-size:11px}
 .fm-sgl-a{display:flex;gap:5px;align-items:center;justify-content:flex-end}.fm-sgl-a form{margin:0}.fm-sgl .fm-ibtn{width:28px!important;height:28px!important;border-radius:8px!important}.fm-sgl .fm-ibtn .fm-icon{width:15px;height:15px}
 .fm-att button.fm-ibtn-ok{color:#4ade80}.fm-att button.fm-ibtn-ok:hover:not([disabled]){background:#16a34a;border-color:#16a34a;color:#fff}.fm-att button.fm-ibtn-ok[disabled]{opacity:.35;cursor:not-allowed}.fm-att button.fm-ibtn-undo:hover{color:var(--yellow);border-color:var(--yellow)}
@@ -1893,13 +1893,13 @@ button.fm-chip{cursor:pointer;font:inherit;border:1px solid var(--line);backgrou
 .fm-repair table.fm-sgl{min-width:0}.fm-repair table.fm-sgl td:nth-child(3){min-width:0}.fm-sgl-sw button.fm-chip,.fm-sgl-sw form{margin:0}
 .fm-repair form.inline label.fm-sgl-chk{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0 0 10px;font-size:13px}.fm-repair form.inline label.fm-sgl-chk input{width:auto;margin:0;flex:none}
 
-/* V2.289 Senarai gaji: data di tengah, potongan merah, butang ikon berwarna */
+/* V2.291 Senarai gaji: data di tengah, potongan merah, butang ikon berwarna */
 .fm-repair table.fm-sgl th,.fm-repair table.fm-sgl td,.fm-repair table.fm-sgl td.num,.fm-sgl .fm-sgl-n{text-align:center}.fm-sgl td.fm-neg{color:#f87171}.fm-sgl-a{justify-content:center}
 .fm-att .fm-sgl button.fm-ibtn-ok{background:#16a34a;border-color:#16a34a;color:#fff}.fm-att .fm-sgl button.fm-ibtn-ok:hover:not([disabled]){background:#22c55e;border-color:#22c55e}.fm-att .fm-sgl button.fm-ibtn-ok[disabled]{background:#1f2a22;border-color:#2b3b30;color:#6b8f78}
 .fm-att .fm-sgl button.fm-ibtn-edit{background:#facc15;border-color:#facc15;color:#111}.fm-att .fm-sgl button.fm-ibtn-edit:hover{background:#fde047;border-color:#fde047;color:#111}
 .fm-att .fm-sgl button.fm-ibtn-undo{background:#2563eb;border-color:#2563eb;color:#fff}.fm-att .fm-sgl button.fm-ibtn-undo:hover{background:#3b82f6;border-color:#3b82f6;color:#fff}
 
-/* V2.289 Pop-up pecahan potongan */
+/* V2.291 Pop-up pecahan potongan */
 .fm-sgl button.fm-sgl-lk{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.fm-sgl button.fm-sgl-lk:hover{color:#fca5a5}
 .fm-sgl-pd{width:100%;border-collapse:collapse;margin:6px 0}.fm-sgl-pd td,.fm-sgl-pd th{padding:6px 4px;text-align:left;font-size:13px;border-bottom:1px solid var(--line,#2a2a2d)}.fm-sgl-pd td.num{text-align:right;white-space:nowrap}.fm-sgl-pd small{display:block;opacity:.65;font-size:11.5px}.fm-sgl-pd .fm-sgl-pdh th{padding-top:12px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#facc15;border-bottom:1px solid #3a3a3e}.fm-sgl-pd .fm-sgl-pdt td{font-weight:700;color:#f87171}
 
@@ -1907,7 +1907,7 @@ dialog.fm-modal:has(.fm-sgl-pd){max-height:92vh;overflow:auto;width:min(420px,ca
 dialog .fm-sgl-pd{border:0}dialog .fm-sgl-pd td,dialog .fm-sgl-pd th{padding:3px 4px;font-size:12.5px;border:0;border-bottom:1px solid #232326;min-width:0}dialog .fm-sgl-pd .fm-sgl-pdh th{padding-top:9px;border-bottom:1px solid #3a3a3e}dialog .fm-sgl-pd td:first-child{width:auto}
 dialog.fm-modal:has(.fm-sgl-pd){position:fixed;inset:0;margin:auto;height:fit-content;max-height:94vh;overflow-y:auto}
 
-/* V2.289 Senarai gaji: bahagian atas dipadatkan */
+/* V2.291 Senarai gaji: bahagian atas dipadatkan */
 .fm-gaji .row:has(+ .fm-sgl-bar),.fm-gaji .row:has(+ .notice + .fm-sgl-bar){margin-bottom:6px}
 .fm-sgl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:var(--panel,#111113);border:1px solid var(--line,#2a2a2d);border-radius:12px;padding:6px 10px;margin:0 0 8px}
 .fm-repair .fm-sgl-bar form.inline.fm-sgl-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:0;border:0;background:none}
@@ -1919,11 +1919,11 @@ dialog .fm-sgl-pd td,dialog .fm-sgl-pd th{padding:2px 4px;font-size:12px}dialog 
 dialog.fm-modal:has(.fm-sgl-pd){padding:12px 16px}
 .fm-repair table.fm-sgl th:first-child,.fm-repair table.fm-sgl td.fm-sgl-n{text-align:left}
 
-/* V2.289 Pop-up butiran komisen */
+/* V2.291 Pop-up butiran komisen */
 dialog.fm-modal:has(.fm-sgl-pk){width:min(720px,calc(100% - 24px))}dialog .fm-sgl-pk th{font-size:11.5px;color:#facc15;text-align:left}dialog .fm-sgl-pk th:nth-child(n+3){text-align:right}dialog .fm-sgl-pk td small{display:block;margin:0;opacity:.65;font-size:11px;overflow-wrap:anywhere}
 dialog:has(.fm-sgl-pk) .fm-sgl-pdt td{color:#4ade80}
 
-/* V2.289 Slip gaji (susun atur slip lama) */
+/* V2.291 Slip gaji (susun atur slip lama) */
 .fm-sgl a.fm-ibtn-slip{display:inline-flex;align-items:center;justify-content:center;background:#0ea5e9;border:1px solid #0ea5e9;color:#fff;border-radius:10px;width:30px;height:30px}.fm-sgl a.fm-ibtn-slip:hover{background:#38bdf8}.fm-sgl a.fm-ibtn-slip .fm-icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fm-slip .row{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}
 .fm-slip-doc,.fm-slip-doc *{box-sizing:border-box}.fm-slip-doc{max-width:760px;margin:0 auto;background:#fff!important;color:#111!important;border-radius:10px;padding:14px 18px}.fm-slip-doc *{color:#111!important;background:none!important;border-radius:0!important;box-shadow:none!important}
@@ -1940,7 +1940,7 @@ dialog:has(.fm-sgl-pk) .fm-sgl-pdt td{color:#4ade80}
 
 .fm-imb-f{border:1px solid var(--line,#2a2a2d);border-radius:10px;margin:8px 0;padding:8px 12px}.fm-imb-f legend{padding:0 6px;font-weight:700;color:#facc15;font-size:13px}.fm-imb-f label{display:inline-block;margin-right:12px}.fm-imb-f input{width:110px}
 
-/* V2.289 Imbuhan di kad Total Servis */
+/* V2.291 Imbuhan di kad Total Servis */
 .fm-pm-body p.fm-pm-imb span small{font-weight:400;opacity:.7;font-size:11px}.fm-pm-body p.fm-pm-imb.is-hit i{color:#4ade80}
 .fm-sgl-ot-t tfoot td{font-weight:700;color:#4ade80;border-top:1px solid #3a3a3e}.fm-sgl-ot-t thead th{font-size:11.5px;text-transform:uppercase;color:#facc15}
 .fm-lu-f{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.fm-lu-f input[type=search]{min-width:180px;flex:1 1 180px}.fm-lu-f select{max-width:200px}
@@ -1949,3 +1949,5 @@ dialog:has(.fm-sgl-pk) .fm-sgl-pdt td{color:#4ade80}
 .fm-sgl th.fm-bil,.fm-sgl td.fm-bil{width:34px;padding-left:4px;padding-right:4px;color:#a1a1aa;text-align:center}
 
 .fm-slip-h{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1.5px solid #111}.fm-slip-h img{flex:none;object-fit:contain}.fm-slip-hn b{display:block;font-size:15px;letter-spacing:.02em}.fm-slip-hn span{display:block;font-size:11.5px}.fm-slip-h{align-items:flex-start}.fm-slip-ht{margin-left:auto;align-self:flex-start;font-size:12px;font-weight:700;letter-spacing:.08em;border:1.5px solid #111;padding:2px 7px;white-space:nowrap}
+
+.fm-shell.is-collapsed .fm-mono{background:#0b0b0d url(dashboard.php?fmmark=1) center/28px auto no-repeat;border:2px solid #3f3f46;border-radius:12px;color:transparent;font-size:0}
