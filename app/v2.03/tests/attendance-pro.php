@@ -146,16 +146,16 @@ $mkDay = static fn (array $o): array => $o + ['leave' => null, 'present' => fals
 $dd = [$mkDay(['present' => true, 'worked' => 480.0, 'regular' => 420.0, 'ot' => 60, 'otPaid' => 60, 'late' => 20]), $mkDay(['present' => true, 'worked' => 480.0, 'regular' => 480.0]), $mkDay([]), $mkDay(['leave' => 'sakit']), $mkDay(['leave' => 'tanpa'])];
 $pDaily = ['pay_type' => 'daily', 'rate_sen' => 5000, 'ot_rate_sen' => 1000, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 10000, 'pay_day' => 4];
 $c = FmAttPay::compute($dd, $pDaily, $setP, [], '2026-11');
-check(abs($c['base'] - 100.0) < 0.001 && abs($c['leavePay'] - 50.0) < 0.001 && abs($c['otPay'] - 10.0) < 0.001 && abs($c['lateDeduct'] - 10.0) < 0.001 && $c['absent'] === 1 && abs($c['net'] - (100 + 50 + 10 + 100 - 10)) < 0.001, 'gaji harian: asas, cuti berbayar, OT, lewat, elaun');
+check(abs($c['base'] - 100.0) < 0.001 && abs($c['leavePay'] - 50.0) < 0.001 && abs($c['otPay'] - 10.0) < 0.001 && abs($c['lateDeduct'] - round($c['lateMin'] * 50 / 7.5 / 60, 2)) < 0.001 && $c['absent'] === 1 && abs($c['net'] - (100 + 50 + 10 + 100 - $c['lateDeduct'])) < 0.001, 'gaji harian: asas, cuti berbayar, OT, lewat, elaun');
 check(count($c['otDays']) === 1 && $c['otDays'][0]['m'] === 60 && abs($c['otDays'][0]['rm'] - 10.0) < 0.001 && $c['otDays'][0]['k'] === 'normal', 'senarai OT diluluskan: tarikh, minit dan RM sepadan jumlah OT');
 $cm = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [['amt' => 100.0, 'n' => 1, 'of' => 2, 'kind' => 'loan']], '2026-11');
 check(abs($cm['absentDeduct'] - 100.0) < 0.001 && abs($cm['unpaidDeduct'] - 100.0) < 0.001 && abs($cm['net'] - (2600 - 100 - 100 - 100 + 12.5 - $cm['lateDeduct'])) < 0.001, 'gaji bulanan: potong tidak hadir, cuti tanpa gaji, advance (+ OT lalai RM12.50)');
 // V2.298 lewat staf bulanan: gaji ÷ 26 ÷ 7.5 ÷ 60 × minit lewat (bundar pada jumlah akhir)
 check($cm['lateMin'] > 0 && abs($cm['lateDeduct'] - round($cm['lateMin'] * 2600 / 26 / 7.5 / 60, 2)) < 0.0001, 'lewat bulanan lalai: gaji ÷ 26 ÷ 7.5 ÷ 60 × minit');
-$co = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'off', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
-check(abs($co['lateDeduct']) < 0.0001, "mod 'off' = tiada potongan lewat");
 $cp = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
-check(abs($cp['lateDeduct'] - $cp['lateMin'] * 0.5) < 0.0001, 'mod pilihan sendiri kekal (per minit)');
+check(abs($cp['lateDeduct'] - $cm['lateDeduct']) < 0.0001, 'mod lama diabaikan: semua staf guna formula sama');
+$ch = FmAttPay::compute($dd, ['pay_type' => 'hourly', 'rate_sen' => 1000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
+check(abs($ch['lateDeduct']) < 0.0001, 'staf gaji jam tidak ditolak lewat (dibayar ikut jam)');
 check($cm['otAuto'] === true && abs($cm['otRate'] - 12.5) < 0.001 && abs($cm['otPay'] - 12.5) < 0.001, 'kadar OT lalai bulanan = gaji ÷ 26 ÷ 8 (RM2,600 = RM12.50 sejam)');
 check($c['otAuto'] === false && abs($c['otRate'] - 10.0) < 0.001, 'kadar OT yang diisi mengatasi kadar lalai');
 $cw = FmAttPay::compute([], ['pay_type' => 'weekly', 'rate_sen' => 30000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-12');
