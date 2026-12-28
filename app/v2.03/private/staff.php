@@ -133,13 +133,13 @@ final class FmStaffProfiles
         return $o;
     }
 
-    /** Caruman berkanun yang dimatikan per staf (epf, socso, eis): fm_v2_settings 'statoff:<id>'. @return array<int,list<string>> */
+    /** Caruman berkanun yang dimatikan per staf (epf, socso, eis; lindung = opt-out Lindung 24 Jam): fm_v2_settings 'statoff:<id>'. @return array<int,list<string>> */
     public static function statOff(PDO $db): array
     {
         $o = [];
         try {
             foreach ($db->query("SELECT name, value FROM fm_v2_settings WHERE name LIKE 'statoff:%'")->fetchAll() as $r) {
-                $l = array_values(array_intersect(['epf', 'socso', 'eis'], explode(',', (string) $r['value'])));
+                $l = array_values(array_intersect(['epf', 'socso', 'eis', 'lindung'], explode(',', (string) $r['value'])));
                 if ($l) $o[(int) substr((string) $r['name'], 8)] = $l;
             }
         } catch (\Throwable $e) {
@@ -329,7 +329,7 @@ final class FmStaffProfiles
                 else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['xpos:' . $u['id']]);
             }
             if ($tab === 'payroll' && isset($in['co_present'])) {
-                $off = array_values(array_filter(['epf', 'socso', 'eis'], static fn ($k) => ($in['co_' . $k] ?? '') !== '1'));
+                $off = array_values(array_filter(['epf', 'socso', 'eis', 'lindung'], static fn ($k) => ($in['co_' . $k] ?? '') !== '1'));
                 if ($off) $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute(['statoff:' . $u['id'], implode(',', $off)]);
                 else $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['statoff:' . $u['id']]);
             }

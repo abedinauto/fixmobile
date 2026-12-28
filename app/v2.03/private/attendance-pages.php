@@ -750,7 +750,7 @@ final class FmAttPages
         $h = '<div class="fm-gaji"><div class="row"><h2>Senarai gaji</h2><button type="button" class="btn ghost fm-noprint" data-fm-print>Cetak</button></div>' . self::notice($notice, $error)
             . '<div class="fm-sgl-bar fm-noprint"><form class="inline fm-sgl-f" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="senarai"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
         foreach ($branches as $b) $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
-        $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label><label class="fm-sgl-chk"><input type="checkbox" name="l" value="1"' . ($f['l'] === 1 ? ' checked' : '') . '> Lindung 24 Jam (warganegara)</label></form>';
+        $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label></form>';
         $h .= '<div class="fm-chips fm-sgl-sw fm-noprint" role="group" aria-label="Potongan caruman dalam gaji bersih"><span class="fm-sgl-lbl">Tolak daripada gaji bersih:</span>';
         foreach (FmPayRun::DED as $k => $l) {
             $is = in_array($k, $on, true);
@@ -1016,7 +1016,7 @@ final class FmHrPages
     }
     private static function lindung(array $f): string
     {
-        return '<label class="fm-chip fm-lh-l"><input type="checkbox" name="l" value="1"' . ($f['l'] ? ' checked' : '') . '> Kira Lindung 24 Jam</label>';
+        return '';
     }
     /** Nota staf yang perlu disemak sebelum angka digunakan. */
     private static function flags(array $rows): string
@@ -1124,7 +1124,7 @@ final class FmHrPages
         foreach ($rows as $i => $r) $h .= '<tr><td>' . ($i + 1) . '</td>' . self::who($r['s']) . $line($r['st']) . '</tr>';
         return $h . '<tr class="fm-slr-wk"><td></td><td>JUMLAH</td>' . $line($t) . '</tr></tbody></table></div>'
             . '<p class="muted small">Kadar jadual rasmi: KWSP 11% pekerja dan 13% majikan (12% jika gaji melebihi RM5,000); umur 60 ke atas 0% dan 4%; warga asing 2% dan 2%. SOCSO dan EIS ada siling gaji RM6,000. OT dikira untuk SOCSO dan EIS, tetapi tidak untuk KWSP. Claim OT tidak dikira. Warga asing tidak dikenakan EIS.'
-            . ' Lindung 24 Jam sentiasa dikira untuk warga asing; untuk warganegara ia dikira hanya jika kotak di atas ditanda. Semak dengan i-Akaun KWSP dan PERKESO ASSIST sebelum membayar.</p></div>';
+            . ' Lindung 24 Jam (0.75% gaji, pekerja sahaja) dikira automatik untuk semua staf PERKESO mulai Jun 2026; warganegara yang sudah opt-out dimatikan di profil staf (Caruman berkanun dikenakan). Semak dengan i-Akaun KWSP dan PERKESO ASSIST sebelum membayar.</p></div>';
     }
 
     /** @return list<list<string|int|float>> baris pertama = tajuk */

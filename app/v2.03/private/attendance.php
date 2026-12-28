@@ -1368,7 +1368,7 @@ final class FmStatutory
     /**
      * @param array $c hasil FmAttPay::compute()
      * @param array $prof dob, nationality, epf_no, socso_no
-     * @param bool $lindung kira Lindung 24 Jam untuk warganegara (warga asing sentiasa dikira)
+     * @param bool $lindung tidak digunakan lagi (disimpan untuk panggilan lama); Lindung 24 Jam kini automatik untuk semua staf PERKESO, kecuali warganegara yang sudah opt-out ('lindung' dalam stat_off). Warga asing wajib.
      */
     public static function staff(array $c, array $prof, string $month, bool $lindung): array
     {
@@ -1379,7 +1379,8 @@ final class FmStatutory
         $senior = $age !== null && $age >= 60;
         $e = self::epf($wE, $f === true, $senior); $p = self::perkeso($wS);
         $eis = $f === true || $senior || ($age !== null && $age < 18) ? 0 : $p['eis'];
-        $lin = $month >= self::LINDUNG_FROM && ($f === true || $lindung) ? $p['lindung'] : 0;
+        $out = in_array('lindung', (array) ($prof['stat_off'] ?? []), true);
+        $lin = $month >= self::LINDUNG_FROM && ($f === true || !$out) ? $p['lindung'] : 0;
         $flags = [];
         if (!$c['hasPay']) $flags[] = 'Kadar gaji belum ditetapkan';
         if ($age === null) $flags[] = 'Tiada tarikh lahir';
