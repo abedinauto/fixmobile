@@ -259,7 +259,14 @@ check($okE && FmStatutory::epf(200000, false, true) === ['ee' => 0, 'er' => 8000
 check(FmStatutory::age('1966-12-01', '2026-12') === 60 && FmStatutory::age('1966-12-02', '2026-12') === 59 && FmStatutory::age(null, '2026-12') === null && FmStatutory::foreign('Warganegara Malaysia') === false && FmStatutory::foreign('Bukan Malaysia') === true && FmStatutory::foreign('Indonesia') === true && FmStatutory::foreign('India') === null, 'umur dan warganegara');
 $pc = ['base' => 1700.0, 'leavePay' => 0.0, 'holidayPay' => 0.0, 'allowance' => 100.0, 'comm' => 0.0, 'lateDeduct' => 0.0, 'absentDeduct' => 100.0, 'unpaidDeduct' => 0.0, 'otPay' => 150.0, 'hasPay' => true];
 $x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'epf_no' => '1', 'socso_no' => '1'], '2026-12', false);
-check($x['wageEpf'] === 170000 && $x['wageSocso'] === 185000 && $x['epfEe'] === 18700 && $x['socEe'] === 925 && $x['eisEe'] === 370 && $x['lindung'] === 0 && $x['ee'] === 19995 && $x['er'] === 22100 + 3235 + 370 && $x['flags'] === [], 'OT masuk SOCSO/EIS tetapi bukan KWSP');
+check($x['wageEpf'] === 170000 && $x['wageSocso'] === 185000 && $x['epfEe'] === 18700 && $x['socEe'] === 925 && $x['eisEe'] === 370 && $x['lindung'] === 1385 && $x['ee'] === 19995 + 1385 && $x['er'] === 22100 + 3235 + 370 && $x['flags'] === [], 'OT masuk SOCSO/EIS tetapi bukan KWSP; warganegara kena Lindung 24 Jam automatik');
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'stat_off' => ['lindung']], '2026-12', true);
+check($x['lindung'] === 0 && $x['socEe'] === 925 && $x['ee'] === 19995, 'warganegara opt-out: tiada Lindung 24 Jam, SOCSO biasa kekal');
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Nepal', 'stat_off' => ['lindung']], '2026-12', false);
+check($x['lindung'] === 1385, 'warga asing: opt-out tidak terpakai (wajib)');
+$x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia', 'stat_off' => ['socso']], '2026-12', false);
+check($x['lindung'] === 0 && $x['socEe'] === 0, 'PERKESO dimatikan: Lindung 24 Jam turut mati');
+check(FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Malaysia'], '2026-05', false)['lindung'] === 0, 'sebelum Jun 2026 tiada Lindung 24 Jam');
 $x = FmStatutory::staff($pc, ['dob' => '1995-01-01', 'nationality' => 'Nepal'], '2026-12', false);
 check($x['eisEe'] === 0 && $x['lindung'] === 1385 && $x['epfEe'] === 3400 && FmStatutory::staff($pc, ['nationality' => 'Nepal'], '2026-05', true)['lindung'] === 0, 'warga asing: tiada EIS, Lindung mulai Jun 2026');
 $x = FmStatutory::staff($pc, ['dob' => '1960-01-01'], '2026-12', false);
