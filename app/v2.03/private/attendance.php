@@ -1166,7 +1166,7 @@ final class FmAttPay
             $base = $n * $rate; $note = $n . ' hari × RM' . number_format($rate, 2);
             $leavePay = $paidLeave * $rate; $holidayPay = count($phDays) * $rate;
         } elseif ($pay['type'] === 'hourly') {
-            $cap = $pay['late_mode'] === 'pay_rate' ? array_sum(array_map(static fn (array $d): float => min($d['regular'], self::FULL), $days)) : $regMin;
+            $cap = $regMin;
             $base = $cap / 60 * $rate; $note = number_format($cap / 60, 2) . ' jam × RM' . number_format($rate, 2);
             $leavePay = $leaveMin / 60 * $rate; $holidayPay = array_sum(array_map(fn (array $d): int => self::schedMin($d['sched']), $phDays)) / 60 * $rate;
         } elseif ($pay['type'] === 'weekly') {
@@ -1180,15 +1180,10 @@ final class FmAttPay
         $rM = (float) $settings['ot_restday_mult']; $pM = (float) $settings['ot_ph_mult'];
         $otPay = $otBy['normal'] / 60 * $pay['ot'] + $otBy['rest'] / 60 * $pay['ot'] * $rM + $otBy['ph'] / 60 * $pay['ot'] * $pM;
         $dayRate = $pay['type'] === 'daily' ? $rate : ($pay['type'] === 'monthly' ? $rate / $pay['md'] : ($pay['type'] === 'weekly' ? $rate / $wd : $rate / 60 * self::FULL));
-        $shortMin = 0; $shortDays = 0; $latePayRate = 0.0;
-        if ($pay['late_mode'] === 'pay_rate') foreach ($days as $d) {
-            if (!$d['present'] || $d['type'] !== 'work' || $d['future'] || $d['open'] || $d['leave'] !== null) continue;
-            $sm = max(0, self::FULL - (int) min($d['worked'], self::FULL));
-            if ($d['lateExcused']) $sm = max(0, $sm - $d['lateRaw']);
-            $sm = (int) round($sm); if ($sm === 0) continue;
-            $shortMin += $sm; $shortDays++; $latePayRate += $sm * $dayRate / self::FULL;
-        }
-        $lateDeduct = match ($pay['late_mode']) { 'pay_rate' => $latePayRate, 'per_minute' => $lateMin * $pay['late_rate'], 'per_late' => $lateCount * $pay['late_rate'], default => 0.0 };
+        $shortMin = 0; $shortDays = 0;
+        // V2.298: semua staf sama: gaji sehari ÷ 7.5 jam ÷ 60 × minit lewat (bundar pada jumlah akhir); gaji jam dibayar ikut jam sahaja
+        $perDay = match ($pay['type']) { 'daily' => $rate, 'monthly' => $rate / max(1, (int) $pay['md']), 'weekly' => $rate / $wd, default => 0.0 };
+        $lateDeduct = round($lateMin * $perDay / 7.5 / 60, 2);
         $lastWk = true;
         if ($week !== null) { $pds = self::paydays(substr($week, 0, 7), $pay['pay_day']); $lastWk = $pds !== [] && end($pds) === $week; if (!$lastWk) { $adv = []; $pay['allow'] = 0.0; } }
         $advDeduct = array_sum(array_column($adv, 'amt'));
