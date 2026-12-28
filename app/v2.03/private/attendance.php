@@ -1374,8 +1374,8 @@ final class FmStatutory
     {
         $sen = static fn (float $v): int => max(0, (int) round($v * 100));
         $base = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['allowance'] + $c['comm'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct'];
-        // KWSP: gaji pokok sahaja (asas + cuti bergaji, ditolak lewat/tidak hadir/cuti tanpa gaji); komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
-        $wE = $sen($c['base'] + $c['leavePay'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct']);
+        // KWSP: gaji pokok penuh yang ditetapkan owner (asas + cuti bergaji), TANPA tolak lewat/tidak hadir/cuti tanpa gaji; komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
+        $wE = $sen($c['base'] + $c['leavePay']);
         $wS = $sen($base + $c['otPay']); // SOCSO dan EIS: semua upah termasuk OT
         $f = self::foreign($prof['nationality'] ?? null); $age = self::age($prof['dob'] ?? null, $month);
         $senior = $age !== null && $age >= 60;

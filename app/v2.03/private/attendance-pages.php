@@ -1123,7 +1123,7 @@ final class FmHrPages
         };
         foreach ($rows as $i => $r) $h .= '<tr><td>' . ($i + 1) . '</td>' . self::who($r['s']) . $line($r['st']) . '</tr>';
         return $h . '<tr class="fm-slr-wk"><td></td><td>JUMLAH</td>' . $line($t) . '</tr></tbody></table></div>'
-            . '<p class="muted small">Kadar jadual rasmi: KWSP 11% pekerja dan 13% majikan (12% jika gaji melebihi RM5,000); umur 60 ke atas 0% dan 4%; warga asing 2% dan 2%. SOCSO dan EIS ada siling gaji RM6,000. KWSP dikira daripada gaji pokok sahaja (tanpa komisen, imbuhan, elaun dan OT); SOCSO, Lindung dan EIS daripada semua upah termasuk OT. Claim OT tidak dikira. Warga asing tidak dikenakan EIS.'
+            . '<p class="muted small">Kadar jadual rasmi: KWSP 11% pekerja dan 13% majikan (12% jika gaji melebihi RM5,000); umur 60 ke atas 0% dan 4%; warga asing 2% dan 2%. SOCSO dan EIS ada siling gaji RM6,000. KWSP dikira daripada gaji pokok penuh dalam profil staf (tanpa komisen, imbuhan, elaun, OT dan tanpa tolak lewat atau tidak hadir); SOCSO, Lindung dan EIS daripada semua upah termasuk OT. Claim OT tidak dikira. Warga asing tidak dikenakan EIS.'
             . ' Lindung 24 Jam (0.75% gaji, pekerja sahaja) dikira automatik untuk semua staf PERKESO mulai Jun 2026; warganegara yang sudah opt-out dimatikan di profil staf (Caruman berkanun dikenakan). Semak dengan i-Akaun KWSP dan PERKESO ASSIST sebelum membayar.</p></div>';
     }
 
