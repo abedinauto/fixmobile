@@ -1374,7 +1374,9 @@ final class FmStatutory
     {
         $sen = static fn (float $v): int => max(0, (int) round($v * 100));
         $base = $c['base'] + $c['leavePay'] + $c['holidayPay'] + $c['allowance'] + $c['comm'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct'];
-        $wE = $sen($base); $wS = $sen($base + $c['otPay']); // OT tidak dikira untuk KWSP, tetapi dikira untuk SOCSO dan EIS
+        // KWSP: gaji pokok sahaja (asas + cuti bergaji, ditolak lewat/tidak hadir/cuti tanpa gaji); komisen, imbuhan, elaun, upah cuti umum dan OT tidak dikira (keputusan owner).
+        $wE = $sen($c['base'] + $c['leavePay'] - $c['lateDeduct'] - $c['absentDeduct'] - $c['unpaidDeduct']);
+        $wS = $sen($base + $c['otPay']); // SOCSO dan EIS: semua upah termasuk OT
         $f = self::foreign($prof['nationality'] ?? null); $age = self::age($prof['dob'] ?? null, $month);
         $senior = $age !== null && $age >= 60;
         $e = self::epf($wE, $f === true, $senior); $p = self::perkeso($wS);
