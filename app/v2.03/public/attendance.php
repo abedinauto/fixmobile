@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.297-kad-profil"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.297-kad-profil" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.299-syif-lama"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.299-syif-lama" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -104,6 +104,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $msg = 'Disimpan.';
         if ($do === 'settings') { $res = FmAttPro::saveSettingsPart($pdo, $u, (string) ($post['s'] ?? ''), $post); $msg = 'Tetapan disimpan.'; }
         elseif ($do === 'shift') { $res = FmAttPro::saveShift($pdo, $u, $id, $post); $msg = 'Syif disimpan.'; }
+        elseif ($do === 'shift_seed') { $res = FmAttPro::seedLegacyShifts($pdo, $u); $msg = $res['ok'] ? ($res['added'] > 0 ? $res['added'] . ' syif sistem lama dimasukkan.' : 'Semua syif sistem lama sudah ada.') : ''; }
         elseif ($do === 'shift_del') { $res = FmAttPro::deleteShift($pdo, $u, $id) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Syif tidak dijumpai.']; $msg = 'Syif dipadam.'; }
         elseif ($do === 'staff_sched') { $res = FmAttPro::saveStaffSched($pdo, $u, $uid, ctype_digit((string) ($post['shift'] ?? '')) ? (int) $post['shift'] : 0, (array) ($post['work_days'] ?? []), ctype_digit((string) ($post['rot'] ?? '')) ? (int) $post['rot'] : 0); $msg = 'Jadual staf disimpan.'; }
         elseif ($do === 'cycle') { $res = FmAttPro::saveCycle($pdo, $u, (array) ($post['cycle'] ?? [])); $msg = 'Kitaran syif disimpan.'; }
