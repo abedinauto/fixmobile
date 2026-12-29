@@ -770,10 +770,10 @@ final class FmAttPages
         $v = static fn (string $k): float => (int) ($sn[$k] ?? 0) / 100;
         $has = static fn (string $k): bool => array_key_exists($k, $sn);
         $rm = static fn (float $x): string => 'RM ' . number_format($x, 2);
-        $late = $v('l'); $unpaid = $v('d'); $hol = $v('hp'); $basic = $v('b') - $hol;
+        $late = $v('l'); $unpaid = $v('d'); $hol = $v('hp'); $basic = $v('b') - $hol - $unpaid; // BASIC SALARY sudah ditolak cuti tanpa gaji / tidak hadir dan jam tidak lengkap
         $loan = $has('vl') ? $v('vl') : 0.0; $adv = $has('va') ? $v('va') : $v('v');
-        $earn = $v('b') + $v('o') + $v('a') + $v('c');
-        $ded = $late + $unpaid + $v('v') + $v('e') + $v('s') + $v('i');
+        $earn = $v('b') - $unpaid + $v('o') + $v('a') + $v('c');
+        $ded = $late + $v('v') + $v('e') + $v('s') + $v('i');
         $day = static fn (string $k): string => array_key_exists($k, $sn) ? (string) (int) $sn[$k] : '';
         $er = static fn (string $l, string $d, float $x): string => '<tr><td>' . $l . '</td><td class="fm-slip-d">' . $d . '</td><td class="num">' . $rm($x) . '</td></tr>';
         $dr = static fn (string $l, float $x): string => '<tr><td>' . $l . '</td><td class="num">' . $rm($x) . '</td></tr>';
@@ -784,10 +784,9 @@ final class FmAttPages
             . '<div class="fm-slip-r"><div><strong>SALARY DETAILS ' . fe($en) . '</strong></div><div class="fm-slip-st"><strong>DISAHKAN ' . fe((string) ($sn['t'] ?? '')) . '</strong></div></div>'
             . '<div class="fm-slip-w"><div><small>NAMA</small><strong>' . fe(strtoupper((string) $staff['name'])) . '</strong></div><div><small>NO IC</small><strong>' . fe((string) ($id['ic'] ?? '')) . '</strong></div><div><small>CAWANGAN</small><strong>' . fe(strtoupper((string) ($staff['branch_name'] ?? ''))) . '</strong></div><div><small>HARI KERJA</small><strong>' . ($has('dy') ? (int) $sn['dy'] . ' hari' : '-') . '</strong></div></div>'
             . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
-            . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol) . $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('BONUS', '', 0.0) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0)
+            . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol) . $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0)
             . '</tbody></table></div><div class="fm-slip-c"><table><thead><tr><th>DEDUCTIONS</th><th class="num">AMOUNT</th></tr></thead><tbody>'
-            . $dr('EPF', $v('e')) . $dr('SOCSO', $v('s')) . $dr('SIP', $v('i')) . $dr('LATE', $late) . $dr('ADVANCE', $adv) . $dr('LOAN', $loan) . $dr('TAKAFUL', 0.0) . $dr('OTHER', 0.0)
-            . $dr('UNPAID LEAVE - ' . ($has('ab') ? (int) $sn['ab'] : 0) . ' day', $unpaid) . $dr('UNCOMPLETE HOUR - ' . ($has('sm') ? (int) $sn['sm'] : 0) . ' minutes', 0.0)
+            . $dr('EPF', $v('e')) . $dr('SOCSO', $v('s')) . $dr('SIP', $v('i')) . $dr('LATE', $late) . $dr('ADVANCE', $adv) . $dr('LOAN', $loan) . $dr('OTHER', 0.0)
             . '</tbody></table></div><div class="fm-slip-c fm-slip-bank"><strong>BANK</strong><span>' . fe(strtoupper((string) ($id['bank'] ?? ''))) . '</span><strong>ACCOUNT NO</strong><span>' . fe((string) ($id['acc'] ?? '')) . '</span></div></div>'
             . '<div class="fm-slip-t3"><div><span>TOTAL EARNINGS</span><strong>' . $rm($earn) . '</strong></div><div><span>TOTAL DEDUCTIONS</span><strong>' . $rm($ded) . '</strong></div><div class="fm-slip-gt"><span>GRAND TOTAL</span><strong>' . $rm($v('n')) . '</strong></div></div></div>'
             . '<p class="fm-slip-f"><em>DOCUMENT FOR STAFF REVIEW</em></p></div></div>';
