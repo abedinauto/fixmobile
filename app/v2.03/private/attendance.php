@@ -1720,6 +1720,33 @@ final class FmPayRun
         return $o;
     }
 
+    /** Slip komisen yang disahkan berasingan (dibayar kemudian, lalai 15hb): uid => {c: sen, u, t}. @return array<int,array<string,mixed>> */
+    public static function komSnaps(PDO $db, string $month): array
+    {
+        $o = [];
+        try {
+            $q = $db->prepare('SELECT name, value FROM fm_v2_settings WHERE name LIKE ?'); $q->execute(['paykom:' . $month . ':%']);
+            foreach ($q->fetchAll() as $r) { $j = json_decode((string) $r['value'], true); if (is_array($j)) $o[(int) substr((string) $r['name'], 15)] = $j; }
+        } catch (PDOException) { /* tiada tetapan */ }
+        return $o;
+    }
+
+    /** Tarikh bayar komisen dalam bulan berikutnya (1 hingga 28, lalai 15). */
+    public static function komDay(PDO $db): int
+    {
+        try { $q = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'komday'"); $q->execute(); $v = $q->fetchColumn(); } catch (PDOException) { $v = false; }
+        $d = $v === false ? 15 : (int) $v;
+        return $d >= 1 && $d <= 28 ? $d : 15;
+    }
+
+    public static function saveKomDay(PDO $db, array $actor, string $day): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (preg_match('/^\d{1,2}$/D', trim($day)) !== 1 || (int) $day < 1 || (int) $day > 28) return ['ok' => false, 'error' => 'Tarikh bayar komisen mesti 1 hingga 28.'];
+        self::put($db, 'komday', (string) (int) $day);
+        return ['ok' => true, 'error' => ''];
+    }
+
     /** Staf yang ada data Point bulan itu (tiket dibayar, refund atau jualan Opay). @return list<int> */
     private static function candidates(PDO $db, string $month): array
     {
@@ -1747,7 +1774,7 @@ final class FmPayRun
      */
     public static function rows(PDO $db, string $month, int $branch, string $q, bool $lindung): array
     {
-        $over = self::overrides($db, $month); $snaps = self::snaps($db, $month); $on = self::deductOn($db);
+        $over = self::overrides($db, $month); $snaps = self::snaps($db, $month); $ksn = self::komSnaps($db, $month); $on = self::deductOn($db);
         $auto = [];
         $pdays = [];
         require_once __DIR__ . '/staff.php';
@@ -1765,7 +1792,15 @@ final class FmPayRun
             $out[] = ['s' => $r['s'], 'c' => $c, 'st' => $st, 'uid' => $uid, 'auto' => $auto[$uid] ?? 0.0, 'over' => isset($over[$uid]) ? $over[$uid] / 100 : null, 'pc' => $add[$uid] ?? 0.0,
                 'base' => $c['base'] + $c['leavePay'] + $c['holidayPay'], 'ot' => $c['otPay'], 'allow' => $c['allowance'], 'comm' => $c['comm'],
                 'imb' => $imb[$uid] ?? null, 'imbu' => $rules['u'][$uid] ?? null, 'p' => $r['p'] ?? null, 'pdays' => $pdays[$uid] ?? [], 'late' => $c['lateDeduct'], 'ded' => $c['absentDeduct'] + $c['unpaidDeduct'], 'adv' => $c['advDeduct'], 'epf' => $epf, 'socso' => $soc, 'eis' => $eis,
-                'net' => $c['net'] - $epf - $soc - $eis, 'snap' => $snaps[$uid] ?? null, 'bad' => FmAttPay::suspect($r['p'] ?? null), 'otNoRate' => $c['otMin'] > 0 && $c['otRate'] <= 0];
+                'net' => $c['net'] - $epf - $soc - $eis, 'snap' => $snaps[$uid] ?? null, 'ksnap' => $ksn[$uid] ?? null, 'bad' => FmAttPay::suspect($r['p'] ?? null), 'otNoRate' => $c['otMin'] > 0 && $c['otRate'] <= 0];
+            // gaji dan komisen disahkan berasingan: bulan baharu (snapshot 'sp') ada Slip 1 gaji dan Slip 2 komisen
+            $k = count($out) - 1; $sn = $out[$k]['snap']; $kn = $out[$k]['ksnap'];
+            $split = $sn !== null && !empty($sn['sp']);
+            $out[$k]['split'] = $split;
+            $out[$k]['ecomm'] = $split ? ($kn !== null ? (int) $kn['c'] / 100 : $out[$k]['comm']) : ($sn !== null ? (int) $sn['c'] / 100 : $out[$k]['comm']);
+            $out[$k]['eot'] = $split ? ($kn !== null ? (int) ($kn['o'] ?? 0) / 100 : $out[$k]['ot']) : ($sn !== null ? (int) $sn['o'] / 100 : $out[$k]['ot']);
+            $out[$k]['eal'] = $split ? ($kn !== null ? (int) ($kn['a'] ?? 0) / 100 : $out[$k]['allow']) : ($sn !== null ? (int) $sn['a'] / 100 : $out[$k]['allow']);
+            $out[$k]['enet'] = $sn === null ? $out[$k]['net'] : ((int) $sn['n'] / 100 + ($split ? $out[$k]['ecomm'] + $out[$k]['eot'] + $out[$k]['eal'] : 0.0));
         }
         return $out;
     }
@@ -1909,7 +1944,8 @@ final class FmPayRun
     {
         if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1 || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf atau bulan tidak sah.'];
-        if (isset(self::snaps($db, $month)[$uid])) return ['ok' => false, 'error' => 'Gaji staf ini sudah disahkan. Buka semula dahulu.'];
+        $gs = self::snaps($db, $month)[$uid] ?? null;
+        if (($gs !== null && empty($gs['sp'])) || isset(self::komSnaps($db, $month)[$uid])) return ['ok' => false, 'error' => 'Komisen staf ini sudah disahkan. Buka semula dahulu.'];
         $amount = trim(str_replace(',', '', $amount)); $name = 'paycomm:' . $month . ':' . $uid;
         $old = self::overrides($db, $month)[$uid] ?? null;
         if ($amount === '') { $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$name]); $new = null; }
@@ -1932,7 +1968,7 @@ final class FmPayRun
             if ($r['snap'] !== null) continue;
             if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad'] || $r['otNoRate']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
-            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => $sen($r['comm']), 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net']), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
+            $j = ['b' => $sen($r['base']), 'o' => 0, 'a' => 0, 'c' => 0, 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net'] - $r['comm'] - $r['ot'] - $r['allow']), 'sp' => 1, 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
                 'dy' => (int) $r['c']['presentDays'] + (int) $r['c']['paidLeave'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
                 'va' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? 0.0 : (float) $a['amt'], $r['c']['adv']))), 'vl' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? (float) $a['amt'] : 0.0, $r['c']['adv'])))];
             self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
@@ -1949,6 +1985,34 @@ final class FmPayRun
         $old = self::snaps($db, $month)[$uid] ?? null;
         $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['payrun:' . $month . ':' . $uid]);
         FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'reopen', $uid, null, $old === null ? null : ['month' => $month] + $old, null);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Sahkan komisen (Slip 2) berasingan daripada gaji. Hanya bagi bulan yang gajinya sudah disahkan dengan slip berasingan. @return array{ok:bool,error:string,n:int,skip:int} */
+    public static function confirmKom(PDO $db, array $actor, string $month, array $rows, array $only = []): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'n' => 0, 'skip' => 0];
+        if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1 || $month > date('Y-m')) return ['ok' => false, 'error' => 'Bulan tidak sah.', 'n' => 0, 'skip' => 0];
+        $n = 0; $skip = 0;
+        foreach ($rows as $r) {
+            if ($only && !in_array($r['uid'], $only, true)) continue;
+            if ($r['ksnap'] !== null || empty($r['split'])) continue;
+            if ($r['comm'] + $r['ot'] + $r['allow'] <= 0.004) { $skip++; continue; }
+            $j = ['c' => (int) round($r['comm'] * 100), 'o' => (int) round($r['ot'] * 100), 'a' => (int) round($r['allow'] * 100), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
+            self::put($db, 'paykom:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
+            FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm_kom', (int) $r['uid'], null, null, ['month' => $month] + $j);
+            $n++;
+        }
+        return ['ok' => true, 'error' => '', 'n' => $n, 'skip' => $skip];
+    }
+
+    public static function reopenKom(PDO $db, array $actor, int $uid, string $month): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1) return ['ok' => false, 'error' => 'Bulan tidak sah.'];
+        $old = self::komSnaps($db, $month)[$uid] ?? null;
+        $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['paykom:' . $month . ':' . $uid]);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'reopen_kom', $uid, null, $old === null ? null : ['month' => $month] + $old, null);
         return ['ok' => true, 'error' => ''];
     }
 }

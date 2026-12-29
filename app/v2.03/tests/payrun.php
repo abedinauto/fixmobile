@@ -64,14 +64,31 @@ $cf = FmPayRun::confirm($db, $owner, $m, $rows);
 check($cf['ok'] && $cf['n'] + $cf['skip'] === 1 && ($cf['n'] === 1 || $rows[0]['c']['openDays'] > 0), 'Sah: satu staf diproses');
 if ($cf['n'] === 1) {
     $s = FmPayRun::snaps($db, $m)[2];
-    check($s['n'] === (int) round($rows[0]['net'] * 100) && $s['u'] === 1 && strlen((string) json_encode($s)) < 255, 'gambar gaji disimpan ringkas');
-    check(!FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'bulan disahkan: komisen tidak boleh diubah');
+    check($s['n'] === (int) round(($rows[0]['net'] - $rows[0]['comm'] - $rows[0]['ot'] - $rows[0]['allow']) * 100) && $s['c'] === 0 && !empty($s['sp']) && $s['u'] === 1 && strlen((string) json_encode($s)) < 255, 'gambar gaji disimpan ringkas');
+    // V2.311 dua slip: gaji disahkan dahulu, komisen kekal boleh diubah sehingga disahkan berasingan
+    check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'gaji disahkan (slip 1): komisen masih boleh diubah');
+    $rw = FmPayRun::rows($db, $m, 0, '', false)[0];
+    check($rw['split'] && $rw['ksnap'] === null && abs($rw['ecomm'] - $rw['comm']) < 0.001 && abs($rw['enet'] - $rw['net']) < 0.001, 'dua slip: komisen belum disahkan ikut nilai semasa');
+    check(!FmPayRun::confirmKom($db, $ali, $m, [$rw])['ok'] && FmPayRun::confirmKom($db, $owner, $m, [$rw])['n'] === 1, 'Sah komisen: owner sahaja');
+    $ks = FmPayRun::komSnaps($db, $m)[2] ?? null;
+    check($ks !== null && $ks['c'] === (int) round($rw['comm'] * 100), 'slip komisen disimpan berasingan');
+    check(!FmPayRun::saveComm($db, $owner, 2, $m, '5')['ok'], 'komisen disahkan: tidak boleh diubah');
+    $rw2 = FmPayRun::rows($db, $m, 0, '', false)[0];
+    check(abs($rw2['enet'] - $rw2['net']) < 0.001, 'jumlah bersih dua slip = jumlah asal');
+    check(FmPayRun::reopenKom($db, $owner, 2, $m)['ok'] && FmPayRun::komSnaps($db, $m) === [], 'buka semula komisen');
+    check(FmPayRun::saveKomDay($db, $owner, '20')['ok'] && FmPayRun::komDay($db) === 20 && !FmPayRun::saveKomDay($db, $owner, '40')['ok'], 'tarikh bayar komisen 1-28');
     $db->exec("UPDATE fm_v2_att_pay SET rate_sen = 250000 WHERE user_id = 2");
     check(FmPayRun::rows($db, $m, 0, '', false)[0]['snap']['n'] === $s['n'], 'kadar diubah kemudian: angka disahkan kekal');
     check(!FmPayRun::reopen($db, $ali, 2, $m)['ok'] && FmPayRun::reopen($db, $owner, 2, $m)['ok'] && FmPayRun::snaps($db, $m) === [], 'buka semula: owner sahaja');
     check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'selepas dibuka semula komisen boleh diubah');
 }
 
+// bulan lama (satu slip, tanpa 'sp') kekal seperti asal: komisen dalam snapshot dan terkunci
+$db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'payrun:%' OR name LIKE 'paykom:%'");
+$db->exec("INSERT INTO fm_v2_settings (name, value) VALUES ('payrun:" . $m . ":2', '{\"b\":100000,\"o\":0,\"a\":0,\"c\":5000,\"l\":0,\"d\":0,\"v\":0,\"e\":0,\"s\":0,\"i\":0,\"n\":105000,\"u\":1,\"t\":\"x\"}')");
+$rl = FmPayRun::rows($db, $m, 0, '', false)[0];
+check(!$rl['split'] && abs($rl['enet'] - 1050.0) < 0.001 && abs($rl['ecomm'] - 50.0) < 0.001 && !FmPayRun::saveComm($db, $owner, 2, $m, '1')['ok'], 'bulan lama satu slip: tidak berubah dan komisen terkunci');
+$db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'payrun:%'");
 // V2.286 kadar tersalah jenis (gaji bulanan dalam jenis harian)
 check(FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 190000]) && !FmAttPay::suspect(['pay_type' => 'daily', 'rate_sen' => 6500]) && !FmAttPay::suspect(['pay_type' => 'monthly', 'rate_sen' => 190000]) && FmAttPay::suspect(['pay_type' => 'hourly', 'rate_sen' => 190000]) && !FmAttPay::suspect(null), 'kadar mencurigakan dikesan');
 $sv = FmAttPay::save($db, $owner, 2, ['pay_type' => 'daily', 'rate' => '1900', 'ot_rate' => '0', 'late_mode' => 'none', 'late_rate' => '0', 'monthly_workdays' => '26', 'allowance' => '0', 'pay_day' => '4']);

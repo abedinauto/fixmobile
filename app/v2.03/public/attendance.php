@@ -157,7 +157,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             $pm = FmAttPro::validMonth($post['m'] ?? null); $keep = ['m' => $pm, 'branch' => ctype_digit((string) ($post['branch'] ?? '')) ? (int) $post['branch'] : 0, 'q' => mb_substr(trim(mb_scrub((string) ($post['q'] ?? ''))), 0, 60), 'l' => ($post['l'] ?? '') === '1' ? 1 : 0];
             $res = FmPayRun::saveImbuhan($pdo, $u, $post); $msg = 'Sasaran imbuhan disimpan.';
         }
-        elseif (in_array($do, ['pr_comm', 'pr_sah', 'pr_sah_all', 'pr_open'], true)) {
+        elseif (in_array($do, ['pr_comm', 'pr_sah', 'pr_sah_all', 'pr_open', 'pr_sahk', 'pr_sahk_all', 'pr_openk', 'pr_komday'], true)) {
             $pm = FmAttPro::validMonth($post['m'] ?? null); $pb = ctype_digit((string) ($post['branch'] ?? '')) ? (int) $post['branch'] : 0; $pq = mb_substr(trim(mb_scrub((string) ($post['q'] ?? ''))), 0, 60); $pl = ($post['l'] ?? '') === '1' ? 1 : 0;
             $keep = ['m' => $pm, 'branch' => $pb, 'q' => $pq, 'l' => $pl];
             if ($do === 'pr_comm') {
@@ -166,6 +166,13 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
                 if ($res['ok'] && array_key_exists('imb_t', $post)) { $res = FmPayRun::saveImbuhanStaff($pdo, $u, $uid, (string) $post['imb_t'], (string) ($post['imb_rm'] ?? ''), $post); $msg = 'Maklumat gaji staf disimpan.'; }
             }
             elseif ($do === 'pr_open') { $res = FmPayRun::reopen($pdo, $u, $uid, $pm); $msg = 'Gaji dibuka semula.'; }
+            elseif ($do === 'pr_openk') { $res = FmPayRun::reopenKom($pdo, $u, $uid, $pm); $msg = 'Komisen dibuka semula.'; }
+            elseif ($do === 'pr_komday') { $res = FmPayRun::saveKomDay($pdo, $u, (string) ($post['komday'] ?? '')); $msg = 'Tarikh bayar komisen disimpan.'; }
+            elseif ($do === 'pr_sahk' || $do === 'pr_sahk_all') {
+                $cf = FmPayRun::confirmKom($pdo, $u, $pm, FmPayRun::rows($pdo, $pm, $pb, $pq, $pl === 1), $do === 'pr_sahk' ? [$uid] : []);
+                $res = ['ok' => $cf['ok'], 'error' => $cf['error']]; $msg = $cf['n'] . ' komisen disahkan.' . ($cf['skip'] > 0 ? ' ' . $cf['skip'] . ' dilangkau (tiada komisen).' : '');
+                if ($cf['ok'] && $cf['n'] === 0 && $cf['skip'] === 0) $msg = 'Tiada komisen untuk disahkan. Sahkan gaji dahulu.';
+            }
             else {
                 $cf = FmPayRun::confirm($pdo, $u, $pm, FmPayRun::rows($pdo, $pm, $pb, $pq, $pl === 1), $do === 'pr_sah' ? [$uid] : []);
                 $res = ['ok' => $cf['ok'], 'error' => $cf['error']]; $msg = $cf['n'] . ' gaji disahkan.' . ($cf['skip'] > 0 ? ' ' . $cf['skip'] . ' dilangkau (tiada kadar gaji atau ada hari tiada Check Out).' : '');
@@ -223,14 +230,18 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
         $sf = ['branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
         $srows = FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1);
-        FmAttPages::$steps = FmAttPay::steps($pdo); FmAttPages::$imbRules = FmPayRun::imbuhanRules($pdo);
+        FmAttPages::$steps = FmAttPay::steps($pdo); FmAttPages::$imbRules = FmPayRun::imbuhanRules($pdo); FmAttPages::$komDay = FmPayRun::komDay($pdo);
         $body = FmAttPages::senarai($srows, $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err, FmAttPro::staffFirst($pdo, array_column($srows, 's')));
     } elseif ($t === 'slip') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
         $uq = ctype_digit((string) ($_GET['uid'] ?? '')) ? (int) $_GET['uid'] : 0;
         $sn = FmPayRun::snaps($pdo, $m)[$uq] ?? null; $who = $uq > 0 ? (FmAttPro::staff($pdo, 0, $uq)[0] ?? null) : null;
-        if ($sn === null || $who === null) { $_SESSION['att_notice'] = 'Slip hanya ada selepas gaji disahkan (Sah).'; att_back('senarai', ['m' => $m]); }
-        $body = FmAttPages::slip($sn, $who, $m, '', 'Senarai gaji', FmPayRun::identity($pdo, $uq));
+        $ks = ($_GET['k'] ?? '') === '1' ? (FmPayRun::komSnaps($pdo, $m)[$uq] ?? null) : null;
+        if (($_GET['k'] ?? '') === '1' && $who !== null && $ks !== null && $sn !== null) $body = FmAttPages::slipKom($sn ?? [], $ks, $who, $m, FmPayRun::komDay($pdo), '', 'Senarai gaji', FmPayRun::identity($pdo, $uq));
+        else {
+            if ($sn === null || $who === null) { $_SESSION['att_notice'] = 'Slip hanya ada selepas gaji disahkan (Sah).'; att_back('senarai', ['m' => $m]); }
+            $body = FmAttPages::slip($sn, $who, $m, '', 'Senarai gaji', FmPayRun::identity($pdo, $uq));
+        }
     } elseif ($t === 'mingguan') {
         $wk = FmAttPro::validDay($_GET['d'] ?? $_POST['d'] ?? null) ?? FmAttPay::nextPayday(4);
         $body = FmAttPages::mingguan(FmAttPay::week($pdo, $wk), $wk, $notice, $err);
@@ -296,10 +307,16 @@ function att_staff(PDO $pdo, array $u, string $t, string $method): never {
         $m = is_string($_GET['m'] ?? null) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $_GET['m']) === 1 ? $_GET['m'] : '';
         $sn = $m !== '' ? (FmPayRun::snaps($pdo, $m)[$uid] ?? null) : null;
         $who = FmAttPro::staff($pdo, 0, $uid)[0] ?? ['name' => (string) ($u['username'] ?? ''), 'branch_name' => ''];
-        if ($m !== '' && $sn !== null) $body = FmAttPages::slip($sn, $who, $m, 'attendance.php?t=slip', 'Slip saya', FmPayRun::identity($pdo, $uid));
+        $ksn = $m !== '' && ($_GET['k'] ?? '') === '1' ? (FmPayRun::komSnaps($pdo, $m)[$uid] ?? null) : null;
+        if ($ksn !== null && $sn !== null) $body = FmAttPages::slipKom($sn, $ksn, $who, $m, FmPayRun::komDay($pdo), 'attendance.php?t=slip', 'Slip saya', FmPayRun::identity($pdo, $uid));
+        elseif ($m !== '' && $sn !== null && ($_GET['k'] ?? '') !== '1') $body = FmAttPages::slip($sn, $who, $m, 'attendance.php?t=slip', 'Slip saya', FmPayRun::identity($pdo, $uid));
         else {
             $items = [];
-            for ($i = 0; $i < 12; $i++) { $mm = date('Y-m', strtotime(date('Y-m-01') . ' -' . $i . ' month')); $sx = FmPayRun::snaps($pdo, $mm)[$uid] ?? null; if ($sx !== null) $items[] = ['m' => $mm, 'n' => (int) ($sx['n'] ?? 0) / 100]; }
+            for ($i = 0; $i < 12; $i++) {
+                $mm = date('Y-m', strtotime(date('Y-m-01') . ' -' . $i . ' month')); $sx = FmPayRun::snaps($pdo, $mm)[$uid] ?? null; $kx = FmPayRun::komSnaps($pdo, $mm)[$uid] ?? null;
+                if ($sx !== null) $items[] = ['m' => $mm, 'n' => (int) ($sx['n'] ?? 0) / 100] + (!empty($sx['sp']) ? ['l' => 'Slip 1: Gaji'] : []);
+                if ($sx !== null && !empty($sx['sp']) && $kx !== null) $items[] = ['m' => $mm, 'n' => ((int) ($kx['c'] ?? 0) + (int) ($kx['o'] ?? 0) + (int) ($kx['a'] ?? 0)) / 100, 'k' => 1, 'l' => 'Slip 15hb: penuh (baki dibayar)'];
+            }
             $body = FmAttPages::slipList($items);
         }
     } elseif ($t === 'rekod') {
