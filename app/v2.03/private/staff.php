@@ -632,6 +632,52 @@ final class FmStaffRequests
         return ['ok' => true, 'id' => $id];
     }
 
+    /** Staf aktif (staf/admin) yang boleh diberi advance/pinjaman oleh HR. @return list<array{id:int,name:string,branch:string}> */
+    public function staffOptions(): array
+    {
+        $rows = $this->db->query("SELECT u.id, COALESCE(sp.full_name, u.username) AS name, COALESCE(b.name, '') AS branch FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.active = 1 AND u.role IN ('staff','admin') ORDER BY name")->fetchAll();
+        return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'branch' => (string) $r['branch']], $rows);
+    }
+
+    /**
+     * HR/owner masukkan advance atau pinjaman bagi staf yang tidak memohon sendiri. Rekod terus Diluluskan
+     * (muncul di "Untuk dibayar" dan dalam potongan gaji seperti biasa); decided_by + catatan tunjuk siapa memasukkannya.
+     * Semakan jumlah/had sama seperti permohonan staf. @return array{ok:true,id:int}|array{ok:false,errors:array<string,string>}
+     */
+    public function addFor(array $u, int $staffId, string $kind, array $in): array
+    {
+        if (!self::canDecide($u)) throw new DomainException('Akses ditolak.');
+        $q = $this->db->prepare("SELECT id, username FROM fm_v2_users WHERE id = ? AND active = 1 AND role IN ('staff','admin')");
+        $q->execute([$staffId]);
+        $t = $q->fetch();
+        if (!$t) return ['ok' => false, 'errors' => ['staff' => 'Pilih staf.']];
+        $me = $this->me(['id' => $staffId, 'username' => (string) $t['username']]);
+        // Bank pinjaman: guna profil staf jika tidak diisi.
+        if ($kind === 'loan') {
+            if (trim((string) ($in['bank_name'] ?? '')) === '') $in['bank_name'] = $me['bank_name'];
+            if (trim((string) ($in['bank_acc'] ?? '')) === '') $in['bank_acc'] = $me['bank_acc'];
+        }
+        $c = $this->check($kind, $in, $me['salary_sen']);
+        if (!$c['ok']) return ['ok' => false, 'errors' => $c['errors']];
+        $v = $c['vals'];
+        $by = ' · Dimasukkan oleh ' . ($u['username'] ?? 'HR') . ' ' . date('d/m/Y H:i');
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare("INSERT INTO fm_v2_staff_requests (user_id, kind, amount_sen, months, monthly_sen, reason, reason_note, note, pay_method, bank_name, status, decided_by, decided_at, decision_note) VALUES (?,?,?,?,?,?,?,?,?,?,'approved',?,NOW(),?)")
+                ->execute([$staffId, $kind, $v['amount_sen'], $v['months'], $v['monthly_sen'], $v['reason'], $v['reason_note'], $v['note'], $v['pay_method'], $v['bank_name'], (int) $u['id'], ltrim($by, ' ·')]);
+            $id = (int) $this->db->lastInsertId();
+            if ($v['bank_acc'] !== null) {
+                $this->db->prepare('UPDATE fm_v2_staff_requests SET bank_acc_enc = ?, bank_acc_last4 = ? WHERE id = ?')
+                    ->execute([FmSecret::sealFor($v['bank_acc'], 'fm-staff-req-bank:' . $id), substr($v['bank_acc'], -4), $id]);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return ['ok' => true, 'id' => $id];
+    }
+
     /** Owner: semua; staf/admin: sendiri sahaja. @return list<array<string,mixed>> */
     public function list(array $u, string $status = '', string $kind = '', int $id = 0, int $year = 0, string $search = '', int $branch = 0): array
     {
