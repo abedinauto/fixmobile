@@ -909,7 +909,7 @@ $mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r
     {
         $dl = '';
         $tot = ['base' => 0.0, 'ot' => 0.0, 'ded' => 0.0, 'net' => 0.0];
-        $h = '<div class="fm-gaji"><div class="row"><h2>Gaji &amp; laporan</h2><button type="button" class="btn ghost" data-fm-print>Cetak laporan</button></div>' . self::notice($notice, $error)
+        $h = '<div class="fm-gaji"><div class="row"><h2>Gaji &amp; laporan</h2><div class="fm-btn-row fm-noprint"><a class="btn ghost" href="attendance.php?t=gaji&amp;m=' . fe($month) . '&amp;csv=1">Muat turun CSV gaji</a><button type="button" class="btn ghost" data-fm-print>Cetak laporan</button></div></div>' . self::notice($notice, $error)
             . '<form class="panel fm-card inline fm-noprint" method="get" action="attendance.php"><input type="hidden" name="t" value="gaji"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><button type="submit">Papar</button></form>'
             . '<p class="muted small">Gaji dikira daripada kehadiran, OT, lewat dan cuti. Advance/pinjaman dipotong ikut rekod yang sudah dibayar (advance bulan dibayar, pinjaman mulai bulan berikutnya). Tuntutan claim dibayar berasingan dan tidak termasuk di sini.</p>';
         if (!$rows) return $h . '<p class="muted">Tiada staf.</p></div>';
@@ -922,7 +922,6 @@ $mo = ($r['p']['pay_type'] ?? '') === 'monthly'; $curS = number_format((int) ($r
             if (!$c['hasPay'] || $c['openDays'] > 0) $chk++;
         }
         $h .= '<div class="fm-tiles"><div class="fm-tile fm-tile-warn"><span>Jumlah gaji bersih</span><strong>' . self::rm($net) . '</strong></div><div class="fm-tile fm-tile-ok"><span>Pendapatan</span><strong>' . self::rm($inc) . '</strong></div><div class="fm-tile fm-tile-bad"><span>Potongan</span><strong>' . self::rm($dd) . '</strong></div><div class="fm-tile fm-tile-pur"><span>Perlu semak</span><strong>' . $chk . ' staf</strong></div></div>'
-            . '<p class="fm-noprint"><a class="btn ghost" href="attendance.php?t=gaji&amp;m=' . fe($month) . '&amp;csv=1">Muat turun CSV gaji</a></p>'
             . '<p class="fm-noprint"><input type="search" class="fm-search" data-fm-search="fm-gaji-tbl" placeholder="Cari nama staf..." aria-label="Cari nama staf"></p>';
         $cnt = ['all' => count($rows), 'chk' => 0, 'ok' => 0, 'daily' => 0, 'weekly' => 0, 'monthly' => 0, 'hourly' => 0];
         foreach ($rows as $r) { $c0 = $r['c']; if (!$c0['hasPay'] || $c0['openDays'] > 0) $cnt['chk']++; else $cnt['ok']++; if ($c0['hasPay'] && isset($cnt[$c0['type']])) $cnt[$c0['type']]++; }
