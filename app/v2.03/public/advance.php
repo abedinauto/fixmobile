@@ -31,9 +31,38 @@ function ad_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['advance.php', 'Menunggu'], 'approved' => ['advance.php?status=approved', 'Untuk dibayar'], 'all' => ['advance.php?status=all', 'Semua']]
         : ['mine' => ['advance.php', 'Permohonan saya'], 'advance' => ['advance.php?new=advance', 'Mohon advance'], 'loan' => ['advance.php?new=loan', 'Mohon pinjaman']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.311-jadual-padat"><script src="fm.js?v=2.311-jadual-padat" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.312-hr-tambah"><script src="fm.js?v=2.312-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, 'advance', 'Advance & pinjaman / ' . $title); ?><div class="fm-repair fm-inv fm-adv"><nav class="fm-rtabs" aria-label="Advance & pinjaman"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
+}
+// V2.312 HR/owner tambah advance atau pinjaman bagi staf yang tidak memohon sendiri (pop-up; rekod terus Diluluskan).
+function ad_add_modal(string $kind, array $staff, array $st = []): string {
+    $loan = $kind === 'loan';
+    $v = ($st['in'] ?? []) + ['staff_id' => '', 'amount' => '', 'months' => '', 'reason' => '', 'reason_note' => '', 'note' => '', 'pay_method' => '', 'bank_name' => '', 'bank_acc' => ''];
+    $er = $st['errors'] ?? [];
+    $open = isset($st['kind']) && $st['kind'] === $kind;
+    $sel = '<select name="staff_id" required><option value="">Pilih staf</option>';
+    foreach ($staff as $s) $sel .= '<option value="' . (int) $s['id'] . '"' . ((string) $s['id'] === (string) $v['staff_id'] ? ' selected' : '') . '>' . fe($s['name'] . ($s['branch'] !== '' ? ' · ' . $s['branch'] : '')) . '</option>';
+    $sel .= '</select>';
+    $in = fn (string $label, string $name, string $attrs = '') => '<label>' . fe($label) . '<input name="' . $name . '" value="' . fe((string) $v[$name]) . '" ' . $attrs . '>' . ad_err($er, $name) . '</label>';
+    $h = '<dialog class="fm-modal fm-adv-add" id="fm-add-' . $kind . '"' . ($open ? ' data-fm-showopen' : '') . ' aria-labelledby="fm-add-h-' . $kind . '"><form method="post" action="advance.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="kind" value="' . $kind . '">'
+        . '<h3 id="fm-add-h-' . $kind . '">' . ($loan ? 'Tambah pinjaman staf' : 'Tambah advance staf') . '</h3>'
+        . '<p class="muted small">Untuk staf yang tidak memohon sendiri. Rekod terus Diluluskan, masuk Untuk dibayar dan potongan gaji.</p>'
+        . ($er ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
+        . '<label>Staf' . $sel . ad_err($er, 'staff') . '</label><div class="fm-form-grid">';
+    if ($loan) {
+        $h .= $in($loan ? 'Jumlah pinjaman (RM)' : '', 'amount', 'required inputmode="decimal" placeholder="cth. 1500"') . $in('Tempoh (bulan)', 'months', 'required type="number" min="1" max="' . FmStaffRequests::MAX_MONTHS . '"')
+            . '</div><fieldset class="fm-dmg"><legend>Sebab</legend>';
+        foreach (FmStaffRequests::REASONS as $k => $label) $h .= '<label class="fm-chip"><input type="radio" name="reason" value="' . $k . '"' . ($v['reason'] === $k ? ' checked' : '') . '>' . fe($label) . '</label>';
+        $h .= '</fieldset>' . ad_err($er, 'reason') . '<div class="fm-form-grid">' . $in('Sebab lain (jika Lain-lain)', 'reason_note', 'maxlength="120"') . $in('Catatan', 'note', 'maxlength="255"')
+            . $in('Nama bank', 'bank_name', 'maxlength="40" placeholder="Kosong = ikut profil staf"') . $in('No. akaun bank', 'bank_acc', 'maxlength="24" inputmode="numeric" placeholder="Kosong = ikut profil staf"') . '</div>';
+    } else {
+        $pay = '<select name="pay_method"><option value="">Pilih</option>';
+        foreach (FmStaffRequests::PAY as $k => $label) $pay .= '<option value="' . $k . '"' . ($v['pay_method'] === $k ? ' selected' : '') . '>' . fe($label) . '</option>';
+        $h .= $in('Jumlah advance (RM)', 'amount', 'required inputmode="decimal" placeholder="cth. 200"') . '<label>Cara bayaran' . $pay . '</select>' . ad_err($er, 'pay_method') . '</label></div>'
+            . '<div class="fm-form-grid">' . $in('Catatan', 'note', 'maxlength="255" placeholder="cth. Staf tidak sempat mohon"') . '</div><p class="muted small">Had advance: separuh gaji basic staf.</p>';
+    }
+    return $h . '<div class="fm-btn-row"><button type="submit" name="do" value="hr_add">Simpan</button><button type="button" class="ghost" data-fm-close>Batal</button></div></form></dialog>';
 }
 /** Pautan balik ke senarai (hanya advance.php dengan query mudah). */
 function ad_back(string $b): string {
@@ -190,10 +219,24 @@ try {
     $notice = (string) ($_SESSION['adv_notice'] ?? '');
     unset($_SESSION['adv_notice']);
 
+    $hrAdd = null;
     if ($method === 'POST') {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
         $do = ad_str($_POST, 'do', 12);
         $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
+        if ($do === 'hr_add') {
+            if (!$owner) fail_page(403);
+            $kind = ad_str($_POST, 'kind', 8) === 'loan' ? 'loan' : 'advance';
+            $sid = ctype_digit(ad_str($_POST, 'staff_id', 12)) ? (int) $_POST['staff_id'] : 0;
+            $res = $svc->addFor($u, $sid, $kind, $in);
+            if ($res['ok']) {
+                $_SESSION['adv_notice'] = ($kind === 'loan' ? 'Pinjaman' : 'Advance') . ' ditambah dan terus diluluskan (Untuk dibayar).';
+                redirect('advance.php?status=approved');
+            }
+            http_response_code(422);
+            $hrAdd = ['kind' => $kind, 'in' => $in + ['staff_id' => (string) $sid], 'errors' => $res['errors']];
+        }
+        if ($hrAdd === null) {
         if ($do === 'submit' || $do === 'preview') {
             if (!FmStaffRequests::canRequest($u)) fail_page(403);
             $kind = ad_str($_POST, 'kind', 8) === 'loan' ? 'loan' : 'advance';
@@ -243,10 +286,11 @@ try {
         $_SESSION['adv_notice'] = ['approve' => 'Permohonan diluluskan.', 'reject' => 'Permohonan ditolak.', 'paid' => 'Ditanda dibayar.', 'cancel' => 'Permohonan dibatalkan.', 'delete' => 'Permohonan dipadam.'][$do] ?? 'Disimpan.';
         $back = ad_str($_POST, 'back', 300);
         redirect($back !== '' ? ad_back($back) : ($do === 'delete' ? 'advance.php' : 'advance.php?id=' . $id));
+        }
     }
 
     $msg = $notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '';
-    if (isset($_GET['id'])) {
+    if ($hrAdd === null && isset($_GET['id'])) {
         $r = ctype_digit(ad_str($_GET, 'id', 12)) ? $svc->find($u, (int) $_GET['id']) : null;
         if ($r === null) { http_response_code(404); ad_page($u, 'Tidak dijumpai', '<p class="muted">Permohonan tidak dijumpai.</p>', ''); }
         if ($owner && isset($_GET['edit']) && $r['status'] === 'pending') ad_page($u, 'Edit ' . FmStaffRequests::no($r), ad_edit($r), '');
@@ -293,7 +337,8 @@ try {
             . ($kind ? '<input type="hidden" name="kind" value="' . fe($kind) . '">' : '')
             . '<input type="search" name="q" placeholder="Cari nama staf" maxlength="60" value="' . fe($search) . '"><select name="branch" aria-label="Cawangan">' . $opts . '</select><select name="status" aria-label="Status">' . $sopts . '</select>' . ad_year_select($years, $year) . '<button type="submit">Tapis</button>'
             . ($search !== '' || $branch || $year || !in_array($status, ['pending', 'approved', 'all'], true) ? '<a class="btn ghost" href="' . fe($url(['q' => '', 'branch' => '', 'year' => '', 'status' => 'all'])) . '">Reset</a>' : '') . '</form>';
-        ad_page($u, 'Permohonan staf', $msg . '<h2>Advance & pinjaman staf</h2>' . $cards . $filter . ad_table($svc->list($u, $status === 'all' ? '' : $status, $kind, 0, $year, $search, $branch), true, $url([])), $tab);
+        $staffOpts = $svc->staffOptions();
+        ad_page($u, 'Permohonan staf', $msg . '<div class="row"><h2>Advance & pinjaman staf</h2><div class="fm-btn-row"><button type="button" data-fm-open="fm-add-advance">+ Advance</button><button type="button" data-fm-open="fm-add-loan">+ Pinjaman</button></div></div>' . ad_add_modal('advance', $staffOpts, $hrAdd ?? []) . ad_add_modal('loan', $staffOpts, $hrAdd ?? []) . $cards . $filter . ad_table($svc->list($u, $status === 'all' ? '' : $status, $kind, 0, $year, $search, $branch), true, $url([])), $tab);
     }
     $years = $svc->years($u);
     $year = ad_year($years);

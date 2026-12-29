@@ -210,6 +210,15 @@ try {
     $ids = fn (array $rows) => array_map(fn ($x) => (int) $x['id'], $rows);
     check(!in_array($l2['id'], $ids($rq->list($own)), true) && !in_array($l2['id'], $ids($rq->list($su)), true) && in_array($l2['id'], $ids($rq->list($own, 'deleted')), true) && $rq->find($su, $l2['id']) === null, 'deleted hidden, owner can filter');
     check(str_contains((string) $rq->find($own, $l2['id'])['decision_note'], 'salah masuk') && (int) $db->query('SELECT COUNT(*) FROM fm_v2_staff_requests WHERE id = ' . (int) $l2['id'])->fetchColumn() === 1, 'delete keeps record + note');
+    // V2.312 HR tambah advance/pinjaman bagi staf
+    $hr1 = $rq->addFor($own, (int) $su['id'], 'advance', ['amount' => '100', 'pay_method' => 'cash', 'note' => 'HR']);
+    $hrr = $rq->find($own, $hr1['id']);
+    check($hr1['ok'] && $hrr['status'] === 'approved' && (int) $hrr['user_id'] === (int) $su['id'] && str_contains((string) $hrr['decision_note'], 'Dimasukkan oleh'), 'HR adds advance: approved for staff, shows who');
+    check(str_contains((string) ($rq->addFor($own, (int) $su['id'], 'advance', ['amount' => '750.01'])['errors']['amount'] ?? ''), 'RM 750.00'), 'HR add keeps half-basic cap');
+    check(isset($rq->addFor($own, 0, 'advance', ['amount' => '10'])['errors']['staff']), 'HR add needs staff');
+    $hr2 = $rq->addFor($own, (int) $su['id'], 'loan', ['amount' => '600', 'months' => '3', 'reason' => 'phone']);
+    check($hr2['ok'] && $rq->find($own, $hr2['id'])['bank_acc'] === '000011112222' && (int) $rq->find($own, $hr2['id'])['monthly_sen'] === 20000, 'HR loan: bank from staff profile');
+    check(rejects(fn()=>$rq->addFor($su, (int) $su['id'], 'advance', ['amount' => '10']), DomainException::class) && count($rq->staffOptions()) >= 1, 'staff cannot HR-add; options listed');
     // Overtime & claim (V2.60)
     $cs = new FmClaims($db);
     check(rejects(fn()=>$cs->submit($own, 'claim', []), DomainException::class), 'owner cannot submit claim');
