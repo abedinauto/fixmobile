@@ -9,7 +9,7 @@ declare(strict_types=1);
  * <runtime-dir> = folder yang ada config.local.json (private/ yang dideploy). Tanpa --apply = dry-run (tiada tulis DB).
  * Peraturan (diluluskan pemilik): hanya telefon lengkap; akaun dengan telefon sama digabung (point dicampur); baki negatif jadi 0;
  * akaun tanpa telefon sah dilangkau. Kata laluan bcrypt lama dibawa (diterima semasa log masuk, di-hash semula pada log masuk pertama).
- * Boleh diulang: pelanggan yang sudah ada baki import dilangkau; pelanggan baharu dalam eksport terkini ditambah.
+ * Boleh diulang dengan eksport yang lebih baharu: pelanggan baharu ditambah dan hanya PERBEZAAN baki lama ditambah/ditolak (point daripada sistem baharu tidak disentuh).
  * Tamat tempoh point dikira 12 bulan dari tarikh import (rekod 'legacy' dicop masa import).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
@@ -112,6 +112,62 @@ function plan_customers(array $rows): array
     return ['plan' => $plan, 'skipped' => $skipped, 'negative' => $negative, 'dupes' => $dupes, 'huge' => $huge];
 }
 
+/**
+ * Import (atau kemas kini) mengikut rancangan. Setiap pelanggan ada jumlah baris 'legacy' (L) = baki lama yang sudah dibawa masuk.
+ * Eksport baharu membawa baki lama terkini B: hanya perbezaan (B - L) ditambah sebagai baris 'legacy' baharu, jadi point yang diperoleh
+ * dalam sistem baharu (baris 'earn', 'redeem', 'adjust') tidak disentuh dan tiada point digandakan. Kata laluan lama dikemas kini hanya
+ * jika pelanggan belum pernah log masuk dalam sistem baharu dan kata laluan itu masih daripada import.
+ * @param array<string,array<string,mixed>> $plan
+ * @return array{new:int,up:int,down:int,same:int,delta:int,pw:int}
+ */
+function import_customers(PDO $pdo, array $plan, bool $apply): array
+{
+    $have = [];
+    foreach ($pdo->query("SELECT c.phone, c.id, c.password_hash, c.last_login_at, c.legacy_id,
+        (SELECT COUNT(*) FROM fm_v2_point_ledger l WHERE l.customer_id = c.id AND l.kind = 'legacy') AS n,
+        (SELECT COALESCE(SUM(l.points), 0) FROM fm_v2_point_ledger l WHERE l.customer_id = c.id AND l.kind = 'legacy') AS sum_legacy FROM fm_v2_customers c")->fetchAll() as $c) $have[$c['phone']] = $c;
+    $r = ['new' => 0, 'up' => 0, 'down' => 0, 'same' => 0, 'delta' => 0, 'pw' => 0];
+    if ($apply) $pdo->beginTransaction();
+    try {
+        $ins = $pdo->prepare('INSERT INTO fm_v2_customers (phone, name, password_hash, legacy_id) VALUES (?, ?, ?, ?)');
+        $fill = $pdo->prepare('UPDATE fm_v2_customers SET name = COALESCE(name, ?), password_hash = COALESCE(password_hash, ?), legacy_id = COALESCE(legacy_id, ?) WHERE id = ?');
+        $newpw = $pdo->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE id = ? AND last_login_at IS NULL AND legacy_id IS NOT NULL');
+        $led = $pdo->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, note) VALUES (?, 'legacy', ?, ?)");
+        foreach ($plan as $p) {
+            $h = $have[$p['phone']] ?? null;
+            $ids = implode(', ', array_slice($p['ids'], 0, 4));
+            if ($h === null) {
+                $r['new']++; $r['delta'] += $p['points'];
+                if (!$apply) continue;
+                $name = $p['name'] === '' ? null : mb_substr($p['name'], 0, 100);
+                $ins->execute([$p['phone'], $name, $p['hash'], $p['id']]);
+                $led->execute([(int) $pdo->lastInsertId(), $p['points'], $p['points'] > 0 ? 'Baki sistem lama (ID lama ' . $ids . ')' : 'Import sistem lama (baki 0)']);
+                continue;
+            }
+            $cid = (int) $h['id'];
+            if ((int) $h['n'] === 0) {
+                // Pelanggan sudah ada (cth. daripada jualan baharu) tetapi belum ada baki import.
+                $r['up']++; $r['delta'] += $p['points'];
+                if ($apply) {
+                    $name = $p['name'] === '' ? null : mb_substr($p['name'], 0, 100);
+                    $fill->execute([$name, $p['hash'], $p['id'], $cid]);
+                    $led->execute([$cid, $p['points'], 'Baki sistem lama (ID lama ' . $ids . ')']);
+                }
+                continue;
+            }
+            $d = $p['points'] - (int) $h['sum_legacy'];
+            if ($d > 0) $r['up']++; elseif ($d < 0) $r['down']++; else $r['same']++;
+            $r['delta'] += $d;
+            if ($p['hash'] !== null && $h['last_login_at'] === null && $h['legacy_id'] !== null && $p['hash'] !== $h['password_hash']) $r['pw']++;
+            if (!$apply) continue;
+            if ($d !== 0) $led->execute([$cid, $d, 'Kemas kini baki sistem lama (' . ($d > 0 ? '+' : '') . $d . ', ID lama ' . $ids . ')']);
+            if ($p['hash'] !== null) $newpw->execute([$p['hash'], $cid]);
+        }
+        if ($apply) $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    return $r;
+}
+
 if (defined('FM_IMPORT_TEST')) return; // dimuat untuk ujian sahaja
 
 ini_set('display_errors', 'stderr');
@@ -123,44 +179,17 @@ $apply = in_array('--apply', $argv, true);
 $file = $argv[1];
 $rt = rtrim($argv[2], '/');
 if (!is_file($file) || !is_dir($rt)) { fwrite(STDERR, "STOP: fail atau folder tidak wujud.\n"); exit(2); }
+if (!is_file($rt . '/config.local.json')) { fwrite(STDERR, "STOP: config.local.json tiada dalam folder runtime itu.\n"); exit(2); }
 define('FM_RUNTIME_DIR', $rt);
 require __DIR__ . '/../app/v2.03/private/pos.php';
 
 $rows = old_customer_rows((string) file_get_contents($file));
 $res = plan_customers($rows);
-$plan = $res['plan'];
 $pdo = db();
-$have = [];
-foreach ($pdo->query("SELECT c.phone, c.id, c.password_hash IS NOT NULL AS pw, c.name, EXISTS (SELECT 1 FROM fm_v2_point_ledger l WHERE l.customer_id = c.id AND l.kind = 'legacy') AS imported FROM fm_v2_customers c")->fetchAll() as $c) $have[$c['phone']] = $c;
-$new = $upd = $already = 0; $sumPts = 0; $withPw = 0;
-foreach ($plan as $p) {
-    if (isset($have[$p['phone']])) { if ((int) $have[$p['phone']]['imported'] === 1) { $already++; continue; } $upd++; } else { $new++; }
-    $sumPts += $p['points'];
-    if ($p['hash'] !== null) $withPw++;
-}
-printf("Baris dibaca: %d | nombor unik dengan telefon sah: %d | akaun digabung (telefon sama): %d | dilangkau (tiada telefon sah): %d\n", count($rows), count($plan), $res['dupes'], count($res['skipped']));
-printf("Pelanggan baharu: %d | sudah ada tanpa baki import (akan ditambah baki): %d | sudah diimport (dilangkau): %d | dengan kata laluan lama: %d\n", $new, $upd, $already, $withPw);
-printf("Jumlah point diimport: %d | baki negatif dijadikan 0: %d akaun (ID lama %s)\n", $sumPts, count($res['negative']), implode(', ', $res['negative']) ?: '-');
+printf("Baris dibaca: %d | nombor unik dengan telefon sah: %d | akaun digabung (telefon sama): %d | dilangkau (tiada telefon sah): %d\n", count($rows), count($res['plan']), $res['dupes'], count($res['skipped']));
+$r = import_customers($pdo, $res['plan'], $apply);
+printf("Pelanggan baharu: %d | baki naik: %d | baki turun: %d | tiada perubahan: %d | kata laluan lama dikemas kini: %d\n", $r['new'], $r['up'], $r['down'], $r['same'], $r['pw']);
+printf("Perubahan jumlah point lama: %+d | baki negatif dijadikan 0: %d akaun (ID lama %s)\n", $r['delta'], count($res['negative']), implode(', ', $res['negative']) ?: '-');
 if ($res['huge']) echo '  AMARAN  baki melebihi 1,000,000 pada ID lama ' . implode(', ', $res['huge']) . " (semak sebelum --apply)\n";
 echo '  LANGKAU ID lama (tiada telefon sah): ' . (count($res['skipped']) > 60 ? implode(', ', array_slice($res['skipped'], 0, 60)) . ' ... (' . count($res['skipped']) . ' semua)' : implode(', ', $res['skipped'])) . "\n";
-if (!$apply) { echo "DRY-RUN: tiada apa ditulis. Tambah --apply untuk import.\n"; exit(0); }
-
-$pdo->beginTransaction();
-try {
-    $ins = $pdo->prepare('INSERT INTO fm_v2_customers (phone, name, password_hash, legacy_id) VALUES (?, ?, ?, ?)');
-    $fill = $pdo->prepare('UPDATE fm_v2_customers SET name = COALESCE(name, ?), password_hash = COALESCE(password_hash, ?), legacy_id = COALESCE(legacy_id, ?) WHERE id = ?');
-    $led = $pdo->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, note) VALUES (?, 'legacy', ?, ?)");
-    $done = 0;
-    foreach ($plan as $p) {
-        $h = $have[$p['phone']] ?? null;
-        if ($h !== null && (int) $h['imported'] === 1) continue;
-        $name = $p['name'] === '' ? null : mb_substr($p['name'], 0, 100);
-        if ($h === null) { $ins->execute([$p['phone'], $name, $p['hash'], $p['id']]); $cid = (int) $pdo->lastInsertId(); }
-        else { $cid = (int) $h['id']; $fill->execute([$name, $p['hash'], $p['id'], $cid]); }
-        if ($p['points'] > 0) $led->execute([$cid, $p['points'], 'Baki sistem lama (ID lama ' . implode(', ', array_slice($p['ids'], 0, 4)) . ')']);
-        else $led->execute([$cid, 0, 'Import sistem lama (baki 0)']); // penanda supaya import berulang tidak mengulang
-        $done++;
-    }
-    $pdo->commit();
-} catch (Throwable $e) { $pdo->rollBack(); fwrite(STDERR, "STOP: import dibatalkan, tiada perubahan. " . get_class($e) . "\n"); exit(1); }
-echo "SIAP: $done pelanggan diimport. Tamat tempoh point dikira 12 bulan dari hari ini.\n";
+echo $apply ? "SIAP: import dilaksanakan. Tamat tempoh point dikira 12 bulan dari hari ini (baki yang naik).\n" : "DRY-RUN: tiada apa ditulis. Tambah --apply untuk import.\n";

@@ -228,7 +228,7 @@ final class FmPoints
     /** Aktiviti terakhir yang memanjangkan tempoh: kutipan point atau baki import lama. */
     private function lastActivity(int $cid): ?string
     {
-        $q = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_point_ledger WHERE customer_id = ? AND ((kind = 'earn' AND points > 0) OR kind = 'legacy')");
+        $q = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_point_ledger WHERE customer_id = ? AND ((kind = 'earn' OR kind = 'legacy') AND points > 0)");
         $q->execute([$cid]);
         $v = $q->fetchColumn();
         return is_string($v) ? $v : null;
