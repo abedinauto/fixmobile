@@ -225,6 +225,21 @@ $pg9 = $pts->search($owner, 'ZZPG', 99);
 check('senarai: 10 setiap halaman, halaman 2 ada baki, halaman melebihi dihadkan', count($pg1['rows']) === 10 && count($pg2['rows']) === 2 && $pg1['total'] === 12 && $pg1['pages'] === 2 && $pg9['page'] === 2);
 check('senarai penuh tanpa carian: owner ya, staf tidak', count($pts->search($owner, '', 1)['rows']) === 10 && $pts->search($sa, '', 1)['rows'] === []);
 $db->exec("DELETE FROM fm_v2_customers WHERE phone LIKE '0199993%'");
+// bonus daftar akaun baharu: sekali, boleh diubah, pelanggan import tidak layak
+$pts->saveRules($owner, ['per_rm' => '10', 'cap' => '5000', 'expire_months' => '12', 'hold_days' => '7', 'activate_days' => '7', 'signup_bonus' => '100']);
+check('peraturan: bonus daftar lalai 100, 0 dibenarkan', $pts->rules()['signup_bonus'] === 100 && $pts->saveRules($owner, ['per_rm' => '10', 'cap' => '5000', 'expire_months' => '12', 'hold_days' => '7', 'activate_days' => '7', 'signup_bonus' => '0'])['ok'] === true && $pts->rules()['signup_bonus'] === 0);
+$pts->saveRules($owner, ['per_rm' => '10', 'cap' => '5000', 'expire_months' => '12', 'hold_days' => '7', 'activate_days' => '7', 'signup_bonus' => '100']);
+$SB = '0199994001'; $SO = '0199994002';
+$rg = $pts->register($SB, 'ZZ Bonus', 'kata-laluan-1');
+$bal1 = $pts->balance((int) $rg['id'])['total'];
+$again = $pts->register($SB, 'ZZ Bonus', 'kata-laluan-2');
+check('daftar baharu dapat 100 point sekali sahaja', $rg['ok'] === true && $bal1 === 100 && $again['ok'] === false && $pts->balance((int) $rg['id'])['total'] === 100);
+check('bonus daftar muncul sebagai baris sendiri dalam sejarah', $pts->history((int) $rg['id'])[0]['source_type'] === 'signup');
+$db->prepare("INSERT INTO fm_v2_customers (phone, name, legacy_id) VALUES (?, 'ZZ Lama', 9001)")->execute([$SO]);
+$ro = $pts->register($SO, 'ZZ Lama', 'kata-laluan-1');
+check('pelanggan import lama tiada bonus daftar', $ro['ok'] === true && $pts->balance((int) $ro['id'])['total'] === 0);
+$db->exec("DELETE FROM fm_v2_point_ledger WHERE customer_id IN (SELECT id FROM fm_v2_customers WHERE phone LIKE '0199994%')");
+$db->exec("DELETE FROM fm_v2_customers WHERE phone LIKE '0199994%'");
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

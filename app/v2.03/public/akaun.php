@@ -205,7 +205,7 @@ try {
     $kinds = ['earn' => 'Pembelian', 'redeem' => 'Tebus hadiah', 'expire' => 'Tamat tempoh', 'adjust' => 'Pelarasan', 'legacy' => 'Baki sistem lama'];
     foreach ($pts->history($cid, 60) as $r) {
         $n = (int) $r['points'];
-        $h .= '<tr><td>' . e(cus_date((string) $r['created_at'])) . '</td><td class="l">' . e($kinds[$r['kind']] ?? (string) $r['kind']) . ($r['branch_name'] ? ' &middot; ' . e((string) $r['branch_name']) : '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
+        $h .= '<tr><td>' . e(cus_date((string) $r['created_at'])) . '</td><td class="l">' . e(($r['source_type'] ?? '') === 'signup' ? 'Bonus daftar akaun' : ($kinds[$r['kind']] ?? (string) $r['kind'])) . ($r['branch_name'] ? ' &middot; ' . e((string) $r['branch_name']) : '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
     }
     cus_page('Sejarah point', $notice . $head . $h . '</tbody></table></div></section>', $c, 'sejarah');
 } catch (Throwable $ex) {
