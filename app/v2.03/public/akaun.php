@@ -14,10 +14,10 @@ function cus_id(array $src, string $k): int { $v = cus_str($src, $k, 10); return
 function cus_money(int $sen): string { return 'RM ' . number_format($sen / 100, 2); }
 function cus_date(string $d): string { $t = strtotime($d); return $t ? date('d/m/Y', $t) : ''; }
 function cus_page(string $title, string $body, ?array $c = null, string $tab = ''): never {
-    $tabs = ['profil' => 'Profil', 'hadiah' => 'Hadiah', 'invois' => 'Invois & waranti', 'sejarah' => 'Sejarah point'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.322-point"></head><body class="fm-cus">
+    $tabs = ['profil' => 'Profil', 'hadiah' => 'Hadiah', 'invois' => 'Invois', 'sejarah' => 'Sejarah'];
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.323-point"></head><body class="fm-cus">
 <header class="fm-cus-top"><div class="brand">FIX <b>MOBILE</b></div><?php if ($c): ?><form method="post" action="akaun.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="do" value="logout"><button type="submit" class="ghost">Log keluar</button></form><?php endif; ?></header>
-<main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.322-point"></script></body></html><?php
+<main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.323-point"></script></body></html><?php
     exit;
 }
 /** Pelanggan yang sedang log masuk, atau null (sesi tamat dibuang). */
@@ -199,11 +199,11 @@ try {
         $link = 'https://' . (string) ($_SERVER['HTTP_HOST'] ?? 'fixmobile.my') . '/akaun.php?r=' . FmPoints::refCode($cid);
         $rb = $pts->rules()['referral_bonus'];
         $ph = (string) $c['phone'];
-        $h = '<section class="panel fm-card fm-cus-prof"><div class="fm-cus-who"><span class="fm-cus-av">' . e(mb_strtoupper(mb_substr($nm !== '' ? $nm : 'P', 0, 1))) . '</span><span><span class="muted small">Selamat datang,</span><b>' . e($nm !== '' ? $nm : 'Pelanggan') . '</b></span><span class="fm-cus-st fm-cus-st-done">Aktif</span></div>'
+        $h = '<div class="fm-cus-cols"><div><section class="panel fm-card fm-cus-prof"><div class="fm-cus-who"><span class="fm-cus-av">' . e(mb_strtoupper(mb_substr($nm !== '' ? $nm : 'P', 0, 1))) . '</span><span><span class="muted small">Selamat datang,</span><b>' . e($nm !== '' ? $nm : 'Pelanggan') . '</b></span><span class="fm-cus-st fm-cus-st-done">Aktif</span></div>'
             . '<strong class="fm-cus-pts">' . number_format($bal['available']) . ' point</strong><span class="muted small">' . ($bal['held'] > 0 ? 'Ditahan ' . number_format($bal['held']) . ' &middot; ' : '') . ($bal['expires'] !== null ? 'Tamat ' . e(cus_date($bal['expires'])) . ' jika tiada pembelian baharu' : 'Belum ada point') . '</span>'
             . '<div class="fm-cus-quick"><a href="akaun.php?v=hadiah">Tebusan saya' . ($pendingN > 0 ? ' (' . $pendingN . ')' : '') . '</a><a href="akaun.php?v=invois">Sejarah repair</a></div></section>'
             . '<section class="fm-cus-ward"><span class="fm-cus-sh">1</span><span><b>Waranti 1 tahun</b><br><span class="muted small">Aktifkan dalam ' . (int) $pts->rules()['activate_days'] . ' hari selepas bayaran, di tab Invois &amp; waranti.</span></span></section>'
-            . '<section class="panel fm-card"><h2>Perlu tindakan</h2>' . ($todo !== '' ? '<ul class="fm-cus-list">' . $todo . '</ul>' : '<p class="muted small">Tiada tindakan diperlukan.</p>') . '</section>'
+            . '<section class="panel fm-card"><h2>Perlu tindakan</h2>' . ($todo !== '' ? '<ul class="fm-cus-list">' . $todo . '</ul>' : '<p class="muted small">Tiada tindakan diperlukan.</p>') . '</section></div><div>'
             . '<section class="panel fm-card"><div class="fm-cus-hd"><h2>Maklumat diri</h2><a class="fm-cus-pill" href="akaun.php?v=profil&amp;edit=1#kemas">Kemas kini</a></div>';
         if (cus_str($_GET, 'edit', 1) === '1') {
             $h .= '<form id="kemas" method="post" action="akaun.php" class="fm-cus-edit"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="profile">'
@@ -221,7 +221,7 @@ try {
             $h .= '<section class="panel fm-card"><h2>Kongsi dan dapat point</h2><p class="muted small">Setiap kawan yang layak anda jemput memberi anda ' . number_format($rb) . ' point percuma. Kawan layak selepas mendaftar dengan pautan ini dan membuat bayaran pertama.</p>'
                 . '<div class="fm-cus-copy"><input id="fm-ref" readonly value="' . e($link) . '" aria-label="Pautan jemputan"><button type="button" data-fm-copy="fm-ref">Salin</button></div><p class="muted small">Kawan layak: ' . $stt['qualified'] . ' daripada ' . $stt['invited'] . ' jemputan.</p></section>';
         }
-        cus_page('Profil', $notice . $h, $c, 'profil');
+        cus_page('Profil', $notice . $h . '</div></div>', $c, 'profil');
     }
     if ($v === 'hadiah') {
         $branches = $pts->pickupBranches();
