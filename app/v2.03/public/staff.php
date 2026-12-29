@@ -19,8 +19,8 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.310-jadual-padat"></head><body>
-<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.310-jadual-padat"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.311-jadual-padat"></head><body>
+<?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.311-jadual-padat"></script></body></html><?php
     exit;
 }
 function st_rm(?int $sen): string { return $sen === null ? '' : number_format($sen / 100, 2, '.', ''); }
@@ -307,7 +307,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.310-jadual-padat"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.311-jadual-padat"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -463,7 +463,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
                 . $f('Gaji pokok (RM)', $rm($p['salary_sen'] ?? null), $salSel) . $f('Elaun (RM)', $rm($p['allowance_sen'] ?? null), $inp('allowance', 'text', 'inputmode="decimal"'))
                 . $f('Elaun kehadiran (RM)', $rm($p['attendance_allowance_sen'] ?? null), $inp('attendance_allowance', 'text', 'inputmode="decimal"'))
                 . $f('No. KWSP', $p['epf_no'] ?? null, $inp('epf_no', 'text', 'maxlength="20"')) . $f('No. PERKESO', $p['socso_no'] ?? null, $inp('socso_no', 'text', 'maxlength="20"'))
-                . $f('No. SIP / EIS', $p['eis_no'] ?? null, $inp('eis_no', 'text', 'maxlength="20"')) . $f('No. cukai', $p['tax_no'] ?? null, $inp('tax_no', 'text', 'maxlength="20"')) . '</div>' . $coSw . st_statutory($p, $edit));
+                . $f('No. SIP / EIS', $p['eis_no'] ?? null, $inp('eis_no', 'text', 'maxlength="20"')) . $f('No. cukai', $p['tax_no'] ?? null, $inp('tax_no', 'text', 'maxlength="20"')) . '</div>' . $coSw . st_statutory($p, $edit) . st_imb($p, $edit, $old, $errors));
         }
         $main .= $card('Pendidikan', 'education', '<div class="fm-pv-grid">' . $f('Tahap', $opt(FmStaffProfiles::EDU, $p['edu_level'] ?? null), $sl('edu_level', FmStaffProfiles::EDU)) . $f('Institusi', $p['edu_institution'] ?? null, $inp('edu_institution', 'text', 'maxlength="120"'))
             . $f('Bidang', $p['edu_field'] ?? null, $inp('edu_field', 'text', 'maxlength="120"')) . $f('Tahun tamat', $p['edu_year'] ?? null, $inp('edu_year', 'number', 'min="1950" max="2100"')) . '</div>');
@@ -542,6 +542,44 @@ function st_workdays_label(array $days): string {
     $out = [];
     foreach (ST_DAYS as $n => $nm) if (in_array($n, $days, true)) $out[] = mb_substr($nm, 0, 3);
     return count($days) === 7 ? 'Setiap hari' : implode(', ', $out);
+}
+
+/** Sasaran & imbuhan point repair khas staf (tingkat 1 hingga 5). Kosong = ikut sasaran umum di Senarai gaji. */
+function st_imb(array $p, bool $edit, array $old = [], array $errors = []): string {
+    require_once __DIR__ . '/../private/attendance.php';
+    $uid = (int) $p['id'];
+    try { $pdo = db(); $rules = FmPayRun::imbuhanRules($pdo); } catch (Throwable $e) { return ''; }
+    $own = $rules['u'][$uid] ?? null;
+    $fmt = static fn (array $t): string => (int) $t[0] . ' pt &rarr; RM ' . number_format((float) $t[1], 2);
+    $genT = FmPayRun::tiers($rules['all'] ?? []);
+    $h = '<div class="fm-pv-imb"><span class="fm-pv-l">Sasaran &amp; imbuhan point repair</span>';
+    if (!$edit) {
+        $tiers = $own !== null ? FmPayRun::tiers($own) : [];
+        if ($own === null) $h .= '<p class="muted small">Ikut sasaran umum: ' . ($genT ? implode(' &middot; ', array_map($fmt, $genT)) : 'belum ditetapkan') . '</p>';
+        elseif (!$tiers) $h .= '<p class="muted small">Dimatikan untuk staf ini.</p>';
+        else { $h .= '<div class="fm-pv-kv">'; foreach ($tiers as $i => $t) $h .= '<div class="fm-pv-row"><span>Tingkat ' . ($i + 1) . '</span><strong>' . $fmt($t) . '</strong></div>'; $h .= '</div>'; }
+        return $h . '</div>';
+    }
+    $rows = [];
+    if ($old && (isset($old['imb_t']) || isset($old['imb_t2']))) { for ($i = 1; $i <= 5; $i++) { $k = $i === 1 ? '' : (string) $i; $rows[] = [(string) ($old['imb_t' . $k] ?? ''), (string) ($old['imb_rm' . $k] ?? '')]; } }
+    else { foreach (FmPayRun::tiers($own ?? ['t' => 0, 'rm' => 0.0, 'x' => []]) as $t) $rows[] = [(string) (int) $t[0], number_format((float) $t[1], 2, '.', '')]; }
+    $filled = 0; foreach ($rows as $i => $r) if ($r[0] !== '' || $r[1] !== '') $filled = $i + 1;
+    $show = max(1, min(5, $filled + 1));
+    $h .= '<input type="hidden" name="imb_present" value="1">';
+    for ($i = 1; $i <= 5; $i++) {
+        $k = $i === 1 ? '' : (string) $i; $r = $rows[$i - 1] ?? ['', ''];
+        $h .= '<div class="fm-imb-t"' . ($i > $show ? ' hidden' : '') . '><label>Tingkat ' . $i . ' (point sebulan)<input class="fm-pv-in" name="imb_t' . $k . '" inputmode="numeric" maxlength="4" value="' . fe($r[0]) . '"' . ($i === 1 && $genT ? ' placeholder="' . (int) $genT[0][0] . '"' : '') . '></label><label>Imbuhan (RM)<input class="fm-pv-in" name="imb_rm' . $k . '" inputmode="decimal" maxlength="8" value="' . fe($r[1]) . '"' . ($i === 1 && $genT ? ' placeholder="' . number_format((float) $genT[0][1], 2, '.', '') . '"' : '') . '></label></div>';
+    }
+    $h .= '<div class="fm-imb-t"><button type="button" class="ghost" data-fm-imb-more' . ($show >= 5 ? ' hidden' : '') . '>+ Tingkat</button>';
+    $names = [];
+    foreach (array_keys($rules['u']) as $su) {
+        if ((int) $su === $uid) continue;
+        try { $q = $pdo->prepare("SELECT COALESCE(NULLIF(pr.first_name, ''), u.username) FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles pr ON pr.user_id = u.id WHERE u.id = ?"); $q->execute([(int) $su]); $nm = $q->fetchColumn(); } catch (Throwable $e) { $nm = false; }
+        if ($nm !== false) $names[(int) $su] = (string) $nm;
+    }
+    if ($names) { $h .= '<label>Salin dari staf lain<select class="fm-pv-in" name="imb_copy"><option value="">&ndash;</option>'; foreach ($names as $su => $nm) $h .= '<option value="' . $su . '">' . fe($nm) . '</option>'; $h .= '</select></label>'; }
+    $h .= '</div><p class="muted small">Staf dapat imbuhan bagi tingkat tertinggi yang dicapai sahaja. Kosongkan semua untuk ikut sasaran umum' . ($genT ? ' (' . implode(' &middot; ', array_map($fmt, $genT)) . ')' : '') . '. Isi 0 untuk matikan bagi staf ini. Pilihan "Salin" menggantikan baris di atas apabila disimpan.</p>' . st_err($errors, 'imb_t') . '</div>';
+    return $h;
 }
 
 /** Caruman berkanun bulanan (auto) daripada gaji pokok + elaun mengikut kadar rasmi FmStatutory (sama seperti Laporan HR). */
@@ -672,7 +710,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.310-jadual-padat"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.311-jadual-padat"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -904,6 +942,11 @@ try {
                 if (!$r['ok']) $errs += $r['errors'] ?? [];
             }
             if (!$errs && !$counterAcc && isset($in['md_present']) && (require_once __DIR__ . '/../private/attendance.php') !== false && ctype_digit(st_str($in, 'monthly_workdays', 2))) FmAttPay::saveMonthlyDays($pdo, $actor, (int) $p['id'], (int) $in['monthly_workdays']);
+            if (!$errs && !$counterAcc && ($actor['role'] ?? '') === 'owner' && isset($in['imb_present']) && (require_once __DIR__ . '/../private/attendance.php') !== false) {
+                $cp = st_str($in, 'imb_copy', 6);
+                $ri = ctype_digit($cp) && (int) $cp > 0 ? FmPayRun::copyImbuhanStaff($pdo, $actor, (int) $p['id'], (int) $cp) : FmPayRun::saveImbuhanStaff($pdo, $actor, (int) $p['id'], st_str($in, 'imb_t', 4), st_str($in, 'imb_rm', 9), $in);
+                if (!$ri['ok']) $errs['imb_t'] = $ri['error'];
+            }
             if ($errs) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', '', true, $in, $errs)); }
             $_SESSION['staff_notice'] = 'Profil disimpan.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));

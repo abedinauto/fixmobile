@@ -1903,6 +1903,19 @@ final class FmPayRun
         return ['pts' => $pts, 'target' => $shown !== null ? $shown[0] : 0, 'rm' => $got !== null ? $got[1] : 0.0, 'hit' => $got !== null, 'own' => $own, 'tier' => $got !== null ? $got[0] : 0];
     }
 
+    /** Salin sasaran imbuhan khas daripada staf lain (V2.312, butang "Salin dari staf lain" dalam profil staf). */
+    public static function copyImbuhanStaff(PDO $db, array $actor, int $uid, int $src): array
+    {
+        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if ($src === $uid || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak sah.'];
+        $r = self::imbuhanRules($db)['u'][$src] ?? null;
+        if ($r === null) return ['ok' => false, 'error' => 'Staf itu belum ada sasaran sendiri.'];
+        self::put($db, 'imb:u:' . $uid . ':t', (string) (int) $r['t']); self::put($db, 'imb:u:' . $uid . ':rm', (string) (int) round((float) $r['rm'] * 100));
+        self::put($db, 'imb:u:' . $uid . ':x', implode(',', array_map(static fn (array $x): string => (int) $x[0] . ':' . (int) round((float) $x[1] * 100), $r['x'] ?? [])));
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'imbuhan_salin', $uid, null, null, ['src' => $src]);
+        return ['ok' => true, 'error' => ''];
+    }
+
     /** Sasaran point dan imbuhan khas bagi seorang staf. Kosong kedua-duanya = ikut Tahap. */
     public static function saveImbuhanStaff(PDO $db, array $actor, int $uid, string $target, string $amount, array $in = []): array
     {
