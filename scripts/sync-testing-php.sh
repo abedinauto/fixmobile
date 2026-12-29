@@ -94,6 +94,7 @@ expected_loc_sql=$(printf '%s\n' "$expected_comm_sql" "0f68e4d6ec7238bce613ec13b
 expected_hr_sql=$(printf '%s\n' "$expected_loc_sql" "db88c8ff0717f92997e104b22355e5658b66b4281c24b1fed063bb15c262c351  testing-staff-hr.sql" "056fd6a0c08bb7599390cbbc07b3250c373f4ae07d28ad3142b55952aab57d87  testing-staff-letters.sql" | sort -k2)
 expected_rot_sql=$(printf '%s\n' "$expected_hr_sql" "0acc2674b3b90d0de6a5d144150da4d8da78e1ddeec70ee3980318958201e6bb  testing-attendance-rot.sql" | sort -k2)
 expected_points_sql=$(printf '%s\n' "$expected_rot_sql" "21a1bf1ffcd1fe20314fc1dd0d9d605fe06106b67a8c33fd3345b227a4897e6a  testing-points.sql" | sort -k2)
+expected_profile_sql=$(printf '%s\n' "$expected_points_sql" "22eaacfa6ad9e3d54850295245093576554f54ee676feff9f1ee84720218fe2b  testing-profile.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -120,7 +121,11 @@ loc_schema=0
 rot_schema=0
 hr_schema=0
 points_schema=0
-if [[ "$actual_sql" == "$expected_points_sql" ]]; then
+profile_schema=0
+if [[ "$actual_sql" == "$expected_profile_sql" ]]; then
+  profile_schema=1
+fi
+if [[ "$actual_sql" == "$expected_points_sql" || "$actual_sql" == "$expected_profile_sql" ]]; then
   points_schema=1
   rot_schema=1
   hr_schema=1
@@ -609,6 +614,10 @@ fi
 # Rotating-shift table and column must already be applied manually; validate without modifying data.
 if (( rot_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT pos,shift_id FROM fm_v2_att_cycle LIMIT 0"); $p->query("SELECT rot_start FROM fm_v2_att_staff LIMIT 0"); echo "ATTENDANCE ROT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE ROT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Customer profile columns must already be applied manually; validate without modifying data.
+if (( profile_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT email,birth_date,address,referred_by FROM fm_v2_customers LIMIT 0"); echo "CUSTOMER PROFILE DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CUSTOMER PROFILE DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 # Customer points tables must already be applied manually; validate without modifying data.
 if (( points_schema )); then

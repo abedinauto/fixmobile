@@ -240,6 +240,28 @@ $ro = $pts->register($SO, 'ZZ Lama', 'kata-laluan-1');
 check('pelanggan import lama tiada bonus daftar', $ro['ok'] === true && $pts->balance((int) $ro['id'])['total'] === 0);
 $db->exec("DELETE FROM fm_v2_point_ledger WHERE customer_id IN (SELECT id FROM fm_v2_customers WHERE phone LIKE '0199994%')");
 $db->exec("DELETE FROM fm_v2_customers WHERE phone LIKE '0199994%'");
+// jemput kawan: pendaftaran jemputan hanya untuk nombor tanpa rekod; bonus ditahan sehingga bayaran pertama
+$RF = '0199995001'; $FR = '0199995002'; $KN = '0199995003';
+$rr = $pts->register($RF, 'ZZ Pengajak', 'kata-laluan-1');
+$code = FmPoints::refCode((int) $rr['id']);
+check('kod jemputan sah untuk pengajak berdaftar, kod diubah ditolak', $pts->referrerFromCode($code) === (int) $rr['id'] && $pts->referrerFromCode($code . '0') === null && $pts->referrerFromCode(((int) $rr['id'] + 1) . 'x' . substr($code, -8)) === null && $pts->referrerFromCode('abc') === null);
+$known = $pts->register($KN, 'ZZ Sedia Ada', 'kata-laluan-1');
+$db->prepare("INSERT INTO fm_v2_customers (phone, name) VALUES ('0199995004', 'ZZ Tiada Akaun')")->execute();
+check('jemputan: nombor sedia ada (berdaftar atau ada rekod) tidak boleh dituntut melalui pautan', $pts->registerReferred($KN, 'X', 'kata-laluan-9', (int) $rr['id'])['ok'] === false && $pts->registerReferred('0199995004', 'X', 'kata-laluan-9', (int) $rr['id'])['ok'] === false);
+$f = $pts->registerReferred($FR, 'ZZ Kawan', 'kata-laluan-1', (int) $rr['id']);
+check('jemputan: kawan baharu berdaftar tanpa bonus dahulu, pengajak belum dapat apa-apa', $f['ok'] === true && $pts->balance((int) $f['id'])['total'] === 0 && $pts->balance((int) $rr['id'])['total'] === 100 && $pts->phoneKnown($FR) === true);
+$sale = $pos->checkout($sa, $B1, [$pCase => 1], ['customer_phone' => $FR, 'method' => 'cash']);
+$fb = $pts->balance((int) $f['id'])['total'];
+$rb = $pts->balance((int) $rr['id'])['total'];
+check('selepas bayaran pertama: kawan dapat point beli + bonus 100, pengajak dapat 10', $sale['ok'] === true && $fb > 100 && $rb === 110);
+$sale2 = $pos->checkout($sa, $B1, [$pCase => 1], ['customer_phone' => $FR, 'method' => 'cash']);
+check('pembelian seterusnya: bonus dan point jemputan tidak diberi lagi', $pts->balance((int) $rr['id'])['total'] === 110 && $pts->referralStats((int) $rr['id']) === ['invited' => 1, 'qualified' => 1]);
+// profil: pelanggan kemas kini sendiri
+$pu = $pts->updateProfile((int) $f['id'], 'ZZ Kawan Baru', '1990-02-30', '', '');
+check('profil: tarikh lahir tidak sah ditolak, emel tak sah ditolak', $pu['ok'] === false && $pts->updateProfile((int) $f['id'], 'ZZ Kawan Baru', '1990-02-20', 'bukan emel', '')['ok'] === false && $pts->updateProfile((int) $f['id'], '', '', '', '')['ok'] === false);
+$pu = $pts->updateProfile((int) $f['id'], 'ZZ Kawan Baru', '1990-02-20', 'kawan@contoh.my', '  No 1   Jalan A ');
+$pf = $pts->profile((int) $f['id']);
+check('profil: maklumat disimpan, telefon tidak berubah', $pu['ok'] === true && $pf['name'] === 'ZZ Kawan Baru' && $pf['birth_date'] === '1990-02-20' && $pf['email'] === 'kawan@contoh.my' && $pf['address'] === 'No 1 Jalan A' && $pf['phone'] === $FR);
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

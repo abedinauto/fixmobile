@@ -7,11 +7,11 @@ declare(strict_types=1);
 
 final class FmPoints
 {
-    public const DEFAULTS = ['per_rm' => 10, 'cap' => 5000, 'expire_months' => 12, 'hold_days' => 7, 'activate_days' => 7, 'signup_bonus' => 100];
+    public const DEFAULTS = ['per_rm' => 10, 'cap' => 5000, 'expire_months' => 12, 'hold_days' => 7, 'activate_days' => 7, 'signup_bonus' => 100, 'referral_bonus' => 10];
     public const RULE_LABELS = ['per_rm' => 'Point bagi setiap RM1', 'cap' => 'Had point setiap transaksi', 'expire_months' => 'Point tamat (bulan selepas aktiviti terakhir)',
-                                'hold_days' => 'Tebusan tak diambil dibatalkan (hari)', 'activate_days' => 'Had aktifkan waranti (hari selepas bayaran)', 'signup_bonus' => 'Bonus point daftar akaun baharu (0 = tiada)'];
-    public const RULE_MAX = ['per_rm' => 1000, 'cap' => 1000000, 'expire_months' => 120, 'hold_days' => 90, 'activate_days' => 90, 'signup_bonus' => 100000];
-    private const RULE_MIN = ['signup_bonus' => 0];
+                                'hold_days' => 'Tebusan tak diambil dibatalkan (hari)', 'activate_days' => 'Had aktifkan waranti (hari selepas bayaran)', 'signup_bonus' => 'Bonus point daftar akaun baharu (0 = tiada)', 'referral_bonus' => 'Point untuk pengajak bagi setiap kawan layak (0 = tiada)'];
+    public const RULE_MAX = ['per_rm' => 1000, 'cap' => 1000000, 'expire_months' => 120, 'hold_days' => 90, 'activate_days' => 90, 'signup_bonus' => 100000, 'referral_bonus' => 100000];
+    private const RULE_MIN = ['signup_bonus' => 0, 'referral_bonus' => 0];
     public const STATUS = ['pending' => 'Menunggu', 'done' => 'Diambil', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', 'expired' => 'Tamat tempoh'];
     public const MAX_PENDING = 5;
     public const WARRANTY_DAYS = 365;
@@ -71,7 +71,7 @@ final class FmPoints
         }
         $v = [];
         foreach (self::DEFAULTS as $k => $d) {
-            if ($k === 'signup_bonus' && !array_key_exists($k, $in)) {
+            if (isset(self::RULE_MIN[$k]) && !array_key_exists($k, $in)) {
                 $v[$k] = $this->rules()[$k];
                 continue;
             }
@@ -169,6 +169,9 @@ final class FmPoints
             if ($delta !== 0) {
                 $this->db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, source_type, source_id, branch_id, note) VALUES (?, 'earn', ?, ?, ?, ?, ?)")
                     ->execute([$cid, $delta, $type, $sourceId, $branch, $delta > 0 ? ($expected === $delta ? 'Bayaran penuh' : 'Pelarasan bayaran') : 'Ditarik balik (refund/pembetulan)']);
+                if ($delta > 0) {
+                    $this->settleReferral($cid);
+                }
             }
             if ($own) {
                 $this->db->commit();
@@ -233,7 +236,7 @@ final class FmPoints
     /** Aktiviti terakhir yang memanjangkan tempoh: kutipan point atau baki import lama. */
     private function lastActivity(int $cid): ?string
     {
-        $q = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_point_ledger WHERE customer_id = ? AND ((kind = 'earn' OR kind = 'legacy' OR source_type = 'signup') AND points > 0)");
+        $q = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_point_ledger WHERE customer_id = ? AND ((kind = 'earn' OR kind = 'legacy' OR source_type IN ('signup', 'referral')) AND points > 0)");
         $q->execute([$cid]);
         $v = $q->fetchColumn();
         return is_string($v) ? $v : null;
@@ -612,6 +615,146 @@ final class FmPoints
 
     // ---------------------------------------------------------------- akaun pelanggan
 
+    // ---------------------------------------------------------------- profil & jemput kawan
+
+    /** Kod jemputan pelanggan: ID + tanda HMAC (tidak boleh diteka). */
+    public static function refCode(int $cid): string
+    {
+        $secret = (string) (fm_private_config()['password'] ?? '');
+        return $cid . 'x' . substr(hash_hmac('sha256', 'fm-point-ref|' . $cid, $secret), 0, 8);
+    }
+
+    /** ID pengajak jika kod sah dan akaunnya berdaftar & aktif, jika tidak null. */
+    public function referrerFromCode(string $code): ?int
+    {
+        if (preg_match('/^(\d{1,9})x([0-9a-f]{8})$/', $code, $m) !== 1 || !hash_equals(self::refCode((int) $m[1]), $code)) {
+            return null;
+        }
+        $q = $this->db->prepare('SELECT id FROM fm_v2_customers WHERE id = ? AND active = 1 AND password_hash IS NOT NULL');
+        $q->execute([(int) $m[1]]);
+        $id = $q->fetchColumn();
+        return $id === false ? null : (int) $id;
+    }
+
+    /** Nombor ini sudah ada rekod (pelanggan, tiket atau jualan)? Jika ya, mesti daftar melalui QR resit. */
+    public function phoneKnown(string $phone): bool
+    {
+        if ($this->customerByPhone($phone) !== null) {
+            return true;
+        }
+        [$a, $b] = self::variants($phone);
+        foreach (['fm_v2_repairs', 'fm_v2_sales'] as $t) {
+            $q = $this->db->prepare('SELECT 1 FROM ' . $t . ' WHERE ' . sprintf(self::PHONE_SQL, 'customer_phone') . ' IN (?, ?) LIMIT 1');
+            $q->execute([$a, $b]);
+            if ($q->fetchColumn()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Daftar melalui pautan jemputan: hanya untuk nombor yang belum ada sebarang rekod. Bonus daftar ditahan sehingga bayaran pertama
+     * (bersama point jemputan untuk pengajak), supaya akaun palsu tidak boleh mengutip point.
+     * @return array{ok:bool,error?:string,id?:int}
+     */
+    public function registerReferred(string $phone, string $name, string $password, int $referrer): array
+    {
+        if (strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) {
+            return ['ok' => false, 'error' => 'Kata laluan mesti 8 hingga 72 aksara.'];
+        }
+        if ($this->phoneKnown($phone)) {
+            return ['ok' => false, 'error' => 'Nombor ini sudah ada rekod di Fix Mobile. Sila daftar menggunakan pautan QR pada resit anda, atau tanya di cawangan.'];
+        }
+        $n = mb_substr(trim($name), 0, 100);
+        try {
+            $this->db->prepare('INSERT INTO fm_v2_customers (phone, name, password_hash, referred_by) VALUES (?, ?, ?, ?)')
+                ->execute([$phone, $n === '' ? null : $n, password_hash($password, PASSWORD_DEFAULT), $referrer]);
+        } catch (PDOException) {
+            return ['ok' => false, 'error' => 'Nombor ini sudah ada rekod di Fix Mobile. Sila daftar menggunakan pautan QR pada resit anda, atau tanya di cawangan.'];
+        }
+        return ['ok' => true, 'id' => (int) $this->db->lastInsertId()];
+    }
+
+    /**
+     * Dipanggil dalam transaksi bila pelanggan jemputan mendapat point pembelian: lepaskan bonus daftar (sekali) dan beri pengajak
+     * point jemputan (sekali bagi setiap kawan).
+     */
+    private function settleReferral(int $cid): void
+    {
+        $q = $this->db->prepare('SELECT referred_by FROM fm_v2_customers WHERE id = ?');
+        $q->execute([$cid]);
+        $ref = $q->fetchColumn();
+        if ($ref === false || $ref === null) {
+            return;
+        }
+        $rules = $this->rules();
+        if ($rules['signup_bonus'] > 0) {
+            $h = $this->db->prepare("SELECT 1 FROM fm_v2_point_ledger WHERE customer_id = ? AND source_type = 'signup' LIMIT 1");
+            $h->execute([$cid]);
+            if (!$h->fetchColumn()) {
+                $this->db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, source_type, note) VALUES (?, 'adjust', ?, 'signup', 'Bonus daftar akaun baharu')")->execute([$cid, $rules['signup_bonus']]);
+            }
+        }
+        if ($rules['referral_bonus'] > 0) {
+            $a = $this->db->prepare("SELECT id FROM fm_v2_customers WHERE id = ? AND active = 1 AND id <> ?");
+            $a->execute([(int) $ref, $cid]);
+            if ($a->fetchColumn()) {
+                $h = $this->db->prepare("SELECT 1 FROM fm_v2_point_ledger WHERE customer_id = ? AND source_type = 'referral' AND source_id = ? LIMIT 1");
+                $h->execute([(int) $ref, $cid]);
+                if (!$h->fetchColumn()) {
+                    $this->db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, source_type, source_id, note) VALUES (?, 'adjust', ?, 'referral', ?, 'Jemputan kawan yang layak')")->execute([(int) $ref, $rules['referral_bonus'], $cid]);
+                }
+            }
+        }
+    }
+
+    /** @return array{invited:int,qualified:int} */
+    public function referralStats(int $cid): array
+    {
+        $q = $this->db->prepare('SELECT COUNT(*) FROM fm_v2_customers WHERE referred_by = ?');
+        $q->execute([$cid]);
+        $r = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_point_ledger WHERE customer_id = ? AND source_type = 'referral'");
+        $r->execute([$cid]);
+        return ['invited' => (int) $q->fetchColumn(), 'qualified' => (int) $r->fetchColumn()];
+    }
+
+    /** @return array<string,mixed> */
+    public function profile(int $cid): array
+    {
+        $q = $this->db->prepare('SELECT id, phone, name, email, birth_date, address, created_at, last_login_at FROM fm_v2_customers WHERE id = ?');
+        $q->execute([$cid]);
+        return $q->fetch() ?: [];
+    }
+
+    /** Kemas kini maklumat diri oleh pelanggan sendiri. No. telefon tidak boleh ditukar. @return array{ok:bool,error?:string} */
+    public function updateProfile(int $cid, string $name, string $birth, string $email, string $address): array
+    {
+        $name = trim($name);
+        $email = trim($email);
+        $address = trim(preg_replace('/\s+/u', ' ', $address) ?? '');
+        if ($name === '' || mb_strlen($name) > 100) {
+            return ['ok' => false, 'error' => 'Nama diperlukan (maksimum 100 aksara).'];
+        }
+        $bd = null;
+        if ($birth !== '') {
+            $d = DateTimeImmutable::createFromFormat('!Y-m-d', $birth);
+            if ($d === false || $d->format('Y-m-d') !== $birth || $birth < '1900-01-01' || $birth > date('Y-m-d')) {
+                return ['ok' => false, 'error' => 'Tarikh lahir tidak sah.'];
+            }
+            $bd = $birth;
+        }
+        if ($email !== '' && (mb_strlen($email) > 100 || filter_var($email, FILTER_VALIDATE_EMAIL) === false)) {
+            return ['ok' => false, 'error' => 'Emel tidak sah.'];
+        }
+        if (mb_strlen($address) > 255) {
+            return ['ok' => false, 'error' => 'Alamat terlalu panjang (maksimum 255 aksara).'];
+        }
+        $this->db->prepare('UPDATE fm_v2_customers SET name = ?, birth_date = ?, email = ?, address = ? WHERE id = ?')
+            ->execute([$name, $bd, $email === '' ? null : $email, $address === '' ? null : $address, $cid]);
+        return ['ok' => true];
+    }
+
     /** @return array{ok:bool,error?:string,id?:int} */
     public function register(string $phone, string $name, string $password): array
     {
@@ -972,7 +1115,7 @@ final class FmPointPages
         $kinds = ['earn' => 'Pembelian', 'redeem' => 'Tebus hadiah', 'expire' => 'Tamat tempoh', 'adjust' => 'Pelarasan', 'legacy' => 'Baki sistem lama'];
         foreach ($history as $r) {
             $n = (int) $r['points'];
-            $h .= '<tr><td>' . fe(self::when((string) $r['created_at'])) . '</td><td>' . fe(($r['source_type'] ?? '') === 'signup' ? 'Bonus daftar akaun' : ($kinds[$r['kind']] ?? $r['kind'])) . '</td><td>' . fe($r['branch_name'] ?? '') . '</td><td class="l">' . fe($r['note'] ?? '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
+            $h .= '<tr><td>' . fe(self::when((string) $r['created_at'])) . '</td><td>' . fe(match ((string) ($r['source_type'] ?? '')) { 'signup' => 'Bonus daftar akaun', 'referral' => 'Jemputan kawan', default => $kinds[$r['kind']] ?? $r['kind'] }) . '</td><td>' . fe($r['branch_name'] ?? '') . '</td><td class="l">' . fe($r['note'] ?? '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
         }
         return $h . '</tbody></table></div></section>';
     }
