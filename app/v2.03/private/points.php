@@ -995,7 +995,7 @@ final class FmPointPages
     public static function tetapan(array $rules, string $csrf, array $rewards, string $error = '', string $notice = ''): string
     {
         $h = ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<form method="post" action="point.php" class="panel fm-card">' . self::hidden($csrf, 'rules') . '<h2>Peraturan point</h2><div class="fm-form-grid">';
+            . '<form method="post" action="point.php" class="panel fm-card fm-pt-rules">' . self::hidden($csrf, 'rules') . '<h2>Peraturan point</h2><div class="fm-form-grid">';
         foreach (FmPoints::RULE_LABELS as $k => $l) {
             $h .= '<label>' . fe($l) . '<input name="' . fe($k) . '" inputmode="numeric" maxlength="7" value="' . (int) $rules[$k] . '" required></label>';
         }
