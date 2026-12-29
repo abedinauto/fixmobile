@@ -23,6 +23,14 @@ check('baki negatif jadi 0, kata laluan bukan bcrypt dibuang', $p['0111111111'][
 check('tiada telefon / tak lengkap dilangkau (ID 4 dan 5)', $r['skipped'] === [4, 5]);
 check('nombor tanpa 0 pendahuluan dibetulkan', $p['01155551111']['points'] === 7);
 check('petikan dalam nama dibaca betul', $p['0199998888']['name'] === "O'Brien");
+$sql2 = "INSERT INTO `customer` (`customer_id`, `tarikh`, `nama`, `alamat`, `poskod`, `bandar`, `negeri`, `hp`, `email`, `laluan`, `point`, `bday`) VALUES\n"
+    . "(10, '2020-01-01 00:00:00', 'Siti', 'No 1 Jalan A', 16150, 'Kota Bharu', 'Kelantan', '0123000111', 'Siti@Example.COM', NULL, 5, '1990-05-17'),\n"
+    . "(11, '2020-01-01 00:00:00', 'Lalai', '-', 0, '', '', '0123000222', 'bukan-emel', NULL, 5, '" . date('Y-m-d') . "'),\n"
+    . "(12, '2020-01-01 00:00:00', 'Format lain', '', NULL, '', '', '0123000333', '', NULL, 5, '17-05-1985');\n";
+$p2 = plan_customers(old_customer_rows($sql2))['plan'];
+check('profil: emel huruf kecil, tarikh lahir dan alamat dibina', $p2['0123000111']['email'] === 'siti@example.com' && $p2['0123000111']['birth'] === '1990-05-17' && $p2['0123000111']['address'] === 'No 1 Jalan A, 16150, Kota Bharu, Kelantan');
+check('profil: emel tak sah, tarikh lalai (hari ini) dan alamat "-" diabaikan', $p2['0123000222']['email'] === null && $p2['0123000222']['birth'] === null && $p2['0123000222']['address'] === null);
+check('profil: tarikh format DD-MM-YYYY diterima', $p2['0123000333']['birth'] === '1985-05-17');
 // --- kemas kini berulang dengan eksport lebih baharu (perlukan DB testing tempatan; dilangkau jika tiada config)
 try { require dirname(__DIR__) . '/private/pos.php'; $db = db(); } catch (Throwable) { fwrite(STDOUT, "SKIP ujian DB import: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $clean = static function () use ($db): void {
@@ -51,6 +59,13 @@ try {
     check('belum pernah log masuk sistem baharu: kata laluan lama terkini dibawa', $r['pw'] === 1 && (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE id = $cid")->fetchColumn() === $hb);
     $db->exec("UPDATE fm_v2_customers SET last_login_at = NOW() WHERE id = $cid");
     $r = import_customers($db, $mkPlan(120, $ha), true);
+    $pp = $mkPlan(120, $hb); $pp['0199991000'] += ['email' => 'a@b.my', 'birth' => '1990-01-01', 'address' => 'Alamat lama'];
+    import_customers($db, $pp, true);
+    $db->prepare("UPDATE fm_v2_customers SET email = 'saya@baru.my' WHERE id = ?")->execute([$cid]);
+    $pp['0199991000']['email'] = 'lain@lama.my'; $pp['0199991000']['address'] = 'Alamat lama lain';
+    import_customers($db, $pp, true);
+    $row = $db->query("SELECT email, birth_date, address FROM fm_v2_customers WHERE id = $cid")->fetch();
+    check('import: emel/tarikh lahir/alamat hanya mengisi medan kosong, suntingan pelanggan tidak ditimpa', $row['email'] === 'saya@baru.my' && $row['birth_date'] === '1990-01-01' && $row['address'] === 'Alamat lama');
     check('sudah log masuk sistem baharu: kata laluan tidak ditimpa', $r['pw'] === 0 && (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE id = $cid")->fetchColumn() === $hb);
 } finally {
     $clean();

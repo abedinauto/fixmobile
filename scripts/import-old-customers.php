@@ -10,6 +10,7 @@ declare(strict_types=1);
  * Peraturan (diluluskan pemilik): hanya telefon lengkap; akaun dengan telefon sama digabung (point dicampur); baki negatif jadi 0;
  * akaun tanpa telefon sah dilangkau. Kata laluan bcrypt lama dibawa (diterima semasa log masuk, di-hash semula pada log masuk pertama).
  * Boleh diulang dengan eksport yang lebih baharu: pelanggan baharu ditambah dan hanya PERBEZAAN baki lama ditambah/ditolak (point daripada sistem baharu tidak disentuh).
+ * Emel, tarikh lahir dan alamat (sah sahaja) turut dibawa; hanya mengisi medan kosong, tidak menimpa suntingan pelanggan. IC lama tidak dibawa.
  * Tamat tempoh point dikira 12 bulan dari tarikh import (rekod 'legacy' dicop masa import).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
@@ -64,6 +65,35 @@ function clean(?string $v): string { return trim((string) preg_replace('/\s+/u',
 /** Eksport lama latin1: tukar kepada UTF-8 bila perlu. */
 function to_utf8(string $v): string { return mb_check_encoding($v, 'UTF-8') ? $v : mb_convert_encoding($v, 'UTF-8', 'ISO-8859-1'); }
 
+function old_email(?string $v): ?string
+{
+    $e = strtolower(trim((string) $v));
+    return $e !== '' && strlen($e) <= 100 && filter_var($e, FILTER_VALIDATE_EMAIL) !== false ? $e : null;
+}
+
+/** Tarikh lahir: YYYY-MM-DD atau DD-MM-YYYY; hanya 1900 hingga 5 tahun lalu (tarikh lebih baharu ialah nilai lalai), selain itu null. */
+function old_birth(?string $v): ?string
+{
+    $v = trim((string) $v);
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $v, $m) === 1) { [$y, $mo, $d] = [(int) $m[1], (int) $m[2], (int) $m[3]]; }
+    elseif (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/', $v, $m) === 1) { [$d, $mo, $y] = [(int) $m[1], (int) $m[2], (int) $m[3]]; }
+    else return null;
+    if (!checkdate($mo, $d, $y)) return null;
+    $iso = sprintf('%04d-%02d-%02d', $y, $mo, $d);
+    return $iso >= '1900-01-01' && $iso <= date('Y-m-d', strtotime('-5 years')) ? $iso : null; // tarikh terlalu baharu = nilai lalai sistem lama
+}
+
+function old_address(array $r): ?string
+{
+    $parts = [];
+    foreach (['alamat', 'poskod', 'bandar', 'negeri'] as $k) {
+        $v = clean(to_utf8((string) ($r[$k] ?? '')));
+        if ($v !== '' && $v !== '-' && $v !== '0') $parts[] = $v;
+    }
+    $a = mb_substr(implode(', ', $parts), 0, 255);
+    return mb_strlen($a) >= 3 ? $a : null;
+}
+
 /** Nombor mudah alih Malaysia: 01XXXXXXXX(X); 60... ditukar kepada 0...; 1XXXXXXXX(X) (0 hilang) ditambah 0; selain itu null. */
 function old_phone(?string $raw): ?string
 {
@@ -93,7 +123,8 @@ function plan_customers(array $rows): array
         $hash = (string) ($r['laluan'] ?? '');
         $hash = preg_match('/^\$2y\$\d{2}\$[.\/A-Za-z0-9]{53}$/', $hash) === 1 ? $hash : null;
         if (!isset($plan[$phone])) {
-            $plan[$phone] = ['phone' => $phone, 'points' => $pts, 'when' => $when, 'id' => $id, 'name' => clean(to_utf8((string) ($r['nama'] ?? ''))), 'hash' => $hash, 'ids' => [$id]];
+            $plan[$phone] = ['phone' => $phone, 'points' => $pts, 'when' => $when, 'id' => $id, 'name' => clean(to_utf8((string) ($r['nama'] ?? ''))), 'hash' => $hash, 'ids' => [$id],
+                'email' => old_email($r['email'] ?? null), 'birth' => old_birth($r['bday'] ?? null), 'address' => old_address($r)];
             continue;
         }
         $dupes++;
@@ -104,6 +135,7 @@ function plan_customers(array $rows): array
             $p['when'] = $when; $p['id'] = $id;
             if (clean(to_utf8((string) ($r['nama'] ?? ''))) !== '') $p['name'] = clean(to_utf8((string) ($r['nama'] ?? '')));
             if ($hash !== null) $p['hash'] = $hash;
+            foreach (['email' => old_email($r['email'] ?? null), 'birth' => old_birth($r['bday'] ?? null), 'address' => old_address($r)] as $k => $v) if ($v !== null) $p[$k] = $v;
         } elseif ($p['hash'] === null && $hash !== null) {
             $p['hash'] = $hash;
         }
@@ -129,8 +161,9 @@ function import_customers(PDO $pdo, array $plan, bool $apply): array
     $r = ['new' => 0, 'up' => 0, 'down' => 0, 'same' => 0, 'delta' => 0, 'pw' => 0];
     if ($apply) $pdo->beginTransaction();
     try {
-        $ins = $pdo->prepare('INSERT INTO fm_v2_customers (phone, name, password_hash, legacy_id) VALUES (?, ?, ?, ?)');
-        $fill = $pdo->prepare('UPDATE fm_v2_customers SET name = COALESCE(name, ?), password_hash = COALESCE(password_hash, ?), legacy_id = COALESCE(legacy_id, ?) WHERE id = ?');
+        $ins = $pdo->prepare('INSERT INTO fm_v2_customers (phone, name, password_hash, legacy_id, email, birth_date, address) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $fill = $pdo->prepare('UPDATE fm_v2_customers SET name = COALESCE(name, ?), password_hash = COALESCE(password_hash, ?), legacy_id = COALESCE(legacy_id, ?), email = COALESCE(email, ?), birth_date = COALESCE(birth_date, ?), address = COALESCE(address, ?) WHERE id = ?');
+        $fillp = $pdo->prepare('UPDATE fm_v2_customers SET email = COALESCE(email, ?), birth_date = COALESCE(birth_date, ?), address = COALESCE(address, ?) WHERE id = ?');
         $newpw = $pdo->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE id = ? AND last_login_at IS NULL AND legacy_id IS NOT NULL');
         $led = $pdo->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, note) VALUES (?, 'legacy', ?, ?)");
         foreach ($plan as $p) {
@@ -140,7 +173,7 @@ function import_customers(PDO $pdo, array $plan, bool $apply): array
                 $r['new']++; $r['delta'] += $p['points'];
                 if (!$apply) continue;
                 $name = $p['name'] === '' ? null : mb_substr($p['name'], 0, 100);
-                $ins->execute([$p['phone'], $name, $p['hash'], $p['id']]);
+                $ins->execute([$p['phone'], $name, $p['hash'], $p['id'], $p['email'] ?? null, $p['birth'] ?? null, $p['address'] ?? null]);
                 $led->execute([(int) $pdo->lastInsertId(), $p['points'], $p['points'] > 0 ? 'Baki sistem lama (ID lama ' . $ids . ')' : 'Import sistem lama (baki 0)']);
                 continue;
             }
@@ -150,7 +183,7 @@ function import_customers(PDO $pdo, array $plan, bool $apply): array
                 $r['up']++; $r['delta'] += $p['points'];
                 if ($apply) {
                     $name = $p['name'] === '' ? null : mb_substr($p['name'], 0, 100);
-                    $fill->execute([$name, $p['hash'], $p['id'], $cid]);
+                    $fill->execute([$name, $p['hash'], $p['id'], $p['email'] ?? null, $p['birth'] ?? null, $p['address'] ?? null, $cid]);
                     $led->execute([$cid, $p['points'], 'Baki sistem lama (ID lama ' . $ids . ')']);
                 }
                 continue;
@@ -160,6 +193,8 @@ function import_customers(PDO $pdo, array $plan, bool $apply): array
             $r['delta'] += $d;
             if ($p['hash'] !== null && $h['last_login_at'] === null && $h['legacy_id'] !== null && $p['hash'] !== $h['password_hash']) $r['pw']++;
             if (!$apply) continue;
+            // Profil: hanya mengisi medan yang masih kosong; suntingan pelanggan sendiri tidak ditimpa.
+            $fillp->execute([$p['email'] ?? null, $p['birth'] ?? null, $p['address'] ?? null, $cid]);
             if ($d !== 0) $led->execute([$cid, $d, 'Kemas kini baki sistem lama (' . ($d > 0 ? '+' : '') . $d . ', ID lama ' . $ids . ')']);
             if ($p['hash'] !== null) $newpw->execute([$p['hash'], $cid]);
         }

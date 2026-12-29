@@ -1166,3 +1166,15 @@ document.addEventListener('click', function (e) {
   if (nx) nx.hidden = false;
   if (!box || !box.querySelector('.fm-imb-t[hidden]')) b.hidden = true;
 });
+
+/* V2.322: butang Salin pautan (data-fm-copy = id input). */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest ? e.target.closest('[data-fm-copy]') : null;
+  if (!b) return;
+  var inp = document.getElementById(b.getAttribute('data-fm-copy'));
+  if (!inp) return;
+  inp.select();
+  var done = function () { var t = b.textContent; b.textContent = 'Disalin'; setTimeout(function () { b.textContent = t; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, function () { try { document.execCommand('copy'); done(); } catch (x) {} });
+  else { try { document.execCommand('copy'); done(); } catch (x) {} }
+});
