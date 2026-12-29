@@ -513,7 +513,9 @@ final class FmRepairPages
         if ($base + $extra === 0) {
             return 'Tiada waranti';
         }
-        return trim(($base > 0 ? FmRepair::WARRANTY[$base] ?? ($base === 365 ? '12 bulan' : ($base % 30 === 0 ? ($base / 30) . ' bulan' : $base . ' hari')) : '') . ($extra > 0 ? ' ' . (FmRepair::WARRANTY_EXTRA[$extra] ?? '+' . $extra . ' hari') : ''));
+        $note = is_string($r['warranty_note'] ?? null) ? ' (' . $r['warranty_note'] . ')' : '';
+        $txt = trim(($base > 0 ? FmRepair::WARRANTY[$base] ?? ($base === 365 ? '12 bulan' : ($base % 30 === 0 ? ($base / 30) . ' bulan' : $base . ' hari')) : '') . ($extra > 0 ? ' ' . (FmRepair::WARRANTY_EXTRA[$extra] ?? '+' . $extra . ' hari') : ''));
+        return $txt . $note;
     }
 
     /** Countdown baki waranti (bergerak setiap saat melalui fm.js); sah hingga akhir hari "Sehingga". */

@@ -634,6 +634,72 @@ final class FmPoints
 
     // ---------------------------------------------------------------- invois dan waranti
 
+    /** Tarikh (Y-m-d) mulai invois baharu perlu pengaktifan waranti setahun; ditetapkan oleh SQL semasa import. Invois dibayar sebelum itu kekal dengan waranti asal. */
+    public function cutover(): ?string
+    {
+        $q = $this->db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'warranty_act_from'");
+        $q->execute();
+        $v = $q->fetchColumn();
+        return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1 ? $v : null;
+    }
+
+    /**
+     * Tiket repair (baris tiket/senarai waranti): waranti 12 bulan hanya sah bila pelanggan mengaktifkannya, jika tiket dibayar penuh pada/selepas tarikh mula.
+     * Belum aktif: waranti jatuh kepada item lain (jika ada) dan 'warranty_note' dinyatakan. Aktif: sehingga tarikh pengaktifan (bayaran + 365 hari) + waranti tambahan.
+     * Tiket sebelum tarikh mula, atau tanpa baris 12 bulan, tidak diubah.
+     * @param array<string,mixed> $r
+     * @return array<string,mixed>
+     */
+    public static function adjustTicket(PDO $db, array $r): array
+    {
+        $r['warranty_note'] = null;
+        if ((int) ($r['warranty_days'] ?? 0) < self::WARRANTY_DAYS || empty($r['collected_at']) || !isset($r['id'])) {
+            return $r;
+        }
+        try {
+            $self = new self($db);
+            $cut = $self->cutover();
+            if ($cut === null) {
+                return $r;
+            }
+            $id = (int) $r['id'];
+            $pq = $db->prepare("SELECT MAX(created_at) FROM fm_v2_repair_payments WHERE repair_id = ? AND type = 'payment'");
+            $pq->execute([$id]);
+            $paid = $pq->fetchColumn();
+            if (!is_string($paid) || substr($paid, 0, 10) < $cut) {
+                return $r;
+            }
+            $lq = $db->prepare('SELECT rp.id, COALESCE(rp.warranty_months, it.warranty_months) AS wm FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ?');
+            $lq->execute([$id]);
+            $lines = $lq->fetchAll();
+            $oneYear = array_map(static fn (array $l): int => (int) $l['id'], array_filter($lines, static fn (array $l): bool => (int) $l['wm'] === 12));
+            if (!$oneYear) {
+                return $r;
+            }
+            $in = implode(',', array_fill(0, count($oneYear), '?'));
+            $aq = $db->prepare("SELECT MAX(ends_on) FROM fm_v2_warranty_acts WHERE kind = 'repair' AND line_id IN ($in)");
+            $aq->execute($oneYear);
+            $ends = $aq->fetchColumn();
+            $extra = (int) ($r['warranty_extra_days'] ?? 0);
+            if (is_string($ends)) {
+                $r['warranty_until'] = date('Y-m-d', strtotime($ends . ' +' . $extra . ' days'));
+                $r['warranty_note'] = 'Waranti setahun diaktifkan pelanggan';
+                return $r;
+            }
+            $other = 0;
+            foreach ($lines as $l) {
+                if ((int) $l['wm'] !== 12 && $l['wm'] !== null) {
+                    $other = max($other, FmPos::warrantyDays((int) $l['wm']));
+                }
+            }
+            $r['warranty_until'] = ($other + $extra) > 0 ? date('Y-m-d', strtotime(substr((string) $r['collected_at'], 0, 10) . ' +' . ($other + $extra) . ' days')) : null;
+            $r['warranty_note'] = 'Waranti setahun belum diaktifkan pelanggan';
+        } catch (Throwable $e) {
+            error_log('Fix Mobile waranti setahun semakan gagal: ' . $e::class);
+        }
+        return $r;
+    }
+
     /**
      * Invois dibayar penuh bagi nombor pelanggan, dengan baris yang ada waranti 12 bulan dan keadaan pengaktifannya.
      * Tarikh bayaran = bayaran terakhir tiket repair / tarikh jualan Opay. Aktifkan sebelum bayaran + hari had.
@@ -655,6 +721,7 @@ final class FmPoints
         }
         $earn = $this->db->prepare("SELECT COALESCE(SUM(points), 0) FROM fm_v2_point_ledger WHERE customer_id = ? AND source_type = ? AND source_id = ? AND kind = 'earn'");
         $today = date('Y-m-d');
+        $cut = $this->cutover();
         $out = [];
         $repairSvc = new FmRepair($this->db);
         $rq = $this->db->prepare('SELECT r.id, r.ticket_no, r.branch_id, b.name AS branch_name, r.device_brand, r.device_model, r.status FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
@@ -673,7 +740,7 @@ final class FmPoints
             $earn->execute([$cid, 'repair', (int) $r['id']]);
             $out[] = ['kind' => 'repair', 'id' => (int) $r['id'], 'no' => (string) ($r['ticket_no'] ?? ('#' . $r['id'])), 'branch' => $r['branch_name'], 'title' => trim($r['device_brand'] . ' ' . $r['device_model']),
                 'total_sen' => (int) $sum['total_sen'], 'paid_at' => $paid, 'points' => (int) $earn->fetchColumn(),
-                'lines' => $this->lineStates('repair', $lq->fetchAll(), $acts, $paid, (int) $rules['activate_days'], $today, (int) $r['id'])];
+                'lines' => $this->lineStates('repair', $lq->fetchAll(), $acts, $paid, (int) $rules['activate_days'], $today, (int) $r['id'], $cut)];
         }
         $sq = $this->db->prepare("SELECT s.id, s.sale_no, b.name AS branch_name, s.total_sen, s.created_at FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id
             WHERE " . sprintf(self::PHONE_SQL, 's.customer_phone') . " IN (?, ?) AND s.status = 'paid' ORDER BY s.id DESC LIMIT 40");
@@ -684,21 +751,22 @@ final class FmPoints
             $earn->execute([$cid, 'sale', (int) $s['id']]);
             $out[] = ['kind' => 'sale', 'id' => (int) $s['id'], 'no' => (string) $s['sale_no'], 'branch' => $s['branch_name'], 'title' => 'Opay',
                 'total_sen' => (int) $s['total_sen'], 'paid_at' => (string) $s['created_at'], 'points' => (int) $earn->fetchColumn(),
-                'lines' => $this->lineStates('sale', $lq->fetchAll(), $acts, (string) $s['created_at'], (int) $rules['activate_days'], $today, (int) $s['id'])];
+                'lines' => $this->lineStates('sale', $lq->fetchAll(), $acts, (string) $s['created_at'], (int) $rules['activate_days'], $today, (int) $s['id'], $cut)];
         }
         usort($out, static fn (array $x, array $y): int => strcmp((string) $y['paid_at'], (string) $x['paid_at']));
         return $out;
     }
 
     /** @return list<array<string,mixed>> */
-    private function lineStates(string $kind, array $lines, array $acts, string $paidAt, int $days, string $today, int $invoiceId): array
+    private function lineStates(string $kind, array $lines, array $acts, string $paidAt, int $days, string $today, int $invoiceId, ?string $cut): array
     {
         $out = [];
         $deadline = $paidAt !== '' ? date('Y-m-d', strtotime(substr($paidAt, 0, 10) . ' +' . $days . ' days')) : null;
         foreach ($lines as $l) {
             $act = $acts[$kind . ':' . $l['id']] ?? null;
             $oneYear = (int) $l['wm'] === 12;
-            $state = !$oneYear ? 'none' : ($act !== null ? 'active' : (($deadline !== null && $today <= $deadline) ? 'can' : 'expired'));
+            $legacy = $oneYear && $act === null && $cut !== null && $paidAt !== '' && substr($paidAt, 0, 10) < $cut;
+            $state = !$oneYear ? 'none' : ($act !== null ? 'active' : ($legacy ? 'legacy' : (($deadline !== null && $today <= $deadline) ? 'can' : 'expired')));
             $out[] = ['id' => (int) $l['id'], 'name' => (string) $l['name'], 'qty' => (int) $l['qty'], 'months' => (int) $l['wm'], 'state' => $state, 'deadline' => $deadline, 'ends_on' => $act['ends_on'] ?? null, 'invoice' => $invoiceId];
         }
         return $out;
@@ -739,7 +807,7 @@ final class FmPoints
             }
             if ($l['state'] !== 'can') {
                 $this->db->rollBack();
-                return ['ok' => false, 'error' => $l['state'] === 'expired' ? 'Tempoh mengaktifkan waranti sudah tamat. Hubungi cawangan.' : 'Item ini tiada waranti setahun.'];
+                return ['ok' => false, 'error' => $l['state'] === 'expired' ? 'Tempoh mengaktifkan waranti sudah tamat. Hubungi cawangan.' : ($l['state'] === 'legacy' ? 'Invois ini mengikut waranti asalnya dan tidak perlu diaktifkan.' : 'Item ini tiada waranti setahun.')];
             }
             $start = substr((string) $inv['paid_at'], 0, 10);
             $this->db->prepare('INSERT INTO fm_v2_warranty_acts (customer_id, kind, line_id, invoice_id, starts_on, ends_on) VALUES (?, ?, ?, ?, ?, ?)')
@@ -776,7 +844,8 @@ final class FmPoints
         $bal = $this->balance((int) $c['id']);
         $h = '<div class="fm-rec-point"><p><b>Point Fix Mobile</b></p><p>Point diperoleh: <b>+' . number_format((int) $earn->fetchColumn()) . '</b></p><p>Baki point: <b>' . number_format($bal['total']) . '</b></p>';
         if ($c['password_hash'] === null && preg_match('/^[a-z0-9.-]{3,60}$/', $host) === 1) {
-            $h .= '<p>Tebus hadiah dan aktifkan waranti: daftar di<br>' . $e($host . '/akaun.php?d=' . $phone . '&k=' . self::regKey($phone)) . '</p>';
+            $url = 'https://' . $host . '/akaun.php?d=' . $phone . '&k=' . self::regKey($phone);
+            $h .= '<p>Imbas untuk daftar akaun, tebus hadiah dan aktifkan waranti:</p><div class="fm-rec-qr">' . FmQr::svg($url, 3) . '</div><p class="fm-rec-url">' . $e($host . '/akaun.php?d=' . $phone . '&k=' . self::regKey($phone)) . '</p>';
         } else {
             $h .= '<p>Log masuk: ' . $e($host . '/akaun.php') . '</p>';
         }
@@ -898,5 +967,299 @@ final class FmPointPages
             $h .= '<tr><td class="l">' . fe($r['name']) . '</td><td>' . number_format((int) $r['point']) . '</td><td>' . (int) $r['qty'] . '</td></tr>';
         }
         return $h . '</tbody></table></div></section>';
+    }
+}
+
+/** Penjana kod QR ringkas (mod bait, tahap pembetulan M, versi 1-10) sebagai SVG sebaris; tiada pustaka luar. */
+final class FmQr
+{
+    /** versi => [kata kod EC setiap blok, [[bilangan blok, kata kod data setiap blok], ...]] (tahap M) */
+    private const BLOCKS = [1 => [10, [[1, 16]]], 2 => [16, [[1, 28]]], 3 => [26, [[1, 44]]], 4 => [18, [[2, 32]]], 5 => [24, [[2, 43]]], 6 => [16, [[4, 27]]],
+        7 => [18, [[4, 31]]], 8 => [22, [[2, 38], [2, 39]]], 9 => [22, [[3, 36], [2, 37]]], 10 => [26, [[4, 43], [1, 44]]]];
+    private const ALIGN = [1 => [], 2 => [6, 18], 3 => [6, 22], 4 => [6, 26], 5 => [6, 30], 6 => [6, 34], 7 => [6, 22, 38], 8 => [6, 24, 42], 9 => [6, 26, 46], 10 => [6, 28, 50]];
+
+    /** @return list<list<bool>>|null matriks modul (gelap = true), atau null jika teks terlalu panjang */
+    public static function matrix(string $text): ?array
+    {
+        $len = strlen($text);
+        $ver = 0;
+        foreach (self::BLOCKS as $v => [$ec, $groups]) {
+            $data = 0;
+            foreach ($groups as [$n, $k]) {
+                $data += $n * $k;
+            }
+            if (4 + ($v <= 9 ? 8 : 16) + 8 * $len <= 8 * $data) {
+                $ver = $v;
+                break;
+            }
+        }
+        if ($ver === 0 || $len > 255 * 1) {
+            return null;
+        }
+        $size = 17 + 4 * $ver;
+        [$ecLen, $groups] = self::BLOCKS[$ver];
+        $dataCw = 0;
+        foreach ($groups as [$n, $k]) {
+            $dataCw += $n * $k;
+        }
+        $bits = '0100' . str_pad(decbin($len), $ver <= 9 ? 8 : 16, '0', STR_PAD_LEFT);
+        foreach (str_split($text) as $ch) {
+            $bits .= str_pad(decbin(ord($ch)), 8, '0', STR_PAD_LEFT);
+        }
+        $bits .= str_repeat('0', min(4, $dataCw * 8 - strlen($bits)));
+        $bits .= str_repeat('0', (8 - strlen($bits) % 8) % 8);
+        $bytes = array_map('bindec', str_split($bits, 8));
+        for ($pad = 0xEC; count($bytes) < $dataCw; $pad ^= 0xEC ^ 0x11) {
+            $bytes[] = $pad;
+        }
+        // Blok data + pembetulan ralat Reed-Solomon, kemudian disilangkan.
+        $blocks = [];
+        $off = 0;
+        foreach ($groups as [$n, $k]) {
+            for ($i = 0; $i < $n; $i++) {
+                $d = array_slice($bytes, $off, $k);
+                $off += $k;
+                $blocks[] = [$d, self::rs($d, $ecLen)];
+            }
+        }
+        $out = [];
+        $maxD = max(array_map(static fn (array $b): int => count($b[0]), $blocks));
+        for ($i = 0; $i < $maxD; $i++) {
+            foreach ($blocks as $b) {
+                if (isset($b[0][$i])) {
+                    $out[] = $b[0][$i];
+                }
+            }
+        }
+        for ($i = 0; $i < $ecLen; $i++) {
+            foreach ($blocks as $b) {
+                $out[] = $b[1][$i];
+            }
+        }
+        // Matriks asas dengan corak fungsi.
+        $m = array_fill(0, $size, array_fill(0, $size, false));
+        $fn = array_fill(0, $size, array_fill(0, $size, false));
+        $set = static function (int $x, int $y, bool $dark) use (&$m, &$fn, $size): void {
+            if ($x >= 0 && $x < $size && $y >= 0 && $y < $size) {
+                $m[$y][$x] = $dark;
+                $fn[$y][$x] = true;
+            }
+        };
+        for ($i = 0; $i < $size; $i++) {
+            $set(6, $i, $i % 2 === 0);
+            $set($i, 6, $i % 2 === 0);
+        }
+        foreach ([[3, 3], [$size - 4, 3], [3, $size - 4]] as [$cx, $cy]) {
+            for ($dy = -4; $dy <= 4; $dy++) {
+                for ($dx = -4; $dx <= 4; $dx++) {
+                    $dist = max(abs($dx), abs($dy));
+                    $set($cx + $dx, $cy + $dy, $dist !== 2 && $dist !== 4);
+                }
+            }
+        }
+        $ap = self::ALIGN[$ver];
+        $last = count($ap) - 1;
+        foreach ($ap as $i => $ax) {
+            foreach ($ap as $j => $ay) {
+                if (($i === 0 && $j === 0) || ($i === 0 && $j === $last) || ($i === $last && $j === 0)) {
+                    continue;
+                }
+                for ($dy = -2; $dy <= 2; $dy++) {
+                    for ($dx = -2; $dx <= 2; $dx++) {
+                        $set($ax + $dx, $ay + $dy, max(abs($dx), abs($dy)) !== 1);
+                    }
+                }
+            }
+        }
+        $fmt = static function (int $mask) use ($set, $size): void {
+            $data = (0 << 3) | $mask; // tahap M = 00
+            $rem = $data;
+            for ($i = 0; $i < 10; $i++) {
+                $rem = ($rem << 1) ^ (($rem >> 9) * 0x537);
+            }
+            $bits = (($data << 10) | $rem) ^ 0x5412;
+            $bit = static fn (int $i): bool => (($bits >> $i) & 1) === 1;
+            for ($i = 0; $i <= 5; $i++) {
+                $set(8, $i, $bit($i));
+            }
+            $set(8, 7, $bit(6));
+            $set(8, 8, $bit(7));
+            $set(7, 8, $bit(8));
+            for ($i = 9; $i < 15; $i++) {
+                $set(14 - $i, 8, $bit($i));
+            }
+            for ($i = 0; $i < 8; $i++) {
+                $set($size - 1 - $i, 8, $bit($i));
+            }
+            for ($i = 8; $i < 15; $i++) {
+                $set(8, $size - 15 + $i, $bit($i));
+            }
+            $set(8, $size - 8, true);
+        };
+        $fmt(0);
+        if ($ver >= 7) {
+            $rem = $ver;
+            for ($i = 0; $i < 12; $i++) {
+                $rem = ($rem << 1) ^ (($rem >> 11) * 0x1F25);
+            }
+            $vb = ($ver << 12) | $rem;
+            for ($i = 0; $i < 18; $i++) {
+                $bit = (($vb >> $i) & 1) === 1;
+                $a = $size - 11 + $i % 3;
+                $b = intdiv($i, 3);
+                $set($a, $b, $bit);
+                $set($b, $a, $bit);
+            }
+        }
+        // Letak data secara zig-zag.
+        $i = 0;
+        $total = count($out) * 8;
+        for ($right = $size - 1; $right >= 1; $right -= 2) {
+            if ($right === 6) {
+                $right = 5;
+            }
+            for ($vert = 0; $vert < $size; $vert++) {
+                for ($j = 0; $j < 2; $j++) {
+                    $x = $right - $j;
+                    $y = ((($right + 1) & 2) === 0) ? $size - 1 - $vert : $vert;
+                    if (!$fn[$y][$x] && $i < $total) {
+                        $m[$y][$x] = ((($out[$i >> 3] >> (7 - ($i & 7))) & 1) === 1);
+                        $i++;
+                    }
+                }
+            }
+        }
+        // Pilih topeng dengan penalti terendah.
+        $best = null;
+        $bestScore = PHP_INT_MAX;
+        for ($mask = 0; $mask < 8; $mask++) {
+            $t = $m;
+            for ($y = 0; $y < $size; $y++) {
+                for ($x = 0; $x < $size; $x++) {
+                    if ($fn[$y][$x]) {
+                        continue;
+                    }
+                    $inv = match ($mask) {
+                        0 => ($x + $y) % 2 === 0, 1 => $y % 2 === 0, 2 => $x % 3 === 0, 3 => ($x + $y) % 3 === 0,
+                        4 => (intdiv($x, 3) + intdiv($y, 2)) % 2 === 0, 5 => $x * $y % 2 + $x * $y % 3 === 0,
+                        6 => ($x * $y % 2 + $x * $y % 3) % 2 === 0, default => (($x + $y) % 2 + $x * $y % 3) % 2 === 0,
+                    };
+                    if ($inv) {
+                        $t[$y][$x] = !$t[$y][$x];
+                    }
+                }
+            }
+            // $fmt menulis ke $m (rujukan): tukar sementara supaya maklumat format ikut topeng ini.
+            $saved = $m;
+            $m = $t;
+            $fmt($mask);
+            $t = $m;
+            $m = $saved;
+            $score = self::penalty($t, $size);
+            if ($score < $bestScore) {
+                $bestScore = $score;
+                $best = $t;
+            }
+        }
+        return $best;
+    }
+
+    private static function penalty(array $t, int $size): int
+    {
+        $p = 0;
+        for ($y = 0; $y < $size; $y++) {
+            for ($dir = 0; $dir < 2; $dir++) {
+                $run = 1;
+                for ($i = 1; $i <= $size; $i++) {
+                    $cur = $i < $size ? ($dir === 0 ? $t[$y][$i] : $t[$i][$y]) : null;
+                    $prev = $dir === 0 ? $t[$y][$i - 1] : $t[$i - 1][$y];
+                    if ($cur === $prev) {
+                        $run++;
+                        continue;
+                    }
+                    if ($run >= 5) {
+                        $p += 3 + $run - 5;
+                    }
+                    $run = 1;
+                }
+            }
+        }
+        for ($y = 0; $y < $size - 1; $y++) {
+            for ($x = 0; $x < $size - 1; $x++) {
+                if ($t[$y][$x] === $t[$y][$x + 1] && $t[$y][$x] === $t[$y + 1][$x] && $t[$y][$x] === $t[$y + 1][$x + 1]) {
+                    $p += 3;
+                }
+            }
+        }
+        $dark = 0;
+        foreach ($t as $row) {
+            $dark += count(array_filter($row));
+        }
+        return $p + intdiv(abs($dark * 20 - $size * $size * 10), $size * $size) * 10;
+    }
+
+    /** @param list<int> $data @return list<int> */
+    private static function rs(array $data, int $ecLen): array
+    {
+        static $exp = null, $log = null;
+        if ($exp === null) {
+            $exp = array_fill(0, 512, 0);
+            $log = array_fill(0, 256, 0);
+            $x = 1;
+            for ($i = 0; $i < 255; $i++) {
+                $exp[$i] = $x;
+                $log[$x] = $i;
+                $x <<= 1;
+                if ($x & 0x100) {
+                    $x ^= 0x11D;
+                }
+            }
+            for ($i = 255; $i < 512; $i++) {
+                $exp[$i] = $exp[$i - 255];
+            }
+        }
+        $mul = static fn (int $a, int $b): int => ($a === 0 || $b === 0) ? 0 : $exp[$log[$a] + $log[$b]];
+        $gen = [1];
+        for ($i = 0; $i < $ecLen; $i++) {
+            $next = array_fill(0, count($gen) + 1, 0);
+            foreach ($gen as $j => $c) {
+                $next[$j] ^= $c;
+                $next[$j + 1] ^= $mul($c, $exp[$i]);
+            }
+            $gen = $next;
+        }
+        $res = array_fill(0, $ecLen, 0);
+        foreach ($data as $b) {
+            $f = $b ^ $res[0];
+            array_shift($res);
+            $res[] = 0;
+            if ($f !== 0) {
+                for ($i = 0; $i < $ecLen; $i++) {
+                    $res[$i] ^= $mul($gen[$i + 1], $f);
+                }
+            }
+        }
+        return $res;
+    }
+
+    /** SVG sebaris (tiada atribut style supaya patuh CSP); $px = lebar satu modul dalam piksel. */
+    public static function svg(string $text, int $px = 3): string
+    {
+        $m = self::matrix($text);
+        if ($m === null) {
+            return '';
+        }
+        $n = count($m);
+        $q = 4;
+        $d = '';
+        foreach ($m as $y => $row) {
+            foreach ($row as $x => $dark) {
+                if ($dark) {
+                    $d .= 'M' . ($x + $q) . ',' . ($y + $q) . 'h1v1h-1z';
+                }
+            }
+        }
+        $w = $n + 2 * $q;
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $w . ' ' . $w . '" width="' . ($w * $px) . '" height="' . ($w * $px) . '" shape-rendering="crispEdges" role="img" aria-label="Kod QR daftar akaun point"><rect width="' . $w . '" height="' . $w . '" fill="#fff"/><path d="' . $d . '" fill="#000"/></svg>';
     }
 }

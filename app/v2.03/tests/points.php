@@ -5,6 +5,9 @@ ob_start();
 require dirname(__DIR__) . '/private/pos.php';
 $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
+$qm = FmQr::matrix('https://dev.fixmobile.my/akaun.php?d=0123456789&k=0123456789abcdef0123');
+check('QR: versi 5 (37 modul), tiga corak pencari, modul gelap tetap', $qm !== null && count($qm) === 37 && $qm[3][3] && $qm[3][33] && $qm[33][3] && !$qm[1][1] && $qm[29][8]);
+check('QR: SVG sebaris tanpa style/skrip, teks terlalu panjang ditolak', !str_contains(FmQr::svg('abc'), 'style=') && !str_contains(FmQr::svg('abc'), '<script') && FmQr::svg(str_repeat('x', 300)) === '' && FmQr::svg('abc') === FmQr::svg('abc'));
 check('telefon dinormalkan', FmPoints::normPhone('012-345 6789') === '0123456789' && FmPoints::normPhone('+60123456789') === '0123456789' && FmPoints::normPhone('60123456789') === '0123456789');
 check('telefon tidak sah ditolak', FmPoints::normPhone('8') === null && FmPoints::normPhone('') === null && FmPoints::normPhone(null) === null && FmPoints::normPhone('0312345678') === null && FmPoints::normPhone('01234') === null);
 $R = FmPoints::DEFAULTS;
@@ -18,7 +21,8 @@ $cleanup = static function () use ($db): void {
     $cu = "SELECT id FROM fm_v2_customers WHERE legacy_id IS NULL AND (phone LIKE '0199990000%' OR name LIKE 'ZZ%')";
     $br = "SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ Pt%'";
     foreach (["DELETE FROM fm_v2_warranty_acts WHERE customer_id IN ($cu)", "DELETE FROM fm_v2_point_redemptions WHERE customer_id IN ($cu)", "DELETE FROM fm_v2_point_ledger WHERE customer_id IN ($cu)", "DELETE FROM fm_v2_customers WHERE legacy_id IS NULL AND (phone LIKE '0199990000%' OR name LIKE 'ZZ%')",
-              "DELETE FROM fm_v2_repair_payments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_repair_history WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repair_assignments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repairs WHERE parent_id IS NOT NULL AND branch_id IN ($br)",
+              "DELETE FROM fm_v2_repair_parts WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repair_payments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
               "DELETE FROM fm_v2_sale_payments WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE branch_id IN ($br))", "DELETE FROM fm_v2_sale_items WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE branch_id IN ($br))", "DELETE FROM fm_v2_sales WHERE branch_id IN ($br)",
               "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))", "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku LIKE 'ZZPT-%'",
               "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_pt\\_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Pt%'"] as $sql) $db->exec($sql);
@@ -128,16 +132,23 @@ check('kunci daftar stabil dan khusus nombor', FmPoints::regKey($P1) === FmPoint
 check('daftar: kata laluan pendek ditolak', $pts->register($P1, 'ZZ', 'pendek')['ok'] === false);
 check('daftar berjaya sekali sahaja', $pts->register($P1, 'ZZ', 'kata-laluan-ujian-1')['ok'] === true && $pts->register($P1, 'ZZ', 'lain-kata-laluan-2')['ok'] === false);
 check('log masuk betul/salah', $pts->verifyLogin($P1, 'kata-laluan-ujian-1') !== null && $pts->verifyLogin($P1, 'salah') === null && $pts->verifyLogin($P2, 'kata-laluan-ujian-1') === null && $pts->verifyLogin('01999900009', 'x') === null);
+$legacyHash = (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE phone = '$P1'")->fetchColumn();
+check('akaun yang sudah ada kata laluan tidak boleh ditukar melalui pautan daftar', $pts->register($P1, 'Penyerang', 'kata-laluan-baru-99')['ok'] === false && (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE phone = '$P1'")->fetchColumn() === $legacyHash && $pts->verifyLogin($P1, 'kata-laluan-ujian-1') !== null);
 $legacy = password_hash('lama-123', PASSWORD_BCRYPT, ['cost' => 11]);
 $db->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE phone = ?')->execute([$legacy, $P1]);
 check('kata laluan bcrypt lama diterima dan di-hash semula', $pts->verifyLogin($P1, 'lama-123') !== null);
 $nh = (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE phone = '$P1'")->fetchColumn();
 check('hash dikemas kini selepas log masuk pertama', $nh !== $legacy && password_verify('lama-123', $nh));
+$db->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE phone = ?')->execute([$legacy, $P1]);
+check('akaun lama diimport (bcrypt) tidak boleh diambil alih melalui pautan resit', $pts->register($P1, 'Penyerang', 'kata-laluan-baru-99')['ok'] === false && (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE phone = '$P1'")->fetchColumn() === $legacy && $pts->verifyLogin($P1, 'kata-laluan-baru-99') === null && $pts->verifyLogin($P1, 'lama-123') !== null);
 $db->exec("UPDATE fm_v2_customers SET active = 0 WHERE phone = '$P1'");
 check('akaun tidak aktif tidak boleh log masuk', $pts->verifyLogin($P1, 'lama-123') === null);
 $db->exec("UPDATE fm_v2_customers SET active = 1 WHERE phone = '$P1'");
 
 // --- invois dan waranti setahun
+$setCut = static function (string $d) use ($db): void { $db->prepare("INSERT INTO fm_v2_settings (name, value) VALUES ('warranty_act_from', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([$d]); };
+$oldCut = (string) $db->query("SELECT value FROM fm_v2_settings WHERE name = 'warranty_act_from'")->fetchColumn();
+$setCut('2000-01-01');
 $w = $pos->checkout($sa, $B1, [$pWar => 1], ['customer_phone' => $P1, 'method' => 'cash', 'lw' => [$pWar => '12']]);
 $wSale = (int) $w['id'];
 $line = (int) $pos->items($wSale)[0]['id'];
@@ -175,7 +186,38 @@ check('peraturan: simpan dan baca semula', $pts->saveRules($owner, ['per_rm' => 
 $db->prepare("INSERT INTO fm_v2_settings (name, value) VALUES ('point_rules', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([json_encode($old)]);
 $rep = $pts->report($owner, date('Y-m'));
 check('laporan: owner nampak cawangan ujian, staf cawangan sendiri sahaja', count($rep) >= 2 && count($pts->report($sa, date('Y-m'))) === 1);
+
+// --- waranti setahun sisi staf: hanya sah bila diaktifkan pelanggan; invois sebelum tarikh mula kekal asal
+$setCut(date('Y-m-d', strtotime('-1 day')));
+$db->prepare("INSERT INTO fm_v2_repairs (branch_id, customer_name, customer_phone, device_brand, device_model, issue, labour_sen, status, collected_at, warranty_days, created_by) VALUES (?, 'ZZ W', ?, 'X', 'Y', 'lcd', 20000, 'collected', NOW(), 365, ?)")->execute([$B1, $P2, $sa['id']]);
+$wr = (int) $db->lastInsertId();
+$db->prepare('INSERT INTO fm_v2_repair_payments (repair_id, type, method, amount_sen, created_by) VALUES (?, ?, ?, ?, ?)')->execute([$wr, 'payment', 'cash', 20000, $sa['id']]);
+$db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, warranty_months) VALUES (?, ?, 1, 0, ?, 12)')->execute([$wr, $pWar, $sa['id']]);
+$wLine = (int) $db->lastInsertId();
+$rep = new FmRepair($db);
+$t = $rep->find($owner, $wr);
+check('tiket selepas tarikh mula, belum aktif: waranti tidak aktif dan dinyatakan', $t['warranty_note'] === 'Waranti setahun belum diaktifkan pelanggan' && $t['warranty_until'] === null);
+$cl = $rep->claimWarranty($owner, $wr, 'rosak', null);
+check('tuntutan staf ditolak dengan sebab belum diaktifkan', $cl['ok'] === false && str_contains($cl['error'], 'belum diaktifkan'));
+check('senarai waranti tunjuk tiket belum aktif dengan nota', (static function () use ($rep, $owner, $wr): bool { foreach ($rep->warrantyList($owner) as $x) if ((int) $x['id'] === $wr) return $x['warranty_note'] !== null; return false; })());
+check('pelanggan aktifkan baris tiket', $pts->activate((int) $pts->customerByPhone($P2)['id'], 'repair', $wLine)['ok'] === true);
+$t = $rep->find($owner, $wr);
+check('selepas aktif: waranti sehingga bayaran + 365 hari', $t['warranty_note'] === 'Waranti setahun diaktifkan pelanggan' && $t['warranty_until'] === date('Y-m-d', strtotime('+365 days')));
+$cl = $rep->claimWarranty($owner, $wr, 'rosak', null);
+check('tuntutan staf diterima selepas diaktifkan', $cl['ok'] === true);
+$db->exec("UPDATE fm_v2_repairs SET status = 'collected' WHERE id = {$cl['id']}");
+$setCut(date('Y-m-d', strtotime('+1 day')));
+$t = $rep->find($owner, $wr);
+check('tiket dibayar sebelum tarikh mula: waranti asal tidak diubah', $t['warranty_note'] === null && (int) $t['warranty_days'] === 365 && $t['warranty_until'] === date('Y-m-d', strtotime('+365 days')));
+$inv = null;
+foreach ($pts->invoices((int) $pts->customerByPhone($P2)['id']) as $x) if ($x['kind'] === 'repair' && $x['id'] === $wr) $inv = $x;
+check('portal: invois sebelum tarikh mula, baris waranti asal (legacy)', $inv !== null && $inv['lines'][0]['state'] === 'active');
+$w4 = $pos->checkout($sa, $B1, [$pWar => 1], ['customer_phone' => $P2, 'method' => 'cash', 'lw' => [$pWar => '12']]);
+$l4 = (int) $pos->items((int) $w4['id'])[0]['id'];
+check('jualan sebelum tarikh mula: tiada butang aktifkan (legacy) dan aktifkan ditolak', (static function () use ($pts, $P2, $w4): bool { foreach ($pts->invoices((int) $pts->customerByPhone($P2)['id']) as $x) if ($x['kind'] === 'sale' && $x['id'] === (int) $w4['id']) return $x['lines'][0]['state'] === 'legacy'; return false; })() && $pts->activate((int) $pts->customerByPhone($P2)['id'], 'sale', $l4)['ok'] === false);
+$setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
+    if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
     $cleanup();
 }
 exit($failures === 0 ? 0 : 1);

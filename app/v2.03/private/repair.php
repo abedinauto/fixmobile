@@ -372,7 +372,8 @@ final class FmRepair
         [$where, $params] = $this->scope($user);
         $st = $this->db->prepare("SELECT r.*, b.name AS branch_name, p.name AS package_name, p.kind AS package_kind, t.username AS tech_name, pr.ticket_no AS parent_no, IF(r.collected_at IS NOT NULL AND r.warranty_days + r.warranty_extra_days > 0, DATE(r.collected_at + INTERVAL (r.warranty_days + r.warranty_extra_days) DAY), NULL) AS warranty_until, (r.due_at IS NOT NULL AND r.due_at < NOW() AND r.status NOT IN ('ready','rejected','collected','cancelled')) AS late FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id LEFT JOIN fm_v2_service_packages p ON p.id = r.package_id LEFT JOIN fm_v2_users t ON t.id = r.assigned_to LEFT JOIN fm_v2_repairs pr ON pr.id = r.parent_id WHERE r.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
-        return $st->fetch() ?: null;
+        $row = $st->fetch();
+        return $row ? FmPoints::adjustTicket($this->db, $row) : null;
     }
 
     /** @return list<array<string,mixed>> */
@@ -1558,7 +1559,7 @@ final class FmRepair
             return ['ok' => false, 'error' => 'Tiket tidak dijumpai.'];
         }
         if ($p['status'] !== 'collected' || $p['warranty_until'] === null || $p['warranty_until'] < date('Y-m-d')) {
-            return ['ok' => false, 'error' => 'Tiket ini tiada waranti aktif.'];
+            return ['ok' => false, 'error' => ($p['warranty_note'] ?? null) === 'Waranti setahun belum diaktifkan pelanggan' ? 'Waranti setahun belum diaktifkan oleh pelanggan, jadi tiada waranti aktif.' : 'Tiket ini tiada waranti aktif.'];
         }
         if ($this->openClaim($id) !== null) {
             return ['ok' => false, 'error' => 'Tuntutan waranti untuk tiket ini masih dibuka.'];
@@ -1605,7 +1606,8 @@ final class FmRepair
             LEFT JOIN fm_v2_repairs pr ON pr.id = r.parent_id LEFT JOIN fm_v2_users pt ON pt.id = pr.assigned_to
             WHERE {$where} ORDER BY " . ($claims ? 'r.id DESC' : 'warranty_until, r.id') . ' LIMIT 300');
         $st->execute($params);
-        return $st->fetchAll();
+        $rows = array_map(fn (array $r): array => $claims ? $r : FmPoints::adjustTicket($this->db, $r), $st->fetchAll());
+        return $claims ? $rows : array_values(array_filter($rows, static fn (array $r): bool => $r['warranty_note'] !== null || ($r['warranty_until'] ?? null) >= date('Y-m-d')));
     }
 
     public const BANK_RECEIPT_MAX = 6291456;

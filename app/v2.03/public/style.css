@@ -1990,3 +1990,4 @@ body.fm-cus{background:#000;color:var(--fg)}.fm-cus-top{display:flex;align-items
 .fm-cus-inv{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#0b0b0d}.fm-cus-inv-h{display:flex;justify-content:space-between;gap:8px}.fm-cus-inv p{margin:4px 0}
 .fm-cus-st{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);color:var(--muted)}.fm-cus-st-pending{color:#ffd21a;border-color:#62531d}.fm-cus-st-done{color:#3ddc84;border-color:#1f5a38}.fm-cus-st-rejected,.fm-cus-st-expired{color:#ff9898;border-color:#5a2a2a}
 .fm-rec-point{margin-top:10px;padding-top:8px;border-top:1px dashed #000;font-size:12px}.fm-rec-point p{margin:2px 0}
+.fm-rec-qr{display:flex;justify-content:center;margin:4px 0}.fm-rec-url{word-break:break-all;font-size:9px}

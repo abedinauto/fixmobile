@@ -66,3 +66,6 @@ CREATE TABLE IF NOT EXISTS `fixmobil_ai_test`.`fm_v2_warranty_acts` (
   CONSTRAINT chk_fm_wact_kind CHECK (kind IN ('repair', 'sale')),
   CONSTRAINT fk_fm_wact_customer FOREIGN KEY (customer_id) REFERENCES `fixmobil_ai_test`.`fm_v2_customers`(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Tarikh mula waranti setahun perlu diaktifkan pelanggan: hari SQL ini diimport. Invois dibayar sebelum tarikh ini kekal dengan waranti asal.
+INSERT IGNORE INTO `fixmobil_ai_test`.`fm_v2_settings` (name, value) VALUES ('warranty_act_from', DATE_FORMAT(NOW(), '%Y-%m-%d'));

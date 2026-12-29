@@ -191,6 +191,7 @@ try {
                     'active' => '<span class="fm-cus-st fm-cus-st-done">Waranti aktif hingga ' . e(cus_date((string) $l['ends_on'])) . '</span>',
                     'can' => '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="activate"><input type="hidden" name="kind" value="' . e((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit">Aktifkan waranti setahun</button></form><span class="muted small">Sebelum ' . e(cus_date((string) $l['deadline'])) . '</span>',
                     'expired' => '<span class="fm-cus-st fm-cus-st-expired">Tempoh aktifkan tamat</span>',
+                    'legacy' => '<span class="muted small">Waranti asal, tidak perlu diaktifkan</span>',
                     default => '',
                 };
                 $h .= '<li><span>' . e((string) $l['name']) . ((int) $l['qty'] > 1 ? ' &times;' . (int) $l['qty'] : '') . ((int) $l['months'] === 12 ? ' <span class="fm-pill fm-ok">Waranti 12 bulan</span>' : '') . '</span><span class="fm-cus-act">' . $st . '</span></li>';
