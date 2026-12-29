@@ -31,7 +31,7 @@ function ad_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['advance.php', 'Menunggu'], 'approved' => ['advance.php?status=approved', 'Untuk dibayar'], 'all' => ['advance.php?status=all', 'Semua']]
         : ['mine' => ['advance.php', 'Permohonan saya'], 'advance' => ['advance.php?new=advance', 'Mohon advance'], 'loan' => ['advance.php?new=loan', 'Mohon pinjaman']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.313-hr-tambah"><script src="fm.js?v=2.313-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.314-hr-tambah"><script src="fm.js?v=2.314-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, 'advance', 'Advance & pinjaman / ' . $title); ?><div class="fm-repair fm-inv fm-adv"><nav class="fm-rtabs" aria-label="Advance & pinjaman"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -42,7 +42,7 @@ function ad_add_modal(string $kind, array $staff, array $st = []): string {
     $er = $st['errors'] ?? [];
     $open = isset($st['kind']) && $st['kind'] === $kind;
     $sel = '<select name="staff_id" required><option value="">Pilih staf</option>';
-    foreach ($staff as $s) $sel .= '<option value="' . (int) $s['id'] . '"' . ((string) $s['id'] === (string) $v['staff_id'] ? ' selected' : '') . '>' . fe($s['name'] . ($s['branch'] !== '' ? ' · ' . $s['branch'] : '')) . '</option>';
+    foreach ($staff as $s) $sel .= '<option value="' . (int) $s['id'] . '"' . ((string) $s['id'] === (string) $v['staff_id'] ? ' selected' : '') . '>' . fe($s['name']) . '</option>';
     $sel .= '</select>';
     $in = fn (string $label, string $name, string $attrs = '') => '<label>' . fe($label) . '<input name="' . $name . '" value="' . fe((string) $v[$name]) . '" ' . $attrs . '>' . ad_err($er, $name) . '</label>';
     $h = '<dialog class="fm-modal fm-adv-add" id="fm-add-' . $kind . '"' . ($open ? ' data-fm-showopen' : '') . ' aria-labelledby="fm-add-h-' . $kind . '"><form method="post" action="advance.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="kind" value="' . $kind . '">'
