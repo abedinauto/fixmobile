@@ -1973,3 +1973,5 @@ dialog:has(.fm-sgl-pk) .fm-sgl-pdt td{color:#4ade80}
 .fm-jd-copy{display:flex;gap:10px;align-items:center;margin-top:10px}
 .fm-list.fm-jd-t{min-width:0}.fm-jd-t td,.fm-jd-t th{min-width:0!important;padding:6px 3px!important;white-space:normal!important}.fm-jd-t td:first-child,.fm-jd-t th:first-child{padding-left:8px!important}
 .fm-jd .fm-btn-row{margin-top:12px}
+.fm-jd-t th:first-child{width:150px}.fm-jd-t td:first-child{overflow:hidden}.fm-jd-t td .fm-jd-n,.fm-jd-t td .fm-jd-b{display:block;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;line-height:1.25;max-width:140px}.fm-jd-t td .fm-jd-b{font-size:11px}
+.fm-jd-t td,.fm-jd-t th{padding:3px 3px!important}.fm-jd-s{height:30px;padding:2px 2px;font-size:11px;border-radius:9px}.fm-jd-t thead th{padding:5px 3px!important;line-height:1.2}
