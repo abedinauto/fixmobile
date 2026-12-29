@@ -150,15 +150,20 @@ function plan_customers(array $rows): array
  * dalam sistem baharu (baris 'earn', 'redeem', 'adjust') tidak disentuh dan tiada point digandakan. Kata laluan lama dikemas kini hanya
  * jika pelanggan belum pernah log masuk dalam sistem baharu dan kata laluan itu masih daripada import.
  * @param array<string,array<string,mixed>> $plan
- * @return array{new:int,up:int,down:int,same:int,delta:int,pw:int}
+ * @return array{new:int,up:int,down:int,same:int,delta:int,pw:int,fe:int,fb:int,fa:int} fe/fb/fa = bilangan emel/tarikh lahir/alamat yang diisi (atau akan diisi)
  */
 function import_customers(PDO $pdo, array $plan, bool $apply): array
 {
     $have = [];
-    foreach ($pdo->query("SELECT c.phone, c.id, c.password_hash, c.last_login_at, c.legacy_id,
+    foreach ($pdo->query("SELECT c.phone, c.id, c.password_hash, c.last_login_at, c.legacy_id, c.email, c.birth_date, c.address,
         (SELECT COUNT(*) FROM fm_v2_point_ledger l WHERE l.customer_id = c.id AND l.kind = 'legacy') AS n,
         (SELECT COALESCE(SUM(l.points), 0) FROM fm_v2_point_ledger l WHERE l.customer_id = c.id AND l.kind = 'legacy') AS sum_legacy FROM fm_v2_customers c")->fetchAll() as $c) $have[$c['phone']] = $c;
-    $r = ['new' => 0, 'up' => 0, 'down' => 0, 'same' => 0, 'delta' => 0, 'pw' => 0];
+    $r = ['new' => 0, 'up' => 0, 'down' => 0, 'same' => 0, 'delta' => 0, 'pw' => 0, 'fe' => 0, 'fb' => 0, 'fa' => 0];
+    $count = static function (array &$r, array $p, ?array $h): void {
+        foreach (['fe' => ['email', 'email'], 'fb' => ['birth', 'birth_date'], 'fa' => ['address', 'address']] as $k => [$pk, $col]) {
+            if (($p[$pk] ?? null) !== null && ($h === null || (string) ($h[$col] ?? '') === '')) $r[$k]++;
+        }
+    };
     if ($apply) $pdo->beginTransaction();
     try {
         $ins = $pdo->prepare('INSERT INTO fm_v2_customers (phone, name, password_hash, legacy_id, email, birth_date, address) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -169,6 +174,7 @@ function import_customers(PDO $pdo, array $plan, bool $apply): array
         foreach ($plan as $p) {
             $h = $have[$p['phone']] ?? null;
             $ids = implode(', ', array_slice($p['ids'], 0, 4));
+            $count($r, $p, $h);
             if ($h === null) {
                 $r['new']++; $r['delta'] += $p['points'];
                 if (!$apply) continue;
@@ -224,6 +230,7 @@ $pdo = db();
 printf("Baris dibaca: %d | nombor unik dengan telefon sah: %d | akaun digabung (telefon sama): %d | dilangkau (tiada telefon sah): %d\n", count($rows), count($res['plan']), $res['dupes'], count($res['skipped']));
 $r = import_customers($pdo, $res['plan'], $apply);
 printf("Pelanggan baharu: %d | baki naik: %d | baki turun: %d | tiada perubahan: %d | kata laluan lama dikemas kini: %d\n", $r['new'], $r['up'], $r['down'], $r['same'], $r['pw']);
+printf("Profil %s: emel %d | tarikh lahir %d | alamat %d (hanya medan yang masih kosong diisi)\n", $apply ? 'diisi' : 'akan diisi', $r['fe'], $r['fb'], $r['fa']);
 printf("Perubahan jumlah point lama: %+d | baki negatif dijadikan 0: %d akaun (ID lama %s)\n", $r['delta'], count($res['negative']), implode(', ', $res['negative']) ?: '-');
 if ($res['huge']) echo '  AMARAN  baki melebihi 1,000,000 pada ID lama ' . implode(', ', $res['huge']) . " (semak sebelum --apply)\n";
 echo '  LANGKAU ID lama (tiada telefon sah): ' . (count($res['skipped']) > 60 ? implode(', ', array_slice($res['skipped'], 0, 60)) . ' ... (' . count($res['skipped']) . ' semua)' : implode(', ', $res['skipped'])) . "\n";

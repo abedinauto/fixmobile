@@ -60,7 +60,15 @@ try {
     $db->exec("UPDATE fm_v2_customers SET last_login_at = NOW() WHERE id = $cid");
     $r = import_customers($db, $mkPlan(120, $ha), true);
     $pp = $mkPlan(120, $hb); $pp['0199991000'] += ['email' => 'a@b.my', 'birth' => '1990-01-01', 'address' => 'Alamat lama'];
-    import_customers($db, $pp, true);
+    // Keadaan sebenar: pelanggan sudah diimport (baki sama) tetapi emel/tarikh lahir/alamat masih kosong -> mesti diisi walaupun baki tiada perubahan.
+    $db->exec("UPDATE fm_v2_customers SET email = NULL, birth_date = NULL, address = NULL WHERE id = $cid");
+    $dry = import_customers($db, $pp, false);
+    check('import ulang (baki sama, medan kosong): dry-run mengira medan akan diisi', $dry['same'] === 1 && $dry['fe'] === 1 && $dry['fb'] === 1 && $dry['fa'] === 1 && $db->query("SELECT email FROM fm_v2_customers WHERE id = $cid")->fetchColumn() === null);
+    $res = import_customers($db, $pp, true);
+    $row0 = $db->query("SELECT email, birth_date, address FROM fm_v2_customers WHERE id = $cid")->fetch();
+    check('import ulang (baki sama): medan kosong diisi dan dikira, tiada baris point baharu', $res['same'] === 1 && $res['fe'] === 1 && $row0['email'] === 'a@b.my' && $row0['birth_date'] === '1990-01-01' && $row0['address'] === 'Alamat lama');
+    $again = import_customers($db, $pp, true);
+    check('import ulang kali ketiga: tiada medan lagi untuk diisi', $again['fe'] === 0 && $again['fb'] === 0 && $again['fa'] === 0);
     $db->prepare("UPDATE fm_v2_customers SET email = 'saya@baru.my' WHERE id = ?")->execute([$cid]);
     $pp['0199991000']['email'] = 'lain@lama.my'; $pp['0199991000']['address'] = 'Alamat lama lain';
     import_customers($db, $pp, true);
