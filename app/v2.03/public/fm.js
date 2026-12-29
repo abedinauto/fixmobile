@@ -1157,3 +1157,12 @@ document.addEventListener('change', function (e) {
   var m = t.value === 'monthly';
   sel.hidden = !m; sel.disabled = !m; inp.hidden = m; inp.disabled = m; inp.required = !m;
 });
+
+/* V2.312 profil staf: butang "+ Tingkat" membuka baris tingkat imbuhan seterusnya (maksimum 5) */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest ? e.target.closest('[data-fm-imb-more]') : null;
+  if (!b) return;
+  var box = b.closest('.fm-pv-imb'), nx = box ? box.querySelector('.fm-imb-t[hidden]') : null;
+  if (nx) nx.hidden = false;
+  if (!box || !box.querySelector('.fm-imb-t[hidden]')) b.hidden = true;
+});

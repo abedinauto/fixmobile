@@ -137,4 +137,11 @@ $sv = FmPayRun::saveImbuhanStaff($db, $owner, 2, '5', '30', ['imb_t2' => '10', '
 $ir = FmPayRun::imbuhanRules($db);
 check($sv['ok'] && FmPayRun::imbuhan([['pts' => 12]], $ir, 2)['rm'] === 80.0 && FmPayRun::imbuhan([['pts' => 7]], $ir, 2)['rm'] === 30.0, 'bertingkat khas staf: tingkat sendiri');
 check(FmPayRun::saveImbuhanStaff($db, $owner, 2, '', '')['ok'] && !isset(FmPayRun::imbuhanRules($db)['u'][2]), 'bertingkat khas staf: kosongkan = ikut lalai');
+// salin sasaran imbuhan dari staf lain (profil staf)
+$db->exec("INSERT INTO fm_v2_users VALUES (3,'siti','staff',1,1)");
+check(FmPayRun::saveImbuhanStaff($db, $owner, 2, '5', '30', ['imb_t2' => '10', 'imb_rm2' => '80'])['ok'], 'imbuhan profil: simpan tingkat');
+check(!FmPayRun::copyImbuhanStaff($db, $owner, 3, 9)['ok'] && !FmPayRun::copyImbuhanStaff($db, $ali, 3, 2)['ok'], 'salin: sumber tanpa sasaran / bukan owner ditolak');
+$cs = FmPayRun::copyImbuhanStaff($db, $owner, 3, 2); $ir = FmPayRun::imbuhanRules($db);
+check($cs['ok'] && FmPayRun::imbuhan([['pts' => 12]], $ir, 3)['rm'] === 80.0 && FmPayRun::imbuhan([['pts' => 6]], $ir, 3)['rm'] === 30.0, 'salin sasaran dari staf lain berjaya');
+FmPayRun::saveImbuhanStaff($db, $owner, 2, '', ''); FmPayRun::saveImbuhanStaff($db, $owner, 3, '', '');
 echo "ALL OK\n";
