@@ -64,7 +64,7 @@ $cf = FmPayRun::confirm($db, $owner, $m, $rows);
 check($cf['ok'] && $cf['n'] + $cf['skip'] === 1 && ($cf['n'] === 1 || $rows[0]['c']['openDays'] > 0), 'Sah: satu staf diproses');
 if ($cf['n'] === 1) {
     $s = FmPayRun::snaps($db, $m)[2];
-    check($s['n'] === (int) round(($rows[0]['net'] - $rows[0]['comm']) * 100) && $s['c'] === 0 && !empty($s['sp']) && $s['u'] === 1 && strlen((string) json_encode($s)) < 255, 'gambar gaji disimpan ringkas');
+    check($s['n'] === (int) round(($rows[0]['net'] - $rows[0]['comm'] - $rows[0]['ot'] - $rows[0]['allow']) * 100) && $s['c'] === 0 && !empty($s['sp']) && $s['u'] === 1 && strlen((string) json_encode($s)) < 255, 'gambar gaji disimpan ringkas');
     // V2.311 dua slip: gaji disahkan dahulu, komisen kekal boleh diubah sehingga disahkan berasingan
     check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'gaji disahkan (slip 1): komisen masih boleh diubah');
     $rw = FmPayRun::rows($db, $m, 0, '', false)[0];

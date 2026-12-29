@@ -1798,7 +1798,9 @@ final class FmPayRun
             $split = $sn !== null && !empty($sn['sp']);
             $out[$k]['split'] = $split;
             $out[$k]['ecomm'] = $split ? ($kn !== null ? (int) $kn['c'] / 100 : $out[$k]['comm']) : ($sn !== null ? (int) $sn['c'] / 100 : $out[$k]['comm']);
-            $out[$k]['enet'] = $sn === null ? $out[$k]['net'] : ((int) $sn['n'] / 100 + ($split ? $out[$k]['ecomm'] : 0.0));
+            $out[$k]['eot'] = $split ? ($kn !== null ? (int) ($kn['o'] ?? 0) / 100 : $out[$k]['ot']) : ($sn !== null ? (int) $sn['o'] / 100 : $out[$k]['ot']);
+            $out[$k]['eal'] = $split ? ($kn !== null ? (int) ($kn['a'] ?? 0) / 100 : $out[$k]['allow']) : ($sn !== null ? (int) $sn['a'] / 100 : $out[$k]['allow']);
+            $out[$k]['enet'] = $sn === null ? $out[$k]['net'] : ((int) $sn['n'] / 100 + ($split ? $out[$k]['ecomm'] + $out[$k]['eot'] + $out[$k]['eal'] : 0.0));
         }
         return $out;
     }
@@ -1966,7 +1968,7 @@ final class FmPayRun
             if ($r['snap'] !== null) continue;
             if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad'] || $r['otNoRate']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
-            $j = ['b' => $sen($r['base']), 'o' => $sen($r['ot']), 'a' => $sen($r['allow']), 'c' => 0, 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net'] - $r['comm']), 'sp' => 1, 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
+            $j = ['b' => $sen($r['base']), 'o' => 0, 'a' => 0, 'c' => 0, 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net'] - $r['comm'] - $r['ot'] - $r['allow']), 'sp' => 1, 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
                 'dy' => (int) $r['c']['presentDays'] + (int) $r['c']['paidLeave'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
                 'va' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? 0.0 : (float) $a['amt'], $r['c']['adv']))), 'vl' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? (float) $a['amt'] : 0.0, $r['c']['adv'])))];
             self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
@@ -1995,8 +1997,8 @@ final class FmPayRun
         foreach ($rows as $r) {
             if ($only && !in_array($r['uid'], $only, true)) continue;
             if ($r['ksnap'] !== null || empty($r['split'])) continue;
-            if ($r['comm'] <= 0.004) { $skip++; continue; }
-            $j = ['c' => (int) round($r['comm'] * 100), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
+            if ($r['comm'] + $r['ot'] + $r['allow'] <= 0.004) { $skip++; continue; }
+            $j = ['c' => (int) round($r['comm'] * 100), 'o' => (int) round($r['ot'] * 100), 'a' => (int) round($r['allow'] * 100), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
             self::put($db, 'paykom:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
             FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm_kom', (int) $r['uid'], null, null, ['month' => $month] + $j);
             $n++;
