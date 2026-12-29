@@ -632,10 +632,10 @@ final class FmStaffRequests
         return ['ok' => true, 'id' => $id];
     }
 
-    /** Staf aktif (staf/admin) yang boleh diberi advance/pinjaman oleh HR. @return list<array{id:int,name:string,branch:string}> */
+    /** Staf aktif (staf/admin) yang boleh diberi advance/pinjaman oleh HR; akaun kaunter cawangan dikecualikan. @return list<array{id:int,name:string,branch:string}> */
     public function staffOptions(): array
     {
-        $rows = $this->db->query("SELECT u.id, COALESCE(sp.full_name, u.username) AS name, COALESCE(b.name, '') AS branch FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.active = 1 AND u.role IN ('staff','admin') ORDER BY name")->fetchAll();
+        $rows = $this->db->query("SELECT u.id, COALESCE(sp.full_name, u.username) AS name, COALESCE(b.name, '') AS branch FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.active = 1 AND u.role IN ('staff','admin') AND COALESCE(sp.position, '') <> 'counter' AND COALESCE(sp.full_name, '') NOT LIKE 'Kaunter %' AND LOWER(u.username) <> LOWER(COALESCE(b.name, '')) ORDER BY name")->fetchAll();
         return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'branch' => (string) $r['branch']], $rows);
     }
 
