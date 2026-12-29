@@ -7,10 +7,11 @@ declare(strict_types=1);
 
 final class FmPoints
 {
-    public const DEFAULTS = ['per_rm' => 10, 'cap' => 5000, 'expire_months' => 12, 'hold_days' => 7, 'activate_days' => 7];
+    public const DEFAULTS = ['per_rm' => 10, 'cap' => 5000, 'expire_months' => 12, 'hold_days' => 7, 'activate_days' => 7, 'signup_bonus' => 100];
     public const RULE_LABELS = ['per_rm' => 'Point bagi setiap RM1', 'cap' => 'Had point setiap transaksi', 'expire_months' => 'Point tamat (bulan selepas aktiviti terakhir)',
-                                'hold_days' => 'Tebusan tak diambil dibatalkan (hari)', 'activate_days' => 'Had aktifkan waranti (hari selepas bayaran)'];
-    public const RULE_MAX = ['per_rm' => 1000, 'cap' => 1000000, 'expire_months' => 120, 'hold_days' => 90, 'activate_days' => 90];
+                                'hold_days' => 'Tebusan tak diambil dibatalkan (hari)', 'activate_days' => 'Had aktifkan waranti (hari selepas bayaran)', 'signup_bonus' => 'Bonus point daftar akaun baharu (0 = tiada)'];
+    public const RULE_MAX = ['per_rm' => 1000, 'cap' => 1000000, 'expire_months' => 120, 'hold_days' => 90, 'activate_days' => 90, 'signup_bonus' => 100000];
+    private const RULE_MIN = ['signup_bonus' => 0];
     public const STATUS = ['pending' => 'Menunggu', 'done' => 'Diambil', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', 'expired' => 'Tamat tempoh'];
     public const MAX_PENDING = 5;
     public const WARRANTY_DAYS = 365;
@@ -52,7 +53,7 @@ final class FmPoints
             $j = json_decode((string) $q->fetchColumn(), true);
             if (is_array($j)) {
                 foreach (self::DEFAULTS as $k => $d) {
-                    if (isset($j[$k]) && is_int($j[$k]) && $j[$k] >= 1 && $j[$k] <= self::RULE_MAX[$k]) {
+                    if (isset($j[$k]) && is_int($j[$k]) && $j[$k] >= (self::RULE_MIN[$k] ?? 1) && $j[$k] <= self::RULE_MAX[$k]) {
                         $r[$k] = $j[$k];
                     }
                 }
@@ -70,9 +71,13 @@ final class FmPoints
         }
         $v = [];
         foreach (self::DEFAULTS as $k => $d) {
+            if ($k === 'signup_bonus' && !array_key_exists($k, $in)) {
+                $v[$k] = $this->rules()[$k];
+                continue;
+            }
             $s = is_string($in[$k] ?? null) ? trim($in[$k]) : '';
-            if (!ctype_digit($s) || (int) $s < 1 || (int) $s > self::RULE_MAX[$k]) {
-                return ['ok' => false, 'error' => self::RULE_LABELS[$k] . ': masukkan nombor 1 hingga ' . self::RULE_MAX[$k] . '.'];
+            if (!ctype_digit($s) || (int) $s < (self::RULE_MIN[$k] ?? 1) || (int) $s > self::RULE_MAX[$k]) {
+                return ['ok' => false, 'error' => self::RULE_LABELS[$k] . ': masukkan nombor ' . (self::RULE_MIN[$k] ?? 1) . ' hingga ' . self::RULE_MAX[$k] . '.'];
             }
             $v[$k] = (int) $s;
         }
@@ -228,7 +233,7 @@ final class FmPoints
     /** Aktiviti terakhir yang memanjangkan tempoh: kutipan point atau baki import lama. */
     private function lastActivity(int $cid): ?string
     {
-        $q = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_point_ledger WHERE customer_id = ? AND ((kind = 'earn' OR kind = 'legacy') AND points > 0)");
+        $q = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_point_ledger WHERE customer_id = ? AND ((kind = 'earn' OR kind = 'legacy' OR source_type = 'signup') AND points > 0)");
         $q->execute([$cid]);
         $v = $q->fetchColumn();
         return is_string($v) ? $v : null;
@@ -617,11 +622,23 @@ final class FmPoints
         try {
             $cid = $this->ensureCustomer($phone, $name);
             $this->db->prepare('SELECT id FROM fm_v2_customers WHERE id = ? FOR UPDATE')->execute([$cid]);
+            $lg = $this->db->prepare('SELECT legacy_id FROM fm_v2_customers WHERE id = ?');
+            $lg->execute([$cid]);
+            $isOld = $lg->fetchColumn() !== null;
             $st = $this->db->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE id = ? AND password_hash IS NULL AND active = 1');
             $st->execute([password_hash($password, PASSWORD_DEFAULT), $cid]);
             if ($st->rowCount() !== 1) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Akaun ini sudah didaftarkan. Sila log masuk.'];
+            }
+            // Bonus daftar: sekali sahaja bagi setiap nombor; pelanggan import sistem lama tidak layak.
+            $bonus = $this->rules()['signup_bonus'];
+            if ($bonus > 0 && !$isOld) {
+                $has = $this->db->prepare("SELECT 1 FROM fm_v2_point_ledger WHERE customer_id = ? AND source_type = 'signup' LIMIT 1");
+                $has->execute([$cid]);
+                if (!$has->fetchColumn()) {
+                    $this->db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, source_type, note) VALUES (?, 'adjust', ?, 'signup', 'Bonus daftar akaun baharu')")->execute([$cid, $bonus]);
+                }
             }
             $this->db->commit();
             return ['ok' => true, 'id' => $cid];
@@ -955,7 +972,7 @@ final class FmPointPages
         $kinds = ['earn' => 'Pembelian', 'redeem' => 'Tebus hadiah', 'expire' => 'Tamat tempoh', 'adjust' => 'Pelarasan', 'legacy' => 'Baki sistem lama'];
         foreach ($history as $r) {
             $n = (int) $r['points'];
-            $h .= '<tr><td>' . fe(self::when((string) $r['created_at'])) . '</td><td>' . fe($kinds[$r['kind']] ?? $r['kind']) . '</td><td>' . fe($r['branch_name'] ?? '') . '</td><td class="l">' . fe($r['note'] ?? '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
+            $h .= '<tr><td>' . fe(self::when((string) $r['created_at'])) . '</td><td>' . fe(($r['source_type'] ?? '') === 'signup' ? 'Bonus daftar akaun' : ($kinds[$r['kind']] ?? $r['kind'])) . '</td><td>' . fe($r['branch_name'] ?? '') . '</td><td class="l">' . fe($r['note'] ?? '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
         }
         return $h . '</tbody></table></div></section>';
     }
@@ -978,7 +995,7 @@ final class FmPointPages
     public static function tetapan(array $rules, string $csrf, array $rewards, string $error = '', string $notice = ''): string
     {
         $h = ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<form method="post" action="point.php" class="panel fm-card">' . self::hidden($csrf, 'rules') . '<h2>Peraturan point</h2><div class="fm-form-grid">';
+            . '<form method="post" action="point.php" class="panel fm-card fm-pt-rules">' . self::hidden($csrf, 'rules') . '<h2>Peraturan point</h2><div class="fm-form-grid">';
         foreach (FmPoints::RULE_LABELS as $k => $l) {
             $h .= '<label>' . fe($l) . '<input name="' . fe($k) . '" inputmode="numeric" maxlength="7" value="' . (int) $rules[$k] . '" required></label>';
         }
