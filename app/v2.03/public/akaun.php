@@ -1,0 +1,213 @@
+<?php
+declare(strict_types=1);
+// V2.320 Akaun pelanggan: point, tebus hadiah, invois dibayar dan pengaktifan waranti setahun. Sesi pelanggan berasingan daripada sesi staf
+// (kunci sesi 'cid'); tiada halaman staf boleh dicapai dengan sesi ini.
+require dirname(__DIR__) . '/private/pos.php';
+web_start();
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
+
+const CUS_IDLE = 1800;
+const CUS_MAX = 28800;
+function cus_str(array $src, string $k, int $max = 80): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
+function cus_id(array $src, string $k): int { $v = cus_str($src, $k, 10); return ctype_digit($v) ? (int) $v : 0; }
+function cus_money(int $sen): string { return 'RM ' . number_format($sen / 100, 2); }
+function cus_date(string $d): string { $t = strtotime($d); return $t ? date('d/m/Y', $t) : ''; }
+function cus_page(string $title, string $body, ?array $c = null, string $tab = ''): never {
+    $tabs = ['hadiah' => 'Hadiah', 'invois' => 'Invois & waranti', 'sejarah' => 'Sejarah point'];
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.320-point"></head><body class="fm-cus">
+<header class="fm-cus-top"><div class="brand">FIX <b>MOBILE</b></div><?php if ($c): ?><form method="post" action="akaun.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="do" value="logout"><button type="submit" class="ghost">Log keluar</button></form><?php endif; ?></header>
+<main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.320-point"></script></body></html><?php
+    exit;
+}
+/** Pelanggan yang sedang log masuk, atau null (sesi tamat dibuang). */
+function cus_current(PDO $pdo): ?array {
+    if (!isset($_SESSION['cid'])) return null;
+    $now = time();
+    $s = $_SESSION;
+    if (!is_int($s['cid']) || !is_int($s['cseen'] ?? null) || !is_int($s['cstart'] ?? null) || $now - $s['cseen'] >= CUS_IDLE || $now - $s['cstart'] >= CUS_MAX) { unset($_SESSION['cid'], $_SESSION['cseen'], $_SESSION['cstart']); return null; }
+    $q = $pdo->prepare('SELECT id, phone, name, active FROM fm_v2_customers WHERE id = ?');
+    $q->execute([$s['cid']]);
+    $c = $q->fetch();
+    if (!$c || (int) $c['active'] !== 1) { unset($_SESSION['cid'], $_SESSION['cseen'], $_SESSION['cstart']); return null; }
+    $_SESSION['cseen'] = $now;
+    return $c;
+}
+function cus_flash(?string $set = null): string {
+    if ($set !== null) { $_SESSION['cus_flash'] = $set; return ''; }
+    $v = is_string($_SESSION['cus_flash'] ?? null) ? $_SESSION['cus_flash'] : '';
+    unset($_SESSION['cus_flash']);
+    return $v;
+}
+function cus_login_form(string $error = '', string $phone = '', string $notice = ''): never {
+    if ($error !== '') http_response_code(422);
+    cus_page('Log masuk pelanggan', '<section class="panel fm-card fm-cus-box"><h1>Akaun point pelanggan</h1><p class="muted">Log masuk dengan nombor telefon untuk lihat point, tebus hadiah dan aktifkan waranti.</p>'
+        . ($notice !== '' ? '<p class="fm-notice" role="status">' . e($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . e($error) . '</p>' : '')
+        . '<form method="post" action="akaun.php" autocomplete="on"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="do" value="login">'
+        . '<label>No. telefon<input name="phone" inputmode="tel" autocomplete="username" maxlength="20" value="' . e($phone) . '" required placeholder="cth. 0123456789"></label>'
+        . '<label>Kata laluan<input type="password" name="password" autocomplete="current-password" maxlength="72" required></label><button type="submit">Log masuk</button></form>'
+        . '<p class="muted small">Kali pertama? Gunakan pautan daftar pada resit anda. Lupa kata laluan? Hubungi cawangan.</p></section>');
+}
+function cus_register_form(string $phone, string $key, string $error = ''): never {
+    if ($error !== '') http_response_code(422);
+    cus_page('Daftar akaun pelanggan', '<section class="panel fm-card fm-cus-box"><h1>Tetapkan kata laluan</h1><p class="muted">Akaun untuk nombor <b>' . e(substr($phone, 0, 4) . '****' . substr($phone, -3)) . '</b>.</p>'
+        . ($error !== '' ? '<p class="error" role="alert">' . e($error) . '</p>' : '')
+        . '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="do" value="register"><input type="hidden" name="d" value="' . e($phone) . '"><input type="hidden" name="k" value="' . e($key) . '">'
+        . '<label>Nama<input name="name" maxlength="100" autocomplete="name"></label><label>Kata laluan (8 aksara atau lebih)<input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>'
+        . '<label>Ulang kata laluan<input type="password" name="password2" autocomplete="new-password" minlength="8" maxlength="72" required></label><button type="submit">Daftar</button></form></section>');
+}
+function cus_ip(): string { $ip = $_SERVER['REMOTE_ADDR'] ?? ''; return is_string($ip) ? $ip : ''; }
+function cus_throttle(PDO $pdo, string $phone): bool {
+    $now = time();
+    return attempt_allowed($pdo, 'cip:' . cus_ip(), 40, $now) && ($phone === '' || attempt_allowed($pdo, 'cphone:' . $phone, 10, $now));
+}
+
+try {
+    $pdo = db();
+    $pts = new FmPoints($pdo);
+
+    if ($method === 'POST') {
+        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        $do = cus_str($_POST, 'do', 20);
+        if ($do === 'login') {
+            $phone = FmPoints::normPhone(cus_str($_POST, 'phone', 20));
+            $pw = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            if ($phone === null || $pw === '' || strlen($pw) > 72 || str_contains($pw, "\0")) cus_login_form('No. telefon atau kata laluan tidak betul.', cus_str($_POST, 'phone', 20));
+            if (!cus_throttle($pdo, $phone)) { http_response_code(429); cus_login_form('Terlalu banyak cubaan. Cuba lagi selepas 15 minit.', $phone); }
+            $c = $pts->verifyLogin($phone, $pw);
+            if ($c === null) cus_login_form('No. telefon atau kata laluan tidak betul.', $phone);
+            attempt_forgive($pdo, 'cip:' . cus_ip());
+            attempt_reset($pdo, 'cphone:' . $phone);
+            session_regenerate_id(true);
+            $_SESSION['cid'] = (int) $c['id'];
+            $_SESSION['cstart'] = $_SESSION['cseen'] = time();
+            $_SESSION['csrf'] = bin2hex(random_bytes(32));
+            $pts->reconcilePhone($phone);
+            redirect('akaun.php');
+        }
+        if ($do === 'register') {
+            $phone = FmPoints::normPhone(cus_str($_POST, 'd', 20));
+            $key = cus_str($_POST, 'k', 40);
+            if ($phone === null || !hash_equals(FmPoints::regKey($phone), $key)) fail_page(403);
+            if (!cus_throttle($pdo, $phone)) { http_response_code(429); cus_register_form($phone, $key, 'Terlalu banyak cubaan. Cuba lagi kemudian.'); }
+            $pw = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            if (!hash_equals($pw, is_string($_POST['password2'] ?? null) ? $_POST['password2'] : "\1")) cus_register_form($phone, $key, 'Kata laluan tidak sama.');
+            $res = $pts->register($phone, cus_str($_POST, 'name', 100), $pw);
+            if (!$res['ok']) cus_register_form($phone, $key, $res['error'] ?? 'Ralat.');
+            cus_flash('Akaun berjaya didaftarkan. Sila log masuk.');
+            redirect('akaun.php');
+        }
+        $c = cus_current($pdo);
+        if ($c === null) redirect('akaun.php');
+        $cid = (int) $c['id'];
+        if ($do === 'logout') { unset($_SESSION['cid'], $_SESSION['cseen'], $_SESSION['cstart']); redirect('akaun.php'); }
+        if ($do === 'request') {
+            $res = $pts->request($cid, cus_id($_POST, 'item'), cus_id($_POST, 'branch'));
+            cus_flash($res['ok'] ? 'Permohonan tebus dihantar. Pergi ke cawangan yang dipilih untuk ambil hadiah; staf akan mengesahkan.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('akaun.php?v=hadiah&branch=' . cus_id($_POST, 'branch'));
+        }
+        if ($do === 'cancel') {
+            $res = $pts->cancel($cid, cus_id($_POST, 'id'));
+            cus_flash($res['ok'] ? 'Tebusan dibatalkan. Point dilepaskan semula.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('akaun.php?v=hadiah');
+        }
+        if ($do === 'activate') {
+            $res = $pts->activate($cid, cus_str($_POST, 'kind', 10), cus_id($_POST, 'line'));
+            cus_flash($res['ok'] ? 'Waranti setahun diaktifkan.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('akaun.php?v=invois');
+        }
+        http_response_code(400);
+        exit;
+    }
+
+    // GET
+    $c = cus_current($pdo);
+    if ($c === null) {
+        $d = FmPoints::normPhone(cus_str($_GET, 'd', 20));
+        if ($d !== null && hash_equals(FmPoints::regKey($d), cus_str($_GET, 'k', 40))) {
+            $ex = $pts->customerByPhone($d);
+            if ($ex !== null && $ex['password_hash'] !== null) cus_login_form('', $d, 'Akaun ini sudah didaftarkan. Sila log masuk.');
+            cus_register_form($d, cus_str($_GET, 'k', 40));
+        }
+        cus_login_form('', '', cus_flash());
+    }
+    $cid = (int) $c['id'];
+    $flash = cus_flash();
+    $notice = $flash === '' ? '' : (str_starts_with($flash, 'ERR:') ? '<p class="error" role="alert">' . e(substr($flash, 4)) . '</p>' : '<p class="fm-notice" role="status">' . e($flash) . '</p>');
+    $bal = $pts->balance($cid);
+    $head = '<section class="panel fm-card fm-cus-bal"><div><span class="muted small">' . e((string) ($c['name'] ?? 'Pelanggan')) . ' &middot; ' . e(substr((string) $c['phone'], 0, 4) . '****' . substr((string) $c['phone'], -3)) . '</span><strong class="fm-cus-pts">' . number_format($bal['available']) . ' point</strong>'
+        . '<span class="muted small">' . ($bal['held'] > 0 ? 'Ditahan untuk tebusan menunggu: ' . number_format($bal['held']) . ' &middot; ' : '') . ($bal['expires'] !== null ? 'Tamat ' . e(cus_date($bal['expires'])) . ' jika tiada pembelian baharu' : 'Belum ada point') . '</span></div></section>';
+    $v = cus_str($_GET, 'v', 10);
+    if (!in_array($v, ['hadiah', 'invois', 'sejarah'], true)) $v = 'hadiah';
+    $csrf = csrf();
+    if ($v === 'hadiah') {
+        $branches = $pts->pickupBranches();
+        $branch = cus_id($_GET, 'branch');
+        $b = '';
+        foreach ($branches as $br) if ($br['id'] === $branch) $b = $br['name'];
+        $h = '<section class="panel fm-card"><h2>Pilih hadiah</h2><form method="get" action="akaun.php" class="inline" data-fm-auto><input type="hidden" name="v" value="hadiah"><label>Ambil di cawangan<select name="branch"><option value="0">Pilih cawangan</option>';
+        foreach ($branches as $br) $h .= '<option value="' . $br['id'] . '"' . ($br['id'] === $branch ? ' selected' : '') . '>' . e($br['name']) . '</option>';
+        $h .= '</select></label><noscript><button type="submit">Pilih</button></noscript></form>';
+        if ($b === '') {
+            $h .= '<p class="muted">Pilih cawangan dahulu untuk lihat hadiah dan stok.</p>';
+        } else {
+            $rw = $pts->rewards($branch);
+            if (!$rw) $h .= '<p class="muted">Tiada hadiah tersedia buat masa ini.</p>';
+            $h .= '<ul class="fm-cus-list">';
+            foreach ($rw as $r) {
+                $can = (int) $r['left'] > 0 && $bal['available'] >= (int) $r['point'];
+                $h .= '<li><span><b>' . e((string) $r['name']) . '</b><br><span class="muted small">' . ((int) $r['left'] > 0 ? 'Stok ada di ' . e($b) : 'Stok habis di ' . e($b)) . '</span></span><span class="fm-cus-act"><b>' . number_format((int) $r['point']) . '</b> point'
+                    . ($can ? '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="request"><input type="hidden" name="item" value="' . (int) $r['id'] . '"><input type="hidden" name="branch" value="' . $branch . '"><button type="submit">Tebus</button></form>'
+                        : '<span class="muted small">' . ((int) $r['left'] > 0 ? 'Point tidak cukup' : 'Habis') . '</span>') . '</span></li>';
+            }
+            $h .= '</ul>';
+        }
+        $h .= '</section><section class="panel fm-card"><h2>Tebusan saya</h2>';
+        $mine = $pts->mine($cid);
+        if (!$mine) $h .= '<p class="muted">Belum ada tebusan.</p>';
+        else {
+            $h .= '<ul class="fm-cus-list">';
+            foreach ($mine as $r) {
+                $st = (string) $r['status'];
+                $h .= '<li><span><b>' . e((string) $r['item_name']) . '</b><br><span class="muted small">' . e((string) $r['branch_name']) . ' &middot; ' . e(cus_date((string) $r['created_at'])) . ($st === 'pending' ? ' &middot; ambil sebelum ' . e(cus_date((string) $r['expires_at'])) : '') . ($st === 'rejected' && $r['reason'] ? ' &middot; ' . e((string) $r['reason']) : '') . '</span></span>'
+                    . '<span class="fm-cus-act"><span class="fm-cus-st fm-cus-st-' . e($st) . '">' . e(FmPoints::STATUS[$st] ?? $st) . '</span>'
+                    . ($st === 'pending' ? '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="' . (int) $r['id'] . '"><button type="submit" class="ghost">Batal</button></form>' : '') . '</span></li>';
+            }
+            $h .= '</ul><p class="muted small">Tunjuk skrin ini kepada staf di cawangan. Point ditolak selepas staf mengesahkan hadiah diambil.</p>';
+        }
+        cus_page('Hadiah', $notice . $head . $h . '</section>', $c, 'hadiah');
+    }
+    if ($v === 'invois') {
+        $q = mb_strtolower(cus_str($_GET, 'q', 30));
+        $invs = $pts->invoices($cid);
+        $h = '<section class="panel fm-card"><h2>Invois dibayar</h2><form method="get" action="akaun.php" class="inline"><input type="hidden" name="v" value="invois"><label class="grow">Cari no. invois<input type="search" name="q" value="' . e($q) . '" maxlength="30"></label><button type="submit" class="ghost">Cari</button></form>';
+        $shown = 0;
+        foreach ($invs as $inv) {
+            if ($q !== '' && !str_contains(mb_strtolower((string) $inv['no']), $q)) continue;
+            $shown++;
+            $h .= '<article class="fm-cus-inv"><div class="fm-cus-inv-h"><b>' . e((string) $inv['no']) . '</b><span class="muted small">' . e((string) $inv['branch']) . ' &middot; ' . e(cus_date((string) $inv['paid_at'])) . '</span></div><p>' . e((string) $inv['title']) . ' &middot; <b>' . e(cus_money((int) $inv['total_sen'])) . '</b>' . ((int) $inv['points'] > 0 ? ' &middot; +' . number_format((int) $inv['points']) . ' point' : '') . '</p><ul class="fm-cus-list">';
+            foreach ($inv['lines'] as $l) {
+                $st = match ($l['state']) {
+                    'active' => '<span class="fm-cus-st fm-cus-st-done">Waranti aktif hingga ' . e(cus_date((string) $l['ends_on'])) . '</span>',
+                    'can' => '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="activate"><input type="hidden" name="kind" value="' . e((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit">Aktifkan waranti setahun</button></form><span class="muted small">Sebelum ' . e(cus_date((string) $l['deadline'])) . '</span>',
+                    'expired' => '<span class="fm-cus-st fm-cus-st-expired">Tempoh aktifkan tamat</span>',
+                    default => '',
+                };
+                $h .= '<li><span>' . e((string) $l['name']) . ((int) $l['qty'] > 1 ? ' &times;' . (int) $l['qty'] : '') . ((int) $l['months'] === 12 ? ' <span class="fm-pill fm-ok">Waranti 12 bulan</span>' : '') . '</span><span class="fm-cus-act">' . $st . '</span></li>';
+            }
+            $h .= '</ul></article>';
+        }
+        if ($shown === 0) $h .= '<p class="muted">' . ($q !== '' ? 'Invois itu tiada dalam akaun anda.' : 'Belum ada invois yang dibayar penuh untuk nombor telefon ini.') . '</p>';
+        cus_page('Invois & waranti', $notice . $head . $h . '</section>', $c, 'invois');
+    }
+    $h = '<section class="panel fm-card"><h2>Sejarah point</h2><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Butiran</th><th>Point</th></tr></thead><tbody>';
+    $kinds = ['earn' => 'Pembelian', 'redeem' => 'Tebus hadiah', 'expire' => 'Tamat tempoh', 'adjust' => 'Pelarasan', 'legacy' => 'Baki sistem lama'];
+    foreach ($pts->history($cid, 60) as $r) {
+        $n = (int) $r['points'];
+        $h .= '<tr><td>' . e(cus_date((string) $r['created_at'])) . '</td><td class="l">' . e($kinds[$r['kind']] ?? (string) $r['kind']) . ($r['branch_name'] ? ' &middot; ' . e((string) $r['branch_name']) : '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
+    }
+    cus_page('Sejarah point', $notice . $head . $h . '</tbody></table></div></section>', $c, 'sejarah');
+} catch (Throwable $ex) {
+    error_log('Fix Mobile akaun pelanggan tidak tersedia: ' . $ex::class . ' ' . $ex->getMessage());
+    fail_page(503);
+}

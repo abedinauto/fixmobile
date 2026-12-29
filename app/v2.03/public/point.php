@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+// V2.320 Pelanggan & point (staf): tebusan hadiah di cawangan (sahkan/tolak), carian pelanggan, laporan, tetapan (owner).
+require dirname(__DIR__) . '/private/pos.php';
+web_start();
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
+
+function pt_page(array $u, string $title, string $body, string $tab): never {
+    $tabs = ['tebusan' => 'Tebusan hadiah', 'pelanggan' => 'Pelanggan', 'laporan' => 'Laporan point'];
+    if (($u['role'] ?? '') === 'owner') $tabs['tetapan'] = 'Tetapan point';
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.320-point"></head><body>
+<?php fm_shell_start($u, 'customers', 'Pelanggan / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Pelanggan"><?php foreach ($tabs as $k => $label): ?><a href="point.php?view=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.320-point"></script></body></html><?php
+    exit;
+}
+function pt_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
+function pt_id(array $src, string $k): int { $v = pt_str($src, $k, 10); return ctype_digit($v) ? (int) $v : 0; }
+function pt_notice(?string $set = null): string {
+    if ($set !== null) { $_SESSION['pt_notice'] = $set; return ''; }
+    $v = is_string($_SESSION['pt_notice'] ?? null) ? $_SESSION['pt_notice'] : '';
+    unset($_SESSION['pt_notice']);
+    return $v === '' ? '' : (str_starts_with($v, 'ERR:') ? '<p class="error" role="alert">' . e(substr($v, 4)) . '</p>' : '<p class="fm-notice" role="status">' . e($v) . '</p>');
+}
+
+try {
+    $pdo = db();
+    $u = current_user($pdo);
+    if (!$u) redirect('index.php');
+    fm_require($u, 'point.manage');
+    $pts = new FmPoints($pdo);
+    // Kira semula rekod terkini paling kerap sekali setiap 10 minit setiap sesi (bayaran/refund juga mengira serta-merta).
+    if (!is_int($_SESSION['pt_sweep'] ?? null) || time() - $_SESSION['pt_sweep'] > 600) {
+        $_SESSION['pt_sweep'] = time();
+        try { $pts->sweep(45); } catch (Throwable $ex) { error_log('Fix Mobile point sweep gagal: ' . $ex::class); }
+    }
+    $isOwner = ($u['role'] ?? '') === 'owner';
+    $branches = $pts->pickupBranches();
+
+    if ($method === 'POST') {
+        if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        $do = pt_str($_POST, 'do', 20);
+        if ($do === 'confirm') {
+            $res = $pts->confirm($u, pt_id($_POST, 'id'));
+            pt_notice($res['ok'] ? 'Hadiah disahkan diambil. Point pelanggan dan stok ditolak.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('point.php?view=tebusan');
+        }
+        if ($do === 'reject') {
+            $res = $pts->reject($u, pt_id($_POST, 'id'), pt_str($_POST, 'reason', 200));
+            pt_notice($res['ok'] ? 'Tebusan ditolak. Point dilepaskan semula.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('point.php?view=tebusan');
+        }
+        if ($do === 'adjust') {
+            $res = $pts->adjust($u, pt_id($_POST, 'id'), pt_str($_POST, 'points', 9), pt_str($_POST, 'reason', 200));
+            pt_notice($res['ok'] ? 'Point dilaras.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
+        }
+        if ($do === 'rules') {
+            $res = $pts->saveRules($u, $_POST);
+            if (!$res['ok']) { http_response_code(422); pt_page($u, 'Tetapan point', FmPointPages::tetapan($pts->rules(), csrf(), [], $res['error'] ?? 'Ralat.'), 'tetapan'); }
+            pt_notice('Peraturan point disimpan.');
+            redirect('point.php?view=tetapan');
+        }
+        http_response_code(400);
+        exit;
+    }
+
+    $view = pt_str($_GET, 'view', 12);
+    $notice = pt_notice();
+    if ($view === 'pelanggan') {
+        $q = pt_str($_GET, 'q');
+        $id = pt_id($_GET, 'id');
+        $cust = $id > 0 ? $pts->customerById($id) : null;
+        $bal = $cust !== null ? $pts->balance((int) $cust['id']) : ['total' => 0, 'held' => 0, 'available' => 0, 'expires' => null];
+        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf()), 'pelanggan');
+    }
+    if ($view === 'laporan') {
+        $m = pt_str($_GET, 'month', 7);
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m)) $m = date('Y-m');
+        pt_page($u, 'Laporan point', FmPointPages::laporan($u, $pts->report($u, $m), $m, $pts->totals()), 'laporan');
+    }
+    if ($view === 'tetapan' && $isOwner) {
+        $rw = $pdo->query("SELECT it.name, it.point, COALESCE((SELECT SUM(p.qty) FROM fm_v2_parts p WHERE p.item_id = it.id), 0) AS qty FROM fm_v2_items it WHERE it.pointshop = 1 AND it.active = 1 ORDER BY it.point, it.name")->fetchAll();
+        pt_page($u, 'Tetapan point', $notice . FmPointPages::tetapan($pts->rules(), csrf(), $rw), 'tetapan');
+    }
+    $status = pt_str($_GET, 'status', 10);
+    if (!isset(FmPoints::STATUS[$status]) && $status !== 'all') $status = 'pending';
+    $branch = $isOwner ? pt_id($_GET, 'branch') : 0;
+    pt_page($u, 'Tebusan hadiah', $notice . FmPointPages::tebusan($u, $pts->pending($u, $status, $branch), $status, $branch, $branches, csrf()), 'tebusan');
+} catch (FmForbidden $ex) {
+    fail_page(403);
+} catch (Throwable $ex) {
+    error_log('Fix Mobile point tidak tersedia: ' . $ex::class . ' ' . $ex->getMessage());
+    fail_page(503);
+}

@@ -1,0 +1,181 @@
+<?php
+declare(strict_types=1);
+// V2.320 Point pelanggan. Ujian tanpa DB; ujian penuh hanya pada DB TESTING (data rekaan "ZZ", dibuang semula).
+ob_start();
+require dirname(__DIR__) . '/private/pos.php';
+$failures = 0;
+function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
+check('telefon dinormalkan', FmPoints::normPhone('012-345 6789') === '0123456789' && FmPoints::normPhone('+60123456789') === '0123456789' && FmPoints::normPhone('60123456789') === '0123456789');
+check('telefon tidak sah ditolak', FmPoints::normPhone('8') === null && FmPoints::normPhone('') === null && FmPoints::normPhone(null) === null && FmPoints::normPhone('0312345678') === null && FmPoints::normPhone('01234') === null);
+$R = FmPoints::DEFAULTS;
+check('RM30 = 300 point, RM500 = 5000 (had), RM9.99 = 90, negatif 0', FmPoints::pointsFor(3000, $R) === 300 && FmPoints::pointsFor(50000, $R) === 5000 && FmPoints::pointsFor(99999999, $R) === 5000 && FmPoints::pointsFor(999, $R) === 90 && FmPoints::pointsFor(-5, $R) === 0);
+check('staf & admin boleh urus tebusan, owner sahaja laras/tetapan', fm_can(['role' => 'staff', 'active' => 1], 'point.manage') && fm_can(['role' => 'admin', 'active' => 1], 'point.manage') && !fm_can(['role' => 'x', 'active' => 1], 'point.manage'));
+try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi point: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
+$P1 = '01999900001';
+$P2 = '01999900002';
+$cleanup = static function () use ($db): void {
+    // Termasuk pelanggan rekaan 'ZZ ...' yang dicipta oleh ujian POS/Repair lain melalui cangkuk point.
+    $cu = "SELECT id FROM fm_v2_customers WHERE legacy_id IS NULL AND (phone LIKE '0199990000%' OR name LIKE 'ZZ%')";
+    $br = "SELECT id FROM fm_v2_branches WHERE name LIKE 'ZZ Pt%'";
+    foreach (["DELETE FROM fm_v2_warranty_acts WHERE customer_id IN ($cu)", "DELETE FROM fm_v2_point_redemptions WHERE customer_id IN ($cu)", "DELETE FROM fm_v2_point_ledger WHERE customer_id IN ($cu)", "DELETE FROM fm_v2_customers WHERE legacy_id IS NULL AND (phone LIKE '0199990000%' OR name LIKE 'ZZ%')",
+              "DELETE FROM fm_v2_repair_payments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_sale_payments WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE branch_id IN ($br))", "DELETE FROM fm_v2_sale_items WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE branch_id IN ($br))", "DELETE FROM fm_v2_sales WHERE branch_id IN ($br)",
+              "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))", "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku LIKE 'ZZPT-%'",
+              "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_pt\\_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Pt%'"] as $sql) $db->exec($sql);
+};
+$cleanup();
+try {
+$db->exec("INSERT INTO fm_v2_branches (name) VALUES ('ZZ Pt A'), ('ZZ Pt B')");
+$B1 = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ Pt A'")->fetchColumn();
+$B2 = (int) $db->query("SELECT id FROM fm_v2_branches WHERE name = 'ZZ Pt B'")->fetchColumn();
+$mk = static function (string $name, string $role, ?int $branch) use ($db): array {
+    $db->prepare('INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES (?, ?, ?, ?)')->execute([$name, 'x', $role, $branch]);
+    return ['id' => (int) $db->lastInsertId(), 'role' => $role, 'branch_id' => $branch, 'active' => 1, 'username' => $name];
+};
+$owner = $mk('zz_pt_owner', 'owner', null);
+$sa = $mk('zz_pt_sa', 'staff', $B1);
+$sb = $mk('zz_pt_sb', 'staff', $B2);
+$item = static function (string $sku, string $name, int $price, int $pointshop, int $point, int $wm = 0) use ($db): int {
+    $db->prepare('INSERT INTO fm_v2_items (sku, name, category, cost_sen, price_sen, pointshop, point, warranty_months) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$sku, $name, 'accessory', intdiv($price, 2), $price, $pointshop, $point, $wm]);
+    return (int) $db->lastInsertId();
+};
+$part = static function (int $branch, int $itemId, int $qty) use ($db): int {
+    $db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty) VALUES (?, ?, ?)')->execute([$branch, $itemId, $qty]);
+    return (int) $db->lastInsertId();
+};
+$iCase = $item('ZZPT-CASE', 'ZZ Casing', 2500, 0, 0);
+$iGift = $item('ZZPT-GIFT', 'ZZ Tempered glass hadiah', 500, 1, 1500);
+$iBig = $item('ZZPT-BIG', 'ZZ Power bank hadiah', 4000, 1, 20000);
+$iWar = $item('ZZPT-WAR', 'ZZ Telefon waranti 12', 59900, 0, 0, 12);
+$pCase = $part($B1, $iCase, 50);
+$pGift = $part($B1, $iGift, 2);
+$pBig = $part($B1, $iBig, 1);
+$pWar = $part($B1, $iWar, 5);
+$pts = new FmPoints($db);
+$pos = new FmPos($db);
+
+// --- kumpul lewat jualan Opay sebenar (cangkuk checkout/refund)
+$res = $pos->checkout($sa, $B1, [$pCase => 2], ['customer_name' => 'ZZ Pelanggan', 'customer_phone' => '019-9990 0001', 'method' => 'cash', 'tendered' => '50.00']);
+check('checkout jualan RM50 berjaya', $res['ok'] === true);
+$saleId = (int) $res['id'];
+$c1 = $pts->customerByPhone($P1);
+check('pelanggan dicipta ikut telefon dinormalkan, tiada kata laluan', $c1 !== null && $c1['password_hash'] === null && $c1['name'] === 'ZZ Pelanggan');
+$cid = (int) $c1['id'];
+check('RM50 = 500 point', $pts->balance($cid)['total'] === 500);
+$pts->reconcileSale($saleId); $pts->reconcileSale($saleId);
+check('reconcile berulang tidak gandakan point', $pts->balance($cid)['total'] === 500);
+$r2 = $pos->checkout($sa, $B1, [$pCase => 1], ['customer_phone' => $P2, 'method' => 'cash']);
+$ref = $pos->refund($sa, (int) $r2['id'], 'ujian', 'cash');
+check('refund penuh menarik balik point', $ref['ok'] === true && $pts->balance((int) $pts->customerByPhone($P2)['id'])['total'] === 0);
+$ri = $pos->refundItem($sa, $saleId, (int) $pos->items($saleId)[0]['id'], 1, 'ujian', 'cash');
+check('refund separuh (1 daripada 2 unit) tarik balik separuh point', $ri['ok'] === true && $pts->balance($cid)['total'] === 250);
+$ri2 = $pos->checkout($sa, $B1, [$pCase => 1], ['method' => 'cash']);
+check('jualan tanpa telefon tiada point', $ri2['ok'] === true);
+
+// --- repair: hanya bila dibayar penuh
+$db->prepare("INSERT INTO fm_v2_repairs (branch_id, customer_name, customer_phone, device_brand, device_model, issue, labour_sen, status, created_by) VALUES (?, 'ZZ', ?, 'X', 'Y', 'lcd', 20000, 'repairing', ?)")->execute([$B1, '+6' . $P1, $sa['id']]);
+$rid = (int) $db->lastInsertId();
+$pay = static function (string $type, int $sen) use ($db, $rid, $sa): void { $db->prepare('INSERT INTO fm_v2_repair_payments (repair_id, type, method, amount_sen, created_by) VALUES (?, ?, ?, ?, ?)')->execute([$rid, $type, 'cash', $sen, $sa['id']]); };
+$pay('payment', 10000); $pts->reconcileRepair($rid);
+check('bayaran separa tiada point', $pts->balance($cid)['total'] === 250);
+$pay('payment', 10000); $pts->reconcileRepair($rid);
+check('bayaran penuh RM200 = 2000 point', $pts->balance($cid)['total'] === 2250);
+$pay('refund', 5000); $pts->reconcileRepair($rid);
+check('refund selepas bayar penuh: baki tak sifar, point ditarik balik', $pts->balance($cid)['total'] === 250);
+
+// --- tebus hadiah
+$db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, note) VALUES (?, 'adjust', 5000, 'ujian')")->execute([$cid]);
+check('baki 5250 sebelum tebus', $pts->balance($cid)['total'] === 5250);
+$rq = $pts->request($cid, $iGift, $B1);
+check('mohon tebus berjaya, point ditahan, belum ditolak', $rq['ok'] === true && $pts->balance($cid)['held'] === 1500 && $pts->balance($cid)['available'] === 3750 && $pts->balance($cid)['total'] === 5250);
+check('hadiah melebihi point ditolak', $pts->request($cid, $iBig, $B1)['ok'] === false);
+check('hadiah bukan Pointshop ditolak', $pts->request($cid, $iCase, $B1)['ok'] === false);
+check('cawangan tanpa stok ditolak', $pts->request($cid, $iGift, $B2)['ok'] === false);
+check('cawangan tidak sah ditolak', $pts->request($cid, $iGift, 999999)['ok'] === false);
+$rq2 = $pts->request($cid, $iGift, $B1);
+check('stok hadiah 2: tebusan kedua diterima, ketiga ditolak (stok ditahan)', $rq2['ok'] === true && $pts->request($cid, $iGift, $B1)['ok'] === false);
+check('pelanggan lain tidak boleh batal tebusan orang', $pts->cancel($cid + 99999, (int) $rq2['id'])['ok'] === false);
+check('pelanggan batal tebusan sendiri, point dilepas', $pts->cancel($cid, (int) $rq2['id'])['ok'] === true && $pts->balance($cid)['held'] === 1500);
+check('staf cawangan lain tidak boleh sahkan', $pts->confirm($sb, (int) $rq['id'])['ok'] === false);
+$cf = $pts->confirm($sa, (int) $rq['id']);
+$stock = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $pGift")->fetchColumn();
+check('sahkan: point ditolak 1500, stok ditolak 1', $cf['ok'] === true && $pts->balance($cid)['total'] === 3750 && $stock === 1);
+check('sahkan dua kali tidak menolak dua kali', $pts->confirm($sa, (int) $rq['id'])['ok'] === false && $pts->balance($cid)['total'] === 3750);
+$rq3 = $pts->request($cid, $iGift, $B1);
+$rj = $pts->reject($sa, (int) $rq3['id'], '');
+check('tolak wajib ada sebab', $rj['ok'] === false);
+check('tolak dengan sebab melepaskan point', $pts->reject($sa, (int) $rq3['id'], 'stok rosak')['ok'] === true && $pts->balance($cid)['held'] === 0);
+$rq4 = $pts->request($cid, $iGift, $B1);
+$db->exec('UPDATE fm_v2_parts SET qty = 0 WHERE id = ' . $pGift);
+check('sahkan tanpa stok gagal, point tak ditolak', $pts->confirm($sa, (int) $rq4['id'])['ok'] === false && $pts->balance($cid)['total'] === 3750);
+$db->exec("UPDATE fm_v2_point_redemptions SET expires_at = '2000-01-01 00:00:00' WHERE id = " . (int) $rq4['id']);
+check('tebusan tak diambil tamat sendiri, point dilepas', $pts->mine($cid)[0]['status'] === 'expired' && $pts->balance($cid)['held'] === 0);
+check('senarai staf: staf hanya nampak cawangan sendiri', count($pts->pending($sb, 'all')) === 0 && count($pts->pending($sa, 'all')) >= 3 && count($pts->pending($owner, 'all')) >= 3);
+$ex = false; try { $pts->adjust($sa, $cid, '10', 'x'); } catch (FmForbidden) { $ex = true; }
+check('staf tidak boleh laras point', $ex);
+check('owner laras dengan sebab', $pts->adjust($owner, $cid, '-100', 'betulkan')['ok'] === true && $pts->balance($cid)['total'] === 3650 && $pts->adjust($owner, $cid, '0', 'x')['ok'] === false && $pts->adjust($owner, $cid, '5', '')['ok'] === false);
+
+// --- tamat tempoh 12 bulan selepas aktiviti terakhir
+$db->prepare('UPDATE fm_v2_point_ledger SET created_at = ? WHERE customer_id = ?')->execute([date('Y-m-d H:i:s', strtotime('-13 months')), $cid]);
+$bal = $pts->balance($cid);
+check('point luput selepas 12 bulan tanpa pembelian', $bal['total'] === 0 && $bal['available'] === 0);
+$pts->reconcileSale($saleId);
+$db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, note) VALUES (?, 'legacy', 700, 'import')")->execute([$cid]);
+check('baki import dikira dari tarikh import (tidak terus luput)', $pts->balance($cid)['total'] === 700);
+
+// --- akaun: daftar, log masuk, kata laluan lama bcrypt $2y$11
+check('kunci daftar stabil dan khusus nombor', FmPoints::regKey($P1) === FmPoints::regKey($P1) && FmPoints::regKey($P1) !== FmPoints::regKey($P2));
+check('daftar: kata laluan pendek ditolak', $pts->register($P1, 'ZZ', 'pendek')['ok'] === false);
+check('daftar berjaya sekali sahaja', $pts->register($P1, 'ZZ', 'kata-laluan-ujian-1')['ok'] === true && $pts->register($P1, 'ZZ', 'lain-kata-laluan-2')['ok'] === false);
+check('log masuk betul/salah', $pts->verifyLogin($P1, 'kata-laluan-ujian-1') !== null && $pts->verifyLogin($P1, 'salah') === null && $pts->verifyLogin($P2, 'kata-laluan-ujian-1') === null && $pts->verifyLogin('01999900009', 'x') === null);
+$legacy = password_hash('lama-123', PASSWORD_BCRYPT, ['cost' => 11]);
+$db->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE phone = ?')->execute([$legacy, $P1]);
+check('kata laluan bcrypt lama diterima dan di-hash semula', $pts->verifyLogin($P1, 'lama-123') !== null);
+$nh = (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE phone = '$P1'")->fetchColumn();
+check('hash dikemas kini selepas log masuk pertama', $nh !== $legacy && password_verify('lama-123', $nh));
+$db->exec("UPDATE fm_v2_customers SET active = 0 WHERE phone = '$P1'");
+check('akaun tidak aktif tidak boleh log masuk', $pts->verifyLogin($P1, 'lama-123') === null);
+$db->exec("UPDATE fm_v2_customers SET active = 1 WHERE phone = '$P1'");
+
+// --- invois dan waranti setahun
+$w = $pos->checkout($sa, $B1, [$pWar => 1], ['customer_phone' => $P1, 'method' => 'cash', 'lw' => [$pWar => '12']]);
+$wSale = (int) $w['id'];
+$line = (int) $pos->items($wSale)[0]['id'];
+$inv = null;
+foreach ($pts->invoices($cid) as $x) if ($x['kind'] === 'sale' && $x['id'] === $wSale) $inv = $x;
+check('invois jualan dipaparkan dengan baris waranti 12 bulan boleh diaktifkan', $inv !== null && $inv['lines'][0]['state'] === 'can' && $inv['lines'][0]['months'] === 12);
+$other = $pts->customerByPhone($P2);
+check('pelanggan lain (nombor lain) tidak boleh aktifkan baris itu', $pts->activate((int) $other['id'], 'sale', $line)['ok'] === false);
+check('invois tidak muncul pada akaun nombor lain', array_filter($pts->invoices((int) $other['id']), static fn ($x) => $x['id'] === $wSale) === []);
+check('jenis tidak sah ditolak', $pts->activate($cid, 'x', $line)['ok'] === false && $pts->activate($cid, 'sale', 0)['ok'] === false);
+check('aktifkan berjaya, tamat 365 hari dari tarikh bayaran', $pts->activate($cid, 'sale', $line)['ok'] === true && $pts->activate($cid, 'sale', $line)['ok'] === false);
+$act = $db->query("SELECT starts_on, ends_on FROM fm_v2_warranty_acts WHERE line_id = $line AND kind = 'sale'")->fetch();
+check('tarikh waranti betul', $act['starts_on'] === date('Y-m-d') && $act['ends_on'] === date('Y-m-d', strtotime('+365 days')));
+$w2 = $pos->checkout($sa, $B1, [$pWar => 1], ['customer_phone' => $P1, 'method' => 'cash', 'lw' => [$pWar => '12']]);
+$line2 = (int) $pos->items((int) $w2['id'])[0]['id'];
+$db->prepare('UPDATE fm_v2_sales SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', strtotime('-8 days')), (int) $w2['id']]);
+check('lebih 7 hari selepas bayaran: tidak boleh aktifkan', $pts->activate($cid, 'sale', $line2)['ok'] === false);
+$db->prepare('UPDATE fm_v2_sales SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', strtotime('-7 days')), (int) $w2['id']]);
+check('tepat 7 hari: masih boleh', $pts->activate($cid, 'sale', $line2)['ok'] === true);
+$w3 = $pos->checkout($sa, $B1, [$pCase => 1], ['customer_phone' => $P1, 'method' => 'cash']);
+$line3 = (int) $pos->items((int) $w3['id'])[0]['id'];
+check('item tanpa waranti 12 bulan tidak boleh diaktifkan', $pts->activate($cid, 'sale', $line3)['ok'] === false);
+$pos->refund($sa, $wSale, 'ujian', 'cash');
+check('invois yang direfund tidak lagi dipaparkan', array_filter($pts->invoices($cid), static fn ($x) => $x['id'] === $wSale) === []);
+$rh = $pts->receiptHtml('sale', $saleId, 'dev.fixmobile.my');
+check('resit: point dan baki, tiada pautan bila sudah daftar', str_contains($rh, 'Baki point') && str_contains($rh, 'akaun.php') && !str_contains($rh, 'k='));
+$db->exec("UPDATE fm_v2_customers SET password_hash = NULL WHERE phone = '$P1'");
+check('resit: pautan daftar bila belum ada akaun', str_contains($pts->receiptHtml('sale', $saleId, 'dev.fixmobile.my'), 'd=' . $P1 . '&amp;k=' . FmPoints::regKey($P1)) && $pts->receiptHtml('sale', $saleId, 'x y') !== '' && !str_contains($pts->receiptHtml('sale', $saleId, "x'y"), "x'y"));
+// --- peraturan
+$ex = false; try { $pts->saveRules($sa, []); } catch (FmForbidden) { $ex = true; }
+check('staf tidak boleh ubah peraturan', $ex);
+check('peraturan: nilai tidak sah ditolak', $pts->saveRules($owner, ['per_rm' => '0', 'cap' => '1', 'expire_months' => '1', 'hold_days' => '1', 'activate_days' => '1'])['ok'] === false && $pts->saveRules($owner, ['per_rm' => 'a'])['ok'] === false);
+$old = $pts->rules();
+check('peraturan: simpan dan baca semula', $pts->saveRules($owner, ['per_rm' => '5', 'cap' => '1000', 'expire_months' => '6', 'hold_days' => '3', 'activate_days' => '7'])['ok'] === true && $pts->rules()['per_rm'] === 5 && $pts->rules()['expire_months'] === 6);
+$db->prepare("INSERT INTO fm_v2_settings (name, value) VALUES ('point_rules', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([json_encode($old)]);
+$rep = $pts->report($owner, date('Y-m'));
+check('laporan: owner nampak cawangan ujian, staf cawangan sendiri sahaja', count($rep) >= 2 && count($pts->report($sa, date('Y-m'))) === 1);
+} finally {
+    $cleanup();
+}
+exit($failures === 0 ? 0 : 1);

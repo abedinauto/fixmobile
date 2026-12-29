@@ -27,11 +27,11 @@ if crontab -l 2>/dev/null | grep -Fq 'fixmobile-deploy/sync.sh'; then stop 'old 
 # access control; the hostname restriction below and the unauthenticated access check stay mandatory.
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php style.css fm.js leaflet.js leaflet.css fm-map.js)
-entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php)
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php akaun.php point.php style.css fm.js leaflet.js leaflet.css fm-map.js)
+entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php akaun.php point.php)
 # repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2), pos.php (V2.17) claim.php (V2.60) and complaint.php (V2.70) and leave.php (V2.151) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php || "$f" == leaflet.js || "$f" == leaflet.css || "$f" == fm-map.js ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php || "$f" == akaun.php || "$f" == point.php || "$f" == leaflet.js || "$f" == leaflet.css || "$f" == fm-map.js ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -39,8 +39,8 @@ access_check(){
   for host in https://dev.fixmobile.my https://fixmobile.my/dev-fixmobile; do
     for f in "${entries[@]}"; do
       status=$(curl -sS --connect-timeout 8 --max-time 15 -o /dev/null -w '%{http_code}' "$host/$f") || return 1
-      # Without a session only the login page (index.php) may answer 200; every other entry must redirect to login or deny.
-      if [[ "$f" == index.php ]]; then ok='^(200|301|302|303|401|403)$'; else ok='^(301|302|303|401|403|405)$'; fi
+      # Without a session only the login pages (index.php staff, akaun.php customer) may answer 200; every other entry must redirect to login or deny.
+      if [[ "$f" == index.php || "$f" == akaun.php ]]; then ok='^(200|301|302|303|401|403)$'; else ok='^(301|302|303|401|403|405)$'; fi
       [[ "$status" =~ $ok ]] || { echo "Access check $host/$f: $status" >&2; return 1; }
     done
   done
@@ -61,7 +61,7 @@ base=app/v2.03
 expected_public=$(printf '%s\n' "${public[@]}" | sort)
 actual_public=$(git ls-tree -r --name-only "$release" "$base/public/" | sed "s|^$base/public/||" | sort)
 [[ "$actual_public" == "$expected_public" ]] || stop 'public file set changed; review runner'
-expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php attendance.php attendance-pages.php | sort)
+expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php attendance.php attendance-pages.php points.php | sort)
 actual_private=$(git ls-tree -r --name-only "$release" "$base/private/" | sed "s|^$base/private/||" | sort)
 [[ "$actual_private" == "$expected_private" ]] || stop 'private file set changed; review runner'
 # SQL is never run by this runner. Only these reviewed files (applied manually) are accepted.
@@ -93,6 +93,7 @@ expected_comm_sql=$(printf '%s\n' "$expected_pro_sql" "5930b8c5cde54b0965539433a
 expected_loc_sql=$(printf '%s\n' "$expected_comm_sql" "0f68e4d6ec7238bce613ec13bab841ce08df5e69375208710de115a2ae7a23eb  testing-attendance-loc.sql" | sort -k2)
 expected_hr_sql=$(printf '%s\n' "$expected_loc_sql" "db88c8ff0717f92997e104b22355e5658b66b4281c24b1fed063bb15c262c351  testing-staff-hr.sql" "056fd6a0c08bb7599390cbbc07b3250c373f4ae07d28ad3142b55952aab57d87  testing-staff-letters.sql" | sort -k2)
 expected_rot_sql=$(printf '%s\n' "$expected_hr_sql" "0acc2674b3b90d0de6a5d144150da4d8da78e1ddeec70ee3980318958201e6bb  testing-attendance-rot.sql" | sort -k2)
+expected_points_sql=$(printf '%s\n' "$expected_rot_sql" "62635efad2adacd257059b29717414c4a83f7e4ee6b735832c4e8da891420258  testing-points.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -118,7 +119,35 @@ comm_schema=0
 loc_schema=0
 rot_schema=0
 hr_schema=0
-if [[ "$actual_sql" == "$expected_rot_sql" ]]; then
+points_schema=0
+if [[ "$actual_sql" == "$expected_points_sql" ]]; then
+  points_schema=1
+  rot_schema=1
+  hr_schema=1
+  loc_schema=1
+  comm_schema=1
+  pro_schema=1
+  clock_schema=1
+  attendance_schema=1
+  cashdep_schema=1
+  pv_schema=1
+  expenses_schema=1
+  leaves_schema=1
+  names_schema=1
+  complaints_schema=1
+  setup_schema=1
+  bankreceipt_schema=1
+  itemrefund_schema=1
+  cashier_schema=1
+  receipt_schema=1
+  claims_schema=1
+  purchasenote_schema=1
+  purchasecost_schema=1
+  branchprofile_schema=1
+  partwarranty_schema=1
+  supplier_schema=1
+  intake_schema=1
+elif [[ "$actual_sql" == "$expected_rot_sql" ]]; then
   rot_schema=1
   hr_schema=1
   loc_schema=1
@@ -469,7 +498,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/style.css public/fm.js public/leaflet.js public/leaflet.css public/fm-map.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/akaun.php public/point.php public/style.css public/fm.js public/leaflet.js public/leaflet.css public/fm-map.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php private/points.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php tests/points.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -478,7 +507,7 @@ for f in "${files[@]}"; do
   [[ -s "$work/app/$f" ]] || stop "empty release file $f"
   if [[ "$f" == *.php ]]; then "$php" -l "$work/app/$f" >/dev/null; fi
 done
-for f in unit staff navigation repair inventory pos setup attendance-pro; do "$php" "$work/app/tests/$f.php"; done
+for f in unit staff navigation repair inventory pos setup attendance-pro points; do "$php" "$work/app/tests/$f.php"; done
 # Read-only DB preflight using current local secrets; never copy them into release.
 "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id FROM fm_v2_users LIMIT 0"); $p->query("SELECT bucket FROM fm_v2_login_limits LIMIT 0"); $p->query("SELECT branch_id FROM fm_v2_users LIMIT 0"); foreach (["fm_v2_branches","fm_v2_repairs","fm_v2_repair_history","fm_v2_parts","fm_v2_part_movements","fm_v2_repair_parts","fm_v2_repair_payments","fm_v2_service_packages","fm_v2_passcode_views","fm_v2_transfers","fm_v2_transfer_items","fm_v2_staff_profiles","fm_v2_positions","fm_v2_staff_requests","fm_v2_repair_assignments","fm_v2_sales","fm_v2_sale_items","fm_v2_sale_payments","fm_v2_items"] as $t) $p->query("SELECT 1 FROM $t LIMIT 0"); $p->query("SELECT package_id, assigned_to, due_at, customer_note, tech_notes, passcode_type, passcode_enc FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT deducted FROM fm_v2_repair_parts LIMIT 0"); $p->query("SELECT kind, parent_id, warranty_days, warranty_extra_days, warranty_extra_sen, collected_at FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT item_id, min_qty, defect_qty FROM fm_v2_parts LIMIT 0"); $p->query("SELECT sku, barcode, name, category, cost_sen, price_sen, brand, colour, point, pointshop, warranty_months, promo_sen, image, active FROM fm_v2_items LIMIT 0"); $p->query("SELECT postcode, state, appointed_date, allowance_sen, attendance_allowance_sen FROM fm_v2_staff_profiles LIMIT 0"); echo "DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 # The new schema is checked read-only; never import or alter it from the runner.
@@ -580,6 +609,10 @@ fi
 # Rotating-shift table and column must already be applied manually; validate without modifying data.
 if (( rot_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT pos,shift_id FROM fm_v2_att_cycle LIMIT 0"); $p->query("SELECT rot_start FROM fm_v2_att_staff LIMIT 0"); echo "ATTENDANCE ROT DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"ATTENDANCE ROT DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
+fi
+# Customer points tables must already be applied manually; validate without modifying data.
+if (( points_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,phone,name,password_hash,active,legacy_id,last_login_at FROM fm_v2_customers LIMIT 0"); $p->query("SELECT id,customer_id,kind,points,source_type,source_id,branch_id,created_at FROM fm_v2_point_ledger LIMIT 0"); $p->query("SELECT id,customer_id,branch_id,item_id,points,status,expires_at FROM fm_v2_point_redemptions LIMIT 0"); $p->query("SELECT id,customer_id,kind,line_id,starts_on,ends_on FROM fm_v2_warranty_acts LIMIT 0"); foreach (["fm_v2_customers","fm_v2_point_ledger","fm_v2_point_redemptions","fm_v2_warranty_acts"] as $t) { $s=$p->prepare("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?"); $s->execute([$t]); if (strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); } $s=$p->query("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_customers\" AND INDEX_NAME=\"uq_fm_customers_phone\" AND NON_UNIQUE=0"); if ($s->fetchColumn()!=="phone") throw new RuntimeException("unique key"); echo "CUSTOMER POINTS DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"CUSTOMER POINTS DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 for f in "${entries[@]}"; do
   cat > "$work/wrappers/$f" <<PHP

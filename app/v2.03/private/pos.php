@@ -19,6 +19,7 @@ final class FmPos
 
     public const MAX_LINES = 30;
     /** Stok tersedia = stok - ditempah tiket repair (belum ditolak). */
+    public const AVAILABLE_SQL = '(p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0))';
     private const AVAILABLE = '(p.qty - (SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0))';
 
     public function __construct(private PDO $db) {}
@@ -315,6 +316,7 @@ final class FmPos
             $this->db->rollBack();
             throw $e;
         }
+        FmPoints::touch($this->db, 'sale', $id);
         return ['ok' => true, 'id' => $id, 'change_sen' => $tendered - $total];
     }
 
@@ -780,6 +782,7 @@ final class FmPos
             $this->db->rollBack();
             throw $e;
         }
+        FmPoints::touch($this->db, 'sale', $id);
         return ['ok' => true];
     }
 
@@ -868,6 +871,7 @@ final class FmPos
             $this->db->rollBack();
             throw $e;
         }
+        FmPoints::touch($this->db, 'sale', $saleId);
         return ['ok' => true, 'amount_sen' => $amount, 'done' => $allDone];
     }
 }

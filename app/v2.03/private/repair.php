@@ -3,14 +3,15 @@ declare(strict_types=1);
 // V2.05 Repair, stok alat ganti dan bayaran (testing). Setiap tindakan disemak kebenaran
 // di halaman DAN di sini. Owner: semua cawangan. Admin/staff: cawangan sendiri sahaja.
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/points.php';
 
 const FM_PERMISSIONS = [
     'owner' => ['*'],
     'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
                 'repair.assign', 'payment.create', 'payment.refund', 'part.refund', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect', 'expense.manage',
-                'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund'],
+                'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund', 'point.manage'],
     'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'part.refund', 'parts.view', 'parts.receive', 'parts.defect',
-                'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund'],
+                'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund', 'point.manage'],
 ];
 final class FmForbidden extends RuntimeException {}
 /** Akaun kaunter: peranan staf dengan jawatan Kaunter, atau profil bernama "Kaunter <cawangan>". Dicache setiap permintaan. */
@@ -1170,6 +1171,7 @@ final class FmRepair
             $this->db->rollBack();
             throw $e;
         }
+        FmPoints::touch($this->db, 'repair', $id);
         return ['ok' => true, 'amount_sen' => $amount];
     }
 
@@ -1223,6 +1225,7 @@ final class FmRepair
             $this->db->rollBack();
             throw $e;
         }
+        FmPoints::touch($this->db, 'repair', $id);
         // V2.97 Tiket Siap (atau Tak dapat dibaiki) yang baru dibayar penuh (baki 0) terus jadi Delivered; tiket lama tidak diubah.
         if ($autoDeliver && $type === 'payment' && fm_can($user, 'repair.update')) {
             $cur = $this->find($user, $id);
