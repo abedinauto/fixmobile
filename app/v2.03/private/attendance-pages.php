@@ -183,13 +183,13 @@ final class FmAttPages
             . '<section class="panel fm-card fm-jd"><div class="fm-jd-bar"><div class="fm-jd-nav"><a class="fm-chip" href="' . fe($qs($prev)) . '" aria-label="Minggu lepas">‹</a><strong>' . fe(date('d/m', strtotime($monday)) . ' – ' . date('d/m/Y', strtotime($end))) . '</strong><a class="fm-chip" href="' . fe($qs($next)) . '" aria-label="Minggu depan">›</a><a class="fm-chip" href="' . fe($qs(date('Y-m-d'))) . '">Minggu ini</a></div>'
             . '<form method="get" action="attendance.php" data-fm-auto class="fm-jd-f"><input type="hidden" name="t" value="jadual"><input type="hidden" name="w" value="' . fe($monday) . '"><select name="branch" aria-label="Cawangan">' . $bo . '</select><label class="fm-chip"><input type="checkbox" name="all" value="1"' . ($all === 1 ? ' checked' : '') . '> Semua staf</label></form></div>';
         if (!$staff) return $h . '<p class="muted">Tiada ' . ($all === 1 ? 'staf' : 'staf teknikal') . ' untuk dipaparkan.</p></section>';
-        $h .= '<p class="muted small">Pilih hari rehat atau syif untuk setiap hari. "Biasa" = ikut jadual tetap/bergilir staf itu. Simpan sekali untuk seluruh minggu.</p>'
+        $h .= '<p class="muted small">Pilih hari rehat atau syif untuk setiap hari. Sel tanpa warna "(biasa)" = ikut jadual tetap/bergilir staf itu. Simpan sekali untuk seluruh minggu.</p>'
             . '<form method="post" action="attendance.php">' . $hid('jadual_save') . '<div class="fm-table-wrap"><table class="fm-list fm-jd-t"><thead><tr><th>Staf</th>';
         for ($i = 0; $i < 7; $i++) $h .= '<th>' . $dn[$i] . '<br><span class="muted small">' . date('d/m', strtotime($monday . ' +' . $i . ' day')) . '</span></th>';
         $h .= '</tr></thead><tbody>';
         foreach ($staff as $s) {
             $uid = (int) $s['id'];
-            $h .= '<tr><td><strong>' . fe((string) ($short[$uid] ?? $s['name'])) . '</strong><br><span class="muted small">' . fe((string) ($s['branch_name'] ?? '')) . '</span></td>';
+            $h .= '<tr><td><strong class="fm-jd-n" title="' . fe((string) $s['name']) . '">' . fe((string) ($short[$uid] ?? $s['name'])) . '</strong><span class="muted small fm-jd-b">' . fe((string) ($s['branch_name'] ?? '')) . '</span></td>';
             for ($i = 0; $i < 7; $i++) {
                 $k = date('Y-m-d', strtotime($monday . ' +' . $i . ' day'));
                 $r = $ctx['roster'][$uid . '|' . $k] ?? null;
@@ -197,7 +197,7 @@ final class FmAttPages
                 $sc = FmAttPro::schedFor($ctx, $uid, $k);
                 $base = $sc['type'] === 'rest' && $r === null ? 'rehat' : (string) $sc['name'];
                 if ($r === null && $sc['type'] === 'ph') $base = 'cuti umum';
-                $o = '<option value="-1"' . ($sel === -1 ? ' selected' : '') . '>Biasa: ' . fe($base) . '</option><option value="0"' . ($sel === 0 ? ' selected' : '') . '>Rehat</option>' . self::shiftOptionsPlain($shifts, $sel, true);
+                $o = '<option value="-1"' . ($sel === -1 ? ' selected' : '') . '>' . fe($base === 'Waktu biasa' ? 'Biasa' : $base) . ' (biasa)</option><option value="0"' . ($sel === 0 ? ' selected' : '') . '>Rehat</option>' . self::shiftOptionsPlain($shifts, $sel, true);
                 $h .= '<td><select class="fm-jd-s' . ($sel === 0 ? ' fm-jd-rest' : ($sel > 0 ? ' fm-jd-set' : '')) . '" name="c[' . $uid . '][' . $i . ']" aria-label="' . fe(($short[$uid] ?? '') . ' ' . $dn[$i]) . '">' . $o . '</select></td>';
             }
             $h .= '</tr>';
