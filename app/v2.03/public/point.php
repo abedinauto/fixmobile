@@ -71,7 +71,7 @@ try {
         $id = pt_id($_GET, 'id');
         $cust = $id > 0 ? $pts->customerById($id) : null;
         $bal = $cust !== null ? $pts->balance((int) $cust['id']) : ['total' => 0, 'held' => 0, 'available' => 0, 'expires' => null];
-        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf()), 'pelanggan');
+        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf()), 'pelanggan');
     }
     if ($view === 'laporan') {
         $m = pt_str($_GET, 'month', 7);
