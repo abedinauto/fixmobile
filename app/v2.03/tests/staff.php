@@ -219,6 +219,13 @@ try {
     $hr2 = $rq->addFor($own, (int) $su['id'], 'loan', ['amount' => '600', 'months' => '3', 'reason' => 'phone']);
     check($hr2['ok'] && $rq->find($own, $hr2['id'])['bank_acc'] === '000011112222' && (int) $rq->find($own, $hr2['id'])['monthly_sen'] === 20000, 'HR loan: bank from staff profile');
     check(rejects(fn()=>$rq->addFor($su, (int) $su['id'], 'advance', ['amount' => '10']), DomainException::class) && count($rq->staffOptions()) >= 1, 'staff cannot HR-add; options listed');
+    $cb = $db->query('SELECT id FROM fm_v2_branches LIMIT 1')->fetchColumn();
+    $cbName = (string) $db->query('SELECT name FROM fm_v2_branches WHERE id = ' . (int) $cb)->fetchColumn();
+    if ($cb) {
+        $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES (?, 'x', 'staff', ?)")->execute([strtoupper($cbName), $cb]);
+        $names = array_column($rq->staffOptions(), 'name');
+        check(!in_array(strtoupper($cbName), $names, true) && in_array((int) $su['id'], array_column($rq->staffOptions(), 'id'), true), 'staffOptions excludes branch counter account');
+    }
     // Overtime & claim (V2.60)
     $cs = new FmClaims($db);
     check(rejects(fn()=>$cs->submit($own, 'claim', []), DomainException::class), 'owner cannot submit claim');
