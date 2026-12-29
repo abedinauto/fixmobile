@@ -215,6 +215,16 @@ check('portal: invois sebelum tarikh mula, baris waranti asal (legacy)', $inv !=
 $w4 = $pos->checkout($sa, $B1, [$pWar => 1], ['customer_phone' => $P2, 'method' => 'cash', 'lw' => [$pWar => '12']]);
 $l4 = (int) $pos->items((int) $w4['id'])[0]['id'];
 check('jualan sebelum tarikh mula: tiada butang aktifkan (legacy) dan aktifkan ditolak', (static function () use ($pts, $P2, $w4): bool { foreach ($pts->invoices((int) $pts->customerByPhone($P2)['id']) as $x) if ($x['kind'] === 'sale' && $x['id'] === (int) $w4['id']) return $x['lines'][0]['state'] === 'legacy'; return false; })() && $pts->activate((int) $pts->customerByPhone($P2)['id'], 'sale', $l4)['ok'] === false);
+// senarai pelanggan 10 setiap halaman; owner nampak senarai penuh, staf mesti cari dahulu
+for ($i = 0; $i < 12; $i++) {
+    $db->prepare('INSERT INTO fm_v2_customers (phone, name) VALUES (?, ?)')->execute(['0199993' . str_pad((string) $i, 4, '0', STR_PAD_LEFT), 'ZZPG ' . str_pad((string) $i, 2, '0', STR_PAD_LEFT)]);
+}
+$pg1 = $pts->search($owner, 'ZZPG', 1);
+$pg2 = $pts->search($owner, 'ZZPG', 2);
+$pg9 = $pts->search($owner, 'ZZPG', 99);
+check('senarai: 10 setiap halaman, halaman 2 ada baki, halaman melebihi dihadkan', count($pg1['rows']) === 10 && count($pg2['rows']) === 2 && $pg1['total'] === 12 && $pg1['pages'] === 2 && $pg9['page'] === 2);
+check('senarai penuh tanpa carian: owner ya, staf tidak', count($pts->search($owner, '', 1)['rows']) === 10 && $pts->search($sa, '', 1)['rows'] === []);
+$db->exec("DELETE FROM fm_v2_customers WHERE phone LIKE '0199993%'");
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

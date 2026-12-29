@@ -497,19 +497,36 @@ final class FmPoints
 
     // ---------------------------------------------------------------- staf: cari pelanggan, pelarasan, laporan
 
-    /** @return list<array<string,mixed>> */
-    public function search(array $user, string $q): array
+    public const PER_PAGE = 10;
+
+    /**
+     * Senarai/cari pelanggan, 10 setiap halaman. Owner boleh lihat senarai penuh tanpa carian; staf mesti cari dahulu.
+     * @return array{rows:list<array<string,mixed>>,total:int,pages:int,page:int}
+     */
+    public function search(array $user, string $q, int $page = 1): array
     {
         fm_require($user, 'point.manage');
         $q = trim($q);
-        if ($q === '') {
-            return [];
+        $empty = ['rows' => [], 'total' => 0, 'pages' => 1, 'page' => 1];
+        if ($q === '' && ($user['role'] ?? '') !== 'owner') {
+            return $empty;
         }
-        $digits = preg_replace('/\D/', '', $q) ?? '';
+        $where = '1=1';
+        $args = [];
+        if ($q !== '') {
+            $digits = preg_replace('/\D/', '', $q) ?? '';
+            $where = '(c.phone LIKE ? OR c.name LIKE ?)';
+            $args = ['%' . ($digits !== '' ? $digits : '@@') . '%', '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%'];
+        }
+        $cnt = $this->db->prepare('SELECT COUNT(*) FROM fm_v2_customers c WHERE ' . $where);
+        $cnt->execute($args);
+        $total = (int) $cnt->fetchColumn();
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, $page), $pages);
         $st = $this->db->prepare('SELECT c.id, c.name, c.phone, (c.password_hash IS NOT NULL) AS registered, COALESCE((SELECT SUM(l.points) FROM fm_v2_point_ledger l WHERE l.customer_id = c.id), 0) AS total
-            FROM fm_v2_customers c WHERE c.phone LIKE ? OR c.name LIKE ? ORDER BY c.name LIMIT 30');
-        $st->execute(['%' . ($digits !== '' ? $digits : '@@') . '%', '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%']);
-        return $st->fetchAll();
+            FROM fm_v2_customers c WHERE ' . $where . ' ORDER BY c.name, c.id LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        $st->execute($args);
+        return ['rows' => $st->fetchAll(), 'total' => $total, 'pages' => $pages, 'page' => $page];
     }
 
     public function customerById(int $id): ?array
@@ -907,11 +924,12 @@ final class FmPointPages
         return $h . '</tbody></table></div><p class="muted small">Sahkan hanya selepas pelanggan datang dan hadiah diserahkan. Point pelanggan dan stok hadiah ditolak ketika disahkan.</p>';
     }
 
-    public static function pelanggan(array $user, string $q, array $found, ?array $cust, array $bal, array $history, string $csrf): string
+    public static function pelanggan(array $user, string $q, array $res, ?array $cust, array $bal, array $history, string $csrf): string
     {
         $h = '<form method="get" action="point.php" class="panel fm-card inline"><input type="hidden" name="view" value="pelanggan"><label class="grow">Cari nama atau no. telefon<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus></label><button type="submit">Cari</button></form>';
         if ($cust === null) {
-            if ($q !== '') {
+            if ($q !== '' || ($user['role'] ?? '') === 'owner') {
+                $found = $res['rows'];
                 $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Telefon</th><th>Point</th><th>Akaun</th><th></th></tr></thead><tbody>';
                 if (!$found) {
                     $h .= '<tr><td colspan="5" class="muted">Tiada pelanggan dijumpai.</td></tr>';
@@ -920,6 +938,11 @@ final class FmPointPages
                     $h .= '<tr><td class="l">' . fe($f['name'] ?? '-') . '</td><td>' . fe(self::mask((string) $f['phone'])) . '</td><td>' . number_format((int) $f['total']) . '</td><td>' . ((int) $f['registered'] ? 'Berdaftar' : 'Belum') . '</td><td><a class="btn ghost" href="point.php?view=pelanggan&amp;id=' . (int) $f['id'] . '">Buka</a></td></tr>';
                 }
                 $h .= '</tbody></table></div>';
+                if ($res['pages'] > 1) {
+                    $h .= FmRepairPages::roundPager($res['page'], $res['pages'], $res['total'], 'pelanggan', static fn (int $n): string => 'point.php?view=pelanggan&q=' . rawurlencode($q) . '&page=' . $n);
+                }
+            } else {
+                $h .= '<p class="muted small">Taip nama atau no. telefon untuk mencari pelanggan.</p>';
             }
             return $h;
         }
