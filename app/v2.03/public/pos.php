@@ -206,7 +206,7 @@ try {
         if (isset($_GET['print'])) {
             ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.314-hr-tambah"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?></main><script src="fm.js?v=2.314-hr-tambah"></script></body></html><?php
+<main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?><?=(new FmPoints($pdo))->receiptHtml('sale', $id, (string) ($_SERVER['HTTP_HOST'] ?? ''))?></main><script src="fm.js?v=2.314-hr-tambah"></script></body></html><?php
             exit;
         }
         $notice = is_string($_SESSION['pos_notice'] ?? null) ? $_SESSION['pos_notice'] : '';

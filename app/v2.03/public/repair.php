@@ -81,7 +81,7 @@ function repair_print(FmRepair $svc, array $r, string $kind): never {
     $label = FmRepairPages::PRINTS[$kind];
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.314-hr-tambah"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
 <p class="fm-rec-bar"><a class="fm-back" href="repair.php?id=<?=$id?>">&larr; Kembali ke tiket</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small"><?=$kind === 'sticker' ? 'Label 50 x 25 mm.' : 'Kertas resit 80 mm.'?> Tekan Ctrl+P untuk cetak.</span></p>
-<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?></main><script src="fm.js?v=2.314-hr-tambah"></script></body></html><?php
+<main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?><?=$kind === 'sticker' ? '' : (new FmPoints(db()))->receiptHtml('repair', (int) $r['id'], (string) ($_SERVER['HTTP_HOST'] ?? ''))?></main><script src="fm.js?v=2.314-hr-tambah"></script></body></html><?php
     exit;
 }
 function post_str(string $k): string { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; }

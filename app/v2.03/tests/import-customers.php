@@ -1,0 +1,58 @@
+<?php
+declare(strict_types=1);
+// Ujian rancangan import pelanggan lama (data rekaan sahaja, tanpa DB).
+define('FM_IMPORT_TEST', 1);
+require dirname(__DIR__, 3) . '/scripts/import-old-customers.php';
+$failures = 0;
+function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
+$h1 = '$2y$11$' . str_repeat('a', 53);
+$h2 = '$2y$11$' . str_repeat('b', 53);
+$sql = "INSERT INTO `customer` (`customer_id`, `tarikh`, `nama`, `hp`, `laluan`, `point`) VALUES\n"
+    . "(1, '2018-01-01 00:00:00', 'Ali', '012-345 6789', '$h1', 100),\n"
+    . "(2, '2020-01-01 00:00:00', 'Ali Baru', '60123456789', '$h2', 50),\n"
+    . "(3, '2019-01-01 00:00:00', 'Neg', '0111111111', 'bukan-hash', -250),\n"
+    . "(4, '2019-01-01 00:00:00', 'Tiada', '', NULL, 999),\n"
+    . "(5, '2019-01-01 00:00:00', 'Pendek', '8', NULL, 5),\n"
+    . "(6, '2019-01-01 00:00:00', 'Tanpa 0', '1155551111', NULL, 7),\n"
+    . "(7, '2019-01-01 00:00:00', 'O''Brien', '0199998888', NULL, 0);\n";
+$r = plan_customers(old_customer_rows($sql));
+$p = $r['plan'];
+check('7 baris -> 4 nombor unik', count($p) === 4 && isset($p['0123456789'], $p['0111111111'], $p['01155551111'], $p['0199998888']));
+check('telefon sama digabung: point dicampur, nama/kata laluan akaun terbaru', $p['0123456789']['points'] === 150 && $p['0123456789']['name'] === 'Ali Baru' && $p['0123456789']['hash'] === $h2 && $r['dupes'] === 1);
+check('baki negatif jadi 0, kata laluan bukan bcrypt dibuang', $p['0111111111']['points'] === 0 && $p['0111111111']['hash'] === null && $r['negative'] === [3]);
+check('tiada telefon / tak lengkap dilangkau (ID 4 dan 5)', $r['skipped'] === [4, 5]);
+check('nombor tanpa 0 pendahuluan dibetulkan', $p['01155551111']['points'] === 7);
+check('petikan dalam nama dibaca betul', $p['0199998888']['name'] === "O'Brien");
+// --- kemas kini berulang dengan eksport lebih baharu (perlukan DB testing tempatan; dilangkau jika tiada config)
+try { require dirname(__DIR__) . '/private/pos.php'; $db = db(); } catch (Throwable) { fwrite(STDOUT, "SKIP ujian DB import: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
+$clean = static function () use ($db): void {
+    $db->exec("DELETE FROM fm_v2_point_ledger WHERE customer_id IN (SELECT id FROM fm_v2_customers WHERE phone LIKE '0199991000%')");
+    $db->exec("DELETE FROM fm_v2_customers WHERE phone LIKE '0199991000%'");
+};
+$clean();
+try {
+    $ha = '$2y$11$' . str_repeat('c', 53);
+    $hb = '$2y$11$' . str_repeat('d', 53);
+    $mkPlan = static fn (int $pts, string $hash): array => ['0199991000' => ['phone' => '0199991000', 'points' => $pts, 'when' => '2020-01-01', 'id' => 77, 'name' => 'ZZ Import', 'hash' => $hash, 'ids' => [77]]];
+    $total = static fn (): int => (int) $db->query("SELECT COALESCE(SUM(l.points), 0) FROM fm_v2_point_ledger l JOIN fm_v2_customers c ON c.id = l.customer_id WHERE c.phone = '0199991000'")->fetchColumn();
+    $r = import_customers($db, $mkPlan(100, $ha), false);
+    check('dry-run: kira sahaja, tiada tulis', $r['new'] === 1 && $total() === 0);
+    $r = import_customers($db, $mkPlan(100, $ha), true);
+    check('import pertama: pelanggan baharu dengan baki 100', $r['new'] === 1 && $total() === 100);
+    $cid = (int) $db->query("SELECT id FROM fm_v2_customers WHERE phone = '0199991000'")->fetchColumn();
+    $db->prepare("INSERT INTO fm_v2_point_ledger (customer_id, kind, points, note) VALUES (?, 'earn', 200, 'sistem baharu')")->execute([$cid]);
+    $r = import_customers($db, $mkPlan(100, $ha), true);
+    check('eksport sama diulang: tiada perubahan, tiada penggandaan', $r['same'] === 1 && $total() === 300);
+    $r = import_customers($db, $mkPlan(150, $ha), true);
+    check('baki lama naik 100->150: hanya +50 ditambah, point sistem baharu kekal', $r['up'] === 1 && $r['delta'] === 50 && $total() === 350);
+    $r = import_customers($db, $mkPlan(120, $ha), true);
+    check('baki lama turun 150->120 (tebus di sistem lama): -30, point baharu tidak dipadam', $r['down'] === 1 && $total() === 320 && (int) $db->query("SELECT SUM(points) FROM fm_v2_point_ledger WHERE customer_id = $cid AND kind = 'earn'")->fetchColumn() === 200);
+    $r = import_customers($db, $mkPlan(120, $hb), true);
+    check('belum pernah log masuk sistem baharu: kata laluan lama terkini dibawa', $r['pw'] === 1 && (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE id = $cid")->fetchColumn() === $hb);
+    $db->exec("UPDATE fm_v2_customers SET last_login_at = NOW() WHERE id = $cid");
+    $r = import_customers($db, $mkPlan(120, $ha), true);
+    check('sudah log masuk sistem baharu: kata laluan tidak ditimpa', $r['pw'] === 0 && (string) $db->query("SELECT password_hash FROM fm_v2_customers WHERE id = $cid")->fetchColumn() === $hb);
+} finally {
+    $clean();
+}
+exit($failures === 0 ? 0 : 1);

@@ -11,7 +11,7 @@ function role_modules(string $role): array {
     return match ($role) {
         'owner' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Staf & HR', 'Kewangan', 'Laporan', 'Tetapan'],
         'admin' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Laporan operasi'],
-        'staff' => ['Repair', 'Opay', 'Inventori'],
+        'staff' => ['Repair', 'Opay', 'Inventori', 'Pelanggan'],
         default => [],
     };
 }
