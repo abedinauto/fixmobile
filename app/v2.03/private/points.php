@@ -986,17 +986,43 @@ final class FmPoints
         return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1 ? $v : null;
     }
 
+    /** Baris tiket/jualan boleh diaktifkan pelanggan (waranti setahun): tetapan item Inventori = 12 bulan, atau baris itu sendiri dipilih 12 bulan. */
+    private static function oneYearLine(mixed $itemW, mixed $own): bool
+    {
+        return (int) $itemW === 12 || ($own !== null && (int) $own === 12);
+    }
+
     /**
-     * Tiket repair (baris tiket/senarai waranti): waranti 12 bulan hanya sah bila pelanggan mengaktifkannya, jika tiket dibayar penuh pada/selepas tarikh mula.
-     * Belum aktif: waranti jatuh kepada item lain (jika ada) dan 'warranty_note' dinyatakan. Aktif: sehingga tarikh pengaktifan (bayaran + 365 hari) + waranti tambahan.
-     * Tiket sebelum tarikh mula, atau tanpa baris 12 bulan, tidak diubah.
+     * Hari waranti basic tiket repair: yang staf tetapkan pada tiket (sentiasa terpakai). Tiket yang waranti harinya sudah 365+ kerana baris 12 bulan
+     * (hanya melalui pengaktifan) memakai baris lain yang bukan 12 bulan sahaja.
+     * @param list<array<string,mixed>> $lines baris dengan 'own' dan 'item_w'
+     */
+    private static function basicDays(int $ticketDays, array $lines): int
+    {
+        if ($ticketDays < self::WARRANTY_DAYS) {
+            return $ticketDays;
+        }
+        $other = 0;
+        foreach ($lines as $l) {
+            if (!self::oneYearLine($l['item_w'], $l['own'])) {
+                $other = max($other, FmPos::warrantyDays((int) ($l['own'] ?? $l['item_w'])));
+            }
+        }
+        return $other;
+    }
+
+    /**
+     * Tiket repair (baris tiket/senarai waranti): waranti yang staf pilih pada tiket ialah waranti basic dan sentiasa terpakai.
+     * Jika item ditetapkan waranti setahun di Inventori, pelanggan boleh mengaktifkannya (dalam had hari selepas bayaran); selepas aktif jumlahnya
+     * 12 bulan dari tarikh bayaran (menggantikan basic, kecuali basic lebih panjang). Tidak diaktifkan: basic kekal.
+     * Tiket sebelum tarikh mula, atau tanpa baris setahun, tidak diubah.
      * @param array<string,mixed> $r
      * @return array<string,mixed>
      */
     public static function adjustTicket(PDO $db, array $r): array
     {
         $r['warranty_note'] = null;
-        if ((int) ($r['warranty_days'] ?? 0) < self::WARRANTY_DAYS || empty($r['collected_at']) || !isset($r['id'])) {
+        if (empty($r['collected_at']) || !isset($r['id'])) {
             return $r;
         }
         try {
@@ -1012,30 +1038,32 @@ final class FmPoints
             if (!is_string($paid) || substr($paid, 0, 10) < $cut) {
                 return $r;
             }
-            $lq = $db->prepare('SELECT rp.id, COALESCE(rp.warranty_months, it.warranty_months) AS wm FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ?');
+            $lq = $db->prepare('SELECT rp.id, rp.warranty_months AS own, it.warranty_months AS item_w FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ?');
             $lq->execute([$id]);
             $lines = $lq->fetchAll();
-            $oneYear = array_map(static fn (array $l): int => (int) $l['id'], array_filter($lines, static fn (array $l): bool => (int) $l['wm'] === 12));
+            $oneYear = [];
+            foreach ($lines as $l) {
+                if (self::oneYearLine($l['item_w'], $l['own'])) {
+                    $oneYear[] = (int) $l['id'];
+                }
+            }
             if (!$oneYear) {
                 return $r;
             }
+            $basic = self::basicDays((int) ($r['warranty_days'] ?? 0), $lines);
+            $extra = (int) ($r['warranty_extra_days'] ?? 0);
+            $basicUntil = ($basic + $extra) > 0 ? date('Y-m-d', strtotime(substr((string) $r['collected_at'], 0, 10) . ' +' . ($basic + $extra) . ' days')) : null;
             $in = implode(',', array_fill(0, count($oneYear), '?'));
             $aq = $db->prepare("SELECT MAX(ends_on) FROM fm_v2_warranty_acts WHERE kind = 'repair' AND line_id IN ($in)");
             $aq->execute($oneYear);
             $ends = $aq->fetchColumn();
-            $extra = (int) ($r['warranty_extra_days'] ?? 0);
             if (is_string($ends)) {
-                $r['warranty_until'] = date('Y-m-d', strtotime($ends . ' +' . $extra . ' days'));
+                $actUntil = date('Y-m-d', strtotime($ends . ' +' . $extra . ' days'));
+                $r['warranty_until'] = $basicUntil !== null && $basicUntil > $actUntil ? $basicUntil : $actUntil;
                 $r['warranty_note'] = 'Waranti setahun diaktifkan pelanggan';
                 return $r;
             }
-            $other = 0;
-            foreach ($lines as $l) {
-                if ((int) $l['wm'] !== 12 && $l['wm'] !== null) {
-                    $other = max($other, FmPos::warrantyDays((int) $l['wm']));
-                }
-            }
-            $r['warranty_until'] = ($other + $extra) > 0 ? date('Y-m-d', strtotime(substr((string) $r['collected_at'], 0, 10) . ' +' . ($other + $extra) . ' days')) : null;
+            $r['warranty_until'] = $basicUntil;
             $r['warranty_note'] = 'Waranti setahun belum diaktifkan pelanggan';
         } catch (Throwable $e) {
             error_log('Fix Mobile waranti setahun semakan gagal: ' . $e::class);
@@ -1067,7 +1095,7 @@ final class FmPoints
         $cut = $this->cutover();
         $out = [];
         $repairSvc = new FmRepair($this->db);
-        $rq = $this->db->prepare('SELECT r.id, r.ticket_no, r.branch_id, b.name AS branch_name, r.device_brand, r.device_model, r.status FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
+        $rq = $this->db->prepare('SELECT r.id, r.ticket_no, r.branch_id, b.name AS branch_name, r.device_brand, r.device_model, r.status, r.warranty_days FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id
             WHERE ' . sprintf(self::PHONE_SQL, 'r.customer_phone') . " IN (?, ?) AND r.status <> 'cancelled' ORDER BY r.id DESC LIMIT 40");
         $rq->execute([$a, $b]);
         foreach ($rq->fetchAll() as $r) {
@@ -1078,18 +1106,28 @@ final class FmPoints
             $pd = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_repair_payments WHERE repair_id = ? AND type = 'payment'");
             $pd->execute([(int) $r['id']]);
             $paid = (string) $pd->fetchColumn();
-            $lq = $this->db->prepare('SELECT rp.id, it.name, rp.qty, COALESCE(rp.warranty_months, it.warranty_months) AS wm FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
+            $lq = $this->db->prepare('SELECT rp.id, it.name, rp.qty, COALESCE(rp.warranty_months, it.warranty_months) AS wm, rp.warranty_months AS own, it.warranty_months AS item_w FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
             $lq->execute([(int) $r['id']]);
+            $rlines = $lq->fetchAll();
+            $basic = self::basicDays((int) $r['warranty_days'], $rlines);
+            foreach ($rlines as &$rl) {
+                $rl['basic'] = $rl['own'] !== null && (int) $rl['own'] !== 12 ? FmPos::warrantyDays((int) $rl['own']) : $basic;
+                if (self::oneYearLine($rl['item_w'], $rl['own'])) {
+                    $rl['wm'] = 12;
+                }
+            }
+            unset($rl);
             $earn->execute([$cid, 'repair', (int) $r['id']]);
             $out[] = ['kind' => 'repair', 'id' => (int) $r['id'], 'no' => (string) ($r['ticket_no'] ?? ('#' . $r['id'])), 'branch' => $r['branch_name'], 'title' => trim($r['device_brand'] . ' ' . $r['device_model']),
                 'total_sen' => (int) $sum['total_sen'], 'paid_at' => $paid, 'points' => (int) $earn->fetchColumn(),
-                'lines' => $this->lineStates('repair', $lq->fetchAll(), $acts, $paid, (int) $rules['activate_days'], $today, (int) $r['id'], $cut)];
+                'lines' => $this->lineStates('repair', $rlines, $acts, $paid, (int) $rules['activate_days'], $today, (int) $r['id'], $cut)];
         }
         $sq = $this->db->prepare("SELECT s.id, s.sale_no, b.name AS branch_name, s.total_sen, s.created_at FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id
             WHERE " . sprintf(self::PHONE_SQL, 's.customer_phone') . " IN (?, ?) AND s.status = 'paid' ORDER BY s.id DESC LIMIT 40");
         $sq->execute([$a, $b]);
         foreach ($sq->fetchAll() as $s) {
-            $lq = $this->db->prepare('SELECT id, name, qty, IF(warranty_days = ' . self::WARRANTY_DAYS . ', 12, 0) AS wm FROM fm_v2_sale_items WHERE sale_id = ? AND qty > COALESCE(refunded_qty, 0) ORDER BY id');
+            $lq = $this->db->prepare('SELECT si.id, si.name, si.qty, IF(si.warranty_days = ' . self::WARRANTY_DAYS . ' OR it.warranty_months = 12, 12, 0) AS wm, si.warranty_days AS wd, IF(si.warranty_days = ' . self::WARRANTY_DAYS . ', 0, si.warranty_days) AS basic
+                FROM fm_v2_sale_items si LEFT JOIN fm_v2_parts p ON p.id = si.part_id LEFT JOIN fm_v2_items it ON it.id = p.item_id WHERE si.sale_id = ? AND si.qty > COALESCE(si.refunded_qty, 0) ORDER BY si.id');
             $lq->execute([(int) $s['id']]);
             $earn->execute([$cid, 'sale', (int) $s['id']]);
             $out[] = ['kind' => 'sale', 'id' => (int) $s['id'], 'no' => (string) $s['sale_no'], 'branch' => $s['branch_name'], 'title' => 'Opay',
@@ -1098,6 +1136,27 @@ final class FmPoints
         }
         usort($out, static fn (array $x, array $y): int => strcmp((string) $y['paid_at'], (string) $x['paid_at']));
         return $out;
+    }
+
+    /** Tempoh waranti dalam hari sebagai teks: 0 = tiada, 7 = 1 minggu, selain itu bulan. */
+    public static function basicText(int $days): string
+    {
+        return $days <= 0 ? 'tiada' : ($days === 7 ? '1 minggu' : max(1, (int) round($days / 30)) . ' bulan');
+    }
+
+    /** Sebab baris tidak boleh diaktifkan (item tiada waranti setahun): teks sebenar waranti baris itu, bukan "-". */
+    private static function noActivationReason(string $kind, array $l): string
+    {
+        if ($kind === 'sale') {
+            $d = (int) ($l['wd'] ?? 0);
+            return $d <= 0 ? 'Tiada waranti' : 'Waranti ' . self::basicText($d);
+        }
+        if (!empty($l['own'])) {
+            $m = (int) $l['wm'];
+            return ($m <= 0 ? 'Tiada waranti' : ($m === 99 ? 'Waranti 1 minggu' : 'Waranti ' . $m . ' bulan')) . ' (dipilih pada tiket)';
+        }
+        $b = (int) ($l['basic'] ?? 0);
+        return $b > 0 ? 'Waranti ' . self::basicText($b) : 'Tiada waranti';
     }
 
     /** @return list<array<string,mixed>> */
@@ -1110,7 +1169,9 @@ final class FmPoints
             $oneYear = (int) $l['wm'] === 12;
             $legacy = $oneYear && $act === null && $cut !== null && $paidAt !== '' && substr($paidAt, 0, 10) < $cut;
             $state = !$oneYear ? 'none' : ($act !== null ? 'active' : ($legacy ? 'legacy' : (($deadline !== null && $today <= $deadline) ? 'can' : 'expired')));
-            $out[] = ['id' => (int) $l['id'], 'name' => (string) $l['name'], 'qty' => (int) $l['qty'], 'months' => (int) $l['wm'], 'state' => $state, 'deadline' => $deadline, 'ends_on' => $act['ends_on'] ?? null, 'invoice' => $invoiceId];
+            $out[] = ['id' => (int) $l['id'], 'name' => (string) $l['name'], 'qty' => (int) $l['qty'], 'months' => (int) $l['wm'], 'state' => $state, 'deadline' => $deadline, 'ends_on' => $act['ends_on'] ?? null, 'invoice' => $invoiceId,
+                'basic' => (int) ($l['basic'] ?? 0), 'basic_text' => self::basicText((int) ($l['basic'] ?? 0)),
+                'why' => $state === 'none' ? self::noActivationReason($kind, $l) : ''];
         }
         return $out;
     }

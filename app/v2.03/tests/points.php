@@ -309,6 +309,39 @@ check('simpan hadiah: point 0 atau bukan nombor ditolak', $pts->saveGift($owner,
 check('simpan hadiah: nyahtanda keluarkan daripada hadiah, point dan item kekal', $pts->saveGift($owner, $gid2, '2500', false, null)['ok'] === true && (int) $ptOf($gid2)['pointshop'] === 0 && (int) $ptOf($gid2)['point'] === 2500);
 check('simpan hadiah: item bukan hadiah ditolak', $pts->saveGift($owner, $gid2, '100', true, null)['ok'] === false);
 check('keluarkan sekali gus: hanya item hadiah terjejas', $pts->removeGifts($owner, [$gid3, $gid2, 0, -5]) === 1 && (int) $ptOf($gid3)['pointshop'] === 0 && $pts->removeGifts($owner, []) === 0);
+// --- waranti basic (pilihan staf) sentiasa terpakai; setahun hanya bila pelanggan aktifkan, jumlah 12 bulan (ganti basic)
+$setCut(date('Y-m-d', strtotime('-20 days')));
+$cidP2 = (int) $pts->customerByPhone($P2)['id'];
+$mkTicket = static function (int $days, ?int $own, string $paidAt) use ($db, $B1, $P2, $sa, $pWar): array {
+    $db->prepare("INSERT INTO fm_v2_repairs (branch_id, customer_name, customer_phone, device_brand, device_model, issue, labour_sen, status, collected_at, warranty_days, created_by) VALUES (?, 'ZZ B', ?, 'X', 'Y', 'lcd', 20000, 'collected', ?, ?, ?)")->execute([$B1, $P2, $paidAt, $days, $sa['id']]);
+    $rid = (int) $db->lastInsertId();
+    $db->prepare('INSERT INTO fm_v2_repair_payments (repair_id, type, method, amount_sen, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$rid, 'payment', 'cash', 20000, $sa['id'], $paidAt]);
+    $db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, warranty_months) VALUES (?, ?, 1, 0, ?, ?)')->execute([$rid, $pWar, $sa['id'], $own]);
+    return [$rid, (int) $db->lastInsertId()];
+};
+$lineBy = static function (int $rid) use ($pts, $cidP2): array { foreach ($pts->invoices($cidP2) as $x) if ($x['kind'] === 'repair' && $x['id'] === $rid) return $x['lines'][0]; return []; };
+$rep2 = new FmRepair($db);
+$now = date('Y-m-d H:i:s');
+[$bt, $btLine] = $mkTicket(120, 4, $now);
+$bl = $lineBy($bt);
+check('basic 4 bulan + item setahun: boleh diaktifkan, basic dipaparkan', $bl['state'] === 'can' && $bl['basic'] === 120 && $bl['basic_text'] === '4 bulan');
+$tb = $rep2->find($owner, $bt);
+check('belum diaktifkan: waranti basic 120 hari terpakai (dengan nota)', $tb['warranty_until'] === date('Y-m-d', strtotime('+120 days')) && $tb['warranty_note'] === 'Waranti setahun belum diaktifkan pelanggan');
+check('pelanggan aktifkan walaupun staf pilih 4 bulan', $pts->activate($cidP2, 'repair', $btLine)['ok'] === true);
+$tb = $rep2->find($owner, $bt);
+check('selepas aktif: jumlah 12 bulan dari bayaran (bukan basic + 12)', $tb['warranty_until'] === date('Y-m-d', strtotime('+365 days')) && $tb['warranty_note'] === 'Waranti setahun diaktifkan pelanggan');
+[$bx, $bxLine] = $mkTicket(30, 1, date('Y-m-d H:i:s', strtotime('-10 days')));
+$bxl = $lineBy($bx);
+$tx = $rep2->find($owner, $bx);
+check('tidak diaktifkan dalam 7 hari: tamat tempoh, basic 30 hari kekal', $bxl['state'] === 'expired' && $pts->activate($cidP2, 'repair', $bxLine)['ok'] === false && $tx['warranty_until'] === date('Y-m-d', strtotime('-10 days +30 days')));
+[$b0, $b0Line] = $mkTicket(90, null, $now);
+check('baris tanpa pilihan sendiri: item setahun tetap boleh diaktifkan, basic tiket 90 hari', $lineBy($b0)['state'] === 'can' && $lineBy($b0)['basic'] === 90 && $rep2->find($owner, $b0)['warranty_until'] === date('Y-m-d', strtotime('+90 days')));
+$db->exec('UPDATE fm_v2_parts SET qty = 20 WHERE id = ' . (int) $pWar);
+$wsale = $pos->checkout($sa, $B1, [$pWar => 1], ['customer_phone' => $P2, 'method' => 'cash', 'lw' => [$pWar => '1']]);
+$wsId = (int) $wsale['id'];
+$wsl = null;
+foreach ($pts->invoices($cidP2) as $x) if ($x['kind'] === 'sale' && $x['id'] === $wsId) $wsl = $x['lines'][0];
+check('jualan Opay waranti basic 1 bulan + item setahun: boleh diaktifkan, basic 30 hari', $wsl !== null && $wsl['state'] === 'can' && $wsl['basic'] === 30);
 $staffNoMgr = ['id' => 9002, 'role' => 'staff', 'active' => 1, 'branch_id' => null];
 $denied = false;
 try { $pts->removeGifts($staffNoMgr, [$gid3]); } catch (FmForbidden $ex) { $denied = true; }

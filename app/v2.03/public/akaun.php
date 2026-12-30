@@ -15,7 +15,7 @@ function cus_money(int $sen): string { return 'RM ' . number_format($sen / 100, 
 function cus_date(string $d): string { $t = strtotime($d); return $t ? date('d/m/Y', $t) : ''; }
 function cus_page(string $title, string $body, ?array $c = null, string $tab = ''): never {
     $tabs = ['profil' => 'Profil', 'hadiah' => 'Hadiah', 'invois' => 'Invois', 'sejarah' => 'Sejarah'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.326-point"></head><body class="fm-cus">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.329-point"></head><body class="fm-cus">
 <header class="fm-cus-top"><div class="brand">FIX <b>MOBILE</b></div><?php if ($c): ?><form method="post" action="akaun.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="do" value="logout"><button type="submit" class="ghost">Log keluar</button></form><?php endif; ?></header>
 <main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.323-point"></script></body></html><?php
     exit;
@@ -345,12 +345,13 @@ try {
                     $first = false;
                 }
                 if ($l === null) { $rows .= '<td class="l">-</td><td>-</td></tr>'; continue; }
+                $bt = (int) $l['basic'] > 0 ? '<br><span class="muted small">Basic: ' . e((string) $l['basic_text']) . '</span>' : '';
                 $st = match ($l['state']) {
                     'active' => '<span class="fm-cus-st fm-cus-st-done">Aktif hingga ' . e(cus_date((string) $l['ends_on'])) . '</span>',
-                    'can' => '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="activate"><input type="hidden" name="kind" value="' . e((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit" title="Aktifkan waranti setahun">Aktifkan</button></form><span class="muted small">sebelum ' . e(cus_date((string) $l['deadline'])) . '</span>',
-                    'expired' => '<span class="fm-cus-st fm-cus-st-expired">Tamat tempoh aktif</span>',
+                    'can' => '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="activate"><input type="hidden" name="kind" value="' . e((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit" title="Aktifkan waranti setahun (jumlah 12 bulan)">Aktifkan</button></form><span class="muted small">sebelum ' . e(cus_date((string) $l['deadline'])) . ((int) $l['basic'] > 0 ? ' &middot; Basic: ' . e((string) $l['basic_text']) : '') . '</span>',
+                    'expired' => '<span class="fm-cus-st fm-cus-st-expired">Tamat tempoh aktif</span>' . $bt,
                     'legacy' => '<span class="muted small">Waranti asal</span>',
-                    default => '-',
+                    default => $l['state'] === 'none' ? '<span class="muted small">' . e((string) ($l['why'] ?? '')) . '</span>' : '-',
                 };
                 $rows .= '<td class="l">' . e((string) $l['name']) . ((int) $l['qty'] > 1 ? ' &times;' . (int) $l['qty'] : '') . ((int) $l['months'] === 12 ? ' <span class="fm-pill fm-ok">12 bulan</span>' : '') . '</td><td>' . $st . '</td></tr>';
             }
