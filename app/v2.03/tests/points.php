@@ -299,6 +299,20 @@ check('hadiah aktif: item Pointshop aktif disenarai, bukan Pointshop tidak', in_
 $gh = FmPointPages::hadiah($gl, true, true);
 check('hadiah aktif: jadual ada butang edit ke Inventori', str_contains($gh, 'Hadiah aktif') && str_contains($gh, 'inventory.php?id=') && str_contains($gh, '#fm-ubah'));
 check('hadiah aktif: tanpa kebenaran edit tiada butang edit', !str_contains(FmPointPages::hadiah($gl, false, false), '#fm-ubah'));
+$gh2 = FmPointPages::hadiah($gl, true, true, 'tok', 1, 1, count($gl));
+check('hadiah aktif: pop-up edit, kotak tanda dan keluarkan sekali gus ada', str_contains($gh2, 'name="do" value="gift_save"') && str_contains($gh2, 'name="ids[]"') && str_contains($gh2, 'value="gift_remove"'));
+$gid2 = $item('ZZPT-GSAVE', 'ZZ Hadiah simpan', 1000, 1, 1);
+$gid3 = $item('ZZPT-GRM', 'ZZ Hadiah keluar', 1000, 1, 1);
+$ptOf = static fn (int $id): array => $db->query('SELECT point, pointshop FROM fm_v2_items WHERE id = ' . $id)->fetch();
+check('simpan hadiah: point baharu disimpan', $pts->saveGift($owner, $gid2, '2500', true, null)['ok'] === true && (int) $ptOf($gid2)['point'] === 2500);
+check('simpan hadiah: point 0 atau bukan nombor ditolak', $pts->saveGift($owner, $gid2, '0', true, null)['ok'] === false && $pts->saveGift($owner, $gid2, 'abc', true, null)['ok'] === false && (int) $ptOf($gid2)['point'] === 2500);
+check('simpan hadiah: nyahtanda keluarkan daripada hadiah, point dan item kekal', $pts->saveGift($owner, $gid2, '2500', false, null)['ok'] === true && (int) $ptOf($gid2)['pointshop'] === 0 && (int) $ptOf($gid2)['point'] === 2500);
+check('simpan hadiah: item bukan hadiah ditolak', $pts->saveGift($owner, $gid2, '100', true, null)['ok'] === false);
+check('keluarkan sekali gus: hanya item hadiah terjejas', $pts->removeGifts($owner, [$gid3, $gid2, 0, -5]) === 1 && (int) $ptOf($gid3)['pointshop'] === 0 && $pts->removeGifts($owner, []) === 0);
+$staffNoMgr = ['id' => 9002, 'role' => 'staff', 'active' => 1, 'branch_id' => null];
+$denied = false;
+try { $pts->removeGifts($staffNoMgr, [$gid3]); } catch (FmForbidden $ex) { $denied = true; }
+check('keluarkan hadiah: pengguna tanpa kebenaran ditolak', $denied);
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

@@ -1178,3 +1178,14 @@ document.addEventListener('click', function (e) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, function () { try { document.execCommand('copy'); done(); } catch (x) {} });
   else { try { document.execCommand('copy'); done(); } catch (x) {} }
 });
+
+// Tanda semua: kotak di kepala jadual menanda/nyahtanda semua kotak ids[] dalam jadual yang sama.
+(function () {
+  document.querySelectorAll('[data-fm-checkall]').forEach(function (all) {
+    all.addEventListener('change', function () {
+      var t = all.closest('table');
+      if (!t) return;
+      t.querySelectorAll('input[name="ids[]"]').forEach(function (c) { c.checked = all.checked; });
+    });
+  });
+})();
