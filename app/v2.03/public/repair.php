@@ -164,11 +164,11 @@ try {
             redirect($back);
         }
         if ($do === 'owner_edit') {
-            $res = $svc->ownerEdit($u, $id, post_str('section'), $input + ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : [], 'pdate' => is_array($_POST['pdate'] ?? null) ? $_POST['pdate'] : []]);
+            $res = $svc->ownerEdit($u, $id, post_str('section'), array_merge($input, ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : [], 'pdate' => is_array($_POST['pdate'] ?? null) ? $_POST['pdate'] : []]));
             $bv = post_str('back_view');
             $back = in_array($bv, ['board', 'mine', 'all'], true)
                 ? 'repair.php?' . http_build_query(['view' => $bv, 'saved' => $res['ok'] ? $id : 0])
-                : 'repair.php?' . http_build_query(['view' => in_array($bv, ['paid', 'special'], true) ? $bv : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
+                : 'repair.php?' . http_build_query(['view' => in_array($bv, ['paid', 'special'], true) ? $bv : 'paid', 'd' => FmRepair::payDay($res['ok'] && ($res['paid_day'] ?? '') !== '' ? (string) $res['paid_day'] : post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
             if (!$res['ok']) { http_response_code(422); repair_page($u, 'Edit invois', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</div><p><a class="btn ghost" href="' . e($back) . '">Kembali ke senarai</a></p>', 'paid'); }
             redirect($back);
         }
