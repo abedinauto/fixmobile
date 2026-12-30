@@ -10,6 +10,7 @@ $k=fm_navigation('staff',true);verify(array_keys($k)===['repair','pos','inventor
 verify(fm_menu_child_key('repair','repair.php?view=paid')==='r2' && fm_menu_child_key('finance','repair.php?view=paid')==='f1' && fm_menu_child_key('inventory','inventory.php?view=expense_new')==='i7' && fm_menu_child_key('repair','nope')===null && fm_menu_group(['role'=>'owner'])===null && fm_menu_group(['role'=>'admin'])==='admin','menu access keys');
 verify(fm_menu_child_key('finance','inventory.php?view=cash_deposit')==='f3','Cash Deposit menu key for counter');
 verify(fm_navigation('unknown')===[],'unknown role');
+verify(in_array('staff',fm_menu_catalog()['c'][2],true) && in_array('counter',fm_menu_catalog()['c'][2],true) && isset($s['customers']),'Pelanggan menu boleh ditutup untuk staf dan kaunter');
 verify(fm_section('finance',$s,'home')===null && fm_section(['repair'],$s,'home')===null,'forged route denied');
 verify(fm_section('repair',$s,'home')==='repair' && fm_section(null,$s,'home')==='home','valid route');
 verify(count(fm_staff_sections())===7 && fm_section('access',fm_staff_sections(),'access')==='access','staff sections');
