@@ -755,7 +755,7 @@ final class FmAttPro
     /** Muat semua data jadual untuk julat tarikh. */
     public static function context(PDO $db, string $from, string $toExcl): array
     {
-        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl), 'leaves' => self::leaves($db, $from, $toExcl)];
+        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl), 'leaves' => self::leaves($db, $from, $toExcl), 'leaveX' => self::leaveExcess($db, $from, $toExcl)];
     }
 
     private static function shiftObj(array $sh): array
@@ -920,7 +920,7 @@ final class FmAttPro
             $out[] = ['key' => $k, 'sched' => $sc, 'type' => $sc['type'], 'workday' => $sc['type'] === 'work', 'list' => $list, 'present' => $present, 'worked' => $worked, 'gross' => $gross,
                 'rest' => $rest, 'restCount' => $restCount, 'autoBreak' => $autoBreak, 'restOver' => $restOver, 'late' => $lateExcused ? 0 : $late, 'lateRaw' => $late, 'lateExcused' => $lateExcused,
                 'ot' => $ot, 'otPaid' => $otPaid, 'otStatus' => $otStatus, 'otKind' => $sc['type'] === 'work' ? 'normal' : $sc['type'], 'early' => $early, 'open' => $open !== null, 'onRest' => $restOpen !== null,
-                'future' => $k > $today || ($k === $today && !$present && $nowMin < $sc['end']), 'regular' => max(0.0, $worked - $ot), 'leave' => $lv, 'flag' => $f, 'firstIn' => $firstIn, 'lastOut' => $lastOut];
+                'future' => $k > $today || ($k === $today && !$present && $nowMin < $sc['end']), 'regular' => max(0.0, $worked - $ot), 'leave' => $lv, 'leaveX' => $lv !== null && isset($ctx['leaveX'][$uid . '|' . $k]), 'flag' => $f, 'firstIn' => $firstIn, 'lastOut' => $lastOut];
         }
         return $out;
     }
@@ -943,6 +943,58 @@ final class FmAttPro
             for ($n = 0; $k <= $end && $n < 400; $k = self::nextDay($k), $n++) $o[(int) $r['user_id'] . '|' . $k] = (string) $r['category'];
         }
         return $o;
+    }
+
+    /** Kategori cuti berbayar yang ada kelayakan tahunan (Cuti Lain Lain dan Tanpa Sebab sudah tanpa gaji). */
+    public const QUOTA_PAID = ['tahunan', 'sakit', 'bersalin', 'khas', 'ganti', 'warded'];
+
+    /**
+     * Hari cuti diluluskan yang MELEBIHI kelayakan setahun (owner 2026-12-30: lebihan tanpa gaji). Dikira ikut kategori dan tahun, ikut tarikh:
+     * hari terawal menggunakan kelayakan dahulu. Staf yang belum ada rekod kelayakan langsung pada tahun itu tidak dikira (belum ditetapkan, bukan 0).
+     * @return array<string,true> "uid|tarikh" => true, dalam julat sahaja.
+     */
+    public static function leaveExcess(PDO $db, string $from, string $toExcl): array
+    {
+        try {
+            $y1 = (int) substr($from, 0, 4);
+            $in = "'" . implode("','", self::QUOTA_PAID) . "'";
+            $q = $db->prepare("SELECT id, user_id, category, start_date, end_date FROM fm_v2_leaves WHERE status = 'approved' AND category IN ($in) AND start_date < ? AND end_date >= ? ORDER BY start_date, id");
+            $q->execute([$toExcl, $y1 . '-01-01']);
+            $rows = $q->fetchAll();
+            if (!$rows) return [];
+            $qq = $db->prepare('SELECT user_id, year, category, days FROM fm_v2_leave_quota WHERE year >= ? AND year <= ?');
+            $qq->execute([$y1, (int) substr($toExcl, 0, 4)]);
+            $quota = []; $has = [];
+            foreach ($qq->fetchAll() as $r) { $quota[(int) $r['user_id'] . '|' . (int) $r['year'] . '|' . $r['category']] = (int) $r['days']; $has[(int) $r['user_id'] . '|' . (int) $r['year']] = true; }
+        } catch (Throwable $e) {
+            return [];
+        }
+        $used = []; $o = [];
+        foreach ($rows as $r) {
+            $end = (string) $r['end_date'];
+            for ($k = max((string) $r['start_date'], $y1 . '-01-01'), $n = 0; $k <= $end && $k < $toExcl && $n < 400; $k = self::nextDay($k), $n++) {
+                $y = (int) substr($k, 0, 4); $u = (int) $r['user_id'];
+                if (!isset($has[$u . '|' . $y])) continue;
+                $key = $u . '|' . $y . '|' . $r['category'];
+                $used[$key] = ($used[$key] ?? 0) + 1;
+                if ($used[$key] > ($quota[$key] ?? 0) && $k >= $from) $o[$u . '|' . $k] = true;
+            }
+        }
+        return $o;
+    }
+
+    /** Staf aktif dengan cuti berbayar diluluskan pada tahun itu tetapi belum ada kelayakan ditetapkan (tiada rekod langsung). @return list<int> */
+    public static function leaveUnset(PDO $db, int $year): array
+    {
+        try {
+            $in = "'" . implode("','", self::QUOTA_PAID) . "'";
+            $q = $db->prepare("SELECT DISTINCT l.user_id FROM fm_v2_leaves l WHERE l.status = 'approved' AND l.category IN ($in) AND l.start_date >= ? AND l.start_date < ?
+                AND NOT EXISTS (SELECT 1 FROM fm_v2_leave_quota z WHERE z.user_id = l.user_id AND z.year = ?)");
+            $q->execute([$year . '-01-01', ($year + 1) . '-01-01', $year]);
+            return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+        } catch (Throwable $e) {
+            return [];
+        }
     }
 
     /** Sasaran KPI kehadiran. */
@@ -1321,7 +1373,7 @@ final class FmAttPay
             $L = $d['leave'];
             if ($L !== null && $d['type'] !== 'work') continue;
             if (!$d['workday'] || $d['future']) continue;
-            if ($L !== null && !$d['present']) { if (in_array($L, FmAttPro::UNPAID_LEAVE, true)) $unpaidLeave++; else { $paidLeave++; $paidCat[$L] = ($paidCat[$L] ?? 0) + 1; $leaveMin += self::schedMin($d['sched']); } }
+            if ($L !== null && !$d['present']) { if (in_array($L, FmAttPro::UNPAID_LEAVE, true) || !empty($d['leaveX'])) $unpaidLeave++; else { $paidLeave++; $paidCat[$L] = ($paidCat[$L] ?? 0) + 1; $leaveMin += self::schedMin($d['sched']); } }
             elseif ($L === null && !$d['present']) $absent++;
         }
         $phDays = array_filter($days, static fn (array $d): bool => $d['type'] === 'ph' && $d['sched']['normallyWork'] && !$d['future']);

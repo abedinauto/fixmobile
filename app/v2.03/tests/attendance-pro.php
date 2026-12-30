@@ -153,6 +153,16 @@ check(abs($cm['absentDeduct'] - 100.0) < 0.001 && abs($cm['unpaidDeduct'] - 100.
 $cl = FmAttPay::compute([$mkDay(['leave' => 'lain']), $mkDay(['leave' => 'tahunan'])], ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
 check($cl['unpaidLeave'] === 1 && $cl['paidLeave'] === 1 && abs($cl['unpaidDeduct'] - 100.0) < 0.001, 'Cuti Lain Lain tanpa gaji (potong), Cuti Tahunan berbayar');
 check($cl['paidCat'] === ['tahunan' => 1] && $c['paidCat'] === ['sakit' => 1], 'cuti berbayar ikut kategori dikumpul untuk slip');
+// lebihan kelayakan: tanpa gaji; belum ditetapkan (tiada rekod) tidak dikira
+$db->exec("CREATE TABLE fm_v2_leave_quota (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, year INT, category TEXT, days INT)");
+check(FmAttPro::leaveExcess($db, '2026-12-01', '2027-01-01') === [] && FmAttPro::leaveUnset($db, 2026) === [2], 'kelayakan belum ditetapkan: tiada lebihan, staf disenaraikan');
+$db->exec("INSERT INTO fm_v2_leave_quota (user_id, year, category, days) VALUES (2,2026,'tahunan',2),(2,2026,'sakit',0)");
+$db->exec("INSERT INTO fm_v2_leaves (user_id, category, start_date, end_date, days, status) VALUES (2,'tahunan','2026-11-30','2026-12-02',3,'approved'),(3,'tahunan','2026-12-01','2026-12-03',3,'approved')");
+$ex = FmAttPro::leaveExcess($db, '2026-12-01', '2027-01-01');
+check(isset($ex['2|2026-12-02']) && !isset($ex['2|2026-12-01']) && isset($ex['2|2026-12-23']) && !isset($ex['3|2026-12-01']) && FmAttPro::leaveUnset($db, 2026) === [3], 'lebihan ikut tarikh dan kategori; kelayakan 0 = semua lebihan; staf tanpa rekod tidak terjejas');
+$dx = [$mkDay(['leave' => 'tahunan', 'leaveX' => true]), $mkDay(['leave' => 'tahunan'])];
+$cx = FmAttPay::compute($dx, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
+check($cx['unpaidLeave'] === 1 && $cx['paidLeave'] === 1 && $cx['paidCat'] === ['tahunan' => 1] && abs($cx['unpaidDeduct'] - 100.0) < 0.001, 'lebihan kelayakan dipotong gaji pokok ÷ 26; hanya hari berbayar masuk slip');
 // V2.298 lewat staf bulanan: gaji ÷ 26 ÷ 7.5 ÷ 60 × minit lewat (bundar pada jumlah akhir)
 check($cm['lateMin'] > 0 && abs($cm['lateDeduct'] - round($cm['lateMin'] * 2600 / 26 / 7.5 / 60, 2)) < 0.0001, 'lewat bulanan lalai: gaji ÷ 26 ÷ 7.5 ÷ 60 × minit');
 $cp = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');

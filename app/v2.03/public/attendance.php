@@ -231,6 +231,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $sf = ['branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
         $srows = FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1);
         FmAttPages::$steps = FmAttPay::steps($pdo); FmAttPages::$imbRules = FmPayRun::imbuhanRules($pdo); FmAttPages::$komDay = FmPayRun::komDay($pdo);
+        FmAttPages::$leaveUnset = FmAttPro::leaveUnset($pdo, (int) substr($m, 0, 4));
         $body = FmAttPages::senarai($srows, $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err, FmAttPro::staffFirst($pdo, array_column($srows, 's')));
     } elseif ($t === 'slip') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);
