@@ -15,7 +15,7 @@ function cus_money(int $sen): string { return 'RM ' . number_format($sen / 100, 
 function cus_date(string $d): string { $t = strtotime($d); return $t ? date('d/m/Y', $t) : ''; }
 function cus_page(string $title, string $body, ?array $c = null, string $tab = ''): never {
     $tabs = ['profil' => 'Profil', 'hadiah' => 'Hadiah', 'invois' => 'Invois', 'sejarah' => 'Sejarah'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.323-point"></head><body class="fm-cus">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.324-point"></head><body class="fm-cus">
 <header class="fm-cus-top"><div class="brand">FIX <b>MOBILE</b></div><?php if ($c): ?><form method="post" action="akaun.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="do" value="logout"><button type="submit" class="ghost">Log keluar</button></form><?php endif; ?></header>
 <main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.323-point"></script></body></html><?php
     exit;
@@ -215,6 +215,17 @@ try {
     $cid = (int) $c['id'];
     $flash = cus_flash();
     $notice = $flash === '' ? '' : (str_starts_with($flash, 'ERR:') ? '<p class="error" role="alert">' . e(substr($flash, 4)) . '</p>' : '<p class="fm-notice" role="status">' . e($flash) . '</p>');
+    if (isset($_GET['gimg'])) {
+        // Gambar hadiah (V2.324): hanya pelanggan log masuk, hanya item Pointshop aktif.
+        $gi = is_string($_GET['gimg']) && ctype_digit($_GET['gimg']) ? $pts->rewardImage((int) $_GET['gimg']) : null;
+        if ($gi === null) { http_response_code(404); exit; }
+        header('Content-Type: ' . $gi['mime']);
+        header('Content-Length: ' . filesize($gi['path']));
+        header('Cache-Control: private, max-age=86400');
+        header('X-Content-Type-Options: nosniff');
+        readfile($gi['path']);
+        exit;
+    }
     $bal = $pts->balance($cid);
     $head = '<section class="panel fm-card fm-cus-bal"><div><span class="muted small">' . e((string) ($c['name'] ?? 'Pelanggan')) . ' &middot; ' . e(substr((string) $c['phone'], 0, 4) . '****' . substr((string) $c['phone'], -3)) . '</span><strong class="fm-cus-pts">' . number_format($bal['available']) . ' point</strong>'
         . '<span class="muted small">' . ($bal['held'] > 0 ? 'Ditahan untuk tebusan menunggu: ' . number_format($bal['held']) . ' &middot; ' : '') . ($bal['expires'] !== null ? 'Tamat ' . e(cus_date($bal['expires'])) . ' jika tiada pembelian baharu' : 'Belum ada point') . '</span></div></section>';
@@ -281,12 +292,16 @@ try {
         } else {
             $rw = $pts->rewards($branch);
             if (!$rw) $h .= '<p class="muted">Tiada hadiah tersedia buat masa ini.</p>';
-            $h .= '<ul class="fm-cus-list">';
+            $h .= '<ul class="fm-cus-grid">';
             foreach ($rw as $r) {
                 $can = (int) $r['left'] > 0 && $bal['available'] >= (int) $r['point'];
-                $h .= '<li><span><b>' . e((string) $r['name']) . '</b><br><span class="muted small">' . ((int) $r['left'] > 0 ? 'Stok ada di ' . e($b) : 'Stok habis di ' . e($b)) . '</span></span><span class="fm-cus-act"><b>' . number_format((int) $r['point']) . '</b> point'
+                $pic = (string) ($r['image'] ?? '') !== ''
+                    ? '<img loading="lazy" src="akaun.php?gimg=' . (int) $r['id'] . '" alt="">'
+                    : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg>';
+                $note = (int) $r['left'] > 0 ? ($bal['available'] >= (int) $r['point'] ? '' : 'Point tidak cukup') : 'Stok habis';
+                $h .= '<li class="fm-cus-gift' . ($can ? '' : ' is-off') . '"><div class="fm-cus-gpic">' . $pic . '</div><b class="fm-cus-gname">' . e((string) $r['name']) . '</b><span class="fm-cus-gpt">' . number_format((int) $r['point']) . ' point</span>'
                     . ($can ? '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="request"><input type="hidden" name="item" value="' . (int) $r['id'] . '"><input type="hidden" name="branch" value="' . $branch . '"><button type="submit">Tebus</button></form>'
-                        : '<span class="muted small">' . ((int) $r['left'] > 0 ? 'Point tidak cukup' : 'Habis') . '</span>') . '</span></li>';
+                        : '<span class="muted small">' . $note . '</span>') . '</li>';
             }
             $h .= '</ul>';
         }
