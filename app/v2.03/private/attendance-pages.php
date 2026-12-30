@@ -703,9 +703,9 @@ final class FmAttPages
         foreach ($days as $d) {
             $ts = strtotime($d['key']); $st = 'Belum'; $cl = 'fut';
             if ($d['present']) { $pres++; $st = $d['open'] ? 'Sedang kerja' : 'Hadir'; $cl = 'ok'; if ($d['late'] > 0) { $late++; $st = 'Lewat'; $cl = 'late'; } }
-            elseif ($d['leave'] !== null) { $leave++; $st = 'Cuti'; $cl = 'lv'; }
             elseif ($d['type'] === 'ph') { $st = 'Cuti umum'; $cl = 'off'; }
             elseif ($d['type'] === 'rest') { $off++; $st = 'Hari rehat'; $cl = 'off'; }
+            elseif ($d['leave'] !== null) { $leave++; $st = self::leaveName($d['leave']) . ($d['leave'] === 'tanpa' ? ' · tanpa gaji' : (in_array($d['leave'], ['tahunan', 'sakit', 'bersalin', 'khas'], true) ? ' · berbayar' : '')); $cl = 'lv'; }
             elseif (!$d['future']) { $abs++; $st = 'Tidak hadir'; $cl = 'bad'; }
             $worked += $d['worked']; $ot += $d['ot'];
             if ($d['future'] && !$d['present'] && $d['type'] !== 'rest' && $d['type'] !== 'ph') continue;
