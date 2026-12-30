@@ -279,6 +279,20 @@ $tok2 = $pts->resetCreate($RF, (int) $owner['id']);
 $db->prepare("UPDATE fm_v2_settings SET value = CONCAT(SUBSTRING_INDEX(value, '|', 1), '|', ?, '|', ?, '|', ?) WHERE name = ?")->execute([time() - 5, time() - 3000, (int) $owner['id'], 'creset:' . $rid]);
 check('set semula: pautan tamat tempoh ditolak', $tok2 !== null && $pts->resetLookup($tok2) === null && $pts->resetComplete($tok2, 'kata-laluan-LAIN-9')['ok'] === false);
 $db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'creset:%'");
+// gambar hadiah: hanya item Pointshop aktif dengan fail sah
+$gid = $item('ZZPT-GIMG', 'Hadiah gambar', 1000, 1, 500);
+$gdir = FmParts::imageDir();
+if (!is_dir($gdir)) mkdir($gdir, 0700, true);
+$gname = bin2hex(random_bytes(16)) . '.jpg';
+file_put_contents($gdir . '/' . $gname, 'x');
+check('gambar hadiah: tiada gambar = null', $pts->rewardImage($gid) === null);
+$db->prepare('UPDATE fm_v2_items SET image = ? WHERE id = ?')->execute([$gname, $gid]);
+check('gambar hadiah: item Pointshop aktif dengan fail dibenarkan', ($pts->rewardImage($gid)['mime'] ?? '') === 'image/jpeg');
+$db->prepare('UPDATE fm_v2_items SET pointshop = 0 WHERE id = ?')->execute([$gid]);
+check('gambar hadiah: bukan Pointshop ditolak', $pts->rewardImage($gid) === null);
+$db->prepare('UPDATE fm_v2_items SET pointshop = 1, image = ? WHERE id = ?')->execute(['../../etc/passwd', $gid]);
+check('gambar hadiah: nama fail tidak sah ditolak', $pts->rewardImage($gid) === null);
+@unlink($gdir . '/' . $gname);
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

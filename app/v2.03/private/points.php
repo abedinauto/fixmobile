@@ -311,6 +311,22 @@ final class FmPoints
     }
 
     /** Hadiah (item Pointshop aktif) dengan stok cawangan, ditolak tebusan yang menunggu. @return list<array<string,mixed>> */
+    /** Gambar hadiah untuk pelanggan: hanya item Pointshop aktif, fail dari folder runtime. @return array{path:string,mime:string}|null */
+    public function rewardImage(int $id): ?array
+    {
+        $q = $this->db->prepare('SELECT image FROM fm_v2_items WHERE id = ? AND pointshop = 1 AND active = 1 AND point > 0');
+        $q->execute([$id]);
+        $name = (string) ($q->fetchColumn() ?: '');
+        if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name, $m)) {
+            return null;
+        }
+        $path = FmParts::imageDir() . '/' . $name;
+        if (!is_file($path) || is_link($path)) {
+            return null;
+        }
+        return ['path' => $path, 'mime' => ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'][$m[1]]];
+    }
+
     public function rewards(int $branch): array
     {
         $q = $this->db->prepare("SELECT it.id, it.name, it.point, it.image, COALESCE(SUM(p.qty), 0) AS qty,
