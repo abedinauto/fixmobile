@@ -811,7 +811,7 @@ final class FmAttPages
     {
         $h = '<div class="row"><h2>Slip gaji</h2></div>';
         if (!$items) return $h . '<p class="muted">Belum ada slip. Slip muncul selepas owner mengesahkan gaji anda.</p>';
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl fm-slipl"><thead><tr><th>Bulan</th><th>Basic</th><th>Penuh</th><th></th></tr></thead><tbody>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl fm-slipl"><thead><tr><th>Bulan</th><th>Basic</th><th>Penuh</th><th>Slip</th></tr></thead><tbody>';
         foreach ($items as $i) {
             $m = fe($i['m']); $sp = !empty($i['sp']); $kn = $i['kn'] ?? null;
             $btn = '<a class="btn ghost ' . ($sp ? 'fm-sl-b' : '') . '" href="attendance.php?t=slip&amp;m=' . $m . '">' . ($sp ? 'Basic' : 'Buka slip') . '</a>'
