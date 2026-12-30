@@ -811,8 +811,13 @@ final class FmAttPages
     {
         $h = '<div class="row"><h2>Slip gaji</h2></div>';
         if (!$items) return $h . '<p class="muted">Belum ada slip. Slip muncul selepas owner mengesahkan gaji anda.</p>';
-        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl"><thead><tr><th>Bulan</th><th>Gaji bersih</th><th></th></tr></thead><tbody>';
-        foreach ($items as $i) $h .= '<tr><td class="fm-sgl-n"><strong>' . fe(FmHrPages::monthName($i['m'])) . '</strong>' . (isset($i['l']) ? ' <small>' . fe((string) $i['l']) . '</small>' : '') . '</td><td class="num">RM ' . number_format($i['n'], 2) . '</td><td class="fm-sgl-a"><a class="btn ghost" href="attendance.php?t=slip&amp;m=' . fe($i['m']) . (!empty($i['k']) ? '&amp;k=1' : '') . '">Buka slip</a></td></tr>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl fm-slipl"><thead><tr><th>Bulan</th><th>Basic</th><th>Penuh</th><th>Slip</th></tr></thead><tbody>';
+        foreach ($items as $i) {
+            $m = fe($i['m']); $sp = !empty($i['sp']); $kn = $i['kn'] ?? null;
+            $btn = '<a class="btn ghost ' . ($sp ? 'fm-sl-b' : '') . '" href="attendance.php?t=slip&amp;m=' . $m . '">' . ($sp ? 'Basic' : 'Buka slip') . '</a>'
+                . ($sp ? ($kn !== null ? '<a class="btn ghost fm-sl-p" href="attendance.php?t=slip&amp;m=' . $m . '&amp;k=1">Penuh</a>' : '<span class="btn ghost fm-sl-p is-off" title="Belum disahkan">Penuh</span>') : '');
+            $h .= '<tr><td class="fm-sgl-n"><strong>' . fe(FmHrPages::monthName($i['m'])) . '</strong></td><td class="num">RM ' . number_format($i['n'], 2) . '</td><td class="num">' . ($sp ? ($kn !== null ? 'RM ' . number_format($i['n'] + $kn, 2) . '<br><small class="muted">baki 15hb RM ' . number_format($kn, 2) . '</small>' : '<span class="muted">belum disahkan</span>') : '&ndash;') . '</td><td><div class="fm-sgl-a">' . $btn . '</div></td></tr>';
+        }
         return $h . '</tbody></table></div>';
     }
 
