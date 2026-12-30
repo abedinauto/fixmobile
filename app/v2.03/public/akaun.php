@@ -15,7 +15,7 @@ function cus_money(int $sen): string { return 'RM ' . number_format($sen / 100, 
 function cus_date(string $d): string { $t = strtotime($d); return $t ? date('d/m/Y', $t) : ''; }
 function cus_page(string $title, string $body, ?array $c = null, string $tab = ''): never {
     $tabs = ['profil' => 'Profil', 'hadiah' => 'Hadiah', 'invois' => 'Invois', 'sejarah' => 'Sejarah'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.325-point"></head><body class="fm-cus">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.326-point"></head><body class="fm-cus">
 <header class="fm-cus-top"><div class="brand">FIX <b>MOBILE</b></div><?php if ($c): ?><form method="post" action="akaun.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="do" value="logout"><button type="submit" class="ghost">Log keluar</button></form><?php endif; ?></header>
 <main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.323-point"></script></body></html><?php
     exit;
@@ -331,22 +331,31 @@ try {
         $invs = $pts->invoices($cid);
         $h = '<section class="panel fm-card"><h2>Invois dibayar</h2><form method="get" action="akaun.php" class="inline"><input type="hidden" name="v" value="invois"><label class="grow">Cari no. invois<input type="search" name="q" value="' . e($q) . '" maxlength="30"></label><button type="submit" class="ghost">Cari</button></form>';
         $shown = 0;
+        $rows = '';
         foreach ($invs as $inv) {
             if ($q !== '' && !str_contains(mb_strtolower((string) $inv['no']), $q)) continue;
             $shown++;
-            $h .= '<article class="fm-cus-inv"><div class="fm-cus-inv-h"><b>' . e((string) $inv['no']) . '</b><span class="muted small">' . e((string) $inv['branch']) . ' &middot; ' . e(cus_date((string) $inv['paid_at'])) . '</span></div><p>' . e((string) $inv['title']) . ' &middot; <b>' . e(cus_money((int) $inv['total_sen'])) . '</b>' . ((int) $inv['points'] > 0 ? ' &middot; +' . number_format((int) $inv['points']) . ' point' : '') . '</p><ul class="fm-cus-list">';
-            foreach ($inv['lines'] as $l) {
+            $n = max(1, count($inv['lines']));
+            $first = true;
+            $lines = $inv['lines'] ?: [null];
+            foreach ($lines as $l) {
+                $rows .= '<tr>';
+                if ($first) {
+                    $rows .= '<td class="l" rowspan="' . $n . '"><b>' . e((string) $inv['no']) . '</b><br><span class="muted small">' . e((string) $inv['title']) . '</span></td><td rowspan="' . $n . '">' . e(cus_date((string) $inv['paid_at'])) . '<br><span class="muted small">' . e((string) $inv['branch']) . '</span></td><td rowspan="' . $n . '"><b>' . e(cus_money((int) $inv['total_sen'])) . '</b>' . ((int) $inv['points'] > 0 ? '<br><span class="muted small">+' . number_format((int) $inv['points']) . ' point</span>' : '') . '</td>';
+                    $first = false;
+                }
+                if ($l === null) { $rows .= '<td class="l">-</td><td>-</td></tr>'; continue; }
                 $st = match ($l['state']) {
-                    'active' => '<span class="fm-cus-st fm-cus-st-done">Waranti aktif hingga ' . e(cus_date((string) $l['ends_on'])) . '</span>',
-                    'can' => '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="activate"><input type="hidden" name="kind" value="' . e((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit">Aktifkan waranti setahun</button></form><span class="muted small">Sebelum ' . e(cus_date((string) $l['deadline'])) . '</span>',
-                    'expired' => '<span class="fm-cus-st fm-cus-st-expired">Tempoh aktifkan tamat</span>',
-                    'legacy' => '<span class="muted small">Waranti asal, tidak perlu diaktifkan</span>',
-                    default => '',
+                    'active' => '<span class="fm-cus-st fm-cus-st-done">Aktif hingga ' . e(cus_date((string) $l['ends_on'])) . '</span>',
+                    'can' => '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e($csrf) . '"><input type="hidden" name="do" value="activate"><input type="hidden" name="kind" value="' . e((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit" title="Aktifkan waranti setahun">Aktifkan</button></form><span class="muted small">sebelum ' . e(cus_date((string) $l['deadline'])) . '</span>',
+                    'expired' => '<span class="fm-cus-st fm-cus-st-expired">Tamat tempoh aktif</span>',
+                    'legacy' => '<span class="muted small">Waranti asal</span>',
+                    default => '-',
                 };
-                $h .= '<li><span>' . e((string) $l['name']) . ((int) $l['qty'] > 1 ? ' &times;' . (int) $l['qty'] : '') . ((int) $l['months'] === 12 ? ' <span class="fm-pill fm-ok">Waranti 12 bulan</span>' : '') . '</span><span class="fm-cus-act">' . $st . '</span></li>';
+                $rows .= '<td class="l">' . e((string) $l['name']) . ((int) $l['qty'] > 1 ? ' &times;' . (int) $l['qty'] : '') . ((int) $l['months'] === 12 ? ' <span class="fm-pill fm-ok">12 bulan</span>' : '') . '</td><td>' . $st . '</td></tr>';
             }
-            $h .= '</ul></article>';
         }
+        if ($rows !== '') $h .= '<div class="fm-table-wrap"><table class="fm-list fm-cus-invt"><thead><tr><th>Invois</th><th>Tarikh</th><th>Jumlah</th><th>Item</th><th>Waranti</th></tr></thead><tbody>' . $rows . '</tbody></table></div>';
         if ($shown === 0) $h .= '<p class="muted">' . ($q !== '' ? 'Invois itu tiada dalam akaun anda.' : 'Belum ada invois yang dibayar penuh untuk nombor telefon ini.') . '</p>';
         cus_page('Invois & waranti', $notice . $head . $h . '</section>', $c, 'invois');
     }
