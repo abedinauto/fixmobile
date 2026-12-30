@@ -313,6 +313,12 @@ check('simpan hadiah: point 0 atau bukan nombor ditolak', $pts->saveGift($owner,
 check('simpan hadiah: nyahtanda keluarkan daripada hadiah, point dan item kekal', $pts->saveGift($owner, $gid2, '2500', false, null)['ok'] === true && (int) $ptOf($gid2)['pointshop'] === 0 && (int) $ptOf($gid2)['point'] === 2500);
 check('simpan hadiah: item bukan hadiah ditolak', $pts->saveGift($owner, $gid2, '100', true, null)['ok'] === false);
 check('keluarkan sekali gus: hanya item hadiah terjejas', $pts->removeGifts($owner, [$gid3, $gid2, 0, -5]) === 1 && (int) $ptOf($gid3)['pointshop'] === 0 && $pts->removeGifts($owner, []) === 0);
+$gz = $item('ZZPT-G0', 'ZZ Hadiah sifar point', 1000, 1, 0);
+$inList = static fn (array $rows): bool => in_array($gz, array_map(static fn (array $r): int => (int) $r['id'], $rows), true);
+check('Tetapan: senarai penuh Pointshop ada item point 0, tab Hadiah aktif tidak', $inList($pts->activeGifts(0, 0, true)) && !$inList($pts->activeGifts()) && $pts->activeGiftCount(true) > $pts->activeGiftCount());
+$tt = FmPointPages::giftTable($pts->activeGifts(0, 25, true), true, true, 'tok', 1, 1, $pts->activeGiftCount(true), 'tetapan');
+check('Tetapan: jadual hadiah ada butang edit, kotak tanda dan kembali ke tab Tetapan', str_contains($tt, 'name="ids[]"') && str_contains($tt, 'name="back" value="tetapan"') && str_contains($tt, 'data-fm-smart-open="fm-gd-' . $gz . '"'));
+check('Tetapan: item point 0 dijadikan hadiah dengan edit point, kemudian dikeluarkan sekali gus', $pts->saveGift($owner, $gz, '700', true, null)['ok'] === true && $inList($pts->activeGifts()) && $pts->removeGifts($owner, [$gz]) === 1 && !$inList($pts->activeGifts(0, 0, true)));
 // --- waranti basic (pilihan staf) sentiasa terpakai; setahun hanya bila pelanggan aktifkan, jumlah 12 bulan (ganti basic)
 $setCut(date('Y-m-d', strtotime('-20 days')));
 $cidP2 = (int) $pts->customerByPhone($P2)['id'];
