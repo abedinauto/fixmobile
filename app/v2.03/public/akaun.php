@@ -15,7 +15,7 @@ function cus_money(int $sen): string { return 'RM ' . number_format($sen / 100, 
 function cus_date(string $d): string { $t = strtotime($d); return $t ? date('d/m/Y', $t) : ''; }
 function cus_page(string $title, string $body, ?array $c = null, string $tab = ''): never {
     $tabs = ['profil' => 'Profil', 'hadiah' => 'Hadiah', 'invois' => 'Invois', 'sejarah' => 'Sejarah'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.329-point"></head><body class="fm-cus">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.332-point"></head><body class="fm-cus">
 <header class="fm-cus-top"><div class="brand">FIX <b>MOBILE</b></div><?php if ($c): ?><form method="post" action="akaun.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><input type="hidden" name="do" value="logout"><button type="submit" class="ghost">Log keluar</button></form><?php endif; ?></header>
 <main class="fm-cus-main"><?php if ($c): ?><nav class="fm-cus-tabs" aria-label="Akaun"><?php foreach ($tabs as $k => $label): ?><a href="akaun.php?v=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></main><script src="fm.js?v=2.323-point"></script></body></html><?php
     exit;
@@ -360,7 +360,7 @@ try {
         if ($shown === 0) $h .= '<p class="muted">' . ($q !== '' ? 'Invois itu tiada dalam akaun anda.' : 'Belum ada invois yang dibayar penuh untuk nombor telefon ini.') . '</p>';
         cus_page('Invois & waranti', $notice . $head . $h . '</section>', $c, 'invois');
     }
-    $h = '<section class="panel fm-card"><h2>Sejarah point</h2><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Butiran</th><th>Point</th></tr></thead><tbody>';
+    $h = '<section class="panel fm-card"><h2>Sejarah point</h2><div class="fm-table-wrap"><table class="fm-list fm-cus-hist"><thead><tr><th>Tarikh</th><th>Butiran</th><th>Point</th></tr></thead><tbody>';
     $kinds = ['earn' => 'Pembelian', 'redeem' => 'Tebus hadiah', 'expire' => 'Tamat tempoh', 'adjust' => 'Pelarasan', 'legacy' => 'Baki sistem lama'];
     foreach ($pts->history($cid, 60) as $r) {
         $n = (int) $r['points'];
