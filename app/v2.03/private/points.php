@@ -1413,11 +1413,15 @@ final class FmPointPages
     public static function tetapan(array $rules, string $csrf, array $rewards, string $error = '', string $notice = ''): string
     {
         $h = ($notice !== '' ? '<p class="fm-notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-            . '<form method="post" action="point.php" class="panel fm-card fm-pt-rules">' . self::hidden($csrf, 'rules') . '<h2>Peraturan point</h2><div class="fm-form-grid">';
+            . '<form method="post" action="point.php" class="panel fm-card fm-pt-rules' . ($error !== '' ? ' is-edit' : '') . '" data-fm-rules>' . self::hidden($csrf, 'rules')
+            . '<div class="fm-pt-rules-head"><h2>Peraturan point</h2><button type="button" class="fm-act" data-fm-rules-edit title="Edit peraturan" aria-label="Edit peraturan">&#9998;</button></div>'
+            . '<div class="fm-table-wrap"><table class="fm-list fm-pt-rtable"><thead><tr><th>Peraturan</th><th>Nilai</th></tr></thead><tbody>';
         foreach (FmPoints::RULE_LABELS as $k => $l) {
-            $h .= '<label>' . fe($l) . '<input name="' . fe($k) . '" inputmode="numeric" maxlength="7" value="' . (int) $rules[$k] . '" required></label>';
+            $v = (int) ($error !== '' && isset($_POST[$k]) ? $_POST[$k] : $rules[$k]);
+            $h .= '<tr><td class="l">' . fe($l) . '</td><td><span class="fm-rv">' . number_format($v) . '</span><input class="fm-re" name="' . fe($k) . '" inputmode="numeric" maxlength="7" value="' . $v . '" aria-label="' . fe($l) . '" required></td></tr>';
         }
-        $h .= '</div><button type="submit">Simpan</button></form><section class="panel fm-card"><h2>Hadiah (item Pointshop)</h2><p class="muted small">Tetapkan hadiah di Inventori: borang item, Pointshop = Ya dan isi point tebus. Item tidak aktif tidak dipaparkan kepada pelanggan.</p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Hadiah</th><th>Point</th><th>Stok (semua cawangan)</th></tr></thead><tbody>';
+        $h .= '</tbody></table></div><div class="fm-btn-row fm-re"><button type="submit">Simpan</button><button type="button" class="ghost" data-fm-rules-edit>Batal</button></div></form>'
+            . '<section class="panel fm-card"><h2>Hadiah (item Pointshop)</h2><p class="muted small">Tetapkan hadiah di Inventori: borang item, Pointshop = Ya dan isi point tebus. Item tidak aktif tidak dipaparkan kepada pelanggan.</p><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Hadiah</th><th>Point</th><th>Stok (semua cawangan)</th></tr></thead><tbody>';
         if (!$rewards) {
             $h .= '<tr><td colspan="3" class="muted">Belum ada item Pointshop.</td></tr>';
         }
