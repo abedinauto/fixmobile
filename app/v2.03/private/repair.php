@@ -33,6 +33,8 @@ function fm_can(array $user, string $permission): bool {
     $perms = FM_PERMISSIONS[(string)($user['role'] ?? '')] ?? [];
     // Kaunter: boleh rekod Pembelian & Belanja cawangan sendiri (disekat ikut cawangan di inventory.php).
     if ($permission === 'expense.manage' && fm_is_counter($user)) return true;
+    // Halaman Pelanggan / point: staf biasa disekat; hanya akaun Kaunter (peranan staf), admin cawangan dan owner.
+    if ($permission === 'point.manage' && ($user['role'] ?? '') === 'staff') return fm_is_counter($user);
     return in_array('*', $perms, true) || in_array($permission, $perms, true);
 }
 function fm_require(array $user, string $permission): void {

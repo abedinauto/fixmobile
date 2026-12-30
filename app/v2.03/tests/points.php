@@ -12,7 +12,7 @@ check('telefon dinormalkan', FmPoints::normPhone('012-345 6789') === '0123456789
 check('telefon tidak sah ditolak', FmPoints::normPhone('8') === null && FmPoints::normPhone('') === null && FmPoints::normPhone(null) === null && FmPoints::normPhone('0312345678') === null && FmPoints::normPhone('01234') === null);
 $R = FmPoints::DEFAULTS;
 check('RM30 = 300 point, RM500 = 5000 (had), RM9.99 = 90, negatif 0', FmPoints::pointsFor(3000, $R) === 300 && FmPoints::pointsFor(50000, $R) === 5000 && FmPoints::pointsFor(99999999, $R) === 5000 && FmPoints::pointsFor(999, $R) === 90 && FmPoints::pointsFor(-5, $R) === 0);
-check('staf & admin boleh urus tebusan, owner sahaja laras/tetapan', fm_can(['role' => 'staff', 'active' => 1], 'point.manage') && fm_can(['role' => 'admin', 'active' => 1], 'point.manage') && !fm_can(['role' => 'x', 'active' => 1], 'point.manage'));
+check('admin boleh urus tebusan, staf biasa disekat, owner sahaja laras/tetapan', !fm_can(['role' => 'staff', 'active' => 1], 'point.manage') && fm_can(['role' => 'admin', 'active' => 1], 'point.manage') && !fm_can(['role' => 'x', 'active' => 1], 'point.manage'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi point: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $P1 = '01999900001';
 $P2 = '01999900002';
@@ -25,7 +25,7 @@ $cleanup = static function () use ($db): void {
               "DELETE FROM fm_v2_repair_parts WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repair_payments WHERE repair_id IN (SELECT id FROM fm_v2_repairs WHERE branch_id IN ($br))", "DELETE FROM fm_v2_repairs WHERE branch_id IN ($br)",
               "DELETE FROM fm_v2_sale_payments WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE branch_id IN ($br))", "DELETE FROM fm_v2_sale_items WHERE sale_id IN (SELECT id FROM fm_v2_sales WHERE branch_id IN ($br))", "DELETE FROM fm_v2_sales WHERE branch_id IN ($br)",
               "DELETE FROM fm_v2_part_movements WHERE part_id IN (SELECT id FROM fm_v2_parts WHERE branch_id IN ($br))", "DELETE FROM fm_v2_parts WHERE branch_id IN ($br)", "DELETE FROM fm_v2_items WHERE sku LIKE 'ZZPT-%'",
-              "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_pt\\_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Pt%'"] as $sql) $db->exec($sql);
+              "DELETE FROM fm_v2_staff_profiles WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_pt\\_%')", "DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_pt\\_%'", "DELETE FROM fm_v2_branches WHERE name LIKE 'ZZ Pt%'"] as $sql) $db->exec($sql);
 };
 $cleanup();
 try {
@@ -39,6 +39,10 @@ $mk = static function (string $name, string $role, ?int $branch) use ($db): arra
 $owner = $mk('zz_pt_owner', 'owner', null);
 $sa = $mk('zz_pt_sa', 'staff', $B1);
 $sb = $mk('zz_pt_sb', 'staff', $B2);
+foreach ([$sa, $sb] as $cu) $db->prepare("INSERT INTO fm_v2_staff_profiles (user_id, full_name, position) VALUES (?, ?, 'counter')")->execute([$cu['id'], 'ZZ Kaunter ' . $cu['id']]);
+$snorm = $mk('zz_pt_sn', 'staff', $B1);
+$db->prepare("INSERT INTO fm_v2_staff_profiles (user_id, full_name, position) VALUES (?, 'ZZ Staf', 'technician')")->execute([$snorm['id']]);
+check('akaun Kaunter boleh urus tebusan, staf biasa (bukan Kaunter) disekat', fm_can($sa, 'point.manage') && !fm_can($snorm, 'point.manage') && fm_can(['role' => 'admin', 'active' => 1], 'point.manage'));
 $item = static function (string $sku, string $name, int $price, int $pointshop, int $point, int $wm = 0) use ($db): int {
     $db->prepare('INSERT INTO fm_v2_items (sku, name, category, cost_sen, price_sen, pointshop, point, warranty_months) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$sku, $name, 'accessory', intdiv($price, 2), $price, $pointshop, $point, $wm]);
     return (int) $db->lastInsertId();
