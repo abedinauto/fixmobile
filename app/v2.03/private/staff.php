@@ -1122,7 +1122,20 @@ final class FmLeaves
             FROM fm_v2_leaves l JOIN fm_v2_users u ON u.id = l.user_id LEFT JOIN fm_v2_staff_profiles sp ON sp.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id'
             . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY l.id DESC LIMIT 300');
         $q->execute($p);
-        return $q->fetchAll();
+        return $this->withWorkDays($q->fetchAll());
+    }
+
+    /** Ganti `days` (hari kalendar semasa hantar) dengan hari BEKERJA ikut jadual semasa staf: hari rehat dan cuti umum tidak dikira. */
+    private function withWorkDays(array $rows): array
+    {
+        if ($rows && !class_exists('FmAttPro') && is_file(__DIR__ . '/attendance.php')) require_once __DIR__ . '/attendance.php';
+        if (!$rows || !class_exists('FmAttPro')) return $rows;
+        $lo = min(array_map(static fn (array $r): string => (string) $r['start_date'], $rows));
+        $hi = max(array_map(static fn (array $r): string => (string) $r['end_date'], $rows));
+        $ctx = FmAttPro::leaveCtx($this->db, $lo, date('Y-m-d', strtotime($hi . ' +1 day')));
+        foreach ($rows as &$r) $r['days'] = FmAttPro::leaveWorkDays($ctx, (int) $r['user_id'], (string) $r['start_date'], (string) $r['end_date'], (int) $r['days']);
+        unset($r);
+        return $rows;
     }
 
     public function find(array $u, int $id): ?array
@@ -1173,9 +1186,9 @@ final class FmLeaves
         $qq = $this->db->prepare('SELECT user_id, category, days FROM fm_v2_leave_quota WHERE year = ?');
         $qq->execute([$year]);
         foreach ($qq->fetchAll() as $r) $quota[(int) $r['user_id']][(string) $r['category']] = (int) $r['days'];
-        $uq = $this->db->prepare("SELECT user_id, category, SUM(days) AS d FROM fm_v2_leaves WHERE status = 'approved' AND start_date >= ? AND start_date < ? GROUP BY user_id, category");
+        $uq = $this->db->prepare("SELECT user_id, category, start_date, end_date, days FROM fm_v2_leaves WHERE status = 'approved' AND start_date >= ? AND start_date < ?");
         $uq->execute([$year . '-01-01', ($year + 1) . '-01-01']);
-        foreach ($uq->fetchAll() as $r) $used[(int) $r['user_id']][(string) $r['category']] = (int) $r['d'];
+        foreach ($this->withWorkDays($uq->fetchAll()) as $r) $used[(int) $r['user_id']][(string) $r['category']] = ($used[(int) $r['user_id']][(string) $r['category']] ?? 0) + (int) $r['days'];
         foreach ($rows as &$r) {
             $r['quota'] = $quota[(int) $r['id']] ?? [];
             $r['used'] = $used[(int) $r['id']] ?? [];
@@ -1211,12 +1224,12 @@ final class FmLeaves
     public function summary(array $u, ?int $year = null): array
     {
         $y = $year ?? (int) date('Y');
-        $q = $this->db->prepare("SELECT category, status, SUM(days) AS d, COUNT(*) AS n FROM fm_v2_leaves WHERE user_id = ? AND start_date >= ? AND start_date < ? AND status IN ('pending','approved') GROUP BY category, status");
+        $q = $this->db->prepare("SELECT user_id, category, status, start_date, end_date, days FROM fm_v2_leaves WHERE user_id = ? AND start_date >= ? AND start_date < ? AND status IN ('pending','approved')");
         $q->execute([(int) $u['id'], $y . '-01-01', ($y + 1) . '-01-01']);
         $used = []; $pending = 0;
-        foreach ($q->fetchAll() as $r) {
-            if ($r['status'] === 'approved') $used[(string) $r['category']] = (int) $r['d'];
-            else $pending += (int) $r['n'];
+        foreach ($this->withWorkDays($q->fetchAll()) as $r) {
+            if ($r['status'] === 'approved') $used[(string) $r['category']] = ($used[(string) $r['category']] ?? 0) + (int) $r['days'];
+            else $pending++;
         }
         return ['used' => $used, 'pending' => $pending, 'quota' => $this->quota((int) $u['id'], $y)];
     }

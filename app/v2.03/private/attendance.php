@@ -752,10 +752,20 @@ final class FmAttPro
     }
 
     // ---------- jadual & kiraan ----------
+    /** Data jadual sahaja (syif, hari rehat, roster, cuti umum) untuk julat tarikh; tanpa cuti dan bendera. */
+    public static function scheduleCtx(PDO $db, string $from, string $toExcl): array
+    {
+        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl)];
+    }
+
     /** Muat semua data jadual untuk julat tarikh. */
     public static function context(PDO $db, string $from, string $toExcl): array
     {
-        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'flags' => self::flags($db, $from, $toExcl), 'leaves' => self::leaves($db, $from, $toExcl), 'leaveX' => self::leaveExcess($db, $from, $toExcl)];
+        $c = self::scheduleCtx($db, $from, $toExcl);
+        $c['flags'] = self::flags($db, $from, $toExcl);
+        $c['leaves'] = self::leaves($db, $from, $toExcl);
+        $c['leaveX'] = self::leaveExcess($db, $from, $toExcl, $c);
+        return $c;
     }
 
     private static function shiftObj(array $sh): array
@@ -951,12 +961,16 @@ final class FmAttPro
     /**
      * Hari cuti diluluskan yang MELEBIHI kelayakan setahun (owner 2026-12-30: lebihan tanpa gaji). Dikira ikut kategori dan tahun, ikut tarikh:
      * hari terawal menggunakan kelayakan dahulu. Staf yang belum ada rekod kelayakan langsung pada tahun itu tidak dikira (belum ditetapkan, bukan 0).
+     * Hanya hari BEKERJA dikira (hari rehat staf itu dan cuti umum tidak menggunakan kelayakan).
      * @return array<string,true> "uid|tarikh" => true, dalam julat sahaja.
      */
-    public static function leaveExcess(PDO $db, string $from, string $toExcl): array
+    public static function leaveExcess(PDO $db, string $from, string $toExcl, ?array $base = null): array
     {
         try {
             $y1 = (int) substr($from, 0, 4);
+            // jadual dari 1 Jan supaya hari rehat dan cuti umum sebelum bulan itu juga tidak menggunakan kelayakan
+            $base ??= self::scheduleCtx($db, $y1 . '-01-01', $toExcl);
+            $wide = ['roster' => self::roster($db, $y1 . '-01-01', $toExcl), 'holidays' => self::holidays($db, $y1 . '-01-01', $toExcl)] + $base;
             $in = "'" . implode("','", self::QUOTA_PAID) . "'";
             $q = $db->prepare("SELECT id, user_id, category, start_date, end_date FROM fm_v2_leaves WHERE status = 'approved' AND category IN ($in) AND start_date < ? AND end_date >= ? ORDER BY start_date, id");
             $q->execute([$toExcl, $y1 . '-01-01']);
@@ -975,11 +989,38 @@ final class FmAttPro
             for ($k = max((string) $r['start_date'], $y1 . '-01-01'), $n = 0; $k <= $end && $k < $toExcl && $n < 400; $k = self::nextDay($k), $n++) {
                 $y = (int) substr($k, 0, 4); $u = (int) $r['user_id'];
                 if (!isset($has[$u . '|' . $y])) continue;
+                if (self::schedFor($wide, $u, $k)['type'] !== 'work') continue; // hari rehat / cuti umum tidak menggunakan kelayakan
                 $key = $u . '|' . $y . '|' . $r['category'];
                 $used[$key] = ($used[$key] ?? 0) + 1;
                 if ($used[$key] > ($quota[$key] ?? 0) && $k >= $from) $o[$u . '|' . $k] = true;
             }
         }
+        return $o;
+    }
+
+    /** Konteks jadual untuk mengira hari cuti bekerja; null jika jadual tidak tersedia. */
+    public static function leaveCtx(PDO $db, string $from, string $toExcl): ?array
+    {
+        try { return self::scheduleCtx($db, $from, $toExcl); } catch (Throwable $e) { return null; }
+    }
+
+    /** Hari BEKERJA (bukan hari rehat staf itu atau cuti umum) dalam permohonan cuti; $fallback (hari kalendar) jika jadual tiada. */
+    public static function leaveWorkDays(?array $ctx, int $uid, string $start, string $end, int $fallback): int
+    {
+        if ($ctx === null) return $fallback;
+        $n = 0;
+        for ($k = $start, $i = 0; $k <= $end && $i < 400; $k = self::nextDay($k), $i++) if (self::schedFor($ctx, $uid, $k)['type'] === 'work') $n++;
+        return $n;
+    }
+
+    /** Tarikh bukan hari bekerja untuk satu staf dalam julat (untuk anggaran di borang cuti). @return list<string> */
+    public static function leaveOffDays(PDO $db, int $uid, string $from, int $span = 400): array
+    {
+        $to = date('Y-m-d', strtotime($from . ' +' . $span . ' days'));
+        $ctx = self::leaveCtx($db, $from, $to);
+        if ($ctx === null) return [];
+        $o = [];
+        for ($k = $from, $i = 0; $k < $to && $i < $span; $k = self::nextDay($k), $i++) if (self::schedFor($ctx, $uid, $k)['type'] !== 'work') $o[] = $k;
         return $o;
     }
 
@@ -1703,9 +1744,11 @@ final class FmHrReport
             WHERE l.status IN ('pending', 'approved', 'rejected') AND l.start_date <= ? AND l.end_date >= ? ORDER BY name");
         $w->execute([$b, $a]);
         $o = [];
+        $lctx = FmAttPro::leaveCtx($db, $a, date('Y-m-d', strtotime($b . ' +1 day')));
         foreach ($w->fetchAll() as $r) {
             if (!self::match($r, $branch, $q)) continue;
-            $d = FmLeaves::days(max($a, substr((string) $r['start_date'], 0, 10)), min($b, substr((string) $r['end_date'], 0, 10))) ?? 0;
+            $d0 = max($a, substr((string) $r['start_date'], 0, 10)); $d1 = min($b, substr((string) $r['end_date'], 0, 10));
+            $d = FmAttPro::leaveWorkDays($lctx, (int) $r['id'], $d0, $d1, FmLeaves::days($d0, $d1) ?? 0); // hari bekerja sahaja (rehat dan cuti umum tidak dikira)
             $id = (int) $r['id'];
             $o[$id] ??= ['s' => $r, 'approved' => 0, 'pending' => 0, 'rejected' => 0, 'n' => 0, 'cat' => []];
             $o[$id][$r['status']] += $d; $o[$id]['n']++;

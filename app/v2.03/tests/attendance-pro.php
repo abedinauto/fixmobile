@@ -163,6 +163,16 @@ check(isset($ex['2|2026-12-02']) && !isset($ex['2|2026-12-01']) && isset($ex['2|
 $dx = [$mkDay(['leave' => 'tahunan', 'leaveX' => true]), $mkDay(['leave' => 'tahunan'])];
 $cx = FmAttPay::compute($dx, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
 check($cx['unpaidLeave'] === 1 && $cx['paidLeave'] === 1 && $cx['paidCat'] === ['tahunan' => 1] && abs($cx['unpaidDeduct'] - 100.0) < 0.001, 'lebihan kelayakan dipotong gaji pokok ÷ 26; hanya hari berbayar masuk slip');
+// hari rehat (Jumaat) dan cuti umum tidak menggunakan kelayakan / tidak dikira hari cuti
+$lc = FmAttPro::leaveCtx($db, '2026-12-01', '2027-01-01');
+check(FmAttPro::leaveWorkDays($lc, 2, '2026-12-03', '2026-12-06', 4) === 2 && FmAttPro::leaveWorkDays(null, 2, '2026-12-03', '2026-12-06', 4) === 4, 'cuti Khamis-Ahad: Sabtu dan Ahad ialah hari rehat staf ini, tidak dikira (2 hari bekerja)');
+$db->exec("INSERT INTO fm_v2_leave_quota (user_id, year, category, days) VALUES (5,2026,'khas',1)");
+$db->exec("INSERT INTO fm_v2_leaves (user_id, category, start_date, end_date, days, status) VALUES (5,'khas','2026-12-03','2026-12-05',3,'approved')");
+$ex5 = FmAttPro::leaveExcess($db, '2026-12-01', '2027-01-01');
+check(!isset($ex5['5|2026-12-03']) && !isset($ex5['5|2026-12-04']) && isset($ex5['5|2026-12-05']), 'lebihan: hari rehat Jumaat tidak menggunakan kelayakan, Sabtu ialah hari ke-2 (lebihan)');
+$db->exec("INSERT INTO fm_v2_att_holidays (day, name, kind) VALUES ('2026-12-09','Cuti uji','public')");
+check(FmAttPro::leaveWorkDays(FmAttPro::leaveCtx($db, '2026-12-01', '2027-01-01'), 2, '2026-12-08', '2026-12-10', 3) === 2, 'cuti umum tengah permohonan tidak dikira');
+$db->exec("DELETE FROM fm_v2_att_holidays WHERE day = '2026-12-09'");
 // V2.298 lewat staf bulanan: gaji ÷ 26 ÷ 7.5 ÷ 60 × minit lewat (bundar pada jumlah akhir)
 check($cm['lateMin'] > 0 && abs($cm['lateDeduct'] - round($cm['lateMin'] * 2600 / 26 / 7.5 / 60, 2)) < 0.0001, 'lewat bulanan lalai: gaji ÷ 26 ÷ 7.5 ÷ 60 × minit');
 $cp = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [], '2026-11');
