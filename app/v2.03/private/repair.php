@@ -1073,7 +1073,9 @@ final class FmRepair
             }
             throw $e;
         }
-        return ['ok' => true, 'changed' => count($log)];
+        $pl = $this->db->prepare("SELECT DATE(MAX(created_at)) FROM fm_v2_repair_payments WHERE repair_id = ? AND type <> 'refund'");
+        $pl->execute([$id]);
+        return ['ok' => true, 'changed' => count($log), 'paid_day' => (string) ($pl->fetchColumn() ?: '')];
     }
 
     /** Serialize ticket-price, payment, status and part mutations within branch scope. */

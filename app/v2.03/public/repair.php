@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Asia/Kuala_Lumpur'); // V2.321 jam Malaysia: tarikh bayaran Edit invois tidak ditolak oleh jam UTC pelayan
 require dirname(__DIR__) . '/private/repair-pages.php';
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
@@ -168,7 +169,7 @@ try {
             $bv = post_str('back_view');
             $back = in_array($bv, ['board', 'mine', 'all'], true)
                 ? 'repair.php?' . http_build_query(['view' => $bv, 'saved' => $res['ok'] ? $id : 0])
-                : 'repair.php?' . http_build_query(['view' => in_array($bv, ['paid', 'special'], true) ? $bv : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
+                : 'repair.php?' . http_build_query(['view' => in_array($bv, ['paid', 'special'], true) ? $bv : 'paid', 'd' => FmRepair::payDay($res['ok'] && ($res['paid_day'] ?? '') !== '' ? (string) $res['paid_day'] : post_str('back_d'))]) . '&saved=' . ($res['ok'] ? $id : 0);
             if (!$res['ok']) { http_response_code(422); repair_page($u, 'Edit invois', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</div><p><a class="btn ghost" href="' . e($back) . '">Kembali ke senarai</a></p>', 'paid'); }
             redirect($back);
         }
