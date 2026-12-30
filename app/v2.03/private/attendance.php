@@ -6,6 +6,8 @@ final class FmAttPro
 {
     /** Kategori cuti tanpa gaji (potong gaji pokok ÷ hari bulanan): Cuti Tanpa Sebab dan Cuti Lain Lain (owner, 2026-12-30). */
     public const UNPAID_LEAVE = ['tanpa', 'lain'];
+    /** Kod ringkas kategori cuti berbayar untuk slip (nilai fm_v2_settings maksimum 255 aksara). */
+    public const LEAVE_CODE = ['sakit' => 's', 'tahunan' => 't', 'bersalin' => 'b', 'khas' => 'k', 'ganti' => 'g', 'warded' => 'w'];
     public const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
     public const KINDS = ['in' => 'Check In', 'out' => 'Check Out', 'restin' => 'Rest In', 'restout' => 'Rest Out'];
 
@@ -1314,12 +1316,12 @@ final class FmAttPay
             $weekOf = static function (string $k) use ($pay): string { while ((int) date('w', strtotime($k)) !== $pay['pay_day']) $k = FmAttPro::nextDay($k); return $k; };
             $days = array_values(array_filter($days, static fn (array $d): bool => !isset($manual[$weekOf($d['key'])])));
         }
-        $paidLeave = 0; $unpaidLeave = 0; $absent = 0; $leaveMin = 0;
+        $paidLeave = 0; $unpaidLeave = 0; $absent = 0; $leaveMin = 0; $paidCat = [];
         foreach ($days as $d) {
             $L = $d['leave'];
             if ($L !== null && $d['type'] !== 'work') continue;
             if (!$d['workday'] || $d['future']) continue;
-            if ($L !== null && !$d['present']) { if (in_array($L, FmAttPro::UNPAID_LEAVE, true)) $unpaidLeave++; else { $paidLeave++; $leaveMin += self::schedMin($d['sched']); } }
+            if ($L !== null && !$d['present']) { if (in_array($L, FmAttPro::UNPAID_LEAVE, true)) $unpaidLeave++; else { $paidLeave++; $paidCat[$L] = ($paidCat[$L] ?? 0) + 1; $leaveMin += self::schedMin($d['sched']); } }
             elseif ($L === null && !$d['present']) $absent++;
         }
         $phDays = array_filter($days, static fn (array $d): bool => $d['type'] === 'ph' && $d['sched']['normallyWork'] && !$d['future']);
@@ -1361,7 +1363,7 @@ final class FmAttPay
         $advDeduct = array_sum(array_column($adv, 'amt'));
         $net = $commSum + $base + $leavePay + $holidayPay + $otPay + $pay['allow'] - $lateDeduct - $absentDeduct - $unpaidDeduct - $advDeduct;
         return ['hasPay' => $p !== null, 'type' => $pay['type'], 'base' => $base, 'baseNote' => $note, 'leavePay' => $leavePay, 'holidayPay' => $holidayPay, 'otRate' => (float) $pay['ot'], 'otAuto' => $otAuto, 'otDays' => (static function () use ($days, $pay, $rM, $pM): array { $o = []; foreach ($days as $d) { if ($d['otPaid'] > 0) $o[] = ['d' => (string) $d['key'], 'k' => (string) $d['otKind'], 'm' => (int) $d['otPaid'], 'rm' => $d['otPaid'] / 60 * $pay['ot'] * ($d['otKind'] === 'rest' ? $rM : ($d['otKind'] === 'ph' ? $pM : 1.0))]; } return $o; })(), 'otPay' => $otPay, 'otBy' => $otBy, 'allowance' => $pay['allow'], 'lateDeduct' => $lateDeduct, 'absentDeduct' => $absentDeduct, 'unpaidDeduct' => $unpaidDeduct,
-            'advDeduct' => $advDeduct, 'adv' => $adv, 'comm' => $commSum, 'lastWk' => $lastWk, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
+            'advDeduct' => $advDeduct, 'adv' => $adv, 'comm' => $commSum, 'lastWk' => $lastWk, 'net' => $net, 'presentDays' => $presentDays, 'absent' => $absent, 'paidLeave' => $paidLeave, 'paidCat' => $paidCat, 'unpaidLeave' => $unpaidLeave, 'phDays' => count($phDays), 'workedMin' => (int) round($workedMin), 'otMin' => (int) $otMin, 'otRaw' => (int) $otRaw, 'otPendingMin' => (int) $otPending,
             'lateMin' => (int) $lateMin, 'lateCount' => $lateCount, 'shortMin' => $shortMin, 'shortDays' => $shortDays, 'openDays' => $openDays];
     }
 
@@ -1986,6 +1988,9 @@ final class FmPayRun
             $j = ['b' => $sen($r['base']), 'o' => 0, 'a' => 0, 'c' => 0, 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net'] - $r['comm'] - $r['ot'] - $r['allow']), 'sp' => 1, 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
                 'dy' => (int) $r['c']['presentDays'] + (int) $r['c']['paidLeave'], 'ph' => (int) $r['c']['phDays'], 'hp' => $sen($r['c']['holidayPay']), 'ab' => (int) $r['c']['absent'] + (int) $r['c']['unpaidLeave'], 'sm' => (int) $r['c']['shortMin'],
                 'va' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? 0.0 : (float) $a['amt'], $r['c']['adv']))), 'vl' => $sen(array_sum(array_map(static fn (array $a): float => $a['kind'] === 'loan' ? (float) $a['amt'] : 0.0, $r['c']['adv'])))];
+            $pc = [];
+            foreach (($r['c']['paidCat'] ?? []) as $cat => $nn) if (isset(FmAttPro::LEAVE_CODE[$cat])) $pc[] = FmAttPro::LEAVE_CODE[$cat] . (int) $nn;
+            if ($pc && strlen(json_encode($j + ['pc' => implode(',', $pc)], JSON_THROW_ON_ERROR)) <= 250) $j['pc'] = implode(',', $pc); // senarai cuti berbayar untuk slip; tidak mengubah jumlah
             self::put($db, 'payrun:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
             FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'payrun', 'confirm', (int) $r['uid'], null, null, ['month' => $month] + $j);
             $n++;

@@ -753,6 +753,18 @@ final class FmAttPages
         return $o;
     }
 
+    /** Baris maklumat cuti berbayar di bawah EARNINGS (tanpa RM; sudah termasuk dalam gaji asas). */
+    private static function slipLeave(string $pc): string
+    {
+        if ($pc === '') return '';
+        $rev = array_flip(FmAttPro::LEAVE_CODE); $o = [];
+        foreach (explode(',', $pc) as $x) {
+            if (preg_match('/^([a-z])(\d{1,3})$/D', $x, $m) !== 1 || !isset($rev[$m[1]])) continue;
+            $o[] = fe(self::leaveName($rev[$m[1]]) . ' ' . (int) $m[2] . ' hari');
+        }
+        return $o ? '<tr class="fm-slip-i"><td colspan="3">Cuti berbayar (termasuk dalam gaji asas): ' . implode(' &middot; ', $o) . '</td></tr>' : '';
+    }
+
     private static function slipHead(array $staff): string
     {
         $i = function_exists('fm_receipt_info') ? fm_receipt_info((int) ($staff['branch_id'] ?? 0)) : ['reg_no' => '', 'address' => '', 'phone' => ''];
@@ -787,6 +799,7 @@ final class FmAttPages
             . '<div class="fm-slip-g"><div class="fm-slip-c"><table><thead><tr><th>EARNINGS</th><th class="fm-slip-d">DAY</th><th class="num">AMOUNT</th></tr></thead><tbody>'
             . $er('BASIC SALARY', $day('dy'), $basic) . $er('PUBLIC', $day('ph'), $hol)
             . ($s1 ? '' : $er('OVERTIME', '', $v('o')) . $er('COMMISSION', '', $v('c')) . $er('ATTENDANCE', '', 0.0) . $er('ALLOWANCE', '', $v('a')) . $er('CLAIMS', '', 0.0) . $er('OTHER', '', 0.0))
+            . self::slipLeave((string) ($sn['pc'] ?? ''))
             . '</tbody></table></div><div class="fm-slip-c"><table><thead><tr><th>DEDUCTIONS</th><th class="num">AMOUNT</th></tr></thead><tbody>'
             . $dr('EPF', $v('e')) . $dr('SOCSO', $v('s')) . $dr('SIP', $v('i')) . $dr('LATE', $late) . $dr('ADVANCE', $adv) . $dr('LOAN', $loan) . $dr('OTHER', 0.0)
             . '</tbody></table></div><div class="fm-slip-c fm-slip-bank"><strong>BANK</strong><span>' . fe(strtoupper((string) ($id['bank'] ?? ''))) . '</span><strong>ACCOUNT NO</strong><span>' . fe((string) ($id['acc'] ?? '')) . '</span></div></div>'

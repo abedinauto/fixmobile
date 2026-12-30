@@ -2049,3 +2049,5 @@ body.fm-cus{font-size:13.5px}.fm-cus-top{max-width:920px;padding:10px 14px}.fm-c
 .fm-slipl td .fm-sgl-a{display:flex;gap:6px;justify-content:center;align-items:center}.fm-slipl .btn.is-off{opacity:.45;pointer-events:none}.fm-slipl td{vertical-align:middle}
 
 .fm-slipl .btn.fm-sl-b{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.fm-slipl .btn.fm-sl-p{background:#16a34a;border-color:#16a34a;color:#fff}
+
+.fm-slip-i td{font-size:11px;color:#555;padding-top:6px;text-align:left}
