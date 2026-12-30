@@ -1730,6 +1730,35 @@ final class FmRepair
         return $ok && $d <= $today ? $d : $today;
     }
 
+    /** Tarikh sah YYYY-MM-DD atau '' (penapis julat tarikh Invois dibayar, owner). */
+    public static function payRangeDate(string $d): string
+    {
+        $ok = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) === 1 && strtotime($d) !== false && date('Y-m-d', strtotime($d)) === $d;
+        return $ok ? $d : '';
+    }
+
+    /**
+     * Owner boleh tapis Dari/Hingga (salah satu pun cukup); tanpa julat, kekal satu hari ($pf['d']).
+     * @param array<string,mixed> $pf @return array<string,mixed>
+     */
+    public static function applyPayRange(array $pf, bool $owner, string $from, string $to): array
+    {
+        $pf['owner_range'] = $owner;
+        $from = $owner ? self::payRangeDate($from) : '';
+        $to = $owner ? self::payRangeDate($to) : '';
+        if ($from !== '' && $to !== '' && $from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+        if ($from === '' && $to === '') {
+            $pf['from'] = $pf['to'] = $pf['d'];
+            return $pf;
+        }
+        $pf['range'] = true;
+        $pf['from'] = $from;
+        $pf['to'] = $to;
+        return $pf;
+    }
+
     /** V2.57 Invois special case: kategori kerosakan (nama pakej Special Case). */
     public const SPECIAL_CATS = ['Sub IC', 'Back Glass', 'Apple Part Genuine'];
 
