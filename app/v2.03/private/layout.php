@@ -13,6 +13,8 @@ function fm_navigation(string $role, bool $counter = false): array {
     // Advance & pinjaman: semua peranan; bagi owner ia sub-menu di bawah Staf & HR.
     if ($role !== 'owner') unset($all['advance'][2], $all['claim'][2], $all['leave'][2], $all['complaint'][2], $all['sop'][2], $all['tnc'][2]);
     if ($role === 'owner') unset($all['attendance']);
+    // Menu Pelanggan: hanya admin cawangan dan kaunter; staf biasa tidak memerlukannya (hanya menu, kebenaran tidak berubah).
+    if ($role === 'staff' && !$counter) unset($all['customers']);
     if ($counter) $all['finance'] = ['Kewangan', 'Pengurusan'];
     $saya = ['attendance', 'advance', 'claim', 'leave', 'complaint', 'sop', 'tnc'];
     // Akaun kaunter tidak perlu kumpulan menu Saya.
@@ -478,7 +480,7 @@ function fm_menu_catalog(): array {
         'i1' => ['Stok', 'i', $all, 'inventory.php'], 'i2' => ['Tambah Stok', 'i', $all, 'inventory.php?view=purchase_new'], 'i3' => ['Sejarah Stok Masuk', 'i', $all, 'inventory.php?view=stock_history'],
         'i4' => ['Minta Stok', 'i', $all, 'inventory.php?view=transfers'], 'i5' => ['Stok Rosak', 'i', $all, 'inventory.php?view=rosak'], 'i6' => ['Supplier', 'i', ['admin'], 'inventory.php?view=supplier_new'],
         'i7' => ['Pembelian & Belanja', 'i', ['admin'], 'inventory.php?view=expense_new'],
-        'c' => ['Pelanggan', null, ['admin'], null], 'w' => ['Waranti', null, ['admin'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
+        'c' => ['Pelanggan', null, ['admin', 'counter'], null], 'w' => ['Waranti', null, ['admin'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
         'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'], 'l3' => ['Laporan tiket technician', 'l', ['admin'], 'dashboard.php?module=reports&r=tech'], 'l4' => ['Laporan jualan Opay', 'l', ['admin'], 'dashboard.php?module=reports&r=opay'],
         'f' => ['Kewangan', null, ['counter'], null],
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
