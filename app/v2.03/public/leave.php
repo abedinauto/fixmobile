@@ -24,17 +24,31 @@ function lv_back(string $b): string { return preg_match('/^leave\.php(\?[A-Za-z0
 function lv_table(array $rows, bool $owner, string $back = 'leave.php'): string {
     if (!$rows) return '<p class="muted">Tiada permohonan.</p>';
     // Staf: jadual padat (tarikh jadi pautan butiran) supaya muat dalam kad sebelah borang.
-    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list' . ($owner ? '' : ' fm-leave-mini') . '"><thead><tr>' . ($owner ? '<th>No.</th><th>Dimohon</th><th>Staf</th>' : '') . ($owner ? '<th>Tarikh</th><th>Kategori</th>' : '<th>Tarikh &amp; kategori</th>') . '<th>Hari</th>' . ($owner ? '<th>Sebab</th>' : '') . '<th>Status</th>' . ($owner ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
+    $h = '<div class="fm-table-wrap fm-adv-wrap"><table class="fm-list fm-adv-list' . ($owner ? '' : ' fm-leave-mini') . '"><thead><tr>' . ($owner ? '<th>No.</th><th>Dimohon</th><th>Staf</th>' : '') . ($owner ? '<th>Tarikh</th><th>Kategori</th>' : '<th>Tarikh &amp; kategori</th>') . '<th>Hari</th>' . ($owner ? '<th>Sebab</th>' : '') . '<th>Status</th>' . ($owner ? '<th>Tindakan</th>' : '<th></th>') . '</tr></thead><tbody>';
     foreach ($rows as $r) {
         $link = '<a class="fm-tno" href="leave.php?id=' . (int) $r['id'] . '">';
         $h .= '<tr class="fm-st-row fm-st-' . fe($r['status']) . '">'
             . ($owner ? '<td>' . $link . fe(FmLeaves::no($r)) . '</a></td>' . '<td class="fm-lv-when">' . fe(date('d/m/Y', strtotime((string) $r['created_at']))) . '<span class="muted small">' . fe(date('H:i', strtotime((string) $r['created_at']))) . '</span></td>' . '<td><strong>' . fe($r['full_name']) . '</strong><span class="muted small">' . fe($r['branch_name'] ?? '-') . '</span></td><td>' . fe(lv_range($r)) . '</td>' : '<td>' . $link . fe(lv_range($r)) . '</a><span class="muted small">' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</span></td>')
             . ($owner ? '<td>' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</td>' : '') . '<td>' . (int) $r['days'] . '</td>' . ($owner ? '<td class="fm-lv-why">' . fe((string) $r['reason']) . '</td>' : '') . '<td>' . lv_pill((string) $r['status']) . '</td>'
-            . ($owner ? '<td>' . lv_actions($r) . '</td>' : '') . '</tr>';
+            . '<td>' . ($owner ? lv_actions($r) : lv_cancel_btn($r)) . '</td></tr>';
     }
     $h .= '</tbody></table></div>';
     if ($owner) foreach ($rows as $r) $h .= lv_modals($r, $back);
+    else foreach ($rows as $r) $h .= lv_cancel_dialog($r, $back);
     return $h;
+}
+/** Staf: butang batal hanya untuk permohonan sendiri berstatus Menunggu. */
+function lv_cancel_btn(array $r): string {
+    if ($r['status'] !== 'pending') return '';
+    return '<button type="button" class="fm-act fm-act-no" data-fm-open="lvc-' . (int) $r['id'] . '" title="Batal permohonan" aria-label="Batal permohonan ' . fe(FmLeaves::no($r)) . '">&#10005;</button>';
+}
+function lv_cancel_dialog(array $r, string $back): string {
+    if ($r['status'] !== 'pending') return '';
+    $id = (int) $r['id'];
+    return '<dialog class="fm-modal fm-rc-modal fm-st-dlg" id="lvc-' . $id . '" aria-label="Batal permohonan cuti"><form method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="back" value="' . fe($back) . '">'
+        . '<div class="fm-st-warn"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 10v5M12 18v.01"/></svg></div><h3>Batalkan permohonan?</h3>'
+        . '<p><strong>' . fe(FmLeaves::no($r)) . '</strong><br><span class="muted small">' . fe(lv_range($r)) . ' · ' . fe(FmLeaves::CATS[$r['category']] ?? $r['category']) . '</span></p><p class="muted small">Status bertukar kepada Dibatalkan. Anda perlu hantar permohonan baharu jika mahu cuti semula.</p>'
+        . '<div class="fm-btn-row"><button class="fm-btn-no" type="submit" name="do" value="cancel">Ya, batal</button><button type="button" class="ghost" data-fm-close>Tutup</button></div></form></dialog>';
 }
 /** Ikon tindakan owner; setiap ikon membuka pop-up pada halaman yang sama. */
 function lv_actions(array $r): string {
