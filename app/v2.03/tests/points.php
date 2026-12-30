@@ -293,6 +293,12 @@ check('gambar hadiah: bukan Pointshop ditolak', $pts->rewardImage($gid) === null
 $db->prepare('UPDATE fm_v2_items SET pointshop = 1, image = ? WHERE id = ?')->execute(['../../etc/passwd', $gid]);
 check('gambar hadiah: nama fail tidak sah ditolak', $pts->rewardImage($gid) === null);
 @unlink($gdir . '/' . $gname);
+$gl = $pts->activeGifts();
+$gnames = array_column($gl, 'name');
+check('hadiah aktif: item Pointshop aktif disenarai, bukan Pointshop tidak', in_array('ZZ Tempered glass hadiah', $gnames, true) && !in_array('ZZ Casing', $gnames, true));
+$gh = FmPointPages::hadiah($gl, true, true);
+check('hadiah aktif: jadual ada butang edit ke Inventori', str_contains($gh, 'Hadiah aktif') && str_contains($gh, 'inventory.php?id=') && str_contains($gh, '#fm-ubah'));
+check('hadiah aktif: tanpa kebenaran edit tiada butang edit', !str_contains(FmPointPages::hadiah($gl, false, false), '#fm-ubah'));
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

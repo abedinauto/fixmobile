@@ -7,9 +7,9 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function pt_page(array $u, string $title, string $body, string $tab): never {
-    $tabs = ['tebusan' => 'Tebusan hadiah', 'pelanggan' => 'Pelanggan', 'laporan' => 'Laporan point'];
+    $tabs = ['tebusan' => 'Tebusan hadiah', 'hadiah' => 'Hadiah aktif', 'pelanggan' => 'Pelanggan', 'laporan' => 'Laporan point'];
     if (($u['role'] ?? '') === 'owner') $tabs['tetapan'] = 'Tetapan point';
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.322-point"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.327-point"></head><body>
 <?php fm_shell_start($u, 'customers', 'Pelanggan / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Pelanggan"><?php foreach ($tabs as $k => $label): ?><a href="point.php?view=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.320-point"></script></body></html><?php
     exit;
 }
@@ -87,6 +87,10 @@ try {
         }
         $bal = $cust !== null ? $pts->balance((int) $cust['id']) : ['total' => 0, 'held' => 0, 'available' => 0, 'expires' => null];
         pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf(), $resetUrl), 'pelanggan');
+    }
+    if ($view === 'hadiah') {
+        $rows = $pts->activeGifts();
+        pt_page($u, 'Hadiah aktif', $notice . FmPointPages::hadiah($rows, fm_can($u, 'parts.manage'), $isOwner), 'hadiah');
     }
     if ($view === 'laporan') {
         $m = pt_str($_GET, 'month', 7);
