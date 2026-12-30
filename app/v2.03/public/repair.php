@@ -155,7 +155,7 @@ try {
         if ($do === 'bank_receipt') {
             $res = $svc->setBankReceipt($u, $id, is_array($_FILES['receipt'] ?? null) ? $_FILES['receipt'] : null);
             $q = ['view' => in_array(post_str('back_view'), ['paid', 'special'], true) ? post_str('back_view') : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))];
-            foreach (['q' => 60, 'branch' => 6, 'method' => 10, 'cat' => 30, 'pg' => 6] as $k => $max) {
+            foreach (['q' => 60, 'branch' => 6, 'method' => 10, 'cat' => 30, 'from' => 10, 'to' => 10, 'pg' => 6] as $k => $max) {
                 $v = mb_substr(post_str('back_' . $k), 0, $max);
                 if ($v !== '') $q[$k] = $v;
             }
@@ -198,7 +198,7 @@ try {
         }
         if ($do === 'part_refund' && post_str('back') === 'paid') {
             $q = ['view' => in_array(post_str('back_view'), ['paid', 'special'], true) ? post_str('back_view') : 'paid', 'd' => FmRepair::payDay(post_str('back_d'))];
-            foreach (['q' => 60, 'branch' => 6, 'method' => 10, 'cat' => 30, 'pg' => 6] as $k => $max) {
+            foreach (['q' => 60, 'branch' => 6, 'method' => 10, 'cat' => 30, 'from' => 10, 'to' => 10, 'pg' => 6] as $k => $max) {
                 $v = mb_substr(post_str('back_' . $k), 0, $max);
                 if ($v !== '') $q[$k] = $v;
             }
@@ -254,14 +254,14 @@ try {
     }
     if ($view === 'paid') {
         $pf = ['q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'method' => get_str('method', 10), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
-        $pf['from'] = $pf['to'] = $pf['d'];
+        $pf = FmRepair::applyPayRange($pf, ($u['role'] ?? '') === 'owner', get_str('from', 10), get_str('to', 10));
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
         repair_page($u, 'Invois dibayar', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'paid');
     }
     if ($view === 'special') {
         if (($u['role'] ?? '') !== 'owner') { http_response_code(403); repair_page($u, 'Tiada akses', '<p class="fm-empty">Halaman ini untuk owner sahaja.</p>', 'repair'); }
         $pf = ['special' => true, 'cat' => get_str('cat', 30), 'q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
-        $pf['from'] = $pf['to'] = $pf['d'];
+        $pf = FmRepair::applyPayRange($pf, ($u['role'] ?? '') === 'owner', get_str('from', 10), get_str('to', 10));
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
         repair_page($u, 'Invois special case', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'special');
     }

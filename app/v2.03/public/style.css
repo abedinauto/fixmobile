@@ -2033,3 +2033,4 @@ body.fm-cus{font-size:13.5px}.fm-cus-top{max-width:920px;padding:10px 14px}.fm-c
 @media(max-width:600px){.fm-cus-invt th,.fm-cus-invt td{padding:5px 6px;font-size:11.5px}}
 @media(max-width:600px){.fm-cus-invt td:nth-child(2),.fm-cus-invt td:nth-child(3){white-space:normal}.fm-cus-invt td:nth-child(1){min-width:84px}.fm-cus-invt th:nth-child(1),.fm-cus-invt td:nth-child(1){padding-left:4px}}
 @media(max-width:600px){.fm-cus-invt td:nth-child(3){white-space:nowrap}}
+.fm-sp-filter .fm-paid-dates{display:flex;gap:10px;flex:0 0 auto}.fm-sp-filter label.fm-paid-date{flex:0 0 152px;max-width:152px}.fm-sp-filter label.fm-paid-date input{padding:6px 6px}
