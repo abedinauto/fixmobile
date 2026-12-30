@@ -54,6 +54,16 @@ try {
             pt_notice($res['ok'] ? 'Point dilaras.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
             redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
         }
+        if ($do === 'resetlink') {
+            $c = $pts->customerById(pt_id($_POST, 'id'));
+            $tok = $c !== null ? $pts->resetCreate((string) $c['phone'], (int) $u['id']) : null;
+            if ($tok === null) { pt_notice('ERR:Pautan tidak dapat dibuat (akaun belum berdaftar, atau pautan baharu sudah dibuat kurang 2 minit lalu).'); }
+            else {
+                $_SESSION['pt_reset'] = ['id' => (int) $c['id'], 'url' => 'https://' . (string) ($_SERVER['HTTP_HOST'] ?? 'dev.fixmobile.my') . '/akaun.php?reset=' . $tok];
+                error_log('Fix Mobile pautan set semula kata laluan pelanggan #' . (int) $c['id'] . ' dibuat oleh pengguna #' . (int) $u['id']);
+            }
+            redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
+        }
         if ($do === 'rules') {
             $res = $pts->saveRules($u, $_POST);
             if (!$res['ok']) { http_response_code(422); pt_page($u, 'Tetapan point', FmPointPages::tetapan($pts->rules(), csrf(), [], $res['error'] ?? 'Ralat.'), 'tetapan'); }
@@ -70,8 +80,13 @@ try {
         $q = pt_str($_GET, 'q');
         $id = pt_id($_GET, 'id');
         $cust = $id > 0 ? $pts->customerById($id) : null;
+        $resetUrl = '';
+        if (is_array($_SESSION['pt_reset'] ?? null)) {
+            if ($cust !== null && (int) $_SESSION['pt_reset']['id'] === (int) $cust['id']) $resetUrl = (string) $_SESSION['pt_reset']['url'];
+            unset($_SESSION['pt_reset']);
+        }
         $bal = $cust !== null ? $pts->balance((int) $cust['id']) : ['total' => 0, 'held' => 0, 'available' => 0, 'expires' => null];
-        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf()), 'pelanggan');
+        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf(), $resetUrl), 'pelanggan');
     }
     if ($view === 'laporan') {
         $m = pt_str($_GET, 'month', 7);
