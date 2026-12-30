@@ -114,7 +114,7 @@ try {
         pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf(), $resetUrl, $cust !== null ? $pts->invoices((int) $cust['id']) : []), 'pelanggan');
     }
     if ($view === 'hadiah') {
-        $per = 25;
+        $per = 20;
         $total = $pts->activeGiftCount();
         $pages = max(1, (int) ceil($total / $per));
         $pg = min($pages, max(1, pt_id($_GET, 'page')));
@@ -126,7 +126,7 @@ try {
         pt_page($u, 'Laporan point', FmPointPages::laporan($u, $pts->report($u, $m), $m, $pts->totals()), 'laporan');
     }
     if ($view === 'tetapan' && $isOwner) {
-        $per = 25;
+        $per = 20;
         $total = $pts->activeGiftCount(true);
         $pages = max(1, (int) ceil($total / $per));
         $pg = min($pages, max(1, pt_id($_GET, 'page')));
