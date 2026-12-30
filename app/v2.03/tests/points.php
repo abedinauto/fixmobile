@@ -334,6 +334,13 @@ check('selepas aktif: jumlah 12 bulan dari bayaran (bukan basic + 12)', $tb['war
 $bxl = $lineBy($bx);
 $tx = $rep2->find($owner, $bx);
 check('tidak diaktifkan dalam 7 hari: tamat tempoh, basic 30 hari kekal', $bxl['state'] === 'expired' && $pts->activate($cidP2, 'repair', $bxLine)['ok'] === false && $tx['warranty_until'] === date('Y-m-d', strtotime('-10 days +30 days')));
+$custP2 = $pts->customerById($cidP2);
+$balP2 = $pts->balance($cidP2);
+$pgOwner = FmPointPages::pelanggan($owner, '', [], $custP2, $balP2, [], 'tok', '', $pts->invoices($cidP2));
+$pgStaff = FmPointPages::pelanggan($sa, '', [], $custP2, $balP2, [], 'tok', '', $pts->invoices($cidP2));
+check('halaman pelanggan staf: owner nampak butang Aktifkan, staf biasa tidak', str_contains($pgOwner, 'value="activate"') && !str_contains($pgStaff, 'value="activate"') && str_contains($pgStaff, 'Invois dibayar'));
+check('owner aktifkan selepas had 7 hari: dibenarkan, 12 bulan dari tarikh bayaran', $pts->activate($cidP2, 'repair', $bxLine, true)['ok'] === true && $rep2->find($owner, $bx)['warranty_until'] === date('Y-m-d', strtotime('-10 days +365 days')));
+check('owner aktifkan dua kali ditolak', $pts->activate($cidP2, 'repair', $bxLine, true)['ok'] === false);
 [$b0, $b0Line] = $mkTicket(90, null, $now);
 check('baris tanpa pilihan sendiri: item setahun tetap boleh diaktifkan, basic tiket 90 hari', $lineBy($b0)['state'] === 'can' && $lineBy($b0)['basic'] === 90 && $rep2->find($owner, $b0)['warranty_until'] === date('Y-m-d', strtotime('+90 days')));
 $db->exec('UPDATE fm_v2_parts SET qty = 20 WHERE id = ' . (int) $pWar);
