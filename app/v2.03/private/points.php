@@ -312,18 +312,35 @@ final class FmPoints
 
     /** Hadiah (item Pointshop aktif) dengan stok cawangan, ditolak tebusan yang menunggu. @return list<array<string,mixed>> */
     /** Hadiah yang pelanggan nampak (item Pointshop aktif dengan point), untuk tab staf. @return list<array<string,mixed>> */
-    public function activeGifts(int $offset = 0, int $limit = 0, bool $all = false): array
+    public function activeGifts(int $offset = 0, int $limit = 0, bool $all = false, string $q = ''): array
     {
-        return $this->db->query("SELECT it.id, it.sku, it.name, it.point, (it.image IS NOT NULL AND it.image <> '') AS has_image,
+        [$qs, $qa] = self::giftSearch($q);
+        $st = $this->db->prepare("SELECT it.id, it.sku, it.name, it.point, (it.image IS NOT NULL AND it.image <> '') AS has_image,
               COALESCE(SUM(p.qty), 0) AS qty, MIN(p.id) AS part_id
             FROM fm_v2_items it LEFT JOIN fm_v2_parts p ON p.item_id = it.id
-            WHERE it.pointshop = 1 AND it.active = 1 " . ($all ? '' : 'AND it.point > 0 ') . "GROUP BY it.id, it.sku, it.name, it.point, it.image ORDER BY it.point, it.name, it.id"
-            . ($limit > 0 ? ' LIMIT ' . max(0, $offset) . ', ' . $limit : ''))->fetchAll();
+            WHERE it.pointshop = 1 AND it.active = 1 " . ($all ? '' : 'AND it.point > 0 ') . $qs . " GROUP BY it.id, it.sku, it.name, it.point, it.image ORDER BY it.point, it.name, it.id"
+            . ($limit > 0 ? ' LIMIT ' . max(0, $offset) . ', ' . $limit : ''));
+        $st->execute($qa);
+        return $st->fetchAll();
     }
 
-    public function activeGiftCount(bool $all = false): int
+    /** Carian hadiah mengikut nama, SKU atau barcode. @return array{0:string,1:list<string>} */
+    private static function giftSearch(string $q): array
     {
-        return (int) $this->db->query('SELECT COUNT(*) FROM fm_v2_items WHERE pointshop = 1 AND active = 1' . ($all ? '' : ' AND point > 0'))->fetchColumn();
+        $q = trim($q);
+        if ($q === '') {
+            return ['', []];
+        }
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        return [' AND (it.name LIKE ? OR it.sku LIKE ? OR it.barcode LIKE ?)', [$like, $like, $like]];
+    }
+
+    public function activeGiftCount(bool $all = false, string $q = ''): int
+    {
+        [$qs, $qa] = self::giftSearch($q);
+        $st = $this->db->prepare('SELECT COUNT(*) FROM fm_v2_items it WHERE it.pointshop = 1 AND it.active = 1' . ($all ? '' : ' AND it.point > 0') . $qs);
+        $st->execute($qa);
+        return (int) $st->fetchColumn();
     }
 
     /** Ubah satu hadiah dari tab Hadiah aktif: point, gambar, atau keluarkan daripada hadiah (stok tidak terjejas). @return array{ok:bool,error?:string} */
@@ -1399,26 +1416,27 @@ final class FmPointPages
      * Senarai hadiah yang pelanggan nampak (item Pointshop aktif). Ubah point/gambar dalam pop-up di halaman ini; tanda beberapa baris untuk keluarkan.
      * @param list<array<string,mixed>> $rows
      */
-    public static function hadiah(array $rows, bool $canEdit, bool $thumbs, string $csrf = '', int $page = 1, int $pages = 1, int $total = 0): string
+    public static function hadiah(array $rows, bool $canEdit, bool $thumbs, string $csrf = '', int $page = 1, int $pages = 1, int $total = 0, string $q = ''): string
     {
-        return self::giftTable($rows, $canEdit, $thumbs, $csrf, $page, $pages, $total, 'hadiah');
+        return self::giftTable($rows, $canEdit, $thumbs, $csrf, $page, $pages, $total, 'hadiah', $q);
     }
 
     /** Jadual hadiah dengan edit pop-up dan keluarkan sekali gus; $view = tab asal (hadiah atau tetapan) untuk kembali selepas simpan. */
-    public static function giftTable(array $rows, bool $canEdit, bool $thumbs, string $csrf, int $page, int $pages, int $total, string $view): string
+    public static function giftTable(array $rows, bool $canEdit, bool $thumbs, string $csrf, int $page, int $pages, int $total, string $view, string $q = ''): string
     {
         $total = $total > 0 ? $total : count($rows);
         $cols = $canEdit ? 6 : 4;
         $all = $view === 'tetapan';
         $h = '<section class="panel fm-card"><div class="fm-section-head"><h2>' . ($all ? 'Hadiah (item Pointshop)' : 'Hadiah aktif') . '</h2><span class="muted small">' . $total . ($all ? ' item Pointshop &middot; point 0 tidak dipaparkan kepada pelanggan' : ' hadiah &middot; dipaparkan kepada pelanggan') . '</span></div>';
+        $h .= '<form method="get" action="point.php" class="fm-gift-q" data-fm-auto><input type="hidden" name="view" value="' . fe($view) . '"><label class="grow">Cari nama atau barcode<input type="search" name="q" value="' . fe($q) . '" maxlength="60" placeholder="Nama, SKU atau barcode"></label>' . ($q !== '' ? '<a class="btn ghost" href="point.php?view=' . fe($view) . '">Reset</a>' : '') . '</form>';
         if ($canEdit) {
-            $h .= '<form id="fm-gift-bulk" method="post" action="point.php">' . self::hidden($csrf, 'gift_remove') . '<input type="hidden" name="page" value="' . $page . '"><input type="hidden" name="back" value="' . fe($view) . '"></form>'
+            $h .= '<form id="fm-gift-bulk" method="post" action="point.php">' . self::hidden($csrf, 'gift_remove') . '<input type="hidden" name="page" value="' . $page . '"><input type="hidden" name="back" value="' . fe($view) . '"><input type="hidden" name="q" value="' . fe($q) . '"></form>'
                 . '<div class="fm-gift-bar"><button type="button" class="ghost" data-fm-smart-open="fm-gift-rm">Keluarkan yang ditanda daripada hadiah</button><span class="muted small">Item kekal dalam stok.</span></div>'
                 . '<dialog class="fm-smart-dialog" id="fm-gift-rm"><h3>Keluarkan daripada hadiah?</h3><p>Item yang ditanda tidak lagi dipaparkan kepada pelanggan. Item dan stok tidak berubah; hadiah boleh ditetapkan semula di Inventori.</p><div class="fm-btn-row"><button type="submit" form="fm-gift-bulk">Keluarkan</button><button type="button" class="ghost" data-fm-smart-close>Batal</button></div></dialog>';
         }
         $h .= '<div class="fm-table-wrap"><table class="fm-list fm-pt-gifts"><thead><tr>' . ($canEdit ? '<th><input type="checkbox" data-fm-checkall aria-label="Tanda semua"></th>' : '') . '<th>Gambar</th><th>Hadiah</th><th>Point</th><th>Stok (semua cawangan)</th>' . ($canEdit ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
         if (!$rows) {
-            $h .= '<tr><td colspan="' . $cols . '" class="muted">Belum ada hadiah aktif. Tetapkan di Inventori: Pointshop = Ya dan isi point tebus.</td></tr>';
+            $h .= '<tr><td colspan="' . $cols . '" class="muted">' . ($q !== '' ? 'Tiada hadiah sepadan dengan carian.' : 'Belum ada hadiah aktif. Tetapkan di Inventori: Pointshop = Ya dan isi point tebus.') . '</td></tr>';
         }
         $dialogs = '';
         foreach ($rows as $r) {
@@ -1430,7 +1448,7 @@ final class FmPointPages
                 . ($canEdit ? '<td><a class="fm-act" href="inventory.php?id=' . $pid . '&amp;from=hadiah#fm-ubah" data-fm-smart-open="fm-gd-' . $id . '" title="Edit hadiah" aria-label="Edit ' . fe((string) $r['name']) . '">&#9998;</a></td>' : '') . '</tr>';
             if ($canEdit) {
                 $dialogs .= '<dialog class="fm-smart-dialog" id="fm-gd-' . $id . '"><h3>' . fe((string) $r['name']) . '</h3><form method="post" action="point.php" enctype="multipart/form-data" class="fm-gift-form">'
-                    . self::hidden($csrf, 'gift_save') . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="page" value="' . $page . '"><input type="hidden" name="back" value="' . fe($view) . '">'
+                    . self::hidden($csrf, 'gift_save') . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="page" value="' . $page . '"><input type="hidden" name="back" value="' . fe($view) . '"><input type="hidden" name="q" value="' . fe($q) . '">'
                     . '<label>Point tebus<input name="point" inputmode="numeric" maxlength="7" value="' . ((int) $r['point'] > 0 ? (int) $r['point'] : '') . '" required></label>'
                     . '<label>Gambar (pilihan, maks 2 MB)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>'
                     . '<label class="fm-gift-on"><input type="checkbox" name="is_gift" value="1" checked> Kekal sebagai hadiah</label>'
@@ -1439,7 +1457,7 @@ final class FmPointPages
         }
         $h .= '</tbody></table></div>' . $dialogs;
         if ($pages > 1) {
-            $h .= FmRepairPages::roundPager($page, $pages, $total, $view, static fn (int $n): string => 'point.php?view=' . $view . '&page=' . $n);
+            $h .= FmRepairPages::roundPager($page, $pages, $total, $view, static fn (int $n): string => 'point.php?view=' . $view . ($q !== '' ? '&q=' . rawurlencode($q) : '') . '&page=' . $n);
         }
         return $h . '<p class="muted small">Ubah point atau gambar dan keluarkan hadiah terus di halaman ini. Hadiah tidak aktif atau tanpa point tidak dipaparkan kepada pelanggan.</p></section>';
     }

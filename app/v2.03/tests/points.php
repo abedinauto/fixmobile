@@ -319,6 +319,11 @@ check('Tetapan: senarai penuh Pointshop ada item point 0, tab Hadiah aktif tidak
 $tt = FmPointPages::giftTable($pts->activeGifts(0, 25, true), true, true, 'tok', 1, 1, $pts->activeGiftCount(true), 'tetapan');
 check('Tetapan: jadual hadiah ada butang edit, kotak tanda dan kembali ke tab Tetapan', str_contains($tt, 'name="ids[]"') && str_contains($tt, 'name="back" value="tetapan"') && str_contains($tt, 'data-fm-smart-open="fm-gd-' . $gz . '"'));
 check('Tetapan: item point 0 dijadikan hadiah dengan edit point, kemudian dikeluarkan sekali gus', $pts->saveGift($owner, $gz, '700', true, null)['ok'] === true && $inList($pts->activeGifts()) && $pts->removeGifts($owner, [$gz]) === 1 && !$inList($pts->activeGifts(0, 0, true)));
+$db->prepare('UPDATE fm_v2_items SET barcode = ?, pointshop = 1, point = 0 WHERE id = ?')->execute(['ZZBC987654', $gz]);
+$idsOf = static fn (array $rows): array => array_map(static fn (array $r): int => (int) $r['id'], $rows);
+check('cari hadiah: ikut nama, barcode dan SKU; carian tiada padanan kosong', $idsOf($pts->activeGifts(0, 0, true, 'sifar point')) === [$gz] && $idsOf($pts->activeGifts(0, 0, true, 'zzbc9876')) === [$gz] && $idsOf($pts->activeGifts(0, 0, true, 'ZZPT-G0')) === [$gz] && $pts->activeGifts(0, 0, true, 'tiada-padanan-xyz') === [] && $pts->activeGiftCount(true, 'zzbc9876') === 1);
+check('cari hadiah: aksara % dan _ tidak jadi wildcard', $pts->activeGifts(0, 0, true, '%') === [] && $pts->activeGiftCount(true, '_') === 0);
+check('cari hadiah: borang carian ada dan pager/pop-up bawa carian', str_contains(FmPointPages::giftTable($pts->activeGifts(0, 20, true, 'sifar'), true, true, 'tok', 1, 2, 40, 'tetapan', 'sifar'), 'name="q" value="sifar"'));
 // --- waranti basic (pilihan staf) sentiasa terpakai; setahun hanya bila pelanggan aktifkan, jumlah 12 bulan (ganti basic)
 $setCut(date('Y-m-d', strtotime('-20 days')));
 $cidP2 = (int) $pts->customerByPhone($P2)['id'];

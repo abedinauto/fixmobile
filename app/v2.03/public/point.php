@@ -9,7 +9,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function pt_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['tebusan' => 'Tebusan hadiah', 'hadiah' => 'Hadiah aktif', 'pelanggan' => 'Pelanggan', 'laporan' => 'Laporan point'];
     if (($u['role'] ?? '') === 'owner') $tabs['tetapan'] = 'Tetapan point';
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.335-point"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.336-point"></head><body>
 <?php fm_shell_start($u, 'customers', 'Pelanggan / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Pelanggan"><?php foreach ($tabs as $k => $label): ?><a href="point.php?view=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.328-point"></script></body></html><?php
     exit;
 }
@@ -87,7 +87,8 @@ try {
                 if ($n > 0) error_log('Fix Mobile hadiah dikeluarkan: ' . $n . ' item oleh pengguna #' . (int) $u['id']);
             }
             $back = pt_str($_POST, 'back', 8) === 'tetapan' && $isOwner ? 'tetapan' : 'hadiah';
-            redirect('point.php?view=' . $back . '&page=' . $pg . $anchor);
+            $bq = pt_str($_POST, 'q', 60);
+            redirect('point.php?view=' . $back . ($bq !== '' ? '&q=' . rawurlencode($bq) : '') . '&page=' . $pg . $anchor);
         }
         if ($do === 'rules') {
             $res = $pts->saveRules($u, $_POST);
@@ -115,10 +116,11 @@ try {
     }
     if ($view === 'hadiah') {
         $per = 20;
-        $total = $pts->activeGiftCount();
+        $gq = pt_str($_GET, 'q');
+        $total = $pts->activeGiftCount(false, $gq);
         $pages = max(1, (int) ceil($total / $per));
         $pg = min($pages, max(1, pt_id($_GET, 'page')));
-        pt_page($u, 'Hadiah aktif', $notice . FmPointPages::hadiah($pts->activeGifts(($pg - 1) * $per, $per), fm_can($u, 'parts.manage'), $isOwner, csrf(), $pg, $pages, $total), 'hadiah');
+        pt_page($u, 'Hadiah aktif', $notice . FmPointPages::hadiah($pts->activeGifts(($pg - 1) * $per, $per, false, $gq), fm_can($u, 'parts.manage'), $isOwner, csrf(), $pg, $pages, $total, $gq), 'hadiah');
     }
     if ($view === 'laporan') {
         $m = pt_str($_GET, 'month', 7);
@@ -127,10 +129,11 @@ try {
     }
     if ($view === 'tetapan' && $isOwner) {
         $per = 20;
-        $total = $pts->activeGiftCount(true);
+        $gq = pt_str($_GET, 'q');
+        $total = $pts->activeGiftCount(true, $gq);
         $pages = max(1, (int) ceil($total / $per));
         $pg = min($pages, max(1, pt_id($_GET, 'page')));
-        pt_page($u, 'Tetapan point', $notice . FmPointPages::tetapan($pts->rules(), csrf(), FmPointPages::giftTable($pts->activeGifts(($pg - 1) * $per, $per, true), fm_can($u, 'parts.manage'), true, csrf(), $pg, $pages, $total, 'tetapan')), 'tetapan');
+        pt_page($u, 'Tetapan point', $notice . FmPointPages::tetapan($pts->rules(), csrf(), FmPointPages::giftTable($pts->activeGifts(($pg - 1) * $per, $per, true, $gq), fm_can($u, 'parts.manage'), true, csrf(), $pg, $pages, $total, 'tetapan', $gq)), 'tetapan');
     }
     $status = pt_str($_GET, 'status', 10);
     if (!isset(FmPoints::STATUS[$status]) && $status !== 'all') $status = 'pending';
