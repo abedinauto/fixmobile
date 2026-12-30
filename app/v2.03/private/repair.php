@@ -1017,6 +1017,29 @@ final class FmRepair
                         $log[] = 'Harga item ' . ($p['barcode'] ?: $p['sku']) . ': ' . self::formatMoney((int) $p['unit_price_sen']) . ' → ' . self::formatMoney($sen);
                     }
                 }
+                // Waranti setiap baris item (owner, walaupun tiket sudah diambil): tulis pilihan baris sahaja bila berbeza daripada nilai semasa.
+                $lw = is_array($in['lw'] ?? null) ? $in['lw'] : [];
+                $lwChanged = false;
+                foreach ($this->parts($id) as $p) {
+                    $k = (string) $p['id'];
+                    if (!isset($lw[$k]) || !is_string($lw[$k]) || $lw[$k] === '') {
+                        continue;
+                    }
+                    if (!ctype_digit($lw[$k]) || !isset(self::LINE_WARRANTY[(int) $lw[$k]])) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'error' => 'Waranti item tidak sah.'];
+                    }
+                    $newW = (int) $lw[$k];
+                    $curW = (int) $p['line_warranty'];
+                    if ($newW !== $curW) {
+                        $this->db->prepare('UPDATE fm_v2_repair_parts SET warranty_months = ? WHERE id = ? AND repair_id = ?')->execute([$newW, (int) $p['id'], $id]);
+                        $log[] = 'Waranti item ' . ($p['barcode'] ?: $p['sku']) . ': ' . self::LINE_WARRANTY[$curW] . ' → ' . self::LINE_WARRANTY[$newW];
+                        $lwChanged = true;
+                    }
+                }
+                if ($lwChanged) {
+                    $this->syncLineWarranty($id, (int) $user['id']);
+                }
                 $amt = is_array($in['amount'] ?? null) ? $in['amount'] : [];
                 $meth = is_array($in['method'] ?? null) ? $in['method'] : [];
                 $pdate = is_array($in['pdate'] ?? null) ? $in['pdate'] : [];

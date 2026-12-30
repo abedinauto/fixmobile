@@ -1078,7 +1078,7 @@ final class FmPoints
             $pd = $this->db->prepare("SELECT MAX(created_at) FROM fm_v2_repair_payments WHERE repair_id = ? AND type = 'payment'");
             $pd->execute([(int) $r['id']]);
             $paid = (string) $pd->fetchColumn();
-            $lq = $this->db->prepare('SELECT rp.id, it.name, rp.qty, COALESCE(rp.warranty_months, it.warranty_months) AS wm FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
+            $lq = $this->db->prepare('SELECT rp.id, it.name, rp.qty, COALESCE(rp.warranty_months, it.warranty_months) AS wm, (rp.warranty_months IS NOT NULL) AS own FROM fm_v2_repair_parts rp JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id = ? ORDER BY rp.id');
             $lq->execute([(int) $r['id']]);
             $earn->execute([$cid, 'repair', (int) $r['id']]);
             $out[] = ['kind' => 'repair', 'id' => (int) $r['id'], 'no' => (string) ($r['ticket_no'] ?? ('#' . $r['id'])), 'branch' => $r['branch_name'], 'title' => trim($r['device_brand'] . ' ' . $r['device_model']),
@@ -1089,7 +1089,7 @@ final class FmPoints
             WHERE " . sprintf(self::PHONE_SQL, 's.customer_phone') . " IN (?, ?) AND s.status = 'paid' ORDER BY s.id DESC LIMIT 40");
         $sq->execute([$a, $b]);
         foreach ($sq->fetchAll() as $s) {
-            $lq = $this->db->prepare('SELECT id, name, qty, IF(warranty_days = ' . self::WARRANTY_DAYS . ', 12, 0) AS wm FROM fm_v2_sale_items WHERE sale_id = ? AND qty > COALESCE(refunded_qty, 0) ORDER BY id');
+            $lq = $this->db->prepare('SELECT id, name, qty, IF(warranty_days = ' . self::WARRANTY_DAYS . ', 12, 0) AS wm, warranty_days AS wd FROM fm_v2_sale_items WHERE sale_id = ? AND qty > COALESCE(refunded_qty, 0) ORDER BY id');
             $lq->execute([(int) $s['id']]);
             $earn->execute([$cid, 'sale', (int) $s['id']]);
             $out[] = ['kind' => 'sale', 'id' => (int) $s['id'], 'no' => (string) $s['sale_no'], 'branch' => $s['branch_name'], 'title' => 'Opay',
@@ -1098,6 +1098,18 @@ final class FmPoints
         }
         usort($out, static fn (array $x, array $y): int => strcmp((string) $y['paid_at'], (string) $x['paid_at']));
         return $out;
+    }
+
+    /** Sebab baris tidak boleh diaktifkan (bukan waranti 12 bulan): teks sebenar waranti baris itu, bukan "-". */
+    private static function noActivationReason(string $kind, array $l): string
+    {
+        if ($kind === 'sale') {
+            $d = (int) ($l['wd'] ?? 0);
+            return $d <= 0 ? 'Tiada waranti' : ($d === 7 ? 'Waranti 1 minggu' : 'Waranti ' . max(1, (int) round($d / 30)) . ' bulan');
+        }
+        $m = (int) $l['wm'];
+        $t = $m <= 0 ? 'Tiada waranti' : ($m === 99 ? 'Waranti 1 minggu' : 'Waranti ' . $m . ' bulan');
+        return $t . (!empty($l['own']) ? ' (dipilih pada tiket)' : '');
     }
 
     /** @return list<array<string,mixed>> */
@@ -1110,7 +1122,8 @@ final class FmPoints
             $oneYear = (int) $l['wm'] === 12;
             $legacy = $oneYear && $act === null && $cut !== null && $paidAt !== '' && substr($paidAt, 0, 10) < $cut;
             $state = !$oneYear ? 'none' : ($act !== null ? 'active' : ($legacy ? 'legacy' : (($deadline !== null && $today <= $deadline) ? 'can' : 'expired')));
-            $out[] = ['id' => (int) $l['id'], 'name' => (string) $l['name'], 'qty' => (int) $l['qty'], 'months' => (int) $l['wm'], 'state' => $state, 'deadline' => $deadline, 'ends_on' => $act['ends_on'] ?? null, 'invoice' => $invoiceId];
+            $out[] = ['id' => (int) $l['id'], 'name' => (string) $l['name'], 'qty' => (int) $l['qty'], 'months' => (int) $l['wm'], 'state' => $state, 'deadline' => $deadline, 'ends_on' => $act['ends_on'] ?? null, 'invoice' => $invoiceId,
+                'why' => $state === 'none' ? self::noActivationReason($kind, $l) : ''];
         }
         return $out;
     }

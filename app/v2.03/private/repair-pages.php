@@ -857,9 +857,13 @@ final class FmRepairPages
             . $inp('device_model', 'Model', (string) $r['device_model'], 80) . $dmg . $techSel . $statusSel . '</div></div>';
         $rows = '';
         foreach ($b['parts'] as $p) {
-            $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" data-qty="' . (int) $p['qty'] . '" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td></tr>';
+            $wopts = '';
+            foreach (FmRepair::LINE_WARRANTY as $wk => $wl) {
+                $wopts .= '<option value="' . (int) $wk . '"' . ((int) ($p['line_warranty'] ?? 0) === (int) $wk ? ' selected' : '') . '>' . fe($wl) . '</option>';
+            }
+            $rows .= '<tr><td>' . fe((string) ($p['barcode'] ?: $p['sku'])) . '</td><td>' . fe((string) $p['name']) . '</td><td>' . (int) $p['qty'] . '</td><td><input type="text" inputmode="decimal" name="unit[' . (int) $p['id'] . ']" data-qty="' . (int) $p['qty'] . '" value="' . number_format((int) $p['unit_price_sen'] / 100, 2, '.', '') . '" aria-label="Harga seunit"></td><td><select name="lw[' . (int) $p['id'] . ']" aria-label="Waranti item">' . $wopts . '</select></td></tr>';
         }
-        $items = $rows !== '' ? '<table class="fm-list fm-ed-tbl"><thead><tr><th>Kod</th><th>Item</th><th>Qty</th><th>Harga seunit (RM)</th></tr></thead><tbody>' . $rows . '</tbody></table>' : '<p class="muted small">Tiada item alat ganti.</p>';
+        $items = $rows !== '' ? '<table class="fm-list fm-ed-tbl"><thead><tr><th>Kod</th><th>Item</th><th>Qty</th><th>Harga seunit (RM)</th><th>Waranti</th></tr></thead><tbody>' . $rows . '</tbody></table>' : '<p class="muted small">Tiada item alat ganti.</p>';
         $prow = '';
         foreach ($b['payments'] as $pm) {
             $opts = '';

@@ -309,6 +309,21 @@ check('simpan hadiah: point 0 atau bukan nombor ditolak', $pts->saveGift($owner,
 check('simpan hadiah: nyahtanda keluarkan daripada hadiah, point dan item kekal', $pts->saveGift($owner, $gid2, '2500', false, null)['ok'] === true && (int) $ptOf($gid2)['pointshop'] === 0 && (int) $ptOf($gid2)['point'] === 2500);
 check('simpan hadiah: item bukan hadiah ditolak', $pts->saveGift($owner, $gid2, '100', true, null)['ok'] === false);
 check('keluarkan sekali gus: hanya item hadiah terjejas', $pts->removeGifts($owner, [$gid3, $gid2, 0, -5]) === 1 && (int) $ptOf($gid3)['pointshop'] === 0 && $pts->removeGifts($owner, []) === 0);
+// --- "-" ganti sebab sebenar; owner boleh tukar waranti baris pada tiket yang sudah diambil
+$setCut(date('Y-m-d', strtotime('-1 day')));
+$db->prepare("INSERT INTO fm_v2_repairs (branch_id, customer_name, customer_phone, device_brand, device_model, issue, labour_sen, status, collected_at, warranty_days, created_by) VALUES (?, 'ZZ L', ?, 'X', 'Y', 'lcd', 20000, 'collected', NOW(), 30, ?)")->execute([$B1, $P2, $sa['id']]);
+$lr = (int) $db->lastInsertId();
+$db->prepare('INSERT INTO fm_v2_repair_payments (repair_id, type, method, amount_sen, created_by) VALUES (?, ?, ?, ?, ?)')->execute([$lr, 'payment', 'cash', 20000, $sa['id']]);
+$db->prepare('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, warranty_months) VALUES (?, ?, 1, 0, ?, 1)')->execute([$lr, $pWar, $sa['id']]);
+$lpid = (int) $db->lastInsertId();
+$lineOf = static function () use ($pts, $P2, $lr): array { foreach ($pts->invoices((int) $pts->customerByPhone($P2)['id']) as $x) if ($x['kind'] === 'repair' && $x['id'] === $lr) return $x['lines'][0]; return []; };
+check('baris tiket pilihan 1 bulan: tidak boleh aktif, sebab dinyatakan', ($lineOf()['state'] ?? '') === 'none' && ($lineOf()['why'] ?? '') === 'Waranti 1 bulan (dipilih pada tiket)');
+$setL = static fn (string $v): array => $rep->ownerEdit($owner, $lr, 'money', ['reason' => 'betulkan waranti', 'labour' => '200.00', 'lw' => [(string) $lpid => $v]]);
+check('owner: waranti baris tidak sah ditolak', $setL('7')['ok'] === false && (int) $db->query("SELECT warranty_months FROM fm_v2_repair_parts WHERE id = {$lpid}")->fetchColumn() === 1);
+$rl = $setL('12');
+check('owner: tiket sudah diambil, waranti baris ditukar 12 bulan, boleh diaktifkan', $rl['ok'] === true && (int) $db->query("SELECT warranty_months FROM fm_v2_repair_parts WHERE id = {$lpid}")->fetchColumn() === 12 && ($lineOf()['state'] ?? '') === 'can');
+check('owner: tiada perubahan waranti = baris tidak disentuh', $rep->ownerEdit($owner, $lr, 'money', ['reason' => 'sama', 'labour' => '200.00', 'lw' => [(string) $lpid => '12']])['ok'] !== null && (int) $db->query("SELECT warranty_months FROM fm_v2_repair_parts WHERE id = {$lpid}")->fetchColumn() === 12);
+check('staf biasa tidak boleh ubah waranti baris tiket diambil', $rep->ownerEdit($sa, $lr, 'money', ['reason' => 'x', 'labour' => '200.00', 'lw' => [(string) $lpid => '0']])['ok'] === false && (int) $db->query("SELECT warranty_months FROM fm_v2_repair_parts WHERE id = {$lpid}")->fetchColumn() === 12);
 $staffNoMgr = ['id' => 9002, 'role' => 'staff', 'active' => 1, 'branch_id' => null];
 $denied = false;
 try { $pts->removeGifts($staffNoMgr, [$gid3]); } catch (FmForbidden $ex) { $denied = true; }
