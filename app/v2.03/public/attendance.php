@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.317-hr-tambah"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.317-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -231,6 +231,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $sf = ['branch' => ctype_digit($g('branch')) ? (int) $g('branch') : 0, 'q' => $g('q'), 'l' => $g('l') === '1' ? 1 : 0];
         $srows = FmPayRun::rows($pdo, $m, $sf['branch'], $sf['q'], $sf['l'] === 1);
         FmAttPages::$steps = FmAttPay::steps($pdo); FmAttPages::$imbRules = FmPayRun::imbuhanRules($pdo); FmAttPages::$komDay = FmPayRun::komDay($pdo);
+        FmAttPages::$leaveUnset = FmAttPro::leaveUnset($pdo, (int) substr($m, 0, 4));
         $body = FmAttPages::senarai($srows, $m, $sf, FmPayRun::deductOn($pdo), $branches, $notice, $err, FmAttPro::staffFirst($pdo, array_column($srows, 's')));
     } elseif ($t === 'slip') {
         $m = FmAttPro::validMonth($_GET['m'] ?? null);

@@ -857,8 +857,12 @@
   function upd() {
     var a = parse(s.value), b = parse(e.value);
     if (a === null || b === null) { o.value = ''; return; }
-    var d = Math.round((b - a) / 86400000) + 1;
-    o.value = d < 1 ? 'Tarikh akhir tidak sah' : d + (d === 1 ? ' hari' : ' hari');
+    var d = Math.round((b - a) / 86400000) + 1, ok = d >= 1, n = d;
+    if (ok && o.dataset.lvOff) { // tolak hari rehat dan cuti umum staf ini (pelayan kira semula semasa hantar)
+      var off = {}; o.dataset.lvOff.split(',').forEach(function (x) { off[x] = 1; });
+      n = 0; for (var i = 0; i < d && i < 400; i++) { if (!off[new Date(a + i * 86400000).toISOString().slice(0, 10)]) n++; }
+    }
+    o.value = !ok ? 'Tarikh akhir tidak sah' : n + ' hari';
     if (d >= 1 && s.value && !e.min) e.min = s.value;
   }
   s.addEventListener('change', function () { if (s.value) e.min = s.value; upd(); });

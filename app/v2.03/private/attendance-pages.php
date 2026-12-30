@@ -554,7 +554,7 @@ final class FmAttPages
     private static function cell(array $d): array
     {
         $ot = $d['ot'] > 0 ? '+' : '';
-        if ($d['leave'] !== null && !$d['present']) return [$d['leave'] === 'tanpa' ? 'TG' : 'CT', 'c-cuti', self::leaveName($d['leave'])];
+        if ($d['leave'] !== null && !$d['present']) return [in_array($d['leave'], FmAttPro::UNPAID_LEAVE, true) || !empty($d['leaveX']) ? 'TG' : 'CT', 'c-cuti', self::leaveName($d['leave'])];
         if ($d['present']) {
             if ($d['open'] && $d['key'] < date('Y-m-d')) return ['?' . $ot, 'c-warn', 'Tiada punch balik'];
             if ($d['type'] === 'ph') return ['H' . $ot, 'c-umum', 'Kerja cuti umum'];
@@ -705,7 +705,7 @@ final class FmAttPages
             if ($d['present']) { $pres++; $st = $d['open'] ? 'Sedang kerja' : 'Hadir'; $cl = 'ok'; if ($d['late'] > 0) { $late++; $st = 'Lewat'; $cl = 'late'; } }
             elseif ($d['type'] === 'ph') { $st = 'Cuti umum'; $cl = 'off'; }
             elseif ($d['type'] === 'rest') { $off++; $st = 'Hari rehat'; $cl = 'off'; }
-            elseif ($d['leave'] !== null) { $leave++; $st = self::leaveName($d['leave']) . (in_array($d['leave'], FmAttPro::UNPAID_LEAVE, true) ? ' · tanpa gaji' : (in_array($d['leave'], ['tahunan', 'sakit', 'bersalin', 'khas'], true) ? ' · berbayar' : '')); $cl = 'lv'; }
+            elseif ($d['leave'] !== null) { $leave++; $st = self::leaveName($d['leave']) . (!empty($d['leaveX']) ? ' · melebihi kelayakan · tanpa gaji' : (in_array($d['leave'], FmAttPro::UNPAID_LEAVE, true) ? ' · tanpa gaji' : (in_array($d['leave'], ['tahunan', 'sakit', 'bersalin', 'khas'], true) ? ' · berbayar' : ''))); $cl = 'lv'; }
             elseif (!$d['future']) { $abs++; $st = 'Tidak hadir'; $cl = 'bad'; }
             $worked += $d['worked']; $ot += $d['ot'];
             if ($d['future'] && !$d['present'] && $d['type'] !== 'rest' && $d['type'] !== 'ph') continue;
@@ -836,13 +836,18 @@ final class FmAttPages
 
     public static int $komDay = 15;
 
+    /** @var list<int> staf dengan cuti berbayar tetapi kelayakan belum ditetapkan (diisi oleh public/attendance.php). */
+    public static array $leaveUnset = [];
+
     public static function senarai(array $rows, string $month, array $f, array $on, array $branches, string $notice, string $error, array $first = []): string
     {
         $hid = ['m' => $month, 'branch' => $f['branch'], 'q' => $f['q'], 'l' => $f['l']];
         $net = 0.0; $done = 0; $dl = ''; $tr = '';
         $doneK = 0; $nSplit = 0;
         foreach ($rows as $r) { $net += $r['enet']; if ($r['snap'] !== null) $done++; if (!empty($r['split'])) { $nSplit++; if ($r['ksnap'] !== null) $doneK++; } }
-        $h = '<div class="fm-gaji"><div class="row"><h2>Senarai gaji</h2><button type="button" class="btn ghost fm-noprint" data-fm-print>Cetak</button></div>' . self::notice($notice, $error)
+        $lu = [];
+        foreach ($rows as $r) if (in_array((int) $r['uid'], self::$leaveUnset, true)) $lu[] = (string) ($first[(int) $r['uid']] ?? $r['s']['name']);
+        $h = '<div class="fm-gaji"><div class="row"><h2>Senarai gaji</h2><button type="button" class="btn ghost fm-noprint" data-fm-print>Cetak</button></div>' . self::notice($notice, $error) . ($lu ? '<p class="notice fm-noprint">Kelayakan cuti belum ditetapkan untuk ' . fe(implode(', ', $lu)) . '. Cuti mereka dikira berbayar sehingga kelayakan diisi (menu Cuti).</p>' : '')
             . '<div class="fm-sgl-bar fm-noprint"><form class="inline fm-sgl-f" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="senarai"><label>Bulan<input type="month" name="m" value="' . fe($month) . '" max="' . date('Y-m') . '" required></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
         foreach ($branches as $b) $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
         $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe($f['q']) . '" placeholder="Nama staf"></label></form>';

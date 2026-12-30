@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // V2.151 Cuti staf: staf/admin mohon untuk diri sendiri; owner lulus/tolak.
 require dirname(__DIR__) . '/private/staff.php';
+require_once dirname(__DIR__) . '/private/attendance.php';
 require_once dirname(__DIR__) . '/private/repair-pages.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');
 web_start();
@@ -16,7 +17,7 @@ function lv_range(array $r): string { return $r['start_date'] === $r['end_date']
 function lv_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
     $tabs = $owner ? ['pending' => ['leave.php', 'Menunggu'], 'approved' => ['leave.php?status=approved', 'Diluluskan'], 'all' => ['leave.php?status=all', 'Semua'], 'quota' => ['leave.php?view=quota', 'Baki cuti staf']] : [];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.317-hr-tambah"><script src="fm.js?v=2.317-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, 'leave', 'Cuti staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-leave<?=$owner ? ' fm-claim' : ''?>"><?php if ($tabs): ?><nav class="fm-rtabs" aria-label="Cuti staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -93,13 +94,14 @@ function lv_form(array $me, array $old = [], array $errors = []): string {
     $sel = '<select name="category" required><option value="">Pilih</option>';
     foreach (FmLeaves::CATS as $k => $label) $sel .= '<option value="' . $k . '"' . ($v['category'] === $k ? ' selected' : '') . '>' . fe($label) . '</option>';
     $min = $today->modify('-30 days')->format('Y-m-d');
+    $off = class_exists('FmAttPro') ? FmAttPro::leaveOffDays(db(), (int) $me['id'], $min, 460) : [];
     return '<form class="panel fm-card" method="post" action="leave.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><h3>Mohon cuti</h3><p class="muted small">Tarikh dan masa permohonan direkodkan automatik semasa dihantar.</p>'
         . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
         . '<div class="fm-form-grid"><label>Nama<input value="' . fe($me['name']) . '" readonly tabindex="-1"></label><label>No. telefon<input value="' . fe($me['phone'] !== '' ? $me['phone'] : '-') . '" readonly tabindex="-1"></label>'
         . '<label>Kategori cuti' . $sel . '</select>' . lv_err($errors, 'category') . '</label><span></span>'
         . '<label>Tarikh mula<input type="date" name="start_date" value="' . fe((string) $v['start_date']) . '" min="' . $min . '" required data-lv="start">' . lv_err($errors, 'start_date') . '</label>'
         . '<label>Tarikh akhir<input type="date" name="end_date" value="' . fe((string) $v['end_date']) . '" min="' . $min . '" required data-lv="end">' . lv_err($errors, 'end_date') . '</label>'
-        . '<label>Jumlah hari<input data-lv="out" readonly tabindex="-1" placeholder="Auto"></label><span></span></div>'
+        . '<label>Jumlah hari bekerja<input data-lv="out" data-lv-off="' . fe(implode(',', $off)) . '" readonly tabindex="-1" placeholder="Auto"></label><span></span></div>'
         . '<label>Sebab<textarea name="reason" rows="3" maxlength="255" required placeholder="Nyatakan sebab dengan jelas supaya admin boleh semak">' . fe((string) $v['reason']) . '</textarea>' . lv_err($errors, 'reason') . '</label>'
         . '<button type="submit" name="do" value="submit" class="fm-big-btn">Hantar permohonan</button></form>';
 }
@@ -183,7 +185,7 @@ try {
         $q = $pdo->prepare('SELECT full_name, phone FROM fm_v2_staff_profiles WHERE user_id = ?');
         $q->execute([(int) $u['id']]);
         $p = $q->fetch() ?: [];
-        return ['name' => (string) (($p['full_name'] ?? '') ?: $u['username']), 'phone' => (string) ($p['phone'] ?? '')];
+        return ['id' => (int) $u['id'], 'name' => (string) (($p['full_name'] ?? '') ?: $u['username']), 'phone' => (string) ($p['phone'] ?? '')];
     };
 
     if ($method === 'POST') {
@@ -264,6 +266,6 @@ try {
     }
     lv_page($u, 'Mohon cuti', $msg . '<div class="fm-leave-grid">' . lv_form($me()) . '<div>' . lv_summary($svc->summary($u)) . '<section class="panel fm-card"><h3>Permohonan saya</h3>' . lv_table($svc->list($u), false) . '</section></div></div>', '');
 } catch (Throwable $ex) {
-    error_log('Fix Mobile testing leave unavailable: ' . $ex::class);
+    error_log('Fix Mobile testing leave unavailable: ' . $ex::class . ' ' . $ex->getMessage() . ' @' . $ex->getFile() . ':' . $ex->getLine());
     fail_page(503);
 }
