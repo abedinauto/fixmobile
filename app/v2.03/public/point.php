@@ -9,8 +9,8 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function pt_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['tebusan' => 'Tebusan hadiah', 'hadiah' => 'Hadiah aktif', 'pelanggan' => 'Pelanggan', 'laporan' => 'Laporan point'];
     if (($u['role'] ?? '') === 'owner') $tabs['tetapan'] = 'Tetapan point';
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.327-point"></head><body>
-<?php fm_shell_start($u, 'customers', 'Pelanggan / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Pelanggan"><?php foreach ($tabs as $k => $label): ?><a href="point.php?view=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.320-point"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.328-point"></head><body>
+<?php fm_shell_start($u, 'customers', 'Pelanggan / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Pelanggan"><?php foreach ($tabs as $k => $label): ?><a href="point.php?view=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.328-point"></script></body></html><?php
     exit;
 }
 function pt_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -64,6 +64,23 @@ try {
             }
             redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
         }
+        if ($do === 'gift_save' || $do === 'gift_remove') {
+            $pg = max(1, pt_id($_POST, 'page'));
+            $anchor = '';
+            if ($do === 'gift_save') {
+                $gid = pt_id($_POST, 'id');
+                $f = $_FILES['image'] ?? null;
+                $res = $pts->saveGift($u, $gid, pt_str($_POST, 'point', 9), pt_str($_POST, 'is_gift', 1) === '1', is_array($f) && is_int($f['error'] ?? null) && is_string($f['tmp_name'] ?? null) ? $f : null);
+                pt_notice($res['ok'] ? 'Hadiah disimpan.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+                $anchor = '#g' . $gid;
+            } else {
+                $ids = is_array($_POST['ids'] ?? null) ? array_filter($_POST['ids'], 'is_string') : [];
+                $n = $pts->removeGifts($u, array_values($ids));
+                pt_notice($n > 0 ? $n . ' item dikeluarkan daripada hadiah. Item dan stok tidak berubah.' : 'ERR:Tiada item ditanda.');
+                if ($n > 0) error_log('Fix Mobile hadiah dikeluarkan: ' . $n . ' item oleh pengguna #' . (int) $u['id']);
+            }
+            redirect('point.php?view=hadiah&page=' . $pg . $anchor);
+        }
         if ($do === 'rules') {
             $res = $pts->saveRules($u, $_POST);
             if (!$res['ok']) { http_response_code(422); pt_page($u, 'Tetapan point', FmPointPages::tetapan($pts->rules(), csrf(), [], $res['error'] ?? 'Ralat.'), 'tetapan'); }
@@ -89,8 +106,11 @@ try {
         pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf(), $resetUrl), 'pelanggan');
     }
     if ($view === 'hadiah') {
-        $rows = $pts->activeGifts();
-        pt_page($u, 'Hadiah aktif', $notice . FmPointPages::hadiah($rows, fm_can($u, 'parts.manage'), $isOwner), 'hadiah');
+        $per = 25;
+        $total = $pts->activeGiftCount();
+        $pages = max(1, (int) ceil($total / $per));
+        $pg = min($pages, max(1, pt_id($_GET, 'page')));
+        pt_page($u, 'Hadiah aktif', $notice . FmPointPages::hadiah($pts->activeGifts(($pg - 1) * $per, $per), fm_can($u, 'parts.manage'), $isOwner, csrf(), $pg, $pages, $total), 'hadiah');
     }
     if ($view === 'laporan') {
         $m = pt_str($_GET, 'month', 7);

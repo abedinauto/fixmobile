@@ -2249,6 +2249,23 @@ final class FmParts
     }
 
     /** Buang fail gambar jika tiada item lain lagi menggunakannya. */
+    /** Tukar gambar item (induk) sahaja: simpan fail baharu, buang yang lama jika tiada item lain guna. */
+    public function setItemImage(int $itemId, ?array $file, array &$errors): bool
+    {
+        $image = $this->storeImage($file, $errors);
+        if ($image === null) {
+            return !$errors;
+        }
+        $st = $this->db->prepare('SELECT image FROM fm_v2_items WHERE id = ?');
+        $st->execute([$itemId]);
+        $old = $st->fetchColumn();
+        $this->db->prepare('UPDATE fm_v2_items SET image = ? WHERE id = ?')->execute([$image, $itemId]);
+        if (is_string($old) && $old !== '' && $old !== $image) {
+            $this->dropImage($old);
+        }
+        return true;
+    }
+
     private function dropImage(?string $name): void
     {
         if ($name === null || !preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $name)) {
