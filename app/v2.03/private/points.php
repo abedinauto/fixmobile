@@ -311,6 +311,15 @@ final class FmPoints
     }
 
     /** Hadiah (item Pointshop aktif) dengan stok cawangan, ditolak tebusan yang menunggu. @return list<array<string,mixed>> */
+    /** Hadiah yang pelanggan nampak (item Pointshop aktif dengan point), untuk tab staf. @return list<array<string,mixed>> */
+    public function activeGifts(): array
+    {
+        return $this->db->query("SELECT it.id, it.sku, it.name, it.point, (it.image IS NOT NULL AND it.image <> '') AS has_image,
+              COALESCE(SUM(p.qty), 0) AS qty, MIN(p.id) AS part_id
+            FROM fm_v2_items it LEFT JOIN fm_v2_parts p ON p.item_id = it.id
+            WHERE it.pointshop = 1 AND it.active = 1 AND it.point > 0 GROUP BY it.id, it.sku, it.name, it.point, it.image ORDER BY it.point, it.name")->fetchAll();
+    }
+
     /** Gambar hadiah untuk pelanggan: hanya item Pointshop aktif, fail dari folder runtime. @return array{path:string,mime:string}|null */
     public function rewardImage(int $id): ?array
     {
@@ -1251,6 +1260,22 @@ final class FmPointPages
             $h .= '<tr><td class="l">' . fe($r['name']) . '</td><td>' . number_format((int) $r['earned']) . '</td><td>' . number_format((int) $r['redeemed']) . '</td><td>' . fe(FmRepair::formatMoney((int) $r['cost_sen'])) . '</td></tr>';
         }
         return $h . '<tr class="fm-total"><td class="l"><b>Jumlah</b></td><td><b>' . number_format($a) . '</b></td><td><b>' . number_format($b) . '</b></td><td><b>' . fe(FmRepair::formatMoney($c)) . '</b></td></tr></tbody></table></div><p class="muted small">Kos hadiah = kos item bagi tebusan yang disahkan pada bulan itu. Pelarasan owner, point import dan point luput tiada cawangan.</p>';
+    }
+
+    /** Senarai hadiah yang pelanggan nampak (item Pointshop aktif). @param list<array<string,mixed>> $rows */
+    public static function hadiah(array $rows, bool $canEdit, bool $thumbs): string
+    {
+        $h = '<section class="panel fm-card"><div class="fm-section-head"><h2>Hadiah aktif</h2><span class="muted small">' . count($rows) . ' hadiah &middot; dipaparkan kepada pelanggan</span></div><div class="fm-table-wrap"><table class="fm-list fm-pt-gifts"><thead><tr><th>Gambar</th><th>Hadiah</th><th>Point</th><th>Stok (semua cawangan)</th>' . ($canEdit ? '<th>Tindakan</th>' : '') . '</tr></thead><tbody>';
+        if (!$rows) {
+            $h .= '<tr><td colspan="' . ($canEdit ? 5 : 4) . '" class="muted">Belum ada hadiah aktif. Tetapkan di Inventori: Pointshop = Ya dan isi point tebus.</td></tr>';
+        }
+        foreach ($rows as $r) {
+            $pid = (int) ($r['part_id'] ?? 0);
+            $pic = !empty($r['has_image']) && $thumbs && $pid > 0 ? '<img class="fm-pt-thumb" loading="lazy" src="inventory.php?img=' . $pid . '" alt="">' : (!empty($r['has_image']) ? 'Ada' : '<span class="muted">Tiada</span>');
+            $h .= '<tr><td>' . $pic . '</td><td class="l"><b>' . fe((string) $r['name']) . '</b><br><span class="muted small">' . fe((string) $r['sku']) . '</span></td><td>' . number_format((int) $r['point']) . '</td><td>' . (int) $r['qty'] . '</td>'
+                . ($canEdit ? '<td>' . ($pid > 0 ? '<a class="fm-act" href="inventory.php?id=' . $pid . '#fm-ubah" title="Edit hadiah" aria-label="Edit ' . fe((string) $r['name']) . '">&#9998;</a>' : '<span class="muted small">Tiada rekod stok</span>') . '</td>' : '') . '</tr>';
+        }
+        return $h . '</tbody></table></div><p class="muted small">Hadiah, point tebus dan gambar ditetapkan pada borang item di Inventori (butang edit). Hadiah tidak aktif atau tanpa point tidak dipaparkan kepada pelanggan.</p></section>';
     }
 
     public static function tetapan(array $rules, string $csrf, array $rewards, string $error = '', string $notice = ''): string
