@@ -940,7 +940,7 @@ final class FmRepairPages
             . '<label class="fm-paid-q">Cari no tiket, nama atau telefon<input type="search" name="q" maxlength="60" value="' . $v('q') . '"></label>'
             . (count($branches) > 1 ? '<label>Cawangan<select name="branch">' . $opt($bo, (string) (int) ($f['branch'] ?? 0)) . '</select></label>' : '')
             . ($sp ? '' : '<label>Kaedah<select name="method">' . $opt($mo, (string) ($f['method'] ?? '')) . '</select></label>')
-            . (!empty($f['owner_range']) ? '<label>Dari<input type="date" name="from" max="' . fe($today) . '" value="' . ($range ? $v('from') : '') . '"></label><label>Hingga<input type="date" name="to" max="' . fe($today) . '" value="' . ($range ? $v('to') : '') . '"></label>' : '') . '</div>'
+            . (!empty($f['owner_range']) ? '<span class="fm-paid-dates"><label class="fm-paid-date">Dari<input type="date" name="from" max="' . fe($today) . '" value="' . ($range ? $v('from') : '') . '"></label><label class="fm-paid-date">Hingga<input type="date" name="to" max="' . fe($today) . '" value="' . ($range ? $v('to') : '') . '"></label></span>' : '') . '</div>'
             . '<button type="submit" class="ghost">Tapis</button>' . ($filtered ? ' <a class="btn ghost" href="repair.php?view=' . $view . ($range ? '' : '&amp;d=' . fe($date)) . '">Reset</a>' : '') . '</form>' . $nav;
         if (!$data['rows']) {
             return $h . '<p class="muted">' . ($filtered ? 'Tiada invois dibayar yang sepadan dengan penapis pada ' . ($range ? 'julat ini.' : 'hari ini.') : ($sp ? 'Tiada invois special case dibayar pada tarikh ini.' : ($range ? 'Tiada invois dibayar dalam julat ini.' : 'Tiada invois dibayar pada tarikh ini.'))) . '</p>';
