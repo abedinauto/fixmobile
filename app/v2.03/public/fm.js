@@ -1188,4 +1188,13 @@ document.addEventListener('click', function (e) {
       t.querySelectorAll('input[name="ids[]"]').forEach(function (c) { c.checked = all.checked; });
     });
   });
+  document.querySelectorAll('[data-fm-rules]').forEach(function (f) {
+    f.querySelectorAll('[data-fm-rules-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = f.classList.toggle('is-edit');
+        if (!on) f.reset();
+        else { var i = f.querySelector('input.fm-re'); if (i) i.focus(); }
+      });
+    });
+  });
 })();
