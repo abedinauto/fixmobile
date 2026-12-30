@@ -1035,7 +1035,7 @@ final class FmRepair
                     // V2.141 Tarikh bayaran boleh ditukar (point staf ikut tarikh bayaran terakhir); bukan masa depan.
                     $pd = isset($pdate[$k]) && is_string($pdate[$k]) ? trim($pdate[$k]) : '';
                     if ($pd !== '') {
-                        $dtn = \DateTime::createFromFormat('Y-m-d\TH:i', $pd);
+                        $dtn = \DateTime::createFromFormat('Y-m-d\TH:i', $pd, new \DateTimeZone('Asia/Kuala_Lumpur')); // jam Malaysia, tidak bergantung zon masa PHP
                         if (!$dtn || $dtn->format('Y-m-d\TH:i') !== $pd || $dtn->getTimestamp() > time() + 60 || (int) $dtn->format('Y') < 2020) {
                             $this->db->rollBack();
                             return ['ok' => false, 'error' => 'Tarikh bayaran tidak sah (format betul dan bukan tarikh masa depan).'];

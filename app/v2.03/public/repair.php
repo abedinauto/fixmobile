@@ -1,6 +1,5 @@
 <?php
 declare(strict_types=1);
-date_default_timezone_set('Asia/Kuala_Lumpur'); // V2.321 jam Malaysia: tarikh bayaran Edit invois tidak ditolak oleh jam UTC pelayan
 require dirname(__DIR__) . '/private/repair-pages.php';
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
@@ -165,7 +164,7 @@ try {
             redirect($back);
         }
         if ($do === 'owner_edit') {
-            $res = $svc->ownerEdit($u, $id, post_str('section'), $input + ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : [], 'pdate' => is_array($_POST['pdate'] ?? null) ? $_POST['pdate'] : []]);
+            $res = $svc->ownerEdit($u, $id, post_str('section'), array_merge($input, ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : [], 'pdate' => is_array($_POST['pdate'] ?? null) ? $_POST['pdate'] : []]));
             $bv = post_str('back_view');
             $back = in_array($bv, ['board', 'mine', 'all'], true)
                 ? 'repair.php?' . http_build_query(['view' => $bv, 'saved' => $res['ok'] ? $id : 0])
