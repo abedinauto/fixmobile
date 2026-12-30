@@ -1181,7 +1181,7 @@ final class FmPoints
      * invois dibayar penuh, waranti 12 bulan, belum diaktifkan, dan dalam had hari selepas bayaran.
      * @return array{ok:bool,error?:string}
      */
-    public function activate(int $cid, string $kind, int $lineId): array
+    public function activate(int $cid, string $kind, int $lineId, bool $byOwner = false): array
     {
         if (!in_array($kind, ['repair', 'sale'], true) || $lineId < 1) {
             return ['ok' => false, 'error' => 'Item tidak dijumpai dalam akaun anda.'];
@@ -1209,7 +1209,7 @@ final class FmPoints
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Waranti item ini sudah diaktifkan.'];
             }
-            if ($l['state'] !== 'can') {
+            if ($l['state'] !== 'can' && !($byOwner && $l['state'] === 'expired')) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => $l['state'] === 'expired' ? 'Tempoh mengaktifkan waranti sudah tamat. Hubungi cawangan.' : ($l['state'] === 'legacy' ? 'Invois ini mengikut waranti asalnya dan tidak perlu diaktifkan.' : 'Item ini tiada waranti setahun.')];
             }
@@ -1311,7 +1311,7 @@ final class FmPointPages
         return $h . '</tbody></table></div><p class="muted small">Sahkan hanya selepas pelanggan datang dan hadiah diserahkan. Point pelanggan dan stok hadiah ditolak ketika disahkan.</p>';
     }
 
-    public static function pelanggan(array $user, string $q, array $res, ?array $cust, array $bal, array $history, string $csrf, string $resetUrl = ''): string
+    public static function pelanggan(array $user, string $q, array $res, ?array $cust, array $bal, array $history, string $csrf, string $resetUrl = '', array $invoices = []): string
     {
         $h = '<form method="get" action="point.php" class="panel fm-card inline"><input type="hidden" name="view" value="pelanggan"><label class="grow">Cari nama atau no. telefon<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus></label><button type="submit">Cari</button></form>';
         if ($cust === null) {
@@ -1344,13 +1344,40 @@ final class FmPointPages
         if (($user['role'] ?? '') === 'owner') {
             $h .= '<form method="post" action="point.php" class="inline">' . self::hidden($csrf, 'adjust') . '<input type="hidden" name="id" value="' . (int) $cust['id'] . '"><label>Pelarasan point (+/-)<input name="points" inputmode="numeric" maxlength="8" required></label><label class="grow">Sebab<input name="reason" maxlength="200" required></label><button type="submit">Laras</button></form>';
         }
-        $h .= '</section><section class="panel fm-card"><h2>Sejarah point</h2><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Jenis</th><th>Cawangan</th><th>Nota</th><th>Point</th></tr></thead><tbody>';
+        $h .= '</section>' . self::invoisStaf($user, $cust, $invoices, $csrf) . '<section class="panel fm-card"><h2>Sejarah point</h2><div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Jenis</th><th>Cawangan</th><th>Nota</th><th>Point</th></tr></thead><tbody>';
         $kinds = ['earn' => 'Pembelian', 'redeem' => 'Tebus hadiah', 'expire' => 'Tamat tempoh', 'adjust' => 'Pelarasan', 'legacy' => 'Baki sistem lama'];
         foreach ($history as $r) {
             $n = (int) $r['points'];
             $h .= '<tr><td>' . fe(self::when((string) $r['created_at'])) . '</td><td>' . fe(match ((string) ($r['source_type'] ?? '')) { 'signup' => 'Bonus daftar akaun', 'referral' => 'Jemputan kawan', default => $kinds[$r['kind']] ?? $r['kind'] }) . '</td><td>' . fe($r['branch_name'] ?? '') . '</td><td class="l">' . fe($r['note'] ?? '') . '</td><td>' . ($n > 0 ? '+' : '') . number_format($n) . '</td></tr>';
         }
         return $h . '</tbody></table></div></section>';
+    }
+
+    /** Invois dibayar pelanggan (nombor telefon pada resit) dengan waranti; hanya owner boleh mengaktifkan, tanpa had hari. */
+    private static function invoisStaf(array $user, array $cust, array $invoices, string $csrf): string
+    {
+        $owner = ($user['role'] ?? '') === 'owner';
+        $d = static fn (string $v): string => $v !== '' ? date('d/m/Y', strtotime(substr($v, 0, 10))) : '-';
+        $rows = '';
+        foreach ($invoices as $inv) {
+            foreach ($inv['lines'] as $l) {
+                $no = $inv['kind'] === 'repair' ? '<a href="repair.php?id=' . (int) $inv['id'] . '">' . fe((string) $inv['no']) . '</a>' : fe((string) $inv['no']);
+                $basic = (int) $l['basic'] > 0 ? ' <span class="muted small">Basic: ' . fe((string) $l['basic_text']) . '</span>' : '';
+                $btn = $owner ? '<form method="post" action="point.php" class="fm-pt-act">' . self::hidden($csrf, 'activate') . '<input type="hidden" name="id" value="' . (int) $cust['id'] . '"><input type="hidden" name="kind" value="' . fe((string) $inv['kind']) . '"><input type="hidden" name="line" value="' . (int) $l['id'] . '"><button type="submit">Aktifkan</button></form>' : '';
+                $st = match ((string) $l['state']) {
+                    'active' => '<span class="fm-cus-st fm-cus-st-done">Aktif hingga ' . fe($d((string) $l['ends_on'])) . '</span>',
+                    'can' => $btn . '<span class="muted small">pelanggan sebelum ' . fe($d((string) $l['deadline'])) . '</span>' . $basic,
+                    'expired' => $btn . '<span class="muted small">had pelanggan tamat ' . fe($d((string) $l['deadline'])) . '</span>' . $basic,
+                    'legacy' => '<span class="muted small">Waranti asal</span>',
+                    default => '<span class="muted small">' . fe((string) $l['why']) . '</span>',
+                };
+                $rows .= '<tr><td>' . $no . '</td><td>' . fe($d((string) $inv['paid_at'])) . '</td><td class="l">' . fe((string) $l['name']) . ((int) $l['qty'] > 1 ? ' &times;' . (int) $l['qty'] : '') . ((int) $l['months'] === 12 ? ' <span class="fm-pill fm-ok">12 bulan</span>' : '') . '</td><td>' . $st . '</td></tr>';
+            }
+        }
+        return '<section class="panel fm-card"><h2>Invois dibayar &amp; waranti</h2>' . ($rows === ''
+            ? '<p class="muted small">Tiada invois dibayar penuh untuk nombor telefon ini.</p>'
+            : '<div class="fm-table-wrap"><table class="fm-list fm-pt-invt"><thead><tr><th>Invois</th><th>Tarikh bayar</th><th>Item</th><th>Waranti</th></tr></thead><tbody>' . $rows . '</tbody></table></div>'
+            . ($owner ? '<p class="muted small">Owner boleh mengaktifkan waranti setahun tanpa had hari; tempoh 12 bulan dikira dari tarikh bayaran.</p>' : '')) . '</section>';
     }
 
     public static function laporan(array $user, array $rows, string $month, array $totals): string

@@ -9,7 +9,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 function pt_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['tebusan' => 'Tebusan hadiah', 'hadiah' => 'Hadiah aktif', 'pelanggan' => 'Pelanggan', 'laporan' => 'Laporan point'];
     if (($u['role'] ?? '') === 'owner') $tabs['tetapan'] = 'Tetapan point';
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.333-point"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.334-point"></head><body>
 <?php fm_shell_start($u, 'customers', 'Pelanggan / ' . $title); ?><div class="fm-repair fm-inv"><nav class="fm-rtabs" aria-label="Pelanggan"><?php foreach ($tabs as $k => $label): ?><a href="point.php?view=<?=e($k)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.328-point"></script></body></html><?php
     exit;
 }
@@ -52,6 +52,13 @@ try {
         if ($do === 'adjust') {
             $res = $pts->adjust($u, pt_id($_POST, 'id'), pt_str($_POST, 'points', 9), pt_str($_POST, 'reason', 200));
             pt_notice($res['ok'] ? 'Point dilaras.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
+            redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
+        }
+        if ($do === 'activate') {
+            if (($u['role'] ?? '') !== 'owner') { http_response_code(403); exit; }
+            $res = $pts->activate(pt_id($_POST, 'id'), pt_str($_POST, 'kind', 8), pt_id($_POST, 'line'), true);
+            if ($res['ok']) error_log('Fix Mobile waranti setahun diaktifkan oleh owner #' . (int) $u['id'] . ' untuk pelanggan #' . pt_id($_POST, 'id') . ' (' . pt_str($_POST, 'kind', 8) . ' baris #' . pt_id($_POST, 'line') . ')');
+            pt_notice($res['ok'] ? 'Waranti setahun diaktifkan.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
             redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
         }
         if ($do === 'resetlink') {
@@ -103,7 +110,7 @@ try {
             unset($_SESSION['pt_reset']);
         }
         $bal = $cust !== null ? $pts->balance((int) $cust['id']) : ['total' => 0, 'held' => 0, 'available' => 0, 'expires' => null];
-        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf(), $resetUrl), 'pelanggan');
+        pt_page($u, 'Pelanggan', $notice . FmPointPages::pelanggan($u, $q, $cust === null ? $pts->search($u, $q, pt_id($_GET, 'page')) : [], $cust, $bal, $cust !== null ? $pts->history((int) $cust['id'], 60) : [], csrf(), $resetUrl, $cust !== null ? $pts->invoices((int) $cust['id']) : []), 'pelanggan');
     }
     if ($view === 'hadiah') {
         $per = 25;
