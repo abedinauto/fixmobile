@@ -15,6 +15,8 @@ $ph = FmRepairPages::paidList($pdata, $pbase + ['owner_date' => true], [], 'c');
 check('owner: medan Tarikh satu sahaja', str_contains($ph, 'name="d"') && substr_count($ph, 'name="d"') === 1 && str_contains($ph, 'type="date"') && str_contains($ph, 'value="2026-12-24"') && !str_contains($ph, 'name="from"'));
 $ph = FmRepairPages::paidList($pdata, $pbase + ['owner_date' => false], [], 'c');
 check('bukan owner: tiada medan tarikh, hidden d kekal', !str_contains($ph, 'type="date"') && str_contains($ph, 'type="hidden" name="d"'));
+$ph = FmRepairPages::paidList($pdata, ['q' => 'R26-000002'] + $pbase + ['owner_date' => true], [], 'c');
+check('carian: semua tarikh, tiada navigasi hari/medan tarikh', str_contains($ph, 'semua tarikh') && !str_contains($ph, 'Hari sebelum') && !str_contains($ph, 'type="date"') && str_contains($ph, 'type="hidden" name="d"') && str_contains($ph, 'sepadan dengan carian'));
 check('akaun tidak aktif tiada kebenaran', !fm_can(['role' => 'owner', 'active' => 0], 'repair.view'));
 check('peranan tidak dikenali ditolak', !fm_can(['role' => 'x', 'active' => 1], 'repair.view'));
 check('staff tidak boleh batal/refund/urus stok', !fm_can(['role' => 'staff', 'active' => 1], 'repair.cancel') && !fm_can(['role' => 'staff', 'active' => 1], 'payment.refund') && !fm_can(['role' => 'staff', 'active' => 1], 'parts.manage'));
