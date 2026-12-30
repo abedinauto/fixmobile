@@ -292,7 +292,7 @@ try {
         } else {
             $rw = $pts->rewards($branch);
             if (!$rw) $h .= '<p class="muted">Tiada hadiah tersedia buat masa ini.</p>';
-            $per = 12;
+            $per = 16;
             $pages = max(1, (int) ceil(count($rw) / $per));
             $pg = min($pages, max(1, cus_id($_GET, 'pg')));
             $total = count($rw);
