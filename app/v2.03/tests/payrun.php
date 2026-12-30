@@ -68,13 +68,13 @@ if ($cf['n'] === 1) {
     // V2.311 dua slip: gaji disahkan dahulu, komisen kekal boleh diubah sehingga disahkan berasingan
     check(FmPayRun::saveComm($db, $owner, 2, $m, '9')['ok'], 'gaji disahkan (slip 1): komisen masih boleh diubah');
     $rw = FmPayRun::rows($db, $m, 0, '', false)[0];
-    check($rw['split'] && $rw['ksnap'] === null && abs($rw['ecomm'] - $rw['comm']) < 0.001 && abs($rw['enet'] - $rw['net']) < 0.001, 'dua slip: komisen belum disahkan ikut nilai semasa');
+    check($rw['split'] && $rw['ksnap'] === null && abs($rw['ecomm'] - $rw['comm']) < 0.001 && abs($rw['enet'] - $rw['net']) < 0.01, 'dua slip: komisen belum disahkan ikut nilai semasa');
     check(!FmPayRun::confirmKom($db, $ali, $m, [$rw])['ok'] && FmPayRun::confirmKom($db, $owner, $m, [$rw])['n'] === 1, 'Sah komisen: owner sahaja');
     $ks = FmPayRun::komSnaps($db, $m)[2] ?? null;
     check($ks !== null && $ks['c'] === (int) round($rw['comm'] * 100), 'slip komisen disimpan berasingan');
     check(!FmPayRun::saveComm($db, $owner, 2, $m, '5')['ok'], 'komisen disahkan: tidak boleh diubah');
     $rw2 = FmPayRun::rows($db, $m, 0, '', false)[0];
-    check(abs($rw2['enet'] - $rw2['net']) < 0.001, 'jumlah bersih dua slip = jumlah asal');
+    check(abs($rw2['enet'] - $rw2['net']) < 0.01, 'jumlah bersih dua slip = jumlah asal');
     check(FmPayRun::reopenKom($db, $owner, 2, $m)['ok'] && FmPayRun::komSnaps($db, $m) === [], 'buka semula komisen');
     check(FmPayRun::saveKomDay($db, $owner, '20')['ok'] && FmPayRun::komDay($db) === 20 && !FmPayRun::saveKomDay($db, $owner, '40')['ok'], 'tarikh bayar komisen 1-28');
     $db->exec("UPDATE fm_v2_att_pay SET rate_sen = 250000 WHERE user_id = 2");

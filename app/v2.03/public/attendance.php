@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.314-hr-tambah"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.314-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.315-hr-tambah"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.315-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -314,8 +314,7 @@ function att_staff(PDO $pdo, array $u, string $t, string $method): never {
             $items = [];
             for ($i = 0; $i < 12; $i++) {
                 $mm = date('Y-m', strtotime(date('Y-m-01') . ' -' . $i . ' month')); $sx = FmPayRun::snaps($pdo, $mm)[$uid] ?? null; $kx = FmPayRun::komSnaps($pdo, $mm)[$uid] ?? null;
-                if ($sx !== null) $items[] = ['m' => $mm, 'n' => (int) ($sx['n'] ?? 0) / 100] + (!empty($sx['sp']) ? ['l' => 'Slip 1: Gaji'] : []);
-                if ($sx !== null && !empty($sx['sp']) && $kx !== null) $items[] = ['m' => $mm, 'n' => ((int) ($kx['c'] ?? 0) + (int) ($kx['o'] ?? 0) + (int) ($kx['a'] ?? 0)) / 100, 'k' => 1, 'l' => 'Slip 15hb: penuh (baki dibayar)'];
+                if ($sx !== null) $items[] = ['m' => $mm, 'n' => (int) ($sx['n'] ?? 0) / 100, 'sp' => !empty($sx['sp']), 'kn' => !empty($sx['sp']) && $kx !== null ? ((int) ($kx['c'] ?? 0) + (int) ($kx['o'] ?? 0) + (int) ($kx['a'] ?? 0)) / 100 : null];
             }
             $body = FmAttPages::slipList($items);
         }
