@@ -755,6 +755,102 @@ final class FmPoints
         return ['ok' => true];
     }
 
+    // ---------------------------------------------------------------- lupa kata laluan
+
+    public const RESET_TTL = 1800;      // pautan sah 30 minit
+    public const RESET_COOLDOWN = 120;  // 1 pautan setiap 2 minit bagi satu akaun
+
+    /**
+     * Cipta pautan set semula (yang lama terbatal). Disimpan dalam fm_v2_settings (creset:<id>) sebagai hash|tamat|dicipta|staf, tiada SQL baharu.
+     * @return ?string token "<id>.<64 hex>", atau null jika akaun tiada/belum berdaftar/tidak aktif atau terlalu kerap.
+     */
+    public function resetCreate(string $phone, ?int $staffId = null): ?string
+    {
+        $c = $this->customerByPhone($phone);
+        if ($c === null || $c['password_hash'] === null || (int) $c['active'] !== 1) {
+            return null;
+        }
+        $name = 'creset:' . (int) $c['id'];
+        $q = $this->db->prepare('SELECT value FROM fm_v2_settings WHERE name = ?');
+        $q->execute([$name]);
+        $old = explode('|', (string) $q->fetchColumn());
+        if (count($old) >= 3 && time() - (int) $old[2] < self::RESET_COOLDOWN) {
+            return null;
+        }
+        $raw = bin2hex(random_bytes(32));
+        $this->db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')
+            ->execute([$name, hash('sha256', $raw) . '|' . (time() + self::RESET_TTL) . '|' . time() . '|' . (int) $staffId]);
+        return (int) $c['id'] . '.' . $raw;
+    }
+
+    /** @return ?array{id:int,phone:string} pelanggan jika pautan masih sah. */
+    public function resetLookup(mixed $token): ?array
+    {
+        if (!is_string($token) || preg_match('/^(\d{1,9})\.([0-9a-f]{64})$/D', $token, $m) !== 1) {
+            return null;
+        }
+        $q = $this->db->prepare('SELECT value FROM fm_v2_settings WHERE name = ?');
+        $q->execute(['creset:' . (int) $m[1]]);
+        $v = explode('|', (string) $q->fetchColumn());
+        if (count($v) < 3 || !hash_equals($v[0], hash('sha256', $m[2])) || (int) $v[1] < time()) {
+            return null;
+        }
+        $c = $this->db->prepare('SELECT id, phone FROM fm_v2_customers WHERE id = ? AND active = 1 AND password_hash IS NOT NULL');
+        $c->execute([(int) $m[1]]);
+        $row = $c->fetch();
+        return $row ? ['id' => (int) $row['id'], 'phone' => (string) $row['phone']] : null;
+    }
+
+    /** Tetapkan kata laluan baharu dengan pautan yang sah (sekali guna). @return array{ok:bool,error?:string} */
+    public function resetComplete(mixed $token, string $password): array
+    {
+        if (strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) {
+            return ['ok' => false, 'error' => 'Kata laluan mesti 8 hingga 72 aksara.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $l = $this->resetLookup($token);
+            if ($l === null) {
+                $this->db->rollBack();
+                return ['ok' => false, 'error' => 'Pautan tidak sah atau sudah tamat. Minta pautan baharu.'];
+            }
+            $this->db->prepare('SELECT id FROM fm_v2_customers WHERE id = ? FOR UPDATE')->execute([$l['id']]);
+            $this->db->prepare('UPDATE fm_v2_customers SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $l['id']]);
+            $this->db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['creset:' . $l['id']]);
+            $this->db->commit();
+            return ['ok' => true];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** Hantar pautan set semula ke emel profil (cara sama seperti setup akaun staf). */
+    public static function resetSendMail(string $to, string $link): void
+    {
+        $cfg = fm_private_config();
+        $from = is_string($cfg['mail_from'] ?? null) && filter_var($cfg['mail_from'], FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $cfg['mail_from']) ? $cfg['mail_from'] : 'noreply@fixmobile.my';
+        $body = "Salam,\r\n\r\nKami terima permintaan set semula kata laluan akaun pelanggan Fix Mobile anda. Klik pautan ini untuk memilih kata laluan baharu:\r\n\r\n$link\r\n\r\nPautan sah 30 minit dan hanya boleh digunakan sekali. Jika anda tidak memintanya, abaikan emel ini dan kata laluan anda kekal.\r\n";
+        if (!mail($to, 'Fix Mobile: set semula kata laluan', $body, "From: Fix Mobile <$from>\r\nContent-Type: text/plain; charset=UTF-8")) {
+            throw new RuntimeException('mail');
+        }
+    }
+
+    /** Emel profil pelanggan (untuk hantar pautan), atau null. */
+    public function resetEmail(string $phone): ?string
+    {
+        $c = $this->customerByPhone($phone);
+        if ($c === null) {
+            return null;
+        }
+        $q = $this->db->prepare('SELECT email FROM fm_v2_customers WHERE id = ?');
+        $q->execute([(int) $c['id']]);
+        $e = strtolower(trim((string) $q->fetchColumn()));
+        return $e !== '' && strlen($e) <= 120 && filter_var($e, FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $e) ? $e : null;
+    }
+
     /** @return array{ok:bool,error?:string,id?:int} */
     public function register(string $phone, string $name, string $password): array
     {
@@ -1084,7 +1180,7 @@ final class FmPointPages
         return $h . '</tbody></table></div><p class="muted small">Sahkan hanya selepas pelanggan datang dan hadiah diserahkan. Point pelanggan dan stok hadiah ditolak ketika disahkan.</p>';
     }
 
-    public static function pelanggan(array $user, string $q, array $res, ?array $cust, array $bal, array $history, string $csrf): string
+    public static function pelanggan(array $user, string $q, array $res, ?array $cust, array $bal, array $history, string $csrf, string $resetUrl = ''): string
     {
         $h = '<form method="get" action="point.php" class="panel fm-card inline"><input type="hidden" name="view" value="pelanggan"><label class="grow">Cari nama atau no. telefon<input type="search" name="q" value="' . fe($q) . '" maxlength="60" autofocus></label><button type="submit">Cari</button></form>';
         if ($cust === null) {
@@ -1108,6 +1204,12 @@ final class FmPointPages
         }
         $h .= '<section class="panel fm-card"><h2>' . fe($cust['name'] ?? 'Pelanggan') . ' &middot; ' . fe(self::mask((string) $cust['phone'])) . '</h2><p>Baki: <b>' . number_format($bal['total']) . '</b> point (boleh guna ' . number_format($bal['available']) . ', ditahan ' . number_format($bal['held']) . ')'
             . ($bal['expires'] !== null ? ' &middot; tamat ' . fe(date('d/m/Y', strtotime($bal['expires']))) : '') . '<br><span class="muted small">' . ((int) $cust['registered'] ? 'Akaun berdaftar' : 'Belum daftar akaun') . ($cust['last_login_at'] ? ' &middot; log masuk terakhir ' . fe(self::when((string) $cust['last_login_at'])) : '') . '</span></p>';
+        if ((int) $cust['registered'] === 1) {
+            $h .= '<form method="post" action="point.php" class="inline">' . self::hidden($csrf, 'resetlink') . '<input type="hidden" name="id" value="' . (int) $cust['id'] . '"><button type="submit" class="ghost">Pautan set semula kata laluan</button><span class="muted small">Untuk pelanggan yang lupa kata laluan dan tiada emel. Semak identiti dahulu.</span></form>';
+        }
+        if ($resetUrl !== '') {
+            $h .= '<div class="fm-cus-reset"><p><b>Pautan set semula (sah 30 minit, sekali guna).</b> Minta pelanggan imbas kod ini dengan telefonnya, atau hantar pautan kepadanya. Staf tidak nampak kata laluan baharu.</p>' . FmQr::svg($resetUrl, 4) . '<p class="fm-rec-url">' . fe($resetUrl) . '</p></div>';
+        }
         if (($user['role'] ?? '') === 'owner') {
             $h .= '<form method="post" action="point.php" class="inline">' . self::hidden($csrf, 'adjust') . '<input type="hidden" name="id" value="' . (int) $cust['id'] . '"><label>Pelarasan point (+/-)<input name="points" inputmode="numeric" maxlength="8" required></label><label class="grow">Sebab<input name="reason" maxlength="200" required></label><button type="submit">Laras</button></form>';
         }

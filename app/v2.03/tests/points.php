@@ -262,6 +262,23 @@ check('profil: tarikh lahir tidak sah ditolak, emel tak sah ditolak', $pu['ok'] 
 $pu = $pts->updateProfile((int) $f['id'], 'ZZ Kawan Baru', '1990-02-20', 'kawan@contoh.my', '  No 1   Jalan A ');
 $pf = $pts->profile((int) $f['id']);
 check('profil: maklumat disimpan, telefon tidak berubah', $pu['ok'] === true && $pf['name'] === 'ZZ Kawan Baru' && $pf['birth_date'] === '1990-02-20' && $pf['email'] === 'kawan@contoh.my' && $pf['address'] === 'No 1 Jalan A' && $pf['phone'] === $FR);
+// lupa kata laluan: pautan 30 minit, sekali guna, tiada SQL baharu (fm_v2_settings creset:<id>)
+$rid = (int) $rr['id'];
+check('set semula: akaun belum berdaftar atau tiada ditolak', $pts->resetCreate('0199995004') === null && $pts->resetCreate('0199995999') === null);
+$db->prepare('UPDATE fm_v2_customers SET email = ? WHERE id = ?')->execute(['Pengajak@Contoh.my', $rid]);
+check('set semula: emel profil dibaca (huruf kecil), emel tiada dikembalikan null', $pts->resetEmail($RF) === 'pengajak@contoh.my' && $pts->resetEmail($FR) === 'kawan@contoh.my' && $pts->resetEmail('0199995004') === null);
+$tok = $pts->resetCreate($RF);
+check('set semula: pautan dicipta dan sah, token salah ditolak', $tok !== null && ($pts->resetLookup($tok)['id'] ?? 0) === $rid && $pts->resetLookup(substr((string) $tok, 0, -1) . '0') === null && $pts->resetLookup('x') === null && $pts->resetLookup($rid . '.' . str_repeat('0', 64)) === null);
+check('set semula: permintaan kedua dalam 2 minit ditolak (had kekerapan)', $pts->resetCreate($RF) === null);
+check('set semula: kata laluan pendek ditolak, pautan kekal sah', $pts->resetComplete($tok, 'pendek')['ok'] === false && $pts->resetLookup($tok) !== null);
+$done = $pts->resetComplete($tok, 'kata-laluan-BARU-9');
+check('set semula: kata laluan baharu berfungsi, yang lama tidak', $done['ok'] === true && $pts->verifyLogin($RF, 'kata-laluan-BARU-9') !== null && $pts->verifyLogin($RF, 'kata-laluan-1') === null);
+check('set semula: pautan sekali guna', $pts->resetComplete($tok, 'kata-laluan-LAIN-9')['ok'] === false && $pts->verifyLogin($RF, 'kata-laluan-BARU-9') !== null);
+$db->exec("DELETE FROM fm_v2_settings WHERE name = 'creset:$rid'");
+$tok2 = $pts->resetCreate($RF, (int) $owner['id']);
+$db->prepare("UPDATE fm_v2_settings SET value = CONCAT(SUBSTRING_INDEX(value, '|', 1), '|', ?, '|', ?, '|', ?) WHERE name = ?")->execute([time() - 5, time() - 3000, (int) $owner['id'], 'creset:' . $rid]);
+check('set semula: pautan tamat tempoh ditolak', $tok2 !== null && $pts->resetLookup($tok2) === null && $pts->resetComplete($tok2, 'kata-laluan-LAIN-9')['ok'] === false);
+$db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'creset:%'");
 $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));
 } finally {
     if (isset($setCut, $oldCut)) $setCut($oldCut !== '' ? $oldCut : date('Y-m-d'));

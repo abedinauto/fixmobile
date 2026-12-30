@@ -46,7 +46,23 @@ function cus_login_form(string $error = '', string $phone = '', string $notice =
         . '<form method="post" action="akaun.php" autocomplete="on"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="do" value="login">'
         . '<label>No. telefon<input name="phone" inputmode="tel" autocomplete="username" maxlength="20" value="' . e($phone) . '" required placeholder="cth. 0123456789"></label>'
         . '<label>Kata laluan<input type="password" name="password" autocomplete="current-password" maxlength="72" required></label><button type="submit">Log masuk</button></form>'
-        . '<p class="muted small">Kali pertama? Gunakan pautan daftar pada resit anda. Lupa kata laluan? Hubungi cawangan.</p></section>');
+        . '<p class="muted small">Kali pertama? Gunakan pautan daftar pada resit anda. <a href="akaun.php?lupa=1">Lupa kata laluan?</a></p></section>');
+}
+function cus_forgot_form(string $phone = '', string $error = ''): never {
+    if ($error !== '') http_response_code(422);
+    cus_page('Lupa kata laluan', '<section class="panel fm-card fm-cus-box"><h1>Lupa kata laluan</h1><p class="muted">Masukkan no. telefon akaun anda. Kami hantar pautan set semula ke emel yang didaftarkan.</p>'
+        . ($error !== '' ? '<p class="error" role="alert">' . e($error) . '</p>' : '')
+        . '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="do" value="forgot">'
+        . '<label>No. telefon<input name="phone" inputmode="tel" autocomplete="username" maxlength="20" value="' . e($phone) . '" required placeholder="cth. 0123456789"></label><button type="submit">Hantar pautan</button></form>'
+        . '<p class="muted small">Tiada emel pada akaun atau emel tidak sampai? Bawa kad pengenalan ke mana-mana cawangan Fix Mobile; staf boleh bantu anda tetapkan kata laluan baharu. <a href="akaun.php">Kembali log masuk</a></p></section>');
+}
+function cus_reset_form(string $token, string $error = ''): never {
+    if ($error !== '') http_response_code(422);
+    cus_page('Kata laluan baharu', '<section class="panel fm-card fm-cus-box"><h1>Kata laluan baharu</h1>'
+        . ($error !== '' ? '<p class="error" role="alert">' . e($error) . '</p>' : '')
+        . '<form method="post" action="akaun.php"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="do" value="reset"><input type="hidden" name="t" value="' . e($token) . '">'
+        . '<label>Kata laluan baharu (8 aksara atau lebih)<input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>'
+        . '<label>Ulang kata laluan<input type="password" name="password2" autocomplete="new-password" minlength="8" maxlength="72" required></label><button type="submit">Simpan kata laluan</button></form></section>');
 }
 function cus_register_form(string $phone, string $key, string $error = ''): never {
     if ($error !== '') http_response_code(422);
@@ -111,6 +127,29 @@ try {
             cus_flash('Akaun berjaya didaftarkan. Sila log masuk.');
             redirect('akaun.php');
         }
+        if ($do === 'forgot') {
+            $phone = FmPoints::normPhone(cus_str($_POST, 'phone', 20));
+            if ($phone === null) cus_forgot_form(cus_str($_POST, 'phone', 20), 'No. telefon tidak sah.');
+            if (!cus_throttle($pdo, $phone)) { http_response_code(429); cus_forgot_form($phone, 'Terlalu banyak cubaan. Cuba lagi selepas 15 minit.'); }
+            // Jawapan sentiasa sama supaya nombor berdaftar tidak boleh diteka.
+            $to = $pts->resetEmail($phone);
+            $tok = $to !== null ? $pts->resetCreate($phone) : null;
+            if ($tok !== null && $to !== null) {
+                try { FmPoints::resetSendMail($to, 'https://' . (string) ($_SERVER['HTTP_HOST'] ?? 'dev.fixmobile.my') . '/akaun.php?reset=' . $tok); } catch (Throwable) { error_log('Fix Mobile emel set semula pelanggan gagal'); }
+            }
+            cus_flash('Jika nombor itu berdaftar dan ada emel pada akaunnya, pautan set semula telah dihantar (sah 30 minit). Semak juga folder spam.');
+            redirect('akaun.php');
+        }
+        if ($do === 'reset') {
+            $tok = cus_str($_POST, 't', 80);
+            if (!cus_throttle($pdo, '')) { http_response_code(429); cus_reset_form($tok, 'Terlalu banyak cubaan. Cuba lagi kemudian.'); }
+            $pw = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            if (!hash_equals($pw, is_string($_POST['password2'] ?? null) ? $_POST['password2'] : "\1")) cus_reset_form($tok, 'Kata laluan tidak sama.');
+            $res = $pts->resetComplete($tok, $pw);
+            if (!$res['ok']) cus_reset_form($tok, $res['error'] ?? 'Ralat.');
+            cus_flash('Kata laluan dikemas kini. Sila log masuk.');
+            redirect('akaun.php');
+        }
         if ($do === 'regref') {
             $code = cus_str($_POST, 'r', 30);
             $phone = FmPoints::normPhone(cus_str($_POST, 'phone', 20));
@@ -162,6 +201,12 @@ try {
             $ex = $pts->customerByPhone($d);
             if ($ex !== null && $ex['password_hash'] !== null) cus_login_form('', $d, 'Akaun ini sudah didaftarkan. Sila log masuk.');
             cus_register_form($d, cus_str($_GET, 'k', 40));
+        }
+        if (cus_str($_GET, 'lupa', 1) === '1') cus_forgot_form();
+        $rt = cus_str($_GET, 'reset', 80);
+        if ($rt !== '') {
+            if ($pts->resetLookup($rt) === null) cus_login_form('Pautan set semula tidak sah atau sudah tamat. Minta pautan baharu.');
+            cus_reset_form($rt);
         }
         $rc = cus_str($_GET, 'r', 30);
         if ($rc !== '' && $pts->referrerFromCode($rc) !== null) cus_ref_form($rc);
