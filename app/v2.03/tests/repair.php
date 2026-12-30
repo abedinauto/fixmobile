@@ -8,6 +8,13 @@ $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 $owner = ['id' => 1, 'role' => 'owner', 'branch_id' => null, 'active' => 1];
 check('owner semua kebenaran', fm_can($owner, 'parts.manage') && fm_can($owner, 'payment.refund'));
+// Invois dibayar: owner pilih satu tarikh (medan Tarikh), bukan owner kekal navigasi hari
+$pdata = ['rows' => [], 'total' => 0, 'pages' => 1, 'page' => 1, 'sum_sen' => 0];
+$pbase = ['d' => '2026-12-24', 'q' => '', 'branch' => 0, 'method' => ''];
+$ph = FmRepairPages::paidList($pdata, $pbase + ['owner_date' => true], [], 'c');
+check('owner: medan Tarikh satu sahaja', str_contains($ph, 'name="d"') && substr_count($ph, 'name="d"') === 1 && str_contains($ph, 'type="date"') && str_contains($ph, 'value="2026-12-24"') && !str_contains($ph, 'name="from"'));
+$ph = FmRepairPages::paidList($pdata, $pbase + ['owner_date' => false], [], 'c');
+check('bukan owner: tiada medan tarikh, hidden d kekal', !str_contains($ph, 'type="date"') && str_contains($ph, 'type="hidden" name="d"'));
 check('akaun tidak aktif tiada kebenaran', !fm_can(['role' => 'owner', 'active' => 0], 'repair.view'));
 check('peranan tidak dikenali ditolak', !fm_can(['role' => 'x', 'active' => 1], 'repair.view'));
 check('staff tidak boleh batal/refund/urus stok', !fm_can(['role' => 'staff', 'active' => 1], 'repair.cancel') && !fm_can(['role' => 'staff', 'active' => 1], 'payment.refund') && !fm_can(['role' => 'staff', 'active' => 1], 'parts.manage'));
