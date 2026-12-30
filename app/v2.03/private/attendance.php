@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 final class FmAttPro
 {
+    /** Kategori cuti tanpa gaji (potong gaji pokok ÷ hari bulanan): Cuti Tanpa Sebab dan Cuti Lain Lain (owner, 2026-12-30). */
+    public const UNPAID_LEAVE = ['tanpa', 'lain'];
     public const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
     public const KINDS = ['in' => 'Check In', 'out' => 'Check Out', 'restin' => 'Rest In', 'restout' => 'Rest Out'];
 
@@ -1317,7 +1319,7 @@ final class FmAttPay
             $L = $d['leave'];
             if ($L !== null && $d['type'] !== 'work') continue;
             if (!$d['workday'] || $d['future']) continue;
-            if ($L !== null && !$d['present']) { if ($L === 'tanpa') $unpaidLeave++; else { $paidLeave++; $leaveMin += self::schedMin($d['sched']); } }
+            if ($L !== null && !$d['present']) { if (in_array($L, FmAttPro::UNPAID_LEAVE, true)) $unpaidLeave++; else { $paidLeave++; $leaveMin += self::schedMin($d['sched']); } }
             elseif ($L === null && !$d['present']) $absent++;
         }
         $phDays = array_filter($days, static fn (array $d): bool => $d['type'] === 'ph' && $d['sched']['normallyWork'] && !$d['future']);

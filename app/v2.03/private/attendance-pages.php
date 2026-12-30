@@ -604,7 +604,7 @@ final class FmAttPages
         foreach ($ctx['leaves'] as $k => $cat) {
             [$uid, $day] = explode('|', (string) $k, 2);
             if (!isset($nm[(int) $uid])) continue;
-            $rows .= '<tr><td>' . fe($nm[(int) $uid]) . '</td><td><span class="fm-pill fm-st fm-bd-' . ($cat === 'tanpa' ? 'bad' : 'blue') . '">' . fe(self::leaveName($cat)) . '</span></td><td>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($day))] . ', ' . date('j/n', strtotime($day))) . '</td><td>1</td></tr>';
+            $rows .= '<tr><td>' . fe($nm[(int) $uid]) . '</td><td><span class="fm-pill fm-st fm-bd-' . (in_array($cat, FmAttPro::UNPAID_LEAVE, true) ? 'bad' : 'blue') . '">' . fe(self::leaveName($cat)) . '</span></td><td>' . fe(FmAttPro::DAYS[(int) date('w', strtotime($day))] . ', ' . date('j/n', strtotime($day))) . '</td><td>1</td></tr>';
         }
         return '<h3>Kalendar cuti</h3>' . ($rows === '' ? '<p class="muted">Tiada cuti diluluskan bulan ini.</p>' : '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Staf</th><th>Jenis</th><th>Tarikh</th><th>Hari</th></tr></thead><tbody>' . $rows . '</tbody></table></div>');
     }
@@ -705,7 +705,7 @@ final class FmAttPages
             if ($d['present']) { $pres++; $st = $d['open'] ? 'Sedang kerja' : 'Hadir'; $cl = 'ok'; if ($d['late'] > 0) { $late++; $st = 'Lewat'; $cl = 'late'; } }
             elseif ($d['type'] === 'ph') { $st = 'Cuti umum'; $cl = 'off'; }
             elseif ($d['type'] === 'rest') { $off++; $st = 'Hari rehat'; $cl = 'off'; }
-            elseif ($d['leave'] !== null) { $leave++; $st = self::leaveName($d['leave']) . ($d['leave'] === 'tanpa' ? ' · tanpa gaji' : (in_array($d['leave'], ['tahunan', 'sakit', 'bersalin', 'khas'], true) ? ' · berbayar' : '')); $cl = 'lv'; }
+            elseif ($d['leave'] !== null) { $leave++; $st = self::leaveName($d['leave']) . (in_array($d['leave'], FmAttPro::UNPAID_LEAVE, true) ? ' · tanpa gaji' : (in_array($d['leave'], ['tahunan', 'sakit', 'bersalin', 'khas'], true) ? ' · berbayar' : '')); $cl = 'lv'; }
             elseif (!$d['future']) { $abs++; $st = 'Tidak hadir'; $cl = 'bad'; }
             $worked += $d['worked']; $ot += $d['ot'];
             if ($d['future'] && !$d['present'] && $d['type'] !== 'rest' && $d['type'] !== 'ph') continue;
