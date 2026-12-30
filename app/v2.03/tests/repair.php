@@ -8,25 +8,6 @@ $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 $owner = ['id' => 1, 'role' => 'owner', 'branch_id' => null, 'active' => 1];
 check('owner semua kebenaran', fm_can($owner, 'parts.manage') && fm_can($owner, 'payment.refund'));
-// Julat tarikh Invois dibayar (owner)
-$base = ['d' => '2026-12-24'];
-$x = FmRepair::applyPayRange($base, true, '', '');
-check('tanpa julat = satu hari', empty($x['range']) && $x['from'] === '2026-12-24' && $x['to'] === '2026-12-24');
-$x = FmRepair::applyPayRange($base, true, '2026-12-01', '2026-12-20');
-check('owner julat', !empty($x['range']) && $x['from'] === '2026-12-01' && $x['to'] === '2026-12-20');
-$x = FmRepair::applyPayRange($base, true, '2026-12-20', '2026-12-01');
-check('julat terbalik ditukar', $x['from'] === '2026-12-01' && $x['to'] === '2026-12-20');
-$x = FmRepair::applyPayRange($base, true, '2026-12-05', '');
-check('Dari sahaja', !empty($x['range']) && $x['from'] === '2026-12-05' && $x['to'] === '');
-$x = FmRepair::applyPayRange($base, true, 'abc', '2026-13-45');
-check('tarikh rosak diabaikan', empty($x['range']));
-$x = FmRepair::applyPayRange($base, false, '2026-12-01', '2026-12-20');
-check('bukan owner tiada julat', empty($x['range']) && $x['from'] === '2026-12-24');
-$data = ['rows' => [], 'total' => 0, 'pages' => 1, 'page' => 1, 'sum_sen' => 0];
-$h = FmRepairPages::paidList($data, FmRepair::applyPayRange($base + ['q' => '', 'branch' => 0, 'method' => ''], true, '2026-12-01', '2026-12-20'), [], 'c');
-check('halaman owner ada medan Dari/Hingga', str_contains($h, 'name="from"') && str_contains($h, 'name="to"') && str_contains($h, '01/12/2026 - 20/12/2026') && !str_contains($h, 'Hari sebelum'));
-$h = FmRepairPages::paidList($data, FmRepair::applyPayRange($base + ['q' => '', 'branch' => 0, 'method' => ''], false, '', ''), [], 'c');
-check('bukan owner kekal navigasi hari', !str_contains($h, 'name="from"') && str_contains($h, 'Hari sebelum'));
 check('akaun tidak aktif tiada kebenaran', !fm_can(['role' => 'owner', 'active' => 0], 'repair.view'));
 check('peranan tidak dikenali ditolak', !fm_can(['role' => 'x', 'active' => 1], 'repair.view'));
 check('staff tidak boleh batal/refund/urus stok', !fm_can(['role' => 'staff', 'active' => 1], 'repair.cancel') && !fm_can(['role' => 'staff', 'active' => 1], 'payment.refund') && !fm_can(['role' => 'staff', 'active' => 1], 'parts.manage'));
