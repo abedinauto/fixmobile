@@ -204,6 +204,8 @@ function fm_settings_page(array $u): string {
     $clean = static fn($v): ?string => is_string($v) ? trim(preg_replace('/\s+/', ' ', $v) ?? '') : null;
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $act = $_POST['act'] ?? '';
+        $auS = !csrf_ok($_POST['csrf'] ?? null) ? null : ($act === 'branch' ? FmAudit::begin($db, $u, 'tetapan', 'alamat_cawangan', 'Cawangan #' . (int) ($_POST['branch_id'] ?? 0), [['fm_v2_branches', 'id', (int) ($_POST['branch_id'] ?? 0)]])
+            : ($act === 'reg' ? FmAudit::begin($db, $u, 'tetapan', 'reg_no', 'Reg No syarikat', [['fm_v2_settings', 'name', 'reg_no']]) : null));
         if (!csrf_ok($_POST['csrf'] ?? null)) $err = 'Sesi tidak sah. Muat semula halaman.';
         elseif ($act === 'reg') {
             $reg = $clean($_POST['reg_no'] ?? null);
@@ -237,13 +239,13 @@ function fm_settings_page(array $u): string {
         } elseif ($act === 'menus' && ($u['role'] ?? '') === 'owner') {
             try { fm_menu_save($db, $_POST); } catch (Throwable $ex) { error_log('Fix Mobile menu save failed'); $err = 'Gagal menyimpan. Cuba lagi.'; }
         } else $err = 'Permintaan tidak sah.';
-        if ($err === '') { header('Location: dashboard.php?module=settings&tab=' . ($act === 'techcap' || str_starts_with((string) $act, 'point') ? 'staf' : ($act === 'menus' ? 'menu' : 'cawangan')) . '&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) . '&cappg=' . max(1, (int) ($_POST['cappg'] ?? 1)) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : ($act === 'menus' ? 'menus' : 'branch')))), true, 303); exit; }
+        if ($err === '') { if ($auS !== null) $auS->done(); elseif (is_string($act) && $act !== '' && $act !== 'newbranch') FmAudit::log($db, $u, 'tetapan', 'tetapan_' . mb_substr($act, 0, 25), '', 'Ubah tetapan: ' . $act); header('Location: dashboard.php?module=settings&tab=' . ($act === 'techcap' || str_starts_with((string) $act, 'point') ? 'staf' : ($act === 'menus' ? 'menu' : 'cawangan')) . '&cawangan=' . $sel . ($act === 'techcap' ? '&capb=' . (int) ($_POST['capb'] ?? 0) . '&cappg=' . max(1, (int) ($_POST['cappg'] ?? 1)) : '') . '&saved=' . ($act === 'reg' ? 'reg' : (str_starts_with((string) $act, 'point') ? 'point' : ($act === 'techcap' ? 'techcap' : ($act === 'menus' ? 'menus' : 'branch')))), true, 303); exit; }
     }
     $reg = fm_receipt_info(0)['reg_no']; $cur = $byId[$sel] ?? ['id' => 0, 'name' => '', 'address' => '', 'phone' => ''];
     $addr = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['address']) ? (string) $_POST['address'] : (string) $cur['address'];
     $tel = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err !== '' && isset($_POST['phone']) ? (string) $_POST['phone'] : (string) $cur['phone'];
     $isOwner = ($u['role'] ?? '') === 'owner';
-    $tabs = ['cawangan' => 'Syarikat & Cawangan'] + ($isOwner ? ['staf' => 'Staf, Point & Komisen', 'menu' => 'Menu & Akses'] : []);
+    $tabs = ['cawangan' => 'Syarikat & Cawangan'] + ($isOwner ? ['staf' => 'Staf, Point & Komisen', 'menu' => 'Menu & Akses', 'audit' => 'Log audit'] : []);
     $tab = (string) ($_GET['tab'] ?? 'cawangan'); if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') { $pa = (string) ($_POST['act'] ?? ''); $tab = $pa === 'techcap' || str_starts_with($pa, 'point') ? 'staf' : ($pa === 'menus' ? 'menu' : 'cawangan'); }
     if (!isset($tabs[$tab])) $tab = 'cawangan';
     $h = '<p class="kicker">FIX MOBILE / TESTING</p><h2>Tetapan</h2><nav class="fm-rtabs fm-set-tabs" aria-label="Kategori tetapan">';
@@ -253,6 +255,7 @@ function fm_settings_page(array $u): string {
     if ($err !== '') $h .= '<p class="error" role="alert">' . e($err) . '</p>';
     if ($tab === 'staf') return $h . fm_tech_cap_section() . fm_point_rules_section();
     if ($tab === 'menu') return $h . fm_menu_section();
+    if ($tab === 'audit') return $h . fm_audit_section($db);
     $h .= '<section class="panel fm-repair fm-settings"><h3>Kepala resit</h3><p class="muted small">Dipaparkan di kepala resit Repair, invois Repair dan resit Opay.</p>';
     $h .= '<form method="post" action="dashboard.php?module=settings&amp;cawangan=' . $sel . '" class="fm-set-reg"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="reg"><label>Reg No syarikat<input name="reg_no" maxlength="40" required value="' . e($reg) . '" data-fm-prev-src="reg"></label><button type="submit">Simpan Reg No</button></form>';
     $h .= '<form method="get" action="dashboard.php" class="fm-set-pick" data-fm-auto><input type="hidden" name="module" value="settings"><input type="hidden" name="tab" value="cawangan"><label>Cawangan<select name="cawangan">';
@@ -271,6 +274,60 @@ function fm_settings_page(array $u): string {
         . '<label>No. telefon (pilihan)<input name="phone" maxlength="30" inputmode="tel"></label>'
         . '<button type="submit">Tambah cawangan</button></form></section>';
     return $h;
+}
+/** V2.340 Tetapan > Log audit (owner): senarai siapa ubah apa dan bila, dengan penapis dan nilai lama/baharu. */
+function fm_audit_val(mixed $v): string {
+    if ($v === null) return '(kosong)';
+    if (is_array($v)) return mb_substr((string) json_encode($v, JSON_UNESCAPED_UNICODE), 0, 160);
+    $t = (string) $v;
+    return $t === '' ? '(kosong)' : mb_substr($t, 0, 160);
+}
+function fm_audit_changes(?string $old, ?string $new): string {
+    $o = $old !== null && $old !== '' ? json_decode($old, true) : []; $n = $new !== null && $new !== '' ? json_decode($new, true) : [];
+    if (!is_array($o)) $o = []; if (!is_array($n)) $n = [];
+    $h = '';
+    foreach (array_values(array_unique(array_merge(array_keys($o), array_keys($n)))) as $k) {
+        $a = $o[$k] ?? null; $b = $n[$k] ?? null;
+        if (is_array($a) || is_array($b)) {
+            $a = is_array($a) ? $a : []; $b = is_array($b) ? $b : [];
+            $h .= '<li class="fm-au-g"><b>' . e((string) $k) . '</b>';
+            foreach (array_values(array_unique(array_merge(array_keys($a), array_keys($b)))) as $c) {
+                $x = array_key_exists($c, $a) ? $a[$c] : null; $y = array_key_exists($c, $b) ? $b[$c] : null;
+                $h .= '<span>' . e((string) $c) . ': ' . ($x === null && $a === [] ? '' : '<s>' . e(fm_audit_val($x)) . '</s> &rarr; ') . '<i>' . e(fm_audit_val($y)) . '</i></span>';
+            }
+            $h .= '</li>';
+        } else $h .= '<li><b>' . e((string) $k) . '</b>: <s>' . e(fm_audit_val($a)) . '</s> &rarr; <i>' . e(fm_audit_val($b)) . '</i></li>';
+    }
+    return $h === '' ? '' : '<ul class="fm-au-ch">' . $h . '</ul>';
+}
+function fm_audit_section(PDO $db): string {
+    $f = ['module' => (string) ($_GET['am'] ?? ''), 'actor' => mb_substr(trim((string) ($_GET['au'] ?? '')), 0, 60), 'from' => (string) ($_GET['af'] ?? ''), 'to' => (string) ($_GET['at'] ?? ''), 'q' => mb_substr(trim((string) ($_GET['aq'] ?? '')), 0, 60)];
+    $head = '<section class="panel fm-repair fm-settings fm-audit"><h3>Log audit</h3><p class="muted small">Rekod siapa mengubah apa dan bila: jualan Opay, invois repair, stok dan harga, gaji dan komisen, kehadiran, akaun staf (termasuk reset kata laluan), kewangan, point dan tetapan. Log tidak boleh diubah atau dipadam dari sistem. Nilai sensitif (kata laluan, IC, akaun bank) tidak disimpan.</p>';
+    try {
+        $actors = $db->query('SELECT DISTINCT actor_name FROM fm_v2_audit_log WHERE actor_name IS NOT NULL ORDER BY actor_name LIMIT 300')->fetchAll(PDO::FETCH_COLUMN);
+        $res = FmAudit::search($db, $f, max(1, (int) ($_GET['apg'] ?? 1)));
+    } catch (Throwable $ex) { error_log('Fix Mobile audit view failed'); return $head . '<p class="error" role="alert">Jadual log audit belum sedia. Import testing-audit.sql dahulu.</p></section>'; }
+    $ids = array_values(array_unique(array_filter(array_map(static fn ($r) => (int) ($r['actor_id'] ?? 0), $res['rows']))));
+    $names = [];
+    if ($ids) { $q = $db->prepare('SELECT user_id, first_name FROM fm_v2_staff_profiles WHERE user_id IN (' . implode(',', array_map('intval', $ids)) . ')'); $q->execute(); foreach ($q->fetchAll() as $r) if (trim((string) $r['first_name']) !== '') $names[(int) $r['user_id']] = (string) $r['first_name']; }
+    $mo = '<option value="">Semua modul</option>'; foreach (FmAudit::MODULES as $k => $l) $mo .= '<option value="' . e($k) . '"' . ($f['module'] === $k ? ' selected' : '') . '>' . e($l) . '</option>';
+    $ao = '<option value="">Semua pengguna</option>'; foreach ($actors as $a) $ao .= '<option value="' . e((string) $a) . '"' . ($f['actor'] === $a ? ' selected' : '') . '>' . e((string) $a) . '</option>';
+    $h = $head . '<form method="get" action="dashboard.php" class="fm-au-filter" data-fm-auto><input type="hidden" name="module" value="settings"><input type="hidden" name="tab" value="audit">'
+        . '<label>Modul<select name="am">' . $mo . '</select></label><label>Pengguna<select name="au">' . $ao . '</select></label>'
+        . '<label>Dari<input type="date" name="af" value="' . e($f['from']) . '"></label><label>Hingga<input type="date" name="at" value="' . e($f['to']) . '"></label>'
+        . '<label>Cari<input name="aq" maxlength="60" value="' . e($f['q']) . '" placeholder="rujukan, tindakan, nilai"></label><button type="submit" class="ghost">Tapis</button>'
+        . ($f['module'] . $f['actor'] . $f['from'] . $f['to'] . $f['q'] !== '' ? '<a class="btn ghost fm-hreset" href="dashboard.php?module=settings&amp;tab=audit">Reset</a>' : '') . '</form>'
+        . '<div class="fm-table-wrap"><table class="fm-au-tbl"><thead><tr><th>Masa</th><th>Pengguna</th><th>Modul</th><th>Tindakan</th><th>Rujukan</th><th>Butiran</th></tr></thead><tbody>';
+    if (!$res['rows']) $h .= '<tr><td colspan="6" class="muted">Tiada rekod log.</td></tr>';
+    foreach ($res['rows'] as $r) {
+        $t = strtotime((string) $r['at_time']); $who = $names[(int) ($r['actor_id'] ?? 0)] ?? (string) ($r['actor_name'] ?? '-');
+        $ch = fm_audit_changes($r['old_json'] ?? null, $r['new_json'] ?? null);
+        $h .= '<tr><td>' . ($t ? e(date('d/m/Y H:i', $t)) : '') . '</td><td class="fm-au-l">' . e($who) . '</td><td>' . e(FmAudit::MODULES[$r['module']] ?? (string) $r['module']) . '</td><td class="fm-au-l">' . e((string) $r['action']) . '</td><td class="fm-au-l">' . e((string) $r['ref']) . '</td>'
+            . '<td class="fm-au-l">' . e((string) $r['summary']) . ($ch !== '' ? '<details class="fm-au-d"><summary>Lama &rarr; baharu</summary>' . $ch . '</details>' : '') . ((string) ($r['ip'] ?? '') !== '' ? '<span class="muted small fm-au-ip"> IP ' . e((string) $r['ip']) . '</span>' : '') . '</td></tr>';
+    }
+    $h .= '</tbody></table></div>';
+    if ($res['pages'] > 1) { require_once __DIR__ . '/repair-pages.php'; $h .= FmRepairPages::roundPager($res['page'], $res['pages'], $res['total'], 'rekod', static fn (int $n): string => 'dashboard.php?' . http_build_query(['module' => 'settings', 'tab' => 'audit', 'am' => $f['module'], 'au' => $f['actor'], 'af' => $f['from'], 'at' => $f['to'], 'aq' => $f['q'], 'apg' => $n])); }
+    return $h . '</section>';
 }
 /** Tetapan > Had point technician: jadual seperti sistem lama (No, Technician, Cawangan, Had point, Point aktif). Juruteknik sahaja, penapis cawangan. */
 function fm_tech_cap_section(): string {

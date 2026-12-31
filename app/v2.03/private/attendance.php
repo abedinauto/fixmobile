@@ -67,6 +67,9 @@ final class FmAttPro
     {
         $db->prepare('INSERT INTO fm_v2_att_audit (actor, tbl, action, user_id, day, old_row, new_row) VALUES (?,?,?,?,?,?,?)')
             ->execute([$actor, $tbl, $action, $uid, $day, $old === null ? null : json_encode($old, JSON_UNESCAPED_UNICODE), $new === null ? null : json_encode($new, JSON_UNESCAPED_UNICODE)]);
+        // V2.340: salin ke Log audit seluruh sistem (senyap jika jadual belum ada).
+        FmAudit::log($db, $actor !== null ? ['id' => $actor] : null, in_array($tbl, ['pay', 'comm', 'payrun'], true) ? 'gaji' : 'kehadiran', $tbl . '.' . $action,
+            ($uid !== null ? 'Staf #' . $uid : '') . ($day !== null && $day !== '' ? ' ' . $day : ''), '', $old, $new);
     }
 
     /** Upsert mudah (SELECT dahulu) supaya sah pada MySQL dan SQLite ujian. */
