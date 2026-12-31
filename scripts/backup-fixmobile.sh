@@ -60,6 +60,23 @@ if [[ -f "$private/receipt-address.json" ]]; then
   cp -p "$private/receipt-address.json" "$out/config/receipt-address-$(date +%Y%m%d).json" 2>>"$log" || fail 'salin receipt-address.json gagal'
   find "$out/config" -name 'receipt-address-*.json' -mtime +"$keep_days" -delete
 fi
+# Salinan luar server (Google Drive, disulitkan) jika sudah disambung oleh setup-offsite.sh. Kegagalan di sini tidak membatalkan backup tempatan.
+offsite=0
+rc="$home/bin/rclone"; rconf="$home/fixmobile-deploy/rclone.conf"
+if [[ -x "$rc" && -f "$rconf" ]]; then
+  r(){ timeout 1500 "$rc" --config "$rconf" "$@"; }
+  if r copy "$file" fmcrypt:db/ 2>>"$log" \
+     && { [[ ! -d "$src" ]] || r copy "$out/uploads" fmcrypt:uploads/ 2>>"$log"; } \
+     && r lsf fmcrypt:db/ 2>>"$log" | grep -Fxq "$(basename "$file")" \
+     && r delete fmcrypt:db --min-age "${keep_days}d" 2>>"$log"; then
+    say "DRIVE OK $(basename "$file")"; date '+%F %T' > "$out/last-offsite.txt"
+  else
+    offsite=1; say "DRIVE GAGAL: $(tail -n 3 "$log" | tr '\n' ' ')"
+  fi
+else
+  say 'DRIVE: belum disambungkan (dilangkau)'
+fi
 find "$out/db" -name 'db-*.sql.gz' -mtime +"$keep_days" -delete
 printf '%s db=%s gambar=%s\n' "$(date '+%F %T')" "$(basename "$file")" "$(find "$out/uploads" -type f | wc -l)" > "$out/last-ok.txt"
 say "SELESAI. Dump disimpan ${keep_days} hari: $(ls "$out/db" | wc -l) fail"
+(( offsite == 0 )) || exit 3
