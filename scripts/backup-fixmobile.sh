@@ -32,7 +32,7 @@ db=$("$php" -r '$c=json_decode(file_get_contents($argv[1]),true,16,JSON_THROW_ON
 [[ "$db" =~ ^[A-Za-z0-9_]+$ ]] || fail 'nama database tidak sah'
 file="$out/db/db-$db-$stamp.sql.gz"
 "$dump" --defaults-extra-file="$defaults" --single-transaction --quick --skip-lock-tables --no-tablespaces \
-  --default-character-set=utf8mb4 "$db" 2>>"$log" | gzip -9 > "$out/db/.partial" || fail 'mysqldump gagal'
+  --default-character-set=utf8mb4 "$db" 2>>"$log" | gzip -9 > "$out/db/.partial" || fail "mysqldump gagal: $(tail -n 3 "$log" | tr '\n' ' ')"
 gzip -t "$out/db/.partial" || fail 'fail dump rosak'
 zcat "$out/db/.partial" | tail -n 3 | grep -q 'Dump completed' || fail 'dump tidak lengkap'
 size=$(stat -c %s "$out/db/.partial")
