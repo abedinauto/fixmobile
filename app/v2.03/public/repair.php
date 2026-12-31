@@ -170,7 +170,7 @@ try {
         if ($do === 'owner_edit') {
             $au = FmAudit::begin($pdo, $u, 'invois', 'edit_invois', 'Tiket #' . $id, [['fm_v2_repairs','id',$id],['fm_v2_repair_parts','repair_id',$id],['fm_v2_repair_payments','repair_id',$id]]);
             $res = $svc->ownerEdit($u, $id, post_str('section'), array_merge($input, ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : [], 'pdate' => is_array($_POST['pdate'] ?? null) ? $_POST['pdate'] : []]));
-            if ($res['ok']) $au->done('Edit invois bahagian: ' . post_str('section'));
+            if ($res['ok']) $au->done('Edit invois bahagian ' . post_str('section') . ': ' . post_str('reason'));
             $bv = post_str('back_view');
             $back = in_array($bv, ['board', 'mine', 'all'], true)
                 ? 'repair.php?' . http_build_query(['view' => $bv, 'saved' => $res['ok'] ? $id : 0])
@@ -197,7 +197,15 @@ try {
             default => null,
         };
         if ($res === null) { http_response_code(400); exit; }
-        if ($au !== null && !empty($res['ok'])) $au->done();
+        if ($au !== null && !empty($res['ok'])) $au->done(match ($do) {
+            'labour' => 'Upah servis RM ' . post_str('labour'),
+            'warranty' => 'Waranti ' . post_str('warranty_days') . ' hari + tambahan ' . post_str('extra_days') . ' hari (RM ' . post_str('extra_price') . ')',
+            'part_remove' => 'Buang part daripada tiket',
+            'part_refund' => 'Refund part (' . post_str('method') . '): ' . post_str('note'),
+            'part_line' => 'Ubah baris part' . (isset($_POST['unit_price']) ? ' harga RM ' . post_str('unit_price') : '') . (isset($_POST['qty']) ? ' qty ' . post_str('qty') : '') . (isset($_POST['warranty']) ? ' waranti ' . post_str('warranty') : ''),
+            'part_price' => 'Harga part RM ' . post_str('unit_price'),
+            default => post_str('type') . ' RM ' . post_str('amount') . ' (' . post_str('method') . ') ' . post_str('note'),
+        });
         if (in_array($do, ['part_add','part_remove','part_price','part_line','stock_req'], true) && post_str('back') === 'picker') {
             $layout = post_str('layout') === 'list' ? 'list' : 'grid';
             $q = mb_substr(post_str('q'), 0, 60);
