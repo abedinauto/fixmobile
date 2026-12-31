@@ -154,7 +154,7 @@ $valid = ['customer_name' => 'ZZ Ahmad', 'customer_phone' => '012-345 6789', 'de
 // Kebenaran
 check('peranan tidak dikenali: tiada kebenaran', !fm_can($weird, 'repair.view') && $forbidden(fn () => $svc->list($weird)));
 check('staff tidak boleh batal / refund / urus stok', !fm_can($a, 'repair.cancel') && !fm_can($a, 'payment.refund') && !fm_can($a, 'parts.manage'));
-check('manager boleh batal / refund / urus stok', fm_can($mgr, 'repair.cancel') && fm_can($mgr, 'payment.refund') && fm_can($mgr, 'parts.manage'));
+check('Management: lihat repair dan urus stok sahaja, tiada batal / refund / bayaran / assign', fm_can($mgr, 'repair.view') && fm_can($mgr, 'parts.manage') && !fm_can($mgr, 'repair.cancel') && !fm_can($mgr, 'payment.refund') && !fm_can($mgr, 'repair.update') && !fm_can($mgr, 'repair.assign') && !fm_can($mgr, 'repair.create'));
 
 check('parseMoney', FmRepair::parseMoney('150.5') === 15050 && FmRepair::parseMoney('1,200.99') === 120099 && FmRepair::parseMoney('-5') === null && FmRepair::parseMoney('1.234') === null);
 $r = $svc->create($a, $valid);
@@ -259,13 +259,13 @@ check('tiket ditutup: tiada perubahan alat ganti / upah', $svc->addPart($a, $idA
 check('staff tidak boleh batal', $forbidden(fn () => $svc->changeStatus($b, $idB, 'cancelled', 'x')));
 $idC = $svc->create($a, $valid)['id'];
 $svc->addPart($a, $idC, $p1['id'], 2);
-check('batal perlu sebab', $svc->changeStatus($mgr, $idC, 'cancelled')['ok'] === false);
-check('batal buang tempahan tanpa ubah stok', $svc->changeStatus($mgr, $idC, 'cancelled', 'Pelanggan tarik balik')['ok'] && $qty($p1['id']) === 1 && $svc->parts($idC) === []);
+check('batal perlu sebab', $svc->changeStatus($admin, $idC, 'cancelled')['ok'] === false);
+check('batal buang tempahan tanpa ubah stok', $svc->changeStatus($admin, $idC, 'cancelled', 'Pelanggan tarik balik')['ok'] && $qty($p1['id']) === 1 && $svc->parts($idC) === []);
 check('baki negatif selepas batal (perlu refund)', $svc->summary($idC)['balance_sen'] === -5050);
 check('tiada bayaran pada tiket batal', $svc->addPayment($a, $idC, 'payment', 'cash', '1')['ok'] === false);
-check('refund perlu sebab', $svc->addPayment($mgr, $idC, 'refund', 'cash', '50.50')['ok'] === false);
-check('refund melebihi dibayar ditolak', $svc->addPayment($mgr, $idC, 'refund', 'cash', '60', '', 'x')['ok'] === false);
-check('manager refund', $svc->addPayment($mgr, $idC, 'refund', 'cash', '50.50', '', 'Batal')['ok'] && $svc->summary($idC)['balance_sen'] === 0);
+check('refund perlu sebab', $svc->addPayment($admin, $idC, 'refund', 'cash', '50.50')['ok'] === false);
+check('refund melebihi dibayar ditolak', $svc->addPayment($admin, $idC, 'refund', 'cash', '60', '', 'x')['ok'] === false);
+check('manager refund', $svc->addPayment($admin, $idC, 'refund', 'cash', '50.50', '', 'Batal')['ok'] && $svc->summary($idC)['balance_sen'] === 0);
 check('status muktamad tidak boleh diubah', $svc->changeStatus($admin, $idC, 'received')['ok'] === false);
 check('pergerakan stok direkod', (int) $db->query('SELECT COUNT(*) FROM fm_v2_part_movements m JOIN fm_v2_parts p ON p.id = m.part_id WHERE p.branch_id IN (' . $B1 . ',' . $B2 . ') AND m.reason = \'repair\'')->fetchColumn() === 1);
 
@@ -300,7 +300,7 @@ check('juruteknik tiket lihat password', $rv['ok'] && $rv['passcode'] === '48291
 check('admin cawangan lihat password', $svc->revealPasscode($mgr, $idD)['ok']);
 check('paparan password direkod', count($svc->passcodeViews($idD)) === 2);
 check('staff tidak boleh tukar juruteknik', $forbidden(fn () => $svc->assign($a, $idD, $c2['id'])));
-check('admin tukar juruteknik', $svc->assign($mgr, $idD, $c2['id'])['ok'] && (int) $svc->find($a, $idD)['assigned_to'] === $c2['id']);
+check('admin tukar juruteknik', $svc->assign($admin, $idD, $c2['id'])['ok'] && (int) $svc->find($a, $idD)['assigned_to'] === $c2['id']);
 check('assign ke cawangan lain ditolak', $svc->assign($admin, $idD, $b['id'])['ok'] === false);
 check('papan: tiket saya', count($svc->board($c2, true)) === 1 && count($svc->board($a, true)) === 0);
 check('papan skop cawangan', count($svc->board($b, false)) === 1);
@@ -333,9 +333,9 @@ check('cetak: sticker ada no tiket', str_contains($stk, (string) $tD['ticket_no'
 // V2.16 waranti, tak dapat dibaiki, log tukar juruteknik
 $w = $svc->create($a, ['deposit' => '0', 'assigned_to' => (string) $a['id']] + $valid);
 $idW = $w['id'];
-check('waranti: pilihan tidak sah ditolak', !$svc->setWarranty($mgr, $idW, '45', '0', '')['ok']);
+check('waranti: pilihan tidak sah ditolak', !$svc->setWarranty($admin, $idW, '45', '0', '')['ok']);
 check('waranti: staff tidak boleh set waranti (caj)', $forbidden(fn () => $svc->setWarranty($weird, $idW, '30', '0', '')));
-check('waranti: admin set 1 bulan + 2 bulan RM30', $svc->setWarranty($mgr, $idW, '30', '60', '30')['ok']);
+check('waranti: admin set 1 bulan + 2 bulan RM30', $svc->setWarranty($admin, $idW, '30', '60', '30')['ok']);
 check('waranti: caj tambahan masuk jumlah', $svc->summary($idW)['warranty_sen'] === 3000 && $svc->summary($idW)['total_sen'] === 3000);
 check('waranti: belum aktif sebelum diambil', $svc->find($a, $idW)['warranty_until'] === null);
 check('waranti: tiada tuntutan sebelum diambil', !$svc->claimWarranty($a, $idW, 'Skrin berkelip', null)['ok']);
@@ -344,7 +344,7 @@ $svc->changeStatus($a, $idW, 'ready');
 check('waranti: serah selepas bayar', $svc->settle($a, $idW, 'cash')['ok']);
 $tW = $svc->find($a, $idW);
 check('waranti: tarikh tamat = diambil + 90 hari', $tW['warranty_until'] === date('Y-m-d', strtotime('+90 days')) && $tW['collected_at'] !== null);
-check('waranti: tidak boleh ubah selepas diambil', !$svc->setWarranty($mgr, $idW, '0', '0', '')['ok']);
+check('waranti: tidak boleh ubah selepas diambil', !$svc->setWarranty($admin, $idW, '0', '0', '')['ok']);
 check('waranti: senarai aktif ada tiket', in_array($idW, array_map('intval', array_column($svc->warrantyList($a, (string) $tW['ticket_no']), 'id')), true));
 check('waranti: cawangan lain tidak nampak', !in_array($idW, array_map('intval', array_column($svc->warrantyList($b), 'id')), true));
 check('tuntutan: masalah wajib', !$svc->claimWarranty($a, $idW, ' ', null)['ok']);
@@ -353,18 +353,18 @@ check('tuntutan: tiket baru dibuka', $c['ok'] === true);
 $tC = $svc->find($a, $c['id']);
 check('tuntutan: jenis warranty, pautan asal, juruteknik asal, RM0', $tC['kind'] === 'warranty' && (int) $tC['parent_id'] === $idW && (int) $tC['assigned_to'] === $a['id'] && $svc->summary($c['id'])['total_sen'] === 0 && str_contains((string) $tC['issue'], (string) $tW['ticket_no']));
 check('tuntutan: tidak boleh dua serentak', !$svc->claimWarranty($a, $idW, 'Lagi', null)['ok']);
-check('tuntutan: tidak boleh caj waranti tambahan', !$svc->setWarranty($mgr, $c['id'], '30', '30', '20')['ok']);
+check('tuntutan: tidak boleh caj waranti tambahan', !$svc->setWarranty($admin, $c['id'], '30', '30', '20')['ok']);
 check('tuntutan: senarai tuntutan', in_array($c['id'], array_map('intval', array_column($svc->warrantyList($a, '', true), 'id')), true));
 $x = $svc->create($a, $valid);
 check('tak dapat dibaiki: perlu sebab', !$svc->changeStatus($a, $x['id'], 'rejected')['ok'] && $svc->changeStatus($a, $x['id'], 'diagnosing')['ok'] && !$svc->changeStatus($a, $x['id'], 'rejected')['ok']);
 check('tak dapat dibaiki: dengan sebab', $svc->changeStatus($a, $x['id'], 'rejected', 'Board rosak teruk')['ok']);
-check('tak dapat dibaiki: boleh dipulangkan', in_array('collected', FmRepair::nextStatuses('rejected'), true) && $svc->addPayment($mgr, $x['id'], 'refund', 'cash', '50.50', '', 'Pulang deposit')['ok'] && $svc->settle($a, $x['id'], 'cash')['ok']);
+check('tak dapat dibaiki: boleh dipulangkan', in_array('collected', FmRepair::nextStatuses('rejected'), true) && $svc->addPayment($admin, $x['id'], 'refund', 'cash', '50.50', '', 'Pulang deposit')['ok'] && $svc->settle($a, $x['id'], 'cash')['ok']);
 check('tak dapat dibaiki: tiada waranti', $svc->find($a, $x['id'])['warranty_until'] === null);
-$y = $svc->create($mgr, $valid);
-check('tukar juruteknik: dilog dengan sebab', $svc->assign($mgr, $y['id'], $a['id'], 'Cuti')['ok'] && $svc->assign($mgr, $y['id'], $mgr['id'], '')['ok']);
+$y = $svc->create($admin, array_merge($valid, ['branch_id' => (string) $B1]));
+check('tukar juruteknik: dilog dengan sebab', $svc->assign($admin, $y['id'], $a['id'], 'Cuti')['ok'] && $svc->assign($admin, $y['id'], $c2['id'], '')['ok']);
 $log = $svc->assignments($y['id']);
 check('tukar juruteknik: 2 rekod, dari/kepada betul', count($log) === 2 && $log[0]['from_user'] === null && (int) $log[0]['to_user'] === $a['id'] && $log[0]['reason'] === 'Cuti' && (int) $log[1]['from_user'] === $a['id']);
-check('tukar juruteknik: sama = tiada log', $svc->assign($mgr, $y['id'], $mgr['id'])['ok'] && count($svc->assignments($y['id'])) === 2);
+check('tukar juruteknik: sama = tiada log', $svc->assign($admin, $y['id'], $c2['id'])['ok'] && count($svc->assignments($y['id'])) === 2);
 $rW = FmRepairPages::printDoc('receipt', $svc->find($a, $idW), ['summary' => $svc->summary($idW), 'parts' => $svc->parts($idW), 'payments' => $svc->payments($idW)]);
 check('resit: waranti & caj tambahan dicetak', str_contains($rW, 'Waranti tambahan'));
 // V2.92 refund alat ganti tiket: Tidak ganti stok = Stok Rosak, Ya = pulang ke stok
@@ -373,11 +373,11 @@ $insRp = static function () use ($db, $idA, $p1, $mgr): int { $db->exec('INSERT 
 $rpX = $insRp();
 $qX = $qty($p1['id']); $dX = $defq($p1['id']);
 check('refund alat ganti: staf cawangan lain ditolak (IDOR)', !$svc->refundPart($b, $idA, $rpX, 'cash', 'x')['ok'] && fm_can($a, 'part.refund'));
-check('refund alat ganti: sebab wajib', !$svc->refundPart($mgr, $idA, $rpX, 'cash', ' ')['ok']);
-check('refund alat ganti: cawangan lain ditolak', !$svc->refundPart(['id' => 99999, 'role' => 'admin', 'branch_id' => $B2, 'active' => 1], $idA, $rpX, 'cash', 'x')['ok']);
+check('refund alat ganti: sebab wajib', !$svc->refundPart($admin, $idA, $rpX, 'cash', ' ')['ok']);
+check('refund alat ganti: cawangan lain ditolak', !$svc->refundPart(['id' => 99999, 'role' => 'staff', 'branch_id' => $B2, 'active' => 1], $idA, $rpX, 'cash', 'x')['ok']);
 check('refund alat ganti: masuk Stok Rosak, stok jualan tidak berubah, baris dibuang', $svc->refundPart($a, $idA, $rpX, 'cash', 'Rosak')['ok'] && $qty($p1['id']) === $qX && $defq($p1['id']) === $dX + 1 && count(array_filter($svc->parts($idA), static fn (array $r): bool => (int) $r['id'] === $rpX)) === 0);
 $rpY = $insRp();
-check('refund alat ganti: Ganti stok Ya = Stok Rosak +1 dan stok baik -1', $svc->refundPart($mgr, $idA, $rpY, 'cash', 'Tukar unit', true)['ok'] && $qty($p1['id']) === $qX - 1 && $defq($p1['id']) === $dX + 2);
+check('refund alat ganti: Ganti stok Ya = Stok Rosak +1 dan stok baik -1', $svc->refundPart($admin, $idA, $rpY, 'cash', 'Tukar unit', true)['ok'] && $qty($p1['id']) === $qX - 1 && $defq($p1['id']) === $dX + 2);
 // V2.97 bayar penuh tiket Siap -> Delivered automatik; separa / bukan Siap tidak berubah
 $mkT = static function (string $status, int $labour) use ($svc, $a, $valid, $db): int {
     $t = $svc->create($a, ['deposit' => '0', 'assigned_to' => (string) $a['id']] + $valid);

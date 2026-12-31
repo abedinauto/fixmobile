@@ -329,7 +329,8 @@ final class FmRepairPages
         $dialogs = '';
         foreach ($rows as $r) {
             $id = (int) $r['id'];
-            $statusUi = self::tableStatus($user, $r, $csrf, $back, $group);
+            $ru = FmRepair::rowUser($user, $r);
+            $statusUi = self::tableStatus($ru, $r, $csrf, $back, $group);
             $btns = $statusUi['action'];
             $dialogs .= $statusUi['dialog'];
             $html .= '<tr' . (!empty($r['late']) ? ' class="is-late"' : '') . '>'
@@ -337,10 +338,10 @@ final class FmRepairPages
                 . '<td><strong>' . fe($r['device_brand'] . ' ' . $r['device_model']) . '</strong><span class="muted small">' . fe($r['package_name'] ?? mb_strimwidth((string) $r['issue'], 0, 50, '…')) . '</span></td>'
                 . '<td>' . fe($r['customer_name']) . '</td>'
                 . '<td>' . ($r['tech_name'] !== null ? fe($r['tech_name']) : '<span class="fm-pill fm-bad">Belum assign</span>') . '</td>'
-                . '<td><div class="fm-part-cell">' . self::boardParts($user, $r) . '</div></td>'
+                . '<td><div class="fm-part-cell">' . self::boardParts($ru, $r) . '</div></td>'
                 . '<td>' . $statusUi['cell'] . '</td>'
                 . '<td>' . self::due($r) . '</td>'
-                . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($user, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($user, $r) . '</div></td></tr>';
+                . '<td><div class="fm-board-actions"><div class="fm-acts">' . ($btns !== '' && fm_can($ru, 'repair.update') ? $btns : '') . '</div>' . self::boardShortcuts($ru, $r) . '</div></td></tr>';
         }
         $keepPg = ['view' => $view] + ($group !== '' ? ['g' => $group] : []) + $extra;
         return $html . '</tbody></table></div>' . $dialogs . self::ticketDialogs($rows, $edit, $view) . self::roundPager($page, $pages, $totalRows, 'tiket', static fn (int $n): string => 'repair.php?' . http_build_query($keepPg + ['pg' => $n]));
@@ -965,9 +966,9 @@ final class FmRepairPages
                 . '<td data-label="Cetak" class="fm-paid-act"><span class="fm-paid-btns"><a class="fm-shortcut fm-sc-print" href="repair.php?id=' . $id . '&amp;print=invoice" target="_blank" rel="noopener" title="Invois" aria-label="Invois ' . fe((string) $r['ticket_no']) . '">' . self::actionIcon('invoice') . '</a>'
                 . '<a class="fm-shortcut fm-sc-print" href="repair.php?id=' . $id . '&amp;print=receipt" target="_blank" rel="noopener" title="Resit" aria-label="Resit ' . fe((string) $r['ticket_no']) . '">' . self::actionIcon('receipt') . '</a>'
                 . (isset($data['edit'][$id]) ? '<a class="fm-shortcut fm-sc-edit" href="repair.php?id=' . $id . '" data-fm-inv="fm-ed-' . $id . '" title="Edit invois" aria-label="Edit invois ' . fe((string) $r['ticket_no']) . '">' . self::actionIcon('edit') . '</a>' : '') . '</span></td>'
-                . '<td data-label="Bank Receipt" class="fm-c-bank">' . self::bankReceiptCell($r, $view, $date, $f, $csrf) . '</td></tr>';
+                . '<td data-label="Bank Receipt" class="fm-c-bank">' . self::bankReceiptCell($r, $view, $date, $f, $csrf, !isset($data['user']) || fm_can(FmRepair::rowUser($data['user'], $r), 'payment.create')) . '</td></tr>';
             if (isset($data['pparts'])) {
-                $dialogs .= self::partsDialog($r, $data['pparts'][$id] ?? [], $showCost, !empty($data['canRefundPart']), $csrf, $view, $date, $f);
+                $dialogs .= self::partsDialog($r, $data['pparts'][$id] ?? [], $showCost, !empty($data['canRefundPart']) && (!isset($data['user']) || fm_can(FmRepair::rowUser($data['user'], $r), 'part.refund')), $csrf, $view, $date, $f);
             }
             if ((string) ($r['bank_receipt'] ?? '') !== '' && (int) ($r['noncash_n'] ?? 0) > 0) {
                 $dialogs .= self::bankDialog('fm-bk-r' . $id, 'Bukti bayaran ' . (string) $r['ticket_no'], 'repair.php?receipt=' . $id);
@@ -997,7 +998,7 @@ final class FmRepairPages
     }
 
     /** V2.94 Lajur Bank Receipt (invois dibayar): butang muat naik + gambar kecil, hanya untuk tiket yang ada bayaran bukan tunai. */
-    private static function bankReceiptCell(array $r, string $view, string $date, array $f, string $csrf): string
+    private static function bankReceiptCell(array $r, string $view, string $date, array $f, string $csrf, bool $canUpload = true): string
     {
         if ((int) ($r['noncash_n'] ?? 0) < 1) {
             return '<span class="muted small">–</span>';
@@ -1018,7 +1019,7 @@ final class FmRepairPages
             . '<input type="hidden" name="csrf" value="' . fe($csrf) . '"><input type="hidden" name="back_view" value="' . fe($view) . '"><input type="hidden" name="back_d" value="' . fe($date) . '">' . $keep
             . '<label class="fm-bank-up" title="' . ($has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran') . '"><span class="fm-bank-ico" aria-hidden="true">&#8679;</span><span class="fm-sr">' . ($has ? 'Tukar bukti bayaran' : 'Muat naik bukti bayaran') . '</span>'
             . '<input type="file" name="receipt" accept="image/*" data-fm-autosubmit></label></form>';
-        return '<div class="fm-bank-cell">' . $up . $img . '</div>';
+        return '<div class="fm-bank-cell">' . ($canUpload ? $up : '') . $img . '</div>';
     }
 
     /** V2.58.1 Kos, Jualan, Margin %, Untung (merah bila margin < 50%, sama seperti Stok). */

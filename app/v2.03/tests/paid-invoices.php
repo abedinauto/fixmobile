@@ -129,6 +129,30 @@ try {
     $q0 = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $partId")->fetchColumn();
     $rr = $svc->refundPart($owner, $a, $rpid($a), 'cash', 'Rosak', true);
     pc('Refund alat ganti (Ganti stok Ya): Stok Rosak +1, stok baik -1, bayaran balik rekod', $rr['ok'] && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $partId")->fetchColumn() === $q0 - 1 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $partId")->fetchColumn() === 1 && $rr['amount_sen'] === 5000);
+    // Management (admin): LIHAT semua cawangan dan Invois special case; tulis kekal cawangan sendiri.
+    $mgrA = $mk('zz_pd_mgrA', 'admin', $A);
+    $mn = $names($svc->paidInvoices($mgrA, ['q' => 'ZZ Paid Penuh']));
+    pc('Management nampak invois dibayar semua cawangan (A dan C)', in_array('ZZ Paid Penuh A', $mn, true) && in_array('ZZ Paid Penuh C', $mn, true));
+    pc('Management boleh tapis cawangan B', count($svc->paidInvoices($mgrA, ['q' => 'ZZ Paid', 'branch' => $B])['rows']) === 2);
+    pc('Management nampak senarai semua cawangan untuk penapis', count($svc->viewBranches($mgrA)) >= 2 && count($svc->branches($mgrA)) === 1 && count($svc->viewBranches($staffA)) === 1);
+    pc('Management: tiada borang edit invois (editBundles kosong)', $svc->editBundles($mgrA, [$a, $c]) === []);
+    pc('Management: lihat tiket cawangan lain boleh', ($svc->findForView($mgrA, $c)['id'] ?? 0) === $c && $svc->find($mgrA, $c) === null);
+    pc('Staf: findForView kekal cawangan sendiri', $svc->findForView($staffA, $c) === null && ($svc->findForView($staffA, $a)['id'] ?? 0) === $a);
+    $deny = static function (callable $f): bool { try { $r = $f(); return is_array($r) && empty($r['ok']); } catch (FmForbidden | Throwable $e) { return true; } };
+    pc('Management tidak boleh ubah status tiket cawangan lain', $deny(fn () => $svc->changeStatus($mgrA, $c, 'cancelled', 'x')));
+    pc('Management tidak boleh tambah bayaran tiket cawangan lain', $deny(fn () => $svc->addPayment($mgrA, $c, 'payment', 'cash', '1', '', '')));
+    pc('Management tidak boleh edit invois (owner sahaja)', !$svc->ownerEdit($mgrA, $a, 'info', ['reason' => 'x', 'customer_name' => 'Hack'])['ok']);
+    $mdata = $svc->paidInvoices($mgrA, ['q' => 'ZZ Paid Penuh']);
+    $mdata['pparts'] = $svc->partsByRepair($mgrA, [$a, $c]);
+    pc('Management nampak part tiket cawangan lain', !empty($mdata['pparts'][$c]));
+    $mh = FmRepairPages::paidList($mdata, ['q' => 'ZZ Paid Penuh', 'owner_date' => true], $svc->viewBranches($mgrA), 'tok');
+    $rowC2 = array_values(array_filter($mdata['rows'], static fn (array $r): bool => (int) $r['id'] === $c))[0];
+    pc('Management: tiada borang refund/bayaran/muat naik dalam senarai', !str_contains($mh, 'part_refund') && !str_contains($mh, 'fm-bank-form') && FmRepair::rowUser($mgrA, $rowC2)['ro'] === 1 && !fm_can(FmRepair::rowUser($mgrA, $rowC2), 'payment.create') && fm_can(FmRepair::rowUser($mgrA, $rowC2), 'repair.view'));
+    pc('Management: tiada pautan edit invois, ada penapis tarikh dan cawangan', !str_contains($mh, 'fm-sc-edit') && str_contains($mh, 'name="d"') && str_contains($mh, 'name="branch"'));
+    $mgrOwnTicket = $a; // tiket cawangan sendiri (A) pun lihat sahaja
+    pc('Management tidak boleh tindakan di cawangan sendiri (status, bayaran, refund, assign)', $deny(fn () => $svc->changeStatus($mgrA, $mgrOwnTicket, 'cancelled', 'x')) && $deny(fn () => $svc->addPayment($mgrA, $mgrOwnTicket, 'payment', 'cash', '1', '', '')) && $deny(fn () => $svc->assign($mgrA, $mgrOwnTicket, null)) && $deny(fn () => $svc->create($mgrA, ['customer_name' => 'ZZ Paid Hack', 'customer_phone' => '0123450000', 'device_brand' => 'Apple', 'device_model' => 'ZZ', 'issue' => 'x'])));
+    pc('Management tiada kebenaran tindakan Repair, kekal lihat', !fm_can($mgrA, 'repair.update') && !fm_can($mgrA, 'payment.create') && !fm_can($mgrA, 'part.refund') && !fm_can($mgrA, 'repair.create') && fm_can($mgrA, 'repair.view'));
+    pc('Staf biasa tidak boleh lihat skop luas', FmRepair::readScope($staffA)[0] !== '1 = 1' && !FmRepair::canViewAll($staffA));
 } finally {
     $clean();
 }

@@ -7,8 +7,8 @@ require_once __DIR__ . '/points.php';
 
 const FM_PERMISSIONS = [
     'owner' => ['*'],
-    'admin' => ['repair.view', 'repair.create', 'repair.update', 'repair.cancel', 'repair.parts', 'repair.charge',
-                'repair.assign', 'payment.create', 'payment.refund', 'part.refund', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect', 'expense.manage',
+    // Management: LIHAT sahaja bagi tiket/invois Repair semua cawangan (tiada create/update/bayaran/refund/assign). Stok & Opay tidak berubah.
+    'admin' => ['repair.view', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect', 'expense.manage',
                 'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund', 'point.manage'],
     'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'part.refund', 'parts.view', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund', 'point.manage'],
@@ -30,6 +30,8 @@ function fm_is_counter(array $user): bool {
 }
 function fm_can(array $user, string $permission): bool {
     if ((int)($user['active'] ?? 0) !== 1) return false;
+    // Paparan baca sahaja (tiket cawangan lain untuk Management): hanya kebenaran lihat.
+    if (!empty($user['ro']) && !in_array($permission, ['repair.view', 'parts.view'], true)) return false;
     $perms = FM_PERMISSIONS[(string)($user['role'] ?? '')] ?? [];
     // Kaunter: boleh rekod Pembelian & Belanja cawangan sendiri (disekat ikut cawangan di inventory.php).
     if ($permission === 'expense.manage' && fm_is_counter($user)) return true;
@@ -157,6 +159,27 @@ final class FmRepair
     public static function isAdmin(array $user): bool
     {
         return ($user['role'] ?? '') === 'owner';
+    }
+
+    /** Owner dan Management (admin) boleh LIHAT semua cawangan; tulis/ubah kekal ikut scope() (admin: cawangan sendiri). */
+    public static function canViewAll(array $user): bool
+    {
+        return in_array($user['role'] ?? '', ['owner', 'admin'], true);
+    }
+
+    /** Pengguna untuk satu baris: Management di tiket cawangan lain = baca sahaja (tiada butang tindakan). */
+    public static function rowUser(array $user, array $row): array
+    {
+        if (($user['role'] ?? '') === 'admin' && isset($row['branch_id']) && (int) $row['branch_id'] !== (int) ($user['branch_id'] ?? 0)) {
+            return $user + ['ro' => 1];
+        }
+        return $user;
+    }
+
+    /** Skop BACA sahaja. Jangan guna untuk tulis. @return array{0:string,1:list<int>} */
+    public static function readScope(array $user, string $col = 'r.branch_id'): array
+    {
+        return self::canViewAll($user) ? ['1 = 1', []] : self::scope($user, $col);
     }
 
     /** @return list<string> */
@@ -376,6 +399,23 @@ final class FmRepair
         $st->execute([$id, ...$params]);
         $row = $st->fetch();
         return $row ? FmPoints::adjustTicket($this->db, $row) : null;
+    }
+
+    /** Seperti find() tetapi skop baca (Management nampak semua cawangan). Hanya untuk paparan, bukan tindakan ubah. */
+    public function findForView(array $user, int $id): ?array
+    {
+        fm_require($user, 'repair.view');
+        if (!self::canViewAll($user) || self::isAdmin($user)) {
+            return $this->find($user, $id);
+        }
+        $st = $this->db->prepare('SELECT branch_id FROM fm_v2_repairs WHERE id = ?');
+        $st->execute([$id]);
+        $b = $st->fetchColumn();
+        if ($b === false) {
+            return null;
+        }
+        $r = $this->find(['branch_id' => (int) $b] + $user, $id); // cawangan tiket sahaja; pengguna asal tidak diubah
+        return $r;
     }
 
     /** @return list<array<string,mixed>> */
@@ -849,6 +889,7 @@ final class FmRepair
         }
         [$where, $params] = $this->scope($user);
         $in = implode(',', array_fill(0, count($ids), '?'));
+        [$where, $params] = self::readScope($user);
         $st = $this->db->prepare("SELECT rp.id AS rp_id, rp.repair_id, rp.qty, rp.unit_price_sen, COALESCE(NULLIF(it.barcode, ''), it.sku) AS code, it.name, it.cost_sen FROM fm_v2_repair_parts rp JOIN fm_v2_repairs r ON r.id = rp.repair_id JOIN fm_v2_parts p ON p.id = rp.part_id JOIN fm_v2_items it ON it.id = p.item_id WHERE rp.repair_id IN ($in) AND {$where} ORDER BY rp.id");
         $st->execute([...$ids, ...$params]);
         $cost = fm_can($user, 'parts.manage');
@@ -1714,7 +1755,7 @@ final class FmRepair
     /** Fail bukti bayaran untuk tiket yang boleh dilihat pengguna (skop cawangan). @return array{path:string,mime:string}|null */
     public function bankReceiptFile(array $user, int $id): ?array
     {
-        $r = $this->find($user, $id);
+        $r = $this->findForView($user, $id);
         return self::bankImagePath((string) ($r['bank_receipt'] ?? ''));
     }
 
@@ -1740,7 +1781,7 @@ final class FmRepair
     public function paidInvoices(array $user, array $f): array
     {
         fm_require($user, 'repair.view');
-        [$where, $params] = $this->scope($user);
+        [$where, $params] = self::readScope($user);
         $where .= ' AND r.paid_sen > 0 AND r.paid_sen >= r.total_sen';
         if (!empty($f['special'])) {
             $cat = (string) ($f['cat'] ?? '');
@@ -1784,7 +1825,7 @@ final class FmRepair
         [$total, $sum] = array_map('intval', $st->fetch(\PDO::FETCH_NUM));
         $pages = max(1, (int) ceil($total / self::PAID_PER_PAGE));
         $page = max(1, min($pages, (int) ($f['page'] ?? 1)));
-        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, r.pkg_name, r.bank_receipt, b.name AS branch_name,
+        $st = $this->db->prepare("SELECT r.id, r.branch_id, r.ticket_no, r.status, r.kind, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.total_sen, r.paid_sen, r.last_paid, r.pkg_name, r.bank_receipt, b.name AS branch_name,
                 (SELECT COUNT(*) FROM fm_v2_repair_payments pn WHERE pn.repair_id = r.id AND pn.type = 'payment' AND pn.method <> 'cash') AS noncash_n,
                 COALESCE((SELECT SUM(rp.qty * it.cost_sen) FROM fm_v2_repair_parts rp JOIN fm_v2_parts pt ON pt.id = rp.part_id JOIN fm_v2_items it ON it.id = pt.item_id WHERE rp.repair_id = r.id), 0) AS cost_sen,
                 (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ',') FROM fm_v2_repair_payments p WHERE p.repair_id = r.id AND p.type <> 'refund') AS methods,
@@ -1801,7 +1842,7 @@ final class FmRepair
             $r['margin_pct'] = $sale > 0 ? round($r['profit_sen'] * 100 / $sale, 1) : null;
         }
         unset($r);
-        return ['rows' => $rows, 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum, 'cost' => $showCost, 'canRefundPart' => fm_can($user, 'part.refund')];
+        return ['rows' => $rows, 'total' => $total, 'pages' => $pages, 'page' => $page, 'sum_sen' => $sum, 'cost' => $showCost, 'canRefundPart' => fm_can($user, 'part.refund'), 'user' => $user];
     }
 
     public const PART_LOG_PER_PAGE = 10;
@@ -1966,7 +2007,7 @@ final class FmRepair
     public function board(array $user, bool $mine, string $q = '', int $branch = 0, bool $all = false): array
     {
         fm_require($user, 'repair.view');
-        [$where, $params] = $this->scope($user);
+        [$where, $params] = self::readScope($user);
         if ($mine) {
             $where .= ' AND r.assigned_to = ?';
             $params[] = (int) $user['id'];
@@ -1986,7 +2027,7 @@ final class FmRepair
         // V2.138 Semua tiket guna papan yang sama: semua status, terkini dahulu.
         $stSql = $all ? '1 = 1' : "r.status NOT IN ('collected','cancelled') OR EXISTS (SELECT 1 FROM fm_v2_repair_payments rf2 WHERE rf2.repair_id = r.id AND rf2.type = 'refund')";
         $orderSql = $all ? 'r.id DESC' : "r.status IN ('collected','cancelled'), r.due_at IS NULL, r.due_at, r.id";
-        $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
+        $st = $this->db->prepare("SELECT r.id, r.branch_id, r.ticket_no, r.status, r.customer_name, r.customer_phone, r.device_brand, r.device_model, r.issue, r.due_at, r.assigned_to,
                 COALESCE((SELECT SUM(rp.qty) FROM fm_v2_repair_parts rp WHERE rp.repair_id = r.id), 0) AS part_qty,
                 p.name AS package_name, t.username AS tech_name, b.name AS branch_name,
                 TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_min, DATE(r.created_at) AS created_date,
@@ -2024,6 +2065,12 @@ final class FmRepair
         $st = $this->db->prepare('SELECT id, name FROM fm_v2_branches WHERE id = ? AND active = 1');
         $st->execute([(int) ($user['branch_id'] ?? 0)]);
         return $st->fetchAll();
+    }
+
+    /** Senarai cawangan untuk penapis paparan (Management nampak semua). Borang tindakan kekal guna branches(). */
+    public function viewBranches(array $user): array
+    {
+        return self::canViewAll($user) ? $this->db->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY ' . FmParts::BRANCH_ORDER)->fetchAll() : $this->branches($user);
     }
 
     /** @return array{0:string,1:list<int>} */

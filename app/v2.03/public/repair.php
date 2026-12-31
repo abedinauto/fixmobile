@@ -14,8 +14,9 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     exit;
 }
 function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?string $passcode = null, bool $focusPayment = false): never {
-    $r = $svc->find($u, $id);
+    $r = $svc->findForView($u, $id);
     if ($r === null) { http_response_code(404); repair_page($u, 'Tidak dijumpai', '<p class="muted">Tiket tidak dijumpai.</p>'); }
+    $uv = FmRepair::rowUser($u, $r); // Management di tiket cawangan lain: baca sahaja
     if ($error !== '') http_response_code(422);
     if ($passcode !== null) header('Cache-Control: no-store');
     $ticketParts = $svc->parts($id);
@@ -26,7 +27,7 @@ function repair_show(array $u, FmRepair $svc, int $id, string $error = '', ?stri
             repair_page($u, 'Payment tidak tersedia', '<p class="error">Tambah alat ganti dahulu. Payment pantas hanya untuk tiket aktif.</p><a class="fm-back" href="repair.php?id=' . $id . '#fm-repair-parts">&larr; Alat ganti</a>');
         }
     }
-    repair_page($u, (string)$r['ticket_no'], FmRepairPages::show($u, $r, [
+    repair_page($u, (string)$r['ticket_no'], FmRepairPages::show($uv, $r, [
         'history' => $svc->history($id), 'parts' => $ticketParts, 'payments' => $svc->payments($id), 'focus_payment' => $focusPayment,
         'summary' => $svc->summary($id), 'available' => $svc->availableParts($r), 'techs' => $svc->technicians($u),
         'views' => $svc->passcodeViews($id), 'passcode' => $passcode,
@@ -250,7 +251,7 @@ try {
         if (!is_string($_GET['id']) || !ctype_digit($_GET['id'])) { http_response_code(404); exit; }
         if (isset($_GET['print'])) {
             $kind = get_str('print', 10);
-            $r = isset(FmRepairPages::PRINTS[$kind]) ? $svc->find($u, (int)$_GET['id']) : null;
+            $r = isset(FmRepairPages::PRINTS[$kind]) ? $svc->findForView($u, (int)$_GET['id']) : null;
             if ($r === null) { http_response_code(404); exit; }
             repair_print($svc, $r, $kind);
         }
@@ -269,20 +270,21 @@ try {
         $claims = get_str('claims', 1) === '1';
         repair_page($u, $claims ? 'Tuntutan waranti' : 'Waranti aktif', FmRepairPages::warrantyList($svc->warrantyList($u, $q, $claims), $q, $claims), 'warranty');
     }
+    $vb = FmRepair::canViewAll($u) ? $svc->viewBranches($u) : $svc->branches($u);
     if ($view === 'paid') {
         $pf = ['q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'method' => get_str('method', 10), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
         $pf['from'] = $pf['to'] = $pf['q'] !== '' ? '' : $pf['d']; // carian = semua tarikh
-        $pf['owner_date'] = ($u['role'] ?? '') === 'owner';
+        $pf['owner_date'] = FmRepair::canViewAll($u);
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
-        repair_page($u, 'Invois dibayar', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'paid');
+        repair_page($u, 'Invois dibayar', FmRepairPages::paidList($pd, $pf, $vb, csrf()), 'paid');
     }
     if ($view === 'special') {
-        if (($u['role'] ?? '') !== 'owner') { http_response_code(403); repair_page($u, 'Tiada akses', '<p class="fm-empty">Halaman ini untuk owner sahaja.</p>', 'repair'); }
+        if (!FmRepair::canViewAll($u)) { http_response_code(403); repair_page($u, 'Tiada akses', '<p class="fm-empty">Halaman ini untuk owner dan Management sahaja.</p>', 'repair'); }
         $pf = ['special' => true, 'cat' => get_str('cat', 30), 'q' => get_str('q'), 'd' => FmRepair::payDay(get_str('d', 10)), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6)), 'saved' => (int) get_str('saved', 9)];
         $pf['from'] = $pf['to'] = $pf['q'] !== '' ? '' : $pf['d']; // carian = semua tarikh
-        $pf['owner_date'] = ($u['role'] ?? '') === 'owner';
+        $pf['owner_date'] = FmRepair::canViewAll($u);
         $pd = $svc->paidInvoices($u, $pf); $rid = array_map(static fn ($x) => (int) $x['id'], $pd['rows']); $pd['edit'] = $svc->editBundles($u, $rid); $pd['pparts'] = $svc->partsByRepair($u, $rid);
-        repair_page($u, 'Invois special case', FmRepairPages::paidList($pd, $pf, $svc->branches($u), csrf()), 'special');
+        repair_page($u, 'Invois special case', FmRepairPages::paidList($pd, $pf, $vb, csrf()), 'special');
     }
     if ($view === 'partlog') {
         $pf = ['date' => get_str('d', 10), 'q' => get_str('q'), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6))];
@@ -291,10 +293,10 @@ try {
     if ($view === 'packages') repair_page($u, 'Pakej servis', FmRepairPages::packages($u, $svc->packages(fm_can($u, 'packages.manage')), csrf()), 'packages');
     if ($view === 'all') {
         // V2.138 Semua tiket = papan yang sama seperti Tiket aktif (semua status).
-        repair_page($u, 'Semua tiket', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, false, get_str('q'), (int) get_str('branch', 6), true), false, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $svc->branches($u), static fn (array $ids): array => $svc->editBundles($u, $ids), true), 'all');
+        repair_page($u, 'Semua tiket', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, false, get_str('q'), (int) get_str('branch', 6), true), false, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $vb, static fn (array $ids): array => $svc->editBundles($u, $ids), true), 'all');
     }
     $mine = $view === 'mine';
-    repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, $mine, get_str('q'), (int) get_str('branch', 6)), $mine, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $svc->branches($u), static fn (array $ids): array => $svc->editBundles($u, $ids)), $mine ? 'mine' : 'board');
+    repair_page($u, $mine ? 'Tiket saya' : 'Tiket aktif', (get_str('saved') !== '' ? '<p class="ok" role="status">Ubahan tiket disimpan dan direkod.</p>' : '') . FmRepairPages::board($u, $svc->board($u, $mine, get_str('q'), (int) get_str('branch', 6)), $mine, csrf(), get_str('g', 20), get_str('d', 10), max(1, (int) get_str('pg', 6)), get_str('q'), (int) get_str('branch', 6), $vb, static fn (array $ids): array => $svc->editBundles($u, $ids)), $mine ? 'mine' : 'board');
 } catch (FmForbidden $ex) {
     fail_page(403);
 } catch (Throwable $ex) {
