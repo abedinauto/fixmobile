@@ -54,6 +54,12 @@ if [[ -d "$src" ]]; then
 else
   say 'GAMBAR: tiada folder uploads lagi (dilangkau)'
 fi
+# Tetapan alamat resit (kecil, bukan rahsia). config.local.json SENGAJA tidak disalin: simpan berasingan oleh owner (lihat docs/backup.md).
+mkdir -p "$out/config"; chmod 700 "$out/config"
+if [[ -f "$private/receipt-address.json" ]]; then
+  cp -p "$private/receipt-address.json" "$out/config/receipt-address-$(date +%Y%m%d).json" 2>>"$log" || fail 'salin receipt-address.json gagal'
+  find "$out/config" -name 'receipt-address-*.json' -mtime +"$keep_days" -delete
+fi
 find "$out/db" -name 'db-*.sql.gz' -mtime +"$keep_days" -delete
 printf '%s db=%s gambar=%s\n' "$(date '+%F %T')" "$(basename "$file")" "$(find "$out/uploads" -type f | wc -l)" > "$out/last-ok.txt"
 say "SELESAI. Dump disimpan ${keep_days} hari: $(ls "$out/db" | wc -l) fail"
