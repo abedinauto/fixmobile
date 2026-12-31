@@ -147,8 +147,11 @@ try {
     pc('Management nampak part tiket cawangan lain', !empty($mdata['pparts'][$c]));
     $mh = FmRepairPages::paidList($mdata, ['q' => 'ZZ Paid Penuh', 'owner_date' => true], $svc->viewBranches($mgrA), 'tok');
     $rowC2 = array_values(array_filter($mdata['rows'], static fn (array $r): bool => (int) $r['id'] === $c))[0];
-    pc('Management: pop-up refund hanya untuk cawangan sendiri', substr_count($mh, 'name="do" value="part_refund"') === 1 && FmRepair::rowUser($mgrA, $rowC2)['ro'] === 1 && !fm_can(FmRepair::rowUser($mgrA, $rowC2), 'payment.create') && fm_can(FmRepair::rowUser($mgrA, $rowC2), 'repair.view'));
+    pc('Management: tiada borang refund/bayaran/muat naik dalam senarai', !str_contains($mh, 'part_refund') && !str_contains($mh, 'fm-bank-form') && FmRepair::rowUser($mgrA, $rowC2)['ro'] === 1 && !fm_can(FmRepair::rowUser($mgrA, $rowC2), 'payment.create') && fm_can(FmRepair::rowUser($mgrA, $rowC2), 'repair.view'));
     pc('Management: tiada pautan edit invois, ada penapis tarikh dan cawangan', !str_contains($mh, 'fm-sc-edit') && str_contains($mh, 'name="d"') && str_contains($mh, 'name="branch"'));
+    $mgrOwnTicket = $a; // tiket cawangan sendiri (A) pun lihat sahaja
+    pc('Management tidak boleh tindakan di cawangan sendiri (status, bayaran, refund, assign)', $deny(fn () => $svc->changeStatus($mgrA, $mgrOwnTicket, 'cancelled', 'x')) && $deny(fn () => $svc->addPayment($mgrA, $mgrOwnTicket, 'payment', 'cash', '1', '', '')) && $deny(fn () => $svc->assign($mgrA, $mgrOwnTicket, null)) && $deny(fn () => $svc->create($mgrA, ['customer_name' => 'ZZ Paid Hack', 'customer_phone' => '0123450000', 'device_brand' => 'Apple', 'device_model' => 'ZZ', 'issue' => 'x'])));
+    pc('Management tiada kebenaran tindakan Repair, kekal lihat', !fm_can($mgrA, 'repair.update') && !fm_can($mgrA, 'payment.create') && !fm_can($mgrA, 'part.refund') && !fm_can($mgrA, 'repair.create') && fm_can($mgrA, 'repair.view'));
     pc('Staf biasa tidak boleh lihat skop luas', FmRepair::readScope($staffA)[0] !== '1 = 1' && !FmRepair::canViewAll($staffA));
 } finally {
     $clean();
