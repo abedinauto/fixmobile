@@ -9,7 +9,7 @@ function repair_page(array $u, string $title, string $body, string $tab = ''): n
     $tabs = ['board' => ['repair.php', 'Tiket aktif'], 'mine' => ['repair.php?view=mine', 'Tiket saya'], 'all' => ['repair.php?view=all', 'Semua tiket']];
     $tabs['warranty'] = ['repair.php?view=warranty', 'Waranti'];
     $tabs['packages'] = ['repair.php?view=packages', 'Pakej servis'];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body>
 <?php fm_shell_start($u, $tab === 'warranty' ? 'warranty' : ($tab === 'paid' ? 'repair_paid' : ($tab === 'special' ? 'repair_special' : ($tab === 'partlog' ? 'repair_partlog' : 'repair'))), ($tab === 'warranty' ? 'Waranti / ' : 'Repair / ') . $title); ?><div class="fm-repair"><?php if ($tab !== 'partlog' && $tab !== 'special'): ?><nav class="fm-rtabs" aria-label="Repair"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
 }
@@ -79,7 +79,7 @@ function repair_print(FmRepair $svc, array $r, string $kind): never {
     $id = (int) $r['id'];
     $d = ['summary' => $svc->summary($id), 'parts' => $svc->parts($id), 'payments' => $svc->payments($id)];
     $label = FmRepairPages::PRINTS[$kind];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($label . ' ' . $r['ticket_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body class="fm-pr-body fm-pr-<?=e($kind)?>">
 <p class="fm-rec-bar"><a class="fm-back" href="repair.php?id=<?=$id?>">&larr; Kembali ke tiket</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small"><?=$kind === 'sticker' ? 'Label 50 x 25 mm.' : 'Kertas resit 80 mm.'?> Tekan Ctrl+P untuk cetak.</span></p>
 <main class="fm-pr"><?=FmRepairPages::printDoc($kind, $r, $d)?><?=$kind === 'sticker' ? '' : (new FmPoints(db()))->receiptHtml('repair', (int) $r['id'], (string) ($_SERVER['HTTP_HOST'] ?? ''))?></main><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
@@ -122,12 +122,16 @@ try {
             repair_show($u, $svc, $id, $res['ok'] ? '' : $res['error'], $res['ok'] ? $res['passcode'] : null);
         }
         if ($do === 'package_save') {
+            $au = FmAudit::begin($pdo, $u, 'stok', 'pakej_servis', 'Pakej #' . $id, [['fm_v2_service_packages', 'id', $id]]);
             $res = (new FmPackages($pdo))->save($u, $id, $input);
+            if (!empty($res['ok'])) $au->done('Simpan pakej servis');
             if (!$res['ok']) { http_response_code(422); repair_page($u, 'Pakej servis', FmRepairPages::packages($u, $svc->packages(true), csrf(), $res['error']), 'packages'); }
             redirect('repair.php?view=packages');
         }
         if ($do === 'parts_create' || $do === 'parts_adjust') {
+            $au = FmAudit::begin($pdo, $u, 'stok', $do === 'parts_create' ? 'tambah_stok_part' : 'laras_stok_part', 'Part #' . $id, [['fm_v2_parts', 'id', $id]], post_str('note'));
             $res = $do === 'parts_create' ? $parts->create($u, $input) : $parts->adjust($u, $id, preg_match('/^-?\d{1,6}$/', trim(post_str('change'))) ? (int)post_str('change') : 0, post_str('note'));
+            if (!empty($res['ok'])) $au->done($do === 'parts_adjust' ? 'Laras stok part: ' . post_str('change') . ' (' . post_str('note') . ')' : 'Tambah part baharu');
             if (!$res['ok']) {
                 http_response_code(422);
                 repair_page($u, 'Stok alat ganti', FmRepairPages::parts($u, $parts->list($u), '', csrf(), $svc->branches($u), $do === 'parts_create' ? $input : [], $res['errors'] ?? [], $res['error'] ?? ''), 'parts');
@@ -164,7 +168,9 @@ try {
             redirect($back);
         }
         if ($do === 'owner_edit') {
+            $au = FmAudit::begin($pdo, $u, 'invois', 'edit_invois', 'Tiket #' . $id, [['fm_v2_repairs','id',$id],['fm_v2_repair_parts','repair_id',$id],['fm_v2_repair_payments','repair_id',$id]]);
             $res = $svc->ownerEdit($u, $id, post_str('section'), array_merge($input, ['damage' => is_array($_POST['damage'] ?? null) ? $_POST['damage'] : null, 'unit' => is_array($_POST['unit'] ?? null) ? $_POST['unit'] : [], 'amount' => is_array($_POST['amount'] ?? null) ? $_POST['amount'] : [], 'method' => is_array($_POST['method'] ?? null) ? $_POST['method'] : [], 'pdate' => is_array($_POST['pdate'] ?? null) ? $_POST['pdate'] : []]));
+            if ($res['ok']) $au->done('Edit invois bahagian ' . post_str('section') . ': ' . post_str('reason'));
             $bv = post_str('back_view');
             $back = in_array($bv, ['board', 'mine', 'all'], true)
                 ? 'repair.php?' . http_build_query(['view' => $bv, 'saved' => $res['ok'] ? $id : 0])
@@ -172,6 +178,8 @@ try {
             if (!$res['ok']) { http_response_code(422); repair_page($u, 'Edit invois', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</div><p><a class="btn ghost" href="' . e($back) . '">Kembali ke senarai</a></p>', 'paid'); }
             redirect($back);
         }
+        $auditDo = ['labour' => 'ubah_upah', 'warranty' => 'ubah_waranti', 'part_remove' => 'buang_part', 'part_refund' => 'refund_part', 'part_line' => 'ubah_baris_part', 'part_price' => 'ubah_harga_part', 'payment' => 'bayaran'];
+        $au = isset($auditDo[$do]) && ($do !== 'payment' || post_str('type') !== 'payment') ? FmAudit::begin($pdo, $u, 'invois', $auditDo[$do], 'Tiket #' . $id, [['fm_v2_repairs','id',$id],['fm_v2_repair_parts','repair_id',$id],['fm_v2_repair_payments','repair_id',$id]], post_str('note') !== '' ? post_str('note') : post_str('reference')) : null;
         $res = match ($do) {
             'status' => $svc->changeStatus($u, $id, post_str('status'), post_str('note')),
             'labour' => $svc->setLabour($u, $id, post_str('labour')),
@@ -189,6 +197,15 @@ try {
             default => null,
         };
         if ($res === null) { http_response_code(400); exit; }
+        if ($au !== null && !empty($res['ok'])) $au->done(match ($do) {
+            'labour' => 'Upah servis RM ' . post_str('labour'),
+            'warranty' => 'Waranti ' . post_str('warranty_days') . ' hari + tambahan ' . post_str('extra_days') . ' hari (RM ' . post_str('extra_price') . ')',
+            'part_remove' => 'Buang part daripada tiket',
+            'part_refund' => 'Refund part (' . post_str('method') . '): ' . post_str('note'),
+            'part_line' => 'Ubah baris part' . (isset($_POST['unit_price']) ? ' harga RM ' . post_str('unit_price') : '') . (isset($_POST['qty']) ? ' qty ' . post_str('qty') : '') . (isset($_POST['warranty']) ? ' waranti ' . post_str('warranty') : ''),
+            'part_price' => 'Harga part RM ' . post_str('unit_price'),
+            default => post_str('type') . ' RM ' . post_str('amount') . ' (' . post_str('method') . ') ' . post_str('note'),
+        });
         if (in_array($do, ['part_add','part_remove','part_price','part_line','stock_req'], true) && post_str('back') === 'picker') {
             $layout = post_str('layout') === 'list' ? 'list' : 'grid';
             $q = mb_substr(post_str('q'), 0, 60);

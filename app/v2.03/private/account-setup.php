@@ -62,6 +62,7 @@ function setup_complete(PDO $pdo, string $token, string $username, string $passw
         $pdo->prepare('UPDATE fm_v2_users SET username = ?, password_hash = ?, session_version = session_version + 1 WHERE id = ?')->execute([strtolower($username), password_hash($password, PASSWORD_DEFAULT), $uid]);
         $pdo->prepare('UPDATE fm_v2_account_setup SET token_hash = NULL, expires_at = NULL, done_at = ? WHERE user_id = ?')->execute([date('Y-m-d H:i:s'), $uid]);
         $pdo->commit();
+        FmAudit::log($pdo, ['id' => (int) $uid, 'role' => 'staff'], 'staf', 'tetapkan_kata_laluan_sendiri', 'Staf ' . strtolower($username), 'Staf tetapkan ID dan kata laluan sendiri melalui pautan');
         return 'ok';
     } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $ex; }
 }

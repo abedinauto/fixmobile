@@ -19,7 +19,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
 }
@@ -307,7 +307,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -710,7 +710,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -883,18 +883,21 @@ try {
         if ($do === 'create') {
             $res = $svc->create($actor, $in);
             if (!$res['ok']) { http_response_code(422); unset($in['password'], $in['confirm']); st_page($actor, 'Staf baru', st_new($branches, $in, $res['errors'])); }
+            FmAudit::log($pdo, $actor, 'staf', 'cipta_staf', 'Staf ' . (string) $res['username'], 'Cipta akaun staf baharu');
             $_SESSION['staff_notice'] = 'Staf baru dicipta.';
             redirect('staff.php?u=' . rawurlencode($res['username']));
         }
         if ($do === 'counter') {
             $res = $svc->createCounter($actor, $in);
             if (!$res['ok']) { http_response_code(422); unset($in['password'], $in['confirm']); st_page($actor, 'Akaun kaunter', st_counter($branches, $in, $res['errors'])); }
+            FmAudit::log($pdo, $actor, 'staf', 'cipta_kaunter', 'Staf ' . (string) $res['username'], 'Cipta akaun kaunter');
             $_SESSION['staff_notice'] = 'Akaun kaunter dicipta.';
             redirect('staff.php?u=' . rawurlencode($res['username']));
         }
         if ($do === 'position') {
             $res = $svc->savePosition($actor, ctype_digit(st_str($_POST, 'id', 9)) ? (int) $_POST['id'] : 0, st_str($_POST, 'name', 60), st_str($_POST, 'sort', 6), st_str($_POST, 'active', 1) === '1' || st_str($_POST, 'id', 9) === '0');
             if (!$res['ok']) { http_response_code(422); st_page($actor, 'Jawatan', st_positions($svc->positionRows($actor), '', $res['error'])); }
+            FmAudit::log($pdo, $actor, 'staf', 'jawatan', 'Jawatan ' . st_str($_POST, 'name', 60), 'Simpan jawatan (aktif: ' . st_str($_POST, 'active', 1) . ')');
             $_SESSION['staff_notice'] = 'Jawatan disimpan.';
             redirect('staff.php?view=positions');
         }
@@ -907,7 +910,9 @@ try {
             $tu = st_str($_POST, 'username', 64);
             $tp = $tu !== '' ? $svc->find($actor, strtolower($tu)) : null;
             if ($tp !== null && (($tp['position'] ?? '') === 'technician' || in_array('technician', $tp['extra_positions'] ?? [], true)) && isset(FmStaffPoints::LEVELS[st_str($_POST, 'level', 6)])) {
+                $au = FmAudit::begin($pdo, $actor, 'gaji', 'tahap_tech', 'Staf ' . (string) $tp['username'], [['fm_v2_settings', 'name', 'tech_level:' . (int) $tp['id']]]);
                 FmStaffPoints::setLevel($pdo, (int) $tp['id'], st_str($_POST, 'level', 6));
+                $au->done('Tahap tech: ' . st_str($_POST, 'level', 6));
             }
             $_SESSION['staff_notice'] = 'Tahap tech disimpan.';
             redirect('staff.php?u=' . rawurlencode(strtolower(st_str($_POST, 'username', 64))) . '&section=employment');
@@ -926,6 +931,7 @@ try {
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
         }
         if ($do === 'hr_add' || $do === 'hr_del') {
+            FmAudit::log($pdo, $actor, 'staf', $do === 'hr_add' ? 'hr_tambah' : 'hr_padam', 'Staf ' . (string) $p['username'], 'Rekod HR ' . st_str($in, 'type', 8) . ($do === 'hr_del' ? ' #' . (int) st_str($in, 'id', 12) : ''));
             $hrs = new FmStaffHr($pdo);
             $ty = st_str($in, 'type', 8);
             if ($do === 'hr_del') { $hrs->delete($actor, (int) $p['id'], $ty, (int) st_str($in, 'id', 12)); $_SESSION['staff_notice'] = 'Rekod dipadam.'; redirect('staff.php?u=' . rawurlencode((string) $p['username'])); }
@@ -934,6 +940,7 @@ try {
             $_SESSION['staff_notice'] = 'Rekod disimpan.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
         }
+        $auP = in_array($do, ['profile_all', 'profile'], true) ? FmAudit::begin($pdo, $actor, 'staf', $do === 'profile_all' ? 'edit_profil' : 'edit_profil_' . st_str($_POST, 'tab', 20), 'Staf ' . (string) $p['username'], [['fm_v2_staff_profiles', 'user_id', (int) $p['id']]]) : null;
         if ($do === 'profile_all') {
             $counterAcc = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
             $errs = [];
@@ -948,6 +955,7 @@ try {
                 if (!$ri['ok']) $errs['imb_t'] = $ri['error'];
             }
             if ($errs) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, ($actor['role'] ?? '') === 'owner', '', true, $in, $errs)); }
+            $auP?->done('Kemas kini profil staf');
             $_SESSION['staff_notice'] = 'Profil disimpan.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
         }
@@ -955,11 +963,14 @@ try {
             $tab = st_str($_POST, 'tab', 20);
             $res = $svc->save($actor, (string) $p['username'], $tab, $in);
             if (!$res['ok']) { http_response_code(422); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, isset(FmStaffProfiles::TABS[$tab]) ? $tab : 'personal', $branches, $in, $res['errors'])); }
+            $auP?->done('Kemas kini profil staf (' . $tab . ')');
             $_SESSION['staff_notice'] = 'Profil disimpan.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
         }
         try {
+            $auM = FmAudit::begin($pdo, $actor, 'staf', 'akaun_' . (string) ($in['action'] ?? ''), 'Staf ' . (string) $p['username'], [['fm_v2_users', 'id', (int) $p['id']]]);
             staff_manage($pdo, $actor, $in);
+            $auM->done(['reset' => 'Reset kata laluan staf', 'branch' => 'Tukar cawangan', 'disable' => 'Sekat akaun', 'enable' => 'Aktifkan akaun', 'delete' => 'Padam akaun', 'rename' => 'Tukar ID login'][(string) ($in['action'] ?? '')] ?? 'Ubah akaun');
             if (($in['action'] ?? '') === 'delete') { $_SESSION['staff_notice'] = 'Akaun ' . (string) ($p['full_name'] ?? $p['username']) . ' dipadam.'; redirect('staff.php'); }
             $_SESSION['staff_notice'] = 'Perubahan akaun berjaya.';
             $to = ($in['action'] ?? '') === 'rename' ? staff_username($in['new_username'] ?? null) : (string) $p['username'];

@@ -41,6 +41,7 @@ try {
         $do = pt_str($_POST, 'do', 20);
         if ($do === 'confirm') {
             $res = $pts->confirm($u, pt_id($_POST, 'id'));
+            if ($res['ok']) FmAudit::log($pdo, $u, 'point', 'tebus_sah', 'Tebusan #' . pt_id($_POST, 'id'), 'Hadiah disahkan diambil (point ditolak)');
             pt_notice($res['ok'] ? 'Hadiah disahkan diambil. Point pelanggan dan stok ditolak.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
             redirect('point.php?view=tebusan');
         }
@@ -51,6 +52,7 @@ try {
         }
         if ($do === 'adjust') {
             $res = $pts->adjust($u, pt_id($_POST, 'id'), pt_str($_POST, 'points', 9), pt_str($_POST, 'reason', 200));
+            if ($res['ok']) FmAudit::log($pdo, $u, 'point', 'laras_point', 'Pelanggan #' . pt_id($_POST, 'id'), 'Laras point ' . pt_str($_POST, 'points', 9) . ': ' . pt_str($_POST, 'reason', 200));
             pt_notice($res['ok'] ? 'Point dilaras.' : 'ERR:' . ($res['error'] ?? 'Ralat.'));
             redirect('point.php?view=pelanggan&id=' . pt_id($_POST, 'id'));
         }
@@ -92,6 +94,7 @@ try {
         }
         if ($do === 'rules') {
             $res = $pts->saveRules($u, $_POST);
+            if ($res['ok']) FmAudit::log($pdo, $u, 'point', 'peraturan_point', 'Peraturan point', 'Peraturan point pelanggan diubah');
             if (!$res['ok']) { http_response_code(422); pt_page($u, 'Tetapan point', FmPointPages::tetapan($pts->rules(), csrf(), '', $res['error'] ?? 'Ralat.'), 'tetapan'); }
             pt_notice('Peraturan point disimpan.');
             redirect('point.php?view=tetapan');

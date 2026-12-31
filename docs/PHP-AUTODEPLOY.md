@@ -327,3 +327,7 @@ Senarai gaji ada butang Imbuhan sasaran: owner tetapkan sasaran point repair seb
 ## V2.276 - Imbuhan di kad Total Servis (Point staf)
 
 Kad Total Servis di Point staf > butiran bulanan staf kini ada baris Imbuhan sasaran (point semasa / sasaran Tahap staf dan jumlah RM), sumber sama dengan Senarai gaji. Jumlah imbuhan sudah masuk ke Komisen dalam gaji (V2.275). Kod sahaja, tiada SQL.
+
+## V2.340 Log audit seluruh sistem
+
+No new runtime files (class `FmAudit` is in `private/auth.php`, the viewer is a new tab in `private/layout.php` Tetapan > Log audit, owner only). **New SQL** `app/v2.03/sql/testing-audit.sql` (sha256 `5a7bda965a80b62ef8e46abf2a9e55c2556504e3143a775f1762d88af897bf53`): creates `fm_v2_audit_log` (append only; no screen edits or deletes rows). **Runner change:** hash line `expected_audit_sql` (rollback to the previous set still allowed), read-only preflight `AUDIT LOG DB PREFLIGHT OK`, and `tests/audit.php` added to the release file list and the test list. The runner must be reinstalled. Until the SQL is imported, the site keeps working: audit writes fail silently (error_log only) and the tab shows "Jadual log audit belum sedia".

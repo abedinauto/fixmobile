@@ -23,6 +23,7 @@ $db->exec("CREATE TABLE fm_v2_att_holidays (day TEXT PRIMARY KEY, name TEXT, kin
 $db->exec("CREATE TABLE fm_v2_att_flags (user_id INT, day TEXT, ot_status TEXT, ot_min INT, late_excused INT DEFAULT 0, note TEXT, decided_by INT, decided_at TEXT, PRIMARY KEY (user_id, day))");
 $db->exec("CREATE TABLE fm_v2_att_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, kind TEXT, at_time TEXT, reason TEXT, status TEXT DEFAULT 'pending', review_note TEXT, reviewed_by INT, reviewed_at TEXT, event_id INT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
 $db->exec("CREATE TABLE fm_v2_att_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at_time TEXT DEFAULT CURRENT_TIMESTAMP, actor INT, tbl TEXT, action TEXT, user_id INT, day TEXT, old_row TEXT, new_row TEXT)");
+$db->exec("CREATE TABLE fm_v2_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at_time TEXT DEFAULT CURRENT_TIMESTAMP, actor_id INT, actor_name TEXT, actor_role TEXT, branch_id INT, module TEXT NOT NULL, action TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', old_json TEXT, new_json TEXT, ip TEXT)");
 $db->exec("INSERT INTO fm_v2_branches VALUES (1,'KB')");
 $db->exec("INSERT INTO fm_v2_users VALUES (1,'owner','owner',1,NULL),(2,'ali','staff',1,1),(3,'kaunter','staff',1,1)");
 $db->exec("INSERT INTO fm_v2_staff_profiles VALUES (2,'Ali','technician'),(3,'Kaunter KB','counter')");
@@ -109,6 +110,7 @@ FmAttPro::createRequest($db, $ali, 'out', '2026-12-19', '18:00', 'Lupa', $n);
 $rid2 = (int) FmAttPro::requests($db, 'pending')[0]['id'];
 check(FmAttPro::decideRequest($db, $owner, $rid2, false, 'Tiada bukti')['ok'] && (int) $db->query("SELECT COUNT(*) FROM fm_v2_attendance_events WHERE kind = 'out' AND at_time = '2026-12-19 18:00:00'")->fetchColumn() === 0, 'tolak: tiada punch dicipta');
 check((int) $db->query('SELECT COUNT(*) FROM fm_v2_att_audit')->fetchColumn() >= 8, 'jejak audit direkod');
+check((int) $db->query('SELECT COUNT(*) FROM fm_v2_audit_log')->fetchColumn() === (int) $db->query('SELECT COUNT(*) FROM fm_v2_att_audit')->fetchColumn() && (int) $db->query("SELECT COUNT(*) FROM fm_v2_audit_log WHERE module = 'kehadiran' AND actor_name = 'owner'")->fetchColumn() > 0, 'jejak Kehadiran disalin ke Log audit seluruh sistem');
 
 // ---- fasa 2: cuti, KPI, papan, laporan ----
 $db->exec("CREATE TABLE fm_v2_leaves (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, category TEXT, start_date TEXT, end_date TEXT, days INT, status TEXT)");

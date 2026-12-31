@@ -7,7 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body>
 <?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><?php if (($u['role'] ?? '') !== 'owner'): ?><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
 }
@@ -78,7 +78,9 @@ try {
         }
         if ($do === 'owner_edit') {
             $id = pos_id($_POST, 'id');
+            $au = FmAudit::begin($pdo, $u, 'jualan', 'edit_jualan', 'Jualan #' . $id, [['fm_v2_sales','id',$id],['fm_v2_sale_items','sale_id',$id],['fm_v2_sale_payments','sale_id',$id]], pos_str($_POST, 'reason', 80));
             $res = $pos->ownerEdit($u, $id, $_POST);
+            if ($res['ok']) $au->done('Edit jualan: ' . implode(', ', $res['changes']) . ' (' . pos_str($_POST, 'reason', 80) . ')');
             if (!$res['ok']) {
                 $s = $pos->find($u, $id);
                 if ($s === null) { http_response_code(404); exit; }
@@ -89,7 +91,10 @@ try {
             redirect('pos.php?view=sales&date=' . $res['date']);
         }
         if ($do === 'owner_delete') {
-            $res = $pos->ownerDelete($u, pos_id($_POST, 'id'), pos_str($_POST, 'reason', 80));
+            $did = pos_id($_POST, 'id');
+            $au = FmAudit::begin($pdo, $u, 'jualan', 'padam_jualan', 'Jualan #' . $did, [['fm_v2_sales','id',$did],['fm_v2_sale_items','sale_id',$did],['fm_v2_sale_payments','sale_id',$did]]);
+            $res = $pos->ownerDelete($u, $did, pos_str($_POST, 'reason', 80));
+            if ($res['ok']) $au->done('Padam jualan ' . $res['sale_no'] . ': ' . pos_str($_POST, 'reason', 80));
             $d = pos_str($_POST, 'back_date', 10);
             if (!$res['ok']) { http_response_code(422); pos_page($u, 'Padam jualan', '<p class="error" role="alert">' . e($res['error'] ?? 'Ralat.') . '</p><p><a class="btn ghost" href="pos.php?view=sales">&larr; Kembali ke Senarai jualan</a></p>', 'sales'); }
             $_SESSION['pos_notice'] = 'Jualan ' . $res['sale_no'] . ' dipadam. Stok dipulangkan.';
@@ -100,6 +105,7 @@ try {
             $method = pos_str($_POST, 'method', 10);
             $reason = pos_str($_POST, 'reason', 255);
             $replace = pos_str($_POST, 'replace', 3) === '1';
+            $au = FmAudit::begin($pdo, $u, 'jualan', 'refund', 'Jualan #' . $id, [['fm_v2_sales','id',$id],['fm_v2_sale_items','sale_id',$id],['fm_v2_sale_payments','sale_id',$id]]);
             if (isset($_POST['all'])) {
                 $res = $pos->refund($u, $id, $reason, $method, $replace);
                 $msg = 'Semua baki jualan direfund.';
@@ -115,12 +121,15 @@ try {
                 http_response_code(422);
                 pos_page($u, (string) $s['sale_no'], FmPosPages::show($u, $s, $pos->items($id), $pos->payments($id), csrf(), $res['error']), 'sales');
             }
+            $au->done('Refund jualan: ' . $reason . ' (' . $method . ')');
             $_SESSION['pos_notice'] = $msg;
             redirect('pos.php?id=' . $id);
         }
         if ($do === 'refund') {
             $id = pos_id($_POST, 'id');
+            $au = FmAudit::begin($pdo, $u, 'jualan', 'refund', 'Jualan #' . $id, [['fm_v2_sales','id',$id],['fm_v2_sale_items','sale_id',$id],['fm_v2_sale_payments','sale_id',$id]]);
             $res = $pos->refund($u, $id, pos_str($_POST, 'reason', 255), pos_str($_POST, 'method', 10), pos_str($_POST, 'replace', 3) === '1');
+            if ($res['ok']) $au->done('Refund jualan: ' . pos_str($_POST, 'reason', 255));
             if (!$res['ok']) {
                 $s = $pos->find($u, $id);
                 if ($s === null) { http_response_code(404); exit; }
@@ -191,6 +200,9 @@ try {
             foreach ((is_array($_POST['uprice'] ?? null) ? $_POST['uprice'] : []) as $id => $v) if (is_int($id) && is_string($v)) $in['uprice'][$id] = mb_substr($v, 0, 12);
             $res = $pos->checkout($u, $branch, $cart, $in);
             if (!$res['ok']) pos_sell($u, $pos, $rep, '', $in, $res['error']);
+            $manual = array_filter(pos_prices($branch), static fn ($v, $k): bool => isset($cart[$k]), ARRAY_FILTER_USE_BOTH);
+            $disc = trim((string) ($in['discount'] ?? ''));
+            if ($manual !== [] || ($disc !== '' && (float) $disc > 0)) FmAudit::log($pdo, $u, 'jualan', 'jualan_harga_diubah', 'Jualan #' . (int) $res['id'], 'Jualan dengan ' . ($manual !== [] ? 'harga diubah (' . count($manual) . ' baris)' : '') . ($manual !== [] && $disc !== '' && (float) $disc > 0 ? ' dan ' : '') . ($disc !== '' && (float) $disc > 0 ? 'diskaun RM ' . $disc : ''), null, ['harga_ubah_sen' => $manual, 'diskaun' => $disc]);
             pos_save_cart($branch, []);
             $_SESSION['pos_notice'] = $res['change_sen'] > 0 ? 'Baki wang: ' . FmRepair::formatMoney($res['change_sen']) : '';
             redirect('pos.php?id=' . $res['id']);
@@ -204,7 +216,7 @@ try {
         $s = $id > 0 ? $pos->find($u, $id) : null;
         if ($s === null) { http_response_code(404); pos_page($u, 'Tidak dijumpai', '<p class="muted">Jualan tidak dijumpai.</p>', 'sales'); }
         if (isset($_GET['print'])) {
-            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.318-hr-tambah"></head><body class="fm-pr-body fm-pr-receipt">
+            ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Resit <?=e((string) $s['sale_no'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"></head><body class="fm-pr-body fm-pr-receipt">
 <p class="fm-rec-bar"><a class="fm-back" href="pos.php?id=<?=$id?>">&larr; Kembali ke jualan</a><button type="button" class="fm-print-btn" data-fm-print hidden>Cetak</button><span class="muted small">Kertas resit 80 mm. Tekan Ctrl+P untuk cetak.</span></p>
 <main class="fm-pr"><?=FmPosPages::receipt($s, $pos->items($id), $pos->payments($id))?><?=(new FmPoints($pdo))->receiptHtml('sale', $id, (string) ($_SERVER['HTTP_HOST'] ?? ''))?></main><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
             exit;
