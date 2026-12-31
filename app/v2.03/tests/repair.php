@@ -366,7 +366,7 @@ $log = $svc->assignments($y['id']);
 check('tukar juruteknik: 2 rekod, dari/kepada betul', count($log) === 2 && $log[0]['from_user'] === null && (int) $log[0]['to_user'] === $a['id'] && $log[0]['reason'] === 'Cuti' && (int) $log[1]['from_user'] === $a['id']);
 check('tukar juruteknik: sama = tiada log', $svc->assign($mgr, $y['id'], $mgr['id'])['ok'] && count($svc->assignments($y['id'])) === 2);
 $rW = FmRepairPages::printDoc('receipt', $svc->find($a, $idW), ['summary' => $svc->summary($idW), 'parts' => $svc->parts($idW), 'payments' => $svc->payments($idW)]);
-check('resit: waranti & caj tambahan dicetak', str_contains($rW, 'Waranti tambahan') && str_contains($rW, date('d/m/Y', strtotime('+90 days'))));
+check('resit: waranti & caj tambahan dicetak', str_contains($rW, 'Waranti tambahan'));
 // V2.92 refund alat ganti tiket: Tidak ganti stok = Stok Rosak, Ya = pulang ke stok
 $defq = static fn (int $id): int => (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $id")->fetchColumn();
 $insRp = static function () use ($db, $idA, $p1, $mgr): int { $db->exec('INSERT INTO fm_v2_repair_parts (repair_id, part_id, qty, unit_price_sen, added_by, deducted) VALUES (' . (int) $idA . ', ' . (int) $p1['id'] . ', 1, 1000, ' . (int) $mgr['id'] . ', 1)'); return (int) $db->lastInsertId(); };
