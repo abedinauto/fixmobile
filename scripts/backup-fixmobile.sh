@@ -42,7 +42,12 @@ say "DB OK $(basename "$file") $size bait"
 # Gambar: cermin tambahan (tanpa --delete, jadi fail yang dipadam di server masih tersimpan di salinan).
 src="$private/uploads"
 if [[ -d "$src" ]]; then
-  rsync -a --no-owner --no-group "$src/" "$out/uploads/" 2>>"$log" || fail 'rsync gambar gagal'
+  # Guna rsync jika ada; jika tiada, cp -a -u (salin yang baharu sahaja). Kedua-duanya tidak memadam fail di salinan.
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --no-owner --no-group "$src/" "$out/uploads/" 2>>"$log" || fail "rsync gagal: $(tail -n 3 "$log" | tr '\n' ' ')"
+  else
+    cp -a -u "$src/." "$out/uploads/" 2>>"$log" || fail "cp gambar gagal: $(tail -n 3 "$log" | tr '\n' ' ')"
+  fi
   n=$(find "$src" -type f | wc -l); m=$(find "$out/uploads" -type f | wc -l)
   (( m >= n )) || fail "gambar tidak lengkap ($m < $n)"
   say "GAMBAR OK sumber=$n salinan=$m"
