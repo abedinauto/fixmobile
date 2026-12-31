@@ -105,7 +105,7 @@ final class FmStaffProfiles
     public const MARITAL = ['single' => 'Bujang', 'married' => 'Berkahwin', 'other' => 'Lain-lain'];
     public const EMPLOYMENT = ['permanent' => 'Tetap', 'contract' => 'Kontrak', 'part_time' => 'Sambilan', 'intern' => 'Praktikal'];
     public const EDU = ['spm' => 'SPM', 'skm' => 'SKM / Sijil', 'diploma' => 'Diploma', 'degree' => 'Ijazah', 'other' => 'Lain-lain'];
-    public const ROLES = ['staff' => 'Staf', 'admin' => 'Admin cawangan'];
+    public const ROLES = ['staff' => 'Staf', 'admin' => 'Management'];
     public const STATES = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis', 'Pulau Pinang', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu', 'WP Kuala Lumpur', 'WP Labuan', 'WP Putrajaya'];
     /** Medan yang boleh disimpan bagi setiap tab profil. */
     public const TABS = [

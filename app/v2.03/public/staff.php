@@ -205,7 +205,7 @@ function st_new(array $branches, array $old = [], array $errors = []): string {
         . st_in('ID login', 'username', $old, $errors, 'text', 'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"')
         . '<label>Kata laluan<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">' . st_err($errors, 'password') . '</label>'
         . '<label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
-        . '<p class="muted small">Kata laluan staf minimum 8 aksara; admin cawangan minimum 12. Maklumat lain (bank, pendidikan, alamat) boleh diisi kemudian dalam profil. Testing: jangan masukkan data pekerja sebenar.</p>'
+        . '<p class="muted small">Kata laluan staf minimum 8 aksara; Management minimum 12. Maklumat lain (bank, pendidikan, alamat) boleh diisi kemudian dalam profil. Testing: jangan masukkan data pekerja sebenar.</p>'
         . '<button type="submit" class="fm-big-btn">Simpan staf</button></form>';
 }
 
@@ -214,11 +214,11 @@ function st_counter(array $branches, array $old = [], array $errors = []): strin
         . '<form class="panel fm-card" method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="counter">'
         . '<p class="muted small">Satu akaun login kongsi untuk frontdesk cawangan (terima tiket, Opay, bayaran). Terikat satu cawangan sahaja; tidak perlu IC atau jawatan.</p><div class="fm-form-grid">'
         . '<label>Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($old['branch_id'] ?? ''), 'Pilih cawangan', 'required') . st_err($errors, 'branch_id') . '</label>'
-        . '<label>Peranan' . st_sel('role', ['staff' => 'Staf (frontdesk)', 'admin' => 'Admin cawangan'], (string) ($old['role'] ?? 'staff')) . st_err($errors, 'role') . '</label>'
+        . '<label>Peranan' . st_sel('role', ['staff' => 'Staf (frontdesk)', 'admin' => 'Management'], (string) ($old['role'] ?? 'staff')) . st_err($errors, 'role') . '</label>'
         . st_in('ID login', 'username', $old, $errors, 'text', 'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cth. kaunter.cheras"')
         . '<label>Kata laluan<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password">' . st_err($errors, 'password') . '</label>'
         . '<label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
-        . '<p class="muted small">Kata laluan staf minimum 8 aksara; admin cawangan minimum 12. Akaun kongsi: kata laluan boleh ditukar semula oleh owner di profil.</p>'
+        . '<p class="muted small">Kata laluan staf minimum 8 aksara; Management minimum 12. Akaun kongsi: kata laluan boleh ditukar semula oleh owner di profil.</p>'
         . '<button type="submit" class="fm-big-btn">Cipta akaun kaunter</button></form>';
 }
 

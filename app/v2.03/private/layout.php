@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/repair.php';
+function fm_role_label(string $role): string { return $role === 'admin' ? 'Management' : ucfirst($role); }
 function fm_navigation(string $role, bool $counter = false): array {
     $allowed = role_modules($role);
     if ($counter) $allowed[] = 'Kewangan';
@@ -438,7 +439,7 @@ if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]);
 <details class="fm-inventory-menu"<?=$open?' open':''?>><summary title="<?=e($label)?>" class="fm-link<?=$open?' is-parent':''?>"><?=fm_nav_icon($id)?><span class="fm-lbl"><?=e($label)?></span><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
 <div class="fm-inventory-subnav" role="group" aria-label="Submenu <?=e($label)?>"><?php foreach($children as [$href,$lbl,$selected]): ?><a href="<?=e($href)?>" class="fm-link fm-sub<?=$selected?' is-active':''?>"<?=$selected?' aria-current="page"':''?>><?=e($lbl)?></a><?php endforeach; ?></div></details>
 <?php else: ?><a href="<?=e($url)?>" title="<?=e($item[0])?>" class="fm-link<?=$active===$id?' is-active':''?>"<?=$active===$id?' aria-current="page"':''?>><?=fm_nav_icon($id)?><span class="fm-lbl"><?=e($item[0])?></span></a><?php endif; endforeach; endforeach; ?>
-</nav></details><div class="fm-account"><span class="fm-avatar-s" aria-hidden="true"><?=e(strtoupper(substr((string)$user['username'],0,1)))?></span><div class="fm-who"><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(ucfirst($user['role']))?> · Testing</span></div><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><button class="ghost" type="submit" title="Log keluar" aria-label="Log keluar"><?=fm_nav_icon('logout')?><span class="fm-lbl">Log keluar</span></button></form></div></aside><main class="fm-main dashboard"><div class="fm-breadcrumb">Fix Mobile / <?=e($title)?></div>
+</nav></details><div class="fm-account"><span class="fm-avatar-s" aria-hidden="true"><?=e(strtoupper(substr((string)$user['username'],0,1)))?></span><div class="fm-who"><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(fm_role_label((string)$user['role']))?> · Testing</span></div><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?=e(csrf())?>"><button class="ghost" type="submit" title="Log keluar" aria-label="Log keluar"><?=fm_nav_icon('logout')?><span class="fm-lbl">Log keluar</span></button></form></div></aside><main class="fm-main dashboard"><div class="fm-breadcrumb">Fix Mobile / <?=e($title)?></div>
 <?php
 }
 function fm_shell_end(): void { echo '</main></div>'; }
@@ -506,7 +507,7 @@ function fm_dashboard_home(array $user, array $menu, array $facts = []): void {
 <?php if (isset($b['chart'])): ?><section class="panel fm-card"><div class="fm-section-head"><h3>Jualan bulanan 2026</h3><div class="fm-tabs" aria-hidden="true"><span class="is-on">Tahun</span><span>Bulan</span><span>Minggu</span></div></div><?=fm_bar_chart($d['chart'],$d['series'])?><div class="fm-legend"><?php foreach ($d['series'] as $k=>$name): ?><span><i class="fm-dot fm-bg<?=$k?>"></i><?=e($name)?></span><?php endforeach; ?></div></section><?php endif; ?>
 </div>
 <div class="fm-col-side">
-<section class="panel fm-card fm-welcome"><div class="fm-welcome-top"><p class="kicker"><?=e($greet)?></p><h3>Fix Mobile</h3><p class="muted small">Ringkasan syarikat</p></div><div class="fm-welcome-body"><span class="fm-avatar"><?=e(strtoupper(substr($user['username'],0,1)))?></span><div><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(ucfirst($user['role']))?></span></div><?php if (isset($b['revenue_month'])): ?><div><strong><?=e($d['revenue_month'])?></strong><span class="muted small">Hasil</span></div><?php endif; ?><?php if (isset($b['repair_open'])): ?><div><strong><?=e($d['repair_open'])?></strong><span class="muted small">Repair aktif</span></div><?php endif; ?></div></section>
+<section class="panel fm-card fm-welcome"><div class="fm-welcome-top"><p class="kicker"><?=e($greet)?></p><h3>Fix Mobile</h3><p class="muted small">Ringkasan syarikat</p></div><div class="fm-welcome-body"><span class="fm-avatar"><?=e(strtoupper(substr($user['username'],0,1)))?></span><div><strong><?=e($user['username'])?></strong><span class="muted small"><?=e(fm_role_label((string)$user['role']))?></span></div><?php if (isset($b['revenue_month'])): ?><div><strong><?=e($d['revenue_month'])?></strong><span class="muted small">Hasil</span></div><?php endif; ?><?php if (isset($b['repair_open'])): ?><div><strong><?=e($d['repair_open'])?></strong><span class="muted small">Repair aktif</span></div><?php endif; ?></div></section>
 <?php if (isset($b['earning'])): ?><section class="panel fm-card"><div class="fm-section-head"><h3>Pendapatan bulan ini</h3></div><div class="fm-earning"><?=fm_gauge($d['target_pct'])?><div><span class="muted small">Disember</span><strong class="fm-big"><?=e($d['revenue_month'])?></strong><span class="muted small">Berbanding bulan lepas <b class="fm-up">▲ <?=e($d['target_growth'])?></b></span><span class="muted small">Sasaran <?=e($d['target'])?></span></div></div></section><?php endif; ?>
 </div>
 </div>
@@ -524,7 +525,7 @@ function fm_dashboard_home(array $user, array $menu, array $facts = []): void {
  * ia BUKAN kawalan akses. Kebenaran sebenar kekal di fm_can()/fm_require(). Owner tidak boleh dihadkan.
  * Disimpan di fm_v2_settings 'menu_off:<kumpulan>' (senarai kunci pendek yang disembunyikan; tiada SQL baharu).
  */
-const FM_MENU_GROUPS = ['admin' => 'Admin cawangan', 'staff' => 'Staf', 'counter' => 'Kaunter'];
+const FM_MENU_GROUPS = ['admin' => 'Management', 'staff' => 'Staf', 'counter' => 'Kaunter'];
 /** kunci => [label, induk|null, kumpulan berkenaan, href submenu|null] */
 function fm_menu_catalog(): array {
     $all = ['admin', 'staff', 'counter'];
