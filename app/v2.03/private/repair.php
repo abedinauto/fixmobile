@@ -9,7 +9,7 @@ const FM_PERMISSIONS = [
     'owner' => ['*'],
     // Management: LIHAT sahaja bagi tiket/invois Repair semua cawangan (tiada create/update/bayaran/refund/assign). Stok & Opay tidak berubah.
     'admin' => ['repair.view', 'parts.view', 'parts.manage', 'parts.receive', 'parts.defect', 'expense.manage',
-                'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.discount', 'pos.refund', 'point.manage', 'supplier.manage'],
+                'transfer.request', 'transfer.ship', 'transfer.receive', 'pos.view', 'pos.discount', 'pos.refund', 'point.manage', 'supplier.manage'], // V2.358: Management tiada pos.sell (tiada jualan baru Opay)
     'staff' => ['repair.view', 'repair.create', 'repair.update', 'repair.parts', 'repair.charge', 'payment.create', 'part.refund', 'parts.view', 'parts.receive', 'parts.defect',
                 'transfer.request', 'transfer.receive', 'pos.view', 'pos.sell', 'pos.refund', 'point.manage'],
 ];

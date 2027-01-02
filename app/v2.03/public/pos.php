@@ -7,6 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function pos_page(array $u, string $title, string $body, string $tab): never {
     $tabs = ['sell' => ['pos.php', 'Jualan baru'], 'sales' => ['pos.php?view=sales', 'Senarai jualan']];
+    if (!fm_can($u, 'pos.sell')) unset($tabs['sell']); // Management: senarai jualan sahaja
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.354-vo"></head><body>
 <?php fm_shell_start($u, 'pos', 'Opay / ' . $title); ?><div class="fm-repair fm-inv"><?php if (($u['role'] ?? '') !== 'owner'): ?><nav class="fm-rtabs" aria-label="Opay"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
@@ -246,6 +247,7 @@ try {
         unset($_SESSION['pos_notice']);
         pos_page($u, 'Senarai jualan', ($sn !== '' ? '<p class="fm-notice" role="status">' . e($sn) . '</p>' : '') . FmPosPages::sales($u, $pos->day($u, $date, $branch, $q), $date, $branch, $q, $rep->branches($u), csrf(), max(1, pos_id($_GET, 'pg'))), 'sales');
     }
+    if (!fm_can($u, 'pos.sell')) redirect('pos.php?view=sales');
     pos_sell($u, $pos, $rep, pos_str($_GET, 'q'), [], '', pos_id($_GET, 'req') > 0 ? 'Permintaan stok dihantar (lihat Pindah stok).' : '');
 } catch (FmForbidden $ex) {
     fail_page(403);

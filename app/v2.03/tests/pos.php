@@ -7,6 +7,7 @@ $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 check('staff boleh jual & refund, tidak boleh potongan', fm_can(['role' => 'staff', 'active' => 1], 'pos.sell') && !fm_can(['role' => 'staff', 'active' => 1], 'pos.discount') && fm_can(['role' => 'staff', 'active' => 1], 'pos.refund'));
 check('admin boleh potongan & refund', fm_can(['role' => 'admin', 'active' => 1], 'pos.discount') && fm_can(['role' => 'admin', 'active' => 1], 'pos.refund'));
+check('V2.358 Management tiada jualan baru Opay (pos.sell) tetapi lihat dan refund kekal', !fm_can(['role' => 'admin', 'active' => 1], 'pos.sell') && fm_can(['role' => 'admin', 'active' => 1], 'pos.view') && fm_can(['role' => 'owner', 'active' => 1], 'pos.sell'));
 check('peranan lain tiada POS', !fm_can(['role' => 'x', 'active' => 1], 'pos.view'));
 try { $db = db(); } catch (RuntimeException $ex) { fwrite(STDOUT, "SKIP integrasi POS: tiada config DB testing\n"); exit($failures === 0 ? 0 : 1); }
 $cleanup = static function () use ($db): void {
@@ -29,6 +30,7 @@ $owner = $mk('zz_pos_owner', 'owner', null);
 $a = $mk('zz_pos_staffa', 'staff', $B1);
 $b = $mk('zz_pos_staffb', 'staff', $B2);
 $adm = $mk('zz_pos_admina', 'admin', $B1);
+$seller = $mk('zz_pos_sellerx', 'owner', $B1); // V2.358: Management tidak boleh jual; penjual ujian berperanan owner
 $part = static function (int $branch, string $sku, string $name, string $cat, int $price, int $qty, ?string $barcode = null) use ($db): int {
     // V2.19: satu item induk setiap SKU (dikongsi cawangan) + baris stok cawangan.
     $db->prepare('INSERT IGNORE INTO fm_v2_items (sku, name, category, cost_sen, price_sen, barcode) VALUES (?, ?, ?, ?, ?, ?)')->execute([$sku, $name, $cat, intdiv($price, 2), $price, $barcode]);
@@ -76,11 +78,11 @@ check('cawangan lain tidak nampak jualan', $pos->find($b, $r['id']) === null);
 $d = $pos->day($a, date('Y-m-d'));
 check('laporan harian: jumlah & kaedah', $d['total_sen'] === (int) $s['total_sen'] && ($d['by_method']['cash'] ?? 0) === (int) $s['total_sen']);
 check('laporan cari IMEI', count($pos->day($a, date('Y-m-d'), 0, '86123456')['rows']) === 1);
-$r2 = $pos->checkout($adm, $B1, [$case => 1], ['discount' => '5', 'method' => 'tng', 'tendered' => '20', 'reference' => 'TNG123'] + $base);
+$r2 = $pos->checkout($seller, $B1, [$case => 1], ['discount' => '5', 'method' => 'tng', 'tendered' => '20', 'reference' => 'TNG123'] + $base);
 check('admin potongan + e-wallet', $r2['ok'] && (int) $pos->find($adm, $r2['id'])['total_sen'] === 2000);
-check('potongan lebih dari jumlah ditolak', !$pos->checkout($adm, $B1, [$case => 1], ['discount' => '30'] + $base)['ok']);
+check('potongan lebih dari jumlah ditolak', !$pos->checkout($seller, $B1, [$case => 1], ['discount' => '30'] + $base)['ok']);
 $qBefore = (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn();
-$rd = $pos->checkout($adm, $B1, [$case => 1], ['method' => 'cash', 'tendered' => '50'] + $base);
+$rd = $pos->checkout($seller, $B1, [$case => 1], ['method' => 'cash', 'tendered' => '50'] + $base);
 check('padam jualan: bukan owner ditolak', $rd['ok'] && !$pos->ownerDelete($adm, $rd['id'], 'x')['ok'] && $pos->find($adm, $rd['id']) !== null);
 check('padam jualan: sebab wajib', !$pos->ownerDelete($owner, $rd['id'], ' ')['ok']);
 check('padam jualan owner: stok kembali ke stok asal & jualan hilang', $pos->ownerDelete($owner, $rd['id'], 'Salah masuk')['ok'] && $pos->find($owner, $rd['id']) === null && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $case")->fetchColumn() === $qBefore);
@@ -106,9 +108,9 @@ check('juruwang lalai = pengguna semasa', $rd['ok'] && (int) $pos->find($a, $rd[
 check('juruwang cawangan lain ditolak', !$pos->checkout($a, $B1, [$pcs => 1], ['cashier_id' => (string) $b['id'], 'method' => 'cash'] + $base)['ok']);
 check('borang Bayaran: dropdown Juruwang, tiada medan terminal/rujukan', (function () use ($a, $B1, $crow, $cl): bool { $h = FmPosPages::sell($a, [['id' => $B1, 'name' => 'ZZ Pos A']], $B1, '', $crow, [['id' => 1, 'sku' => 'S', 'name' => 'X', 'category' => 'accessory', 'price_sen' => 100, 'cost_sen' => 50, 'qty' => 1, 'available' => 3]], 'tok', [], '', '', 1, 1, 2, 'grid', $cl); return str_contains($h, 'name="cashier_id"') && str_contains($h, 'selected') && !str_contains($h, 'name="reference"') && !str_contains($h, 'Terminal'); })());
 $pp = $part($B1, 'ZZ-PRICE', 'ZZ Harga Ubah', 'accessory', 3000, 5);
-$rp = $pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => '12.50'], 'method' => 'cash'] + $base);
+$rp = $pos->checkout($seller, $B1, [$pp => 1], ['uprice' => [$pp => '12.50'], 'method' => 'cash'] + $base);
 check('harga ubahan oleh admin disimpan (RM12.50)', $rp['ok'] && (int) $pos->find($adm, $rp['id'])['total_sen'] === 1250 && (int) $pos->items($rp['id'])[0]['unit_price_sen'] === 1250);
-check('harga ubahan tidak sah ditolak', !$pos->checkout($adm, $B1, [$pp => 1], ['uprice' => [$pp => 'abc'], 'method' => 'cash'] + $base)['ok']);
+check('harga ubahan tidak sah ditolak', !$pos->checkout($seller, $B1, [$pp => 1], ['uprice' => [$pp => 'abc'], 'method' => 'cash'] + $base)['ok']);
 $rs = $pos->checkout($a, $B1, [$pp => 1], ['uprice' => [$pp => '1.00'], 'method' => 'cash'] + $base);
 check('staff (jurujual) boleh ubah harga item', $rs['ok'] && (int) $pos->find($a, $rs['id'])['total_sen'] === 100);
 check('applyPrices menggantikan harga baris', FmPos::applyPrices([['id' => 7, 'price_sen' => 100, 'qty' => 1]], [7 => 250])[0]['price_sen'] === 250);
@@ -126,7 +128,7 @@ check('tanpa pilihan waranti = Tiada waranti', $rw4['ok'] && FmRepairPages::warr
 // V2.87 refund per item
 $ra = $part($B1, 'ZZ-RFA', 'ZZ Refund A', 'accessory', 3000, 10);
 $rb = $part($B1, 'ZZ-RFB', 'ZZ Refund B', 'accessory', 2000, 10);
-$sa = $pos->checkout($adm, $B1, [$ra => 2, $rb => 1], ['discount' => '10', 'method' => 'cash'] + $base);
+$sa = $pos->checkout($seller, $B1, [$ra => 2, $rb => 1], ['discount' => '10', 'method' => 'cash'] + $base);
 $sid = (int) $sa['id']; $itA = 0; $itB = 0;
 foreach ($pos->items($sid) as $x) { if ((int) $x['part_id'] === $ra) $itA = (int) $x['id']; else $itB = (int) $x['id']; }
 check('jualan refund-item: jumlah 80 (RM80 - RM10 potongan)', (int) $pos->find($adm, $sid)['total_sen'] === 7000);
@@ -144,7 +146,7 @@ $wh = $pos->refund($adm, $sid, 'Baki', 'cash');
 $sumRef = (int) $db->query("SELECT SUM(amount_sen) FROM fm_v2_sale_payments WHERE sale_id = $sid AND type = 'refund'")->fetchColumn();
 check('refund semua baki: jumlah bayar balik = jumlah jualan tepat, status refunded', $wh['ok'] && $sumRef === 7000 && $pos->find($adm, $sid)['status'] === 'refunded');
 check('refund semua baki: semua unit masuk Stok Rosak (tiada kiraan berganda)', (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === 2 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 1 && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 9);
-$sb = $pos->checkout($adm, $B1, [$ra => 2], ['method' => 'cash'] + $base);
+$sb = $pos->checkout($seller, $B1, [$ra => 2], ['method' => 'cash'] + $base);
 $ibs = $pos->items((int) $sb['id'])[0]['id'];
 $g1 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'a', 'cash');
 $g2 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'b', 'cash');
@@ -174,26 +176,26 @@ check('staf: jualan sendiri dipapar dengan butang refund', $sf['ok'] && str_cont
 check('staf cawangan sendiri refund penuh berjaya', $pos->refund($a, (int) $sf['id'], 'Pelanggan tukar fikiran', 'cash')['ok'] && $pos->find($adm, (int) $sf['id'])['status'] === 'refunded');
 // V2.92 Ganti stok Ya = unit pengganti, stok baik ditolak; unit dipulangkan tetap masuk Stok Rosak
 $rg = $part($B1, 'ZZ-RFG', 'ZZ Refund G', 'accessory', 1000, 5);
-$sg = $pos->checkout($adm, $B1, [$rg => 2], ['method' => 'cash'] + $base);
+$sg = $pos->checkout($seller, $B1, [$rg => 2], ['method' => 'cash'] + $base);
 $itG = (int) $pos->items((int) $sg['id'])[0]['id'];
 $qG = static fn (string $c): int => (int) $db->query("SELECT $c FROM fm_v2_parts WHERE id = $rg")->fetchColumn();
 check('refund item Ganti stok Tidak: Stok Rosak +1, stok baik tidak berubah', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Rosak', 'cash')['ok'] && $qG('qty') === 3 && $qG('defect_qty') === 1);
 check('refund item Ganti stok Ya: Stok Rosak +1 dan stok baik -1', $pos->refundItem($adm, (int) $sg['id'], $itG, 1, 'Tukar unit', 'cash', true)['ok'] && $qG('qty') === 2 && $qG('defect_qty') === 2);
 $db->exec("UPDATE fm_v2_parts SET qty = 0 WHERE id = $rg");
-$sg2 = $pos->checkout($adm, $B1, [$part($B1, 'ZZ-RFH', 'ZZ Refund H', 'accessory', 1000, 1) => 1], ['method' => 'cash'] + $base);
+$sg2 = $pos->checkout($seller, $B1, [$part($B1, 'ZZ-RFH', 'ZZ Refund H', 'accessory', 1000, 1) => 1], ['method' => 'cash'] + $base);
 $itH = (int) $pos->items((int) $sg2['id'])[0]['id'];
 $partH = (int) $pos->items((int) $sg2['id'])[0]['part_id'];
 check('refund item Ganti stok Ya ditolak bila stok pengganti tiada (tiada perubahan)', !$pos->refundItem($adm, (int) $sg2['id'], $itH, 1, 'Tukar', 'cash', true)['ok'] && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $partH")->fetchColumn() === 0 && $pos->find($adm, (int) $sg2['id'])['status'] === 'paid');
 // V2.95 Bank Receipt pada senarai jualan Opay: hanya bayaran bukan tunai, fail di luar public, ikut skop cawangan
-$sbc = $pos->checkout($adm, $B1, [$ra => 1], ['method' => 'tng', 'tendered' => '30', 'reference' => 'TNG9'] + $base);
-$scash = $pos->checkout($adm, $B1, [$ra => 1], ['method' => 'cash'] + $base);
+$sbc = $pos->checkout($seller, $B1, [$ra => 1], ['method' => 'tng', 'tendered' => '30', 'reference' => 'TNG9'] + $base);
+$scash = $pos->checkout($seller, $B1, [$ra => 1], ['method' => 'cash'] + $base);
 $bdd = $pos->day($adm, date('Y-m-d'), 0, '');
 $bh = FmPosPages::sales($adm, $bdd, date('Y-m-d'), 0, '', [], 'tok', 1);
 $rowBy = static fn (string $html, string $no): string => (preg_match('~<tr><td><a href="pos\.php\?id=\d+">' . preg_quote($no, '~') . '</a>(?:(?!</tr>).)*</tr>~s', $html, $m) ? $m[0] : '');
 $noOf = static fn (int $id): string => (string) $pos->find($adm, $id)['sale_no'];
 check('Bank Receipt jualan: lajur ada', str_contains($bh, '>Bank Receipt<'));
 check('Bank Receipt jualan: tunai tiada butang, e-wallet ada butang muat naik', !str_contains($rowBy($bh, $noOf((int) $scash['id'])), 'name="receipt"') && str_contains($rowBy($bh, $noOf((int) $sbc['id'])), 'name="receipt"') && str_contains($rowBy($bh, $noOf((int) $sbc['id'])), 'data-fm-autosubmit'));
-check('Bank Receipt jualan: tiada fail ditolak, tunai ditolak', !$pos->setBankReceipt($adm, (int) $sbc['id'], null)['ok'] && !$pos->setBankReceipt($adm, (int) $scash['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);
+check('Bank Receipt jualan: tiada fail ditolak, tunai ditolak', !$pos->setBankReceipt($seller, (int) $sbc['id'], null)['ok'] && !$pos->setBankReceipt($seller, (int) $scash['id'], ['error' => UPLOAD_ERR_NO_FILE])['ok']);
 $bdir = FmRepair::bankReceiptDir(); @mkdir($bdir, 0700, true);
 $bfn = bin2hex(random_bytes(16)) . '.png';
 file_put_contents($bdir . '/' . $bfn, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
