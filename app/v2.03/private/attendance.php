@@ -573,8 +573,112 @@ final class FmAttPro
         if (!self::isOwner($actor) || self::validDay($day) === null) return false;
         $q = $db->prepare('DELETE FROM fm_v2_att_holidays WHERE day = ?');
         $q->execute([$day]);
-        if ($q->rowCount() > 0) self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'delete', null, $day, null, null);
+        if ($q->rowCount() > 0) { self::saveHolidayStates($db, $actor, $day, []); self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'delete', null, $day, null, null); }
         return $q->rowCount() > 0;
+    }
+
+    // ---------- cuti umum ikut negeri (tanpa SQL: fm_v2_settings 'holiday_states' dan 'branch_states') ----------
+    public const STATES = ['kel' => 'Kelantan', 'sel' => 'Selangor', 'prk' => 'Perak'];
+
+    /** @return array<string,mixed> */
+    private static function settingJson(PDO $db, string $name): array
+    {
+        try {
+            $q = $db->prepare('SELECT value FROM fm_v2_settings WHERE name = ?'); $q->execute([$name]);
+            $j = json_decode((string) ($q->fetchColumn() ?: ''), true);
+            return is_array($j) ? $j : [];
+        } catch (Throwable $e) { return []; }
+    }
+
+    private static function putSettingJson(PDO $db, string $name, array $m): void
+    {
+        $v = (string) json_encode((object) $m);
+        $u = $db->prepare('UPDATE fm_v2_settings SET value = ? WHERE name = ?'); $u->execute([$v, $name]);
+        if ($u->rowCount() === 0) {
+            $c = $db->prepare('SELECT COUNT(*) FROM fm_v2_settings WHERE name = ?'); $c->execute([$name]);
+            if ((int) $c->fetchColumn() === 0) $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?)')->execute([$name, $v]);
+        }
+    }
+
+    /** Negeri bagi setiap tarikh cuti: kosong = semua negeri. @return array<string,list<string>> */
+    public static function holidayStates(PDO $db): array
+    {
+        $o = [];
+        foreach (self::settingJson($db, 'holiday_states') as $day => $l) {
+            if (!is_array($l) || self::validDay((string) $day) === null) continue;
+            $l = array_values(array_intersect(array_keys(self::STATES), array_map('strval', $l)));
+            if ($l) $o[(string) $day] = $l;
+        }
+        return $o;
+    }
+
+    /** Negeri setiap cawangan. @return array<int,string> */
+    public static function branchStates(PDO $db): array
+    {
+        $o = [];
+        foreach (self::settingJson($db, 'branch_states') as $id => $c) if (ctype_digit((string) $id) && isset(self::STATES[(string) $c])) $o[(int) $id] = (string) $c;
+        return $o;
+    }
+
+    public static function saveHolidayStates(PDO $db, array $actor, string $day, array $states, string $old = ''): array
+    {
+        if (!self::isOwner($actor) || self::validDay($day) === null) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        try {
+            $m = self::holidayStates($db);
+            if ($old !== '' && $old !== $day) unset($m[$old]);
+            $l = array_values(array_intersect(array_keys(self::STATES), array_map('strval', $states)));
+            if ($l && count($l) < count(self::STATES)) $m[$day] = $l; else unset($m[$day]);
+            self::putSettingJson($db, 'holiday_states', $m);
+        } catch (Throwable $e) { error_log('Fix Mobile holiday states save failed'); return ['ok' => false, 'error' => 'Gagal menyimpan negeri cuti.']; }
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'states', null, $day, null, ['states' => $states]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    public static function saveBranchStates(PDO $db, array $actor, array $map): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        try {
+            $m = [];
+            foreach ($map as $id => $c) if (ctype_digit((string) $id) && isset(self::STATES[(string) $c])) $m[(int) $id] = (string) $c;
+            self::putSettingJson($db, 'branch_states', $m);
+        } catch (Throwable $e) { error_log('Fix Mobile branch states save failed'); return ['ok' => false, 'error' => 'Gagal menyimpan negeri cawangan.']; }
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'branch_states', null, null, null, ['map' => $m]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Senarai cuti umum Malaysia 2027 (Kelantan, Selangor, Perak). @return list<array{0:string,1:string,2:list<string>}> */
+    public const HOLIDAYS_2027 = [
+        ['2027-02-24', 'Nuzul Al-Quran', ['kel', 'sel', 'prk']],
+        ['2027-03-10', 'Hari Raya Aidilfitri', ['kel', 'sel', 'prk']], ['2027-03-11', 'Hari Raya Aidilfitri', ['kel', 'sel', 'prk']],
+        ['2027-05-01', 'Hari Pekerja', ['kel', 'sel', 'prk']],
+        ['2027-05-17', 'Hari Raya Haji', ['kel', 'sel', 'prk']], ['2027-05-18', 'Hari Raya Haji', ['kel', 'sel', 'prk']],
+        ['2027-06-07', 'Hari Keputeraan YDP Agong', ['kel', 'sel', 'prk']],
+        ['2027-08-15', 'Maulidur Rasul', ['kel', 'sel', 'prk']],
+        ['2027-08-31', 'Hari Kebangsaan', ['kel', 'sel', 'prk']],
+        ['2027-09-16', 'Hari Malaysia', ['kel', 'sel', 'prk']],
+        ['2027-09-29', 'Hari Keputeraan Sultan Kelantan', ['kel']],
+        ['2027-11-05', 'Hari Keputeraan Sultan Perak', ['kel', 'prk']],
+        ['2027-12-11', 'Hari Keputeraan Sultan Selangor', ['kel', 'sel']],
+    ];
+
+    /** Masukkan cuti umum 2027; tarikh yang sudah ada tidak ditimpa. */
+    public static function seedHolidays2027(PDO $db, array $actor): array
+    {
+        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'added' => 0];
+        $added = 0;
+        try {
+            $m = self::holidayStates($db);
+            foreach (self::HOLIDAYS_2027 as [$day, $name, $st]) {
+                $q = $db->prepare('SELECT 1 FROM fm_v2_att_holidays WHERE day = ?'); $q->execute([$day]);
+                if ($q->fetchColumn()) continue;
+                $db->prepare('INSERT INTO fm_v2_att_holidays (day, name, kind) VALUES (?,?,?)')->execute([$day, $name, 'umum']);
+                if (count($st) < count(self::STATES)) $m[$day] = $st;
+                $added++;
+            }
+            if ($added > 0) self::putSettingJson($db, 'holiday_states', $m);
+        } catch (Throwable $e) { error_log('Fix Mobile holiday seed failed'); return ['ok' => false, 'error' => 'Gagal memasukkan cuti 2027.', 'added' => 0]; }
+        self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'seed2027', null, null, null, ['added' => $added]);
+        return ['ok' => true, 'error' => '', 'added' => $added];
     }
 
     // ---------- keputusan owner (OT / lewat dimaafkan) ----------
@@ -758,7 +862,17 @@ final class FmAttPro
     /** Data jadual sahaja (syif, hari rehat, roster, cuti umum) untuk julat tarikh; tanpa cuti dan bendera. */
     public static function scheduleCtx(PDO $db, string $from, string $toExcl): array
     {
-        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl)];
+        return ['settings' => self::settings($db), 'shifts' => self::shifts($db), 'astaff' => self::staffSched($db), 'cycle' => self::cycle($db), 'roster' => self::roster($db, $from, $toExcl), 'holidays' => self::holidays($db, $from, $toExcl), 'hstates' => self::holidayStates($db), 'ustate' => self::userStates($db)];
+    }
+
+    /** Negeri setiap staf ikut cawangan. @return array<int,string> */
+    public static function userStates(PDO $db): array
+    {
+        $bs = self::branchStates($db);
+        if (!$bs) return [];
+        $o = [];
+        try { foreach ($db->query('SELECT id, branch_id FROM fm_v2_users WHERE branch_id IS NOT NULL')->fetchAll() as $r) if (isset($bs[(int) $r['branch_id']])) $o[(int) $r['id']] = $bs[(int) $r['branch_id']]; } catch (Throwable $e) { return []; }
+        return $o;
     }
 
     /** Muat semua data jadual untuk julat tarikh. */
@@ -839,6 +953,8 @@ final class FmAttPro
         $a = $ctx['astaff'][$uid] ?? [];
         $r = $ctx['roster'][$uid . '|' . $k] ?? null;
         $ph = $ctx['holidays'][$k] ?? null;
+        // Cuti khusus negeri: staf yang cawangannya bukan di negeri itu tidak mendapat cuti tersebut.
+        if ($ph !== null && !empty($ctx['hstates'][$k]) && isset($ctx['ustate'][$uid]) && !in_array($ctx['ustate'][$uid], $ctx['hstates'][$k], true)) $ph = null;
         $def = isset($a['shift_id']) && $a['shift_id'] !== null ? ($ctx['shifts'][$a['shift_id']] ?? null) : null;
         if (empty($a['rot_start']) && !empty($a['shifts'])) {
             // Beberapa syif dibenarkan: pilih yang waktu mulanya paling hampir dengan waktu masuk (tanpa rekod masuk: yang paling awal).
