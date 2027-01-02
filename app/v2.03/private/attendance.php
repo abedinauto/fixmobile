@@ -60,7 +60,41 @@ final class FmAttPro
     public static function settings(PDO $db): array
     {
         $r = $db->query('SELECT * FROM fm_v2_att_settings WHERE id = 1')->fetch();
-        return is_array($r) ? array_merge(self::defaults(), $r) : self::defaults();
+        return array_merge(is_array($r) ? array_merge(self::defaults(), $r) : self::defaults(), self::extras($db));
+    }
+
+    public const EXTRA_KEYS = ['ot_normal_mult' => '1.00', 'ph_work_extra' => '0.00'];
+
+    /** Tetapan tambahan (fm_v2_settings, tanpa SQL baharu): kadar OT hari biasa dan tambahan gaji bila kerja cuti umum (x gaji sehari). Lalai = kiraan lama. */
+    public static function extras(PDO $db): array
+    {
+        $o = self::EXTRA_KEYS;
+        try {
+            $q = $db->query("SELECT name, value FROM fm_v2_settings WHERE name IN ('att_ot_normal_mult','att_ph_work_extra')");
+            foreach ($q->fetchAll() as $r) {
+                $k = substr((string) $r['name'], 4);
+                if (isset($o[$k]) && preg_match('/^\d{1,2}(\.\d{1,2})?$/D', (string) $r['value']) === 1) $o[$k] = number_format((float) $r['value'], 2, '.', '');
+            }
+        } catch (Throwable $e) {
+        }
+        return $o;
+    }
+
+    private static function saveExtras(PDO $db, array $in): bool
+    {
+        $vals = []; $cur = self::extras($db);
+        foreach (self::EXTRA_KEYS as $k => $d) {
+            $v = $in[$k] ?? null;
+            if ($v === null) { $v = $cur[$k] ?? $d; }
+            if (!is_string($v) || preg_match('/^\d{1,2}(\.\d{1,2})?$/D', $v) !== 1 || (float) $v > 5) return false;
+            $vals['att_' . $k] = number_format((float) $v, 2, '.', '');
+        }
+        foreach ($vals as $n => $v) {
+            $c = $db->prepare('SELECT COUNT(*) FROM fm_v2_settings WHERE name = ?'); $c->execute([$n]);
+            if ((int) $c->fetchColumn() > 0) $db->prepare('UPDATE fm_v2_settings SET value = ? WHERE name = ?')->execute([$v, $n]);
+            else $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?)')->execute([$n, $v]);
+        }
+        return true;
     }
 
     public static function audit(PDO $db, ?int $actor, string $tbl, string $action, ?int $uid, ?string $day, ?array $old, ?array $new): void
@@ -87,6 +121,10 @@ final class FmAttPro
         }
     }
 
+    /** HR = owner atau Management (role admin) aktif: boleh ubah tetapan dan kadar gaji, bukan luluskan OT atau Sah gaji. */
+    public static function isHr(array $a): bool { return in_array($a['role'] ?? '', ['owner', 'admin'], true) && (int) ($a['active'] ?? 1) === 1; }
+    /** Management tidak boleh mengubah kadar gaji sendiri. */
+    public static function isSelfHr(array $a, int $uid): bool { return ($a['role'] ?? '') !== 'owner' && (int) ($a['id'] ?? 0) === $uid; }
     private static function isOwner(array $a): bool { return ($a['role'] ?? '') === 'owner' && (int) ($a['active'] ?? 1) === 1; }
 
     /** @return array{ok:bool,error:string} */
@@ -109,12 +147,17 @@ final class FmAttPro
             elseif (in_array($f, ['ot_offday_all', 'ot_require_approval', 'track_enabled'], true)) { if ((int) $cur[$f] === 1) $full[$f] = '1'; }
             else $full[$f] = (string) $cur[$f];
         }
-        return self::saveSettings($db, $actor, $full);
+        $res = self::saveSettings($db, $actor, $full);
+        if ($res['ok'] && $part === 'ot') {
+            if (!self::saveExtras($db, $in)) return ['ok' => false, 'error' => 'Kadar OT hari biasa atau tambahan cuti umum tidak sah (0 hingga 5).'];
+            self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'settings', 'update', null, null, $cur, self::settings($db));
+        }
+        return $res;
     }
 
     public static function saveSettings(PDO $db, array $actor, array $in): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $time = static fn (mixed $v): ?string => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $v) === 1 ? $v . ':00' : null;
         $int = static fn (mixed $v, int $lo, int $hi): ?int => is_string($v) && preg_match('/^\d{1,4}$/D', $v) === 1 && (int) $v >= $lo && (int) $v <= $hi ? (int) $v : null;
         $dec = static fn (mixed $v, float $lo, float $hi): ?string => is_string($v) && preg_match('/^\d{1,2}(\.\d{1,2})?$/D', $v) === 1 && (float) $v >= $lo && (float) $v <= $hi ? number_format((float) $v, 2, '.', '') : null;
@@ -147,7 +190,7 @@ final class FmAttPro
 
     public static function saveShift(PDO $db, array $actor, int $id, array $in): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $name = mb_substr(trim((string) ($in['name'] ?? '')), 0, 60);
         $s = (string) ($in['start_time'] ?? ''); $e = (string) ($in['end_time'] ?? '');
         $brk = ctype_digit((string) ($in['break_min'] ?? '')) ? (int) $in['break_min'] : -1;
@@ -214,7 +257,7 @@ final class FmAttPro
     /** Masukkan syif sistem lama yang belum ada (ikut nama). Selamat diulang. @return array{ok:bool,error:string,added:int} */
     public static function seedLegacyShifts(PDO $db, array $actor): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'added' => 0];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'added' => 0];
         $have = [];
         foreach (self::shifts($db) as $r) $have[mb_strtolower((string) $r['name'])] = true;
         $n = 0;
@@ -229,7 +272,7 @@ final class FmAttPro
 
     public static function deleteShift(PDO $db, array $actor, int $id): bool
     {
-        if (!self::isOwner($actor)) return false;
+        if (!self::isHr($actor)) return false;
         $db->prepare('UPDATE fm_v2_att_staff SET shift_id = NULL WHERE shift_id = ?')->execute([$id]);
         $db->prepare('UPDATE fm_v2_att_roster SET shift_id = NULL WHERE shift_id = ?')->execute([$id]);
         $q = $db->prepare('DELETE FROM fm_v2_att_shifts WHERE id = ?');
@@ -342,7 +385,7 @@ final class FmAttPro
 
     public static function saveStaffShifts(PDO $db, array $actor, int $uid, array $ids): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $all = self::shifts($db);
         $l = [];
@@ -380,7 +423,7 @@ final class FmAttPro
 
     public static function saveCycle(PDO $db, array $actor, array $ids): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $shifts = self::shifts($db);
         $list = [];
         foreach ($ids as $x) {
@@ -417,7 +460,7 @@ final class FmAttPro
 
     public static function saveStaffSched(PDO $db, array $actor, int $uid, int $shiftId, array $days, int $rotStart = 0): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         if ($shiftId > 0 && !isset(self::shifts($db)[$shiftId])) return ['ok' => false, 'error' => 'Syif tidak dijumpai.'];
         $d = [];
@@ -450,7 +493,7 @@ final class FmAttPro
 
     public static function saveLoc(PDO $db, array $actor, int $id, string $name, string $map, string $radius, int $branchId, bool $active): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1F]/', $name) === 1) return ['ok' => false, 'error' => 'Nama lokasi 1 hingga 60 aksara.'];
         $radius = trim($radius) === '' ? '100' : trim($radius);
@@ -473,7 +516,7 @@ final class FmAttPro
 
     public static function deleteLoc(PDO $db, array $actor, int $id): bool
     {
-        if (!self::isOwner($actor)) return false;
+        if (!self::isHr($actor)) return false;
         $q = $db->prepare('DELETE FROM fm_v2_att_locs WHERE id = ?');
         $q->execute([$id]);
         if ($q->rowCount() < 1) return false;
@@ -494,7 +537,7 @@ final class FmAttPro
 
     public static function saveStaffLoc(PDO $db, array $actor, int $uid, string $mode, array $ids): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (!isset(self::LOC_MODES[$mode]) || self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf atau mod tidak sah.'];
         $valid = array_map(static fn (array $l): int => (int) $l['id'], self::locs($db));
         $sel = [];
@@ -547,7 +590,7 @@ final class FmAttPro
 
     public static function saveHoliday(PDO $db, array $actor, string $day, string $name, string $kind, string $old = ''): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $name = mb_substr(trim($name), 0, 80);
         if (self::validDay($day) === null || $name === '' || preg_match('/[\x00-\x1F]/', $name) === 1) return ['ok' => false, 'error' => 'Tarikh dan nama cuti diperlukan.'];
         if (!in_array($kind, ['umum', 'syarikat'], true)) $kind = 'umum';
@@ -570,7 +613,7 @@ final class FmAttPro
 
     public static function deleteHoliday(PDO $db, array $actor, string $day): bool
     {
-        if (!self::isOwner($actor) || self::validDay($day) === null) return false;
+        if (!self::isHr($actor) || self::validDay($day) === null) return false;
         $q = $db->prepare('DELETE FROM fm_v2_att_holidays WHERE day = ?');
         $q->execute([$day]);
         if ($q->rowCount() > 0) { self::saveHolidayStates($db, $actor, $day, []); self::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'holiday', 'delete', null, $day, null, null); }
@@ -1200,7 +1243,7 @@ final class FmAttPro
 
     public static function saveKpi(PDO $db, array $actor, array $in): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isHr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $int = static fn (mixed $v, int $hi): ?int => is_string($v) && preg_match('/^\d{1,3}$/D', $v) === 1 && (int) $v <= $hi ? (int) $v : null;
         $a = $int($in['kpi_attend_pct'] ?? null, 100); $o = $int($in['kpi_ontime_pct'] ?? null, 100); $l = $int($in['kpi_late_max'] ?? null, 31);
         $ab = is_string($in['kpi_absent_max'] ?? null) && preg_match('/^\d{1,2}(\.\d)?$/D', $in['kpi_absent_max']) === 1 && (float) $in['kpi_absent_max'] <= 31 ? number_format((float) $in['kpi_absent_max'], 1, '.', '') : null;
@@ -1432,7 +1475,7 @@ final class FmAttPay
 
     public static function save(PDO $db, array $actor, int $uid, array $in): array
     {
-        if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!FmAttPro::isHr($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $type = (string) ($in['pay_type'] ?? ''); $late = (string) ($in['late_mode'] ?? 'none');
         if (!isset(self::TYPES[$type]) || !isset(self::LATE[$late])) return ['ok' => false, 'error' => 'Jenis gaji atau potongan tidak sah.'];
@@ -1464,7 +1507,7 @@ final class FmAttPay
     /** Jumlah hari bekerja sebulan sahaja (dipakai kadar harian); baris gaji dicipta dengan nilai lalai jika belum ada. */
     public static function saveMonthlyDays(PDO $db, array $actor, int $uid, int $days): array
     {
-        if (($actor['role'] ?? '') !== 'owner' || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!FmAttPro::isHr($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if ($days < 1 || $days > 31) return ['ok' => false, 'error' => 'Hari kerja sebulan 1 hingga 31.'];
         if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $old = self::profiles($db, false)[$uid] ?? null;
@@ -1564,8 +1607,10 @@ final class FmAttPay
             $base = $rate; $note = 'Gaji bulanan'; $absentDeduct = $absent * $rate / $pay['md']; $unpaidDeduct = $unpaidLeave * $rate / $pay['md'];
         }
         $rM = (float) $settings['ot_restday_mult']; $pM = (float) $settings['ot_ph_mult'];
-        $otPay = $otBy['normal'] / 60 * $pay['ot'] + $otBy['rest'] / 60 * $pay['ot'] * $rM + $otBy['ph'] / 60 * $pay['ot'] * $pM;
+        $otPay = $otBy['normal'] / 60 * $pay['ot'] * (float) ($settings['ot_normal_mult'] ?? 1) + $otBy['rest'] / 60 * $pay['ot'] * $rM + $otBy['ph'] / 60 * $pay['ot'] * $pM;
         $dayRate = $pay['type'] === 'daily' ? $rate : ($pay['type'] === 'monthly' ? $rate / $pay['md'] : ($pay['type'] === 'weekly' ? $rate / $wd : $rate / 60 * self::FULL));
+        // Tetapan HR: tambahan gaji bila bekerja pada cuti umum (x gaji sehari); lalai 0 = tiada tambahan. Gaji jam tidak terlibat.
+        if ($pay['type'] !== 'hourly' && (float) ($settings['ph_work_extra'] ?? 0) > 0) $holidayPay += (float) ($settings['ph_work_extra'] ?? 0) * $dayRate * count(array_filter($days, static fn (array $d): bool => $d['type'] === 'ph' && $d['present']));
         $shortMin = 0; $shortDays = 0;
         // V2.298: semua staf sama: gaji sehari ÷ 7.5 jam ÷ 60 × minit lewat (bundar pada jumlah akhir); gaji jam dibayar ikut jam sahaja
         $perDay = match ($pay['type']) { 'daily' => $rate, 'monthly' => $rate / max(1, (int) $pay['md']), 'weekly' => $rate / $wd, default => 0.0 };
