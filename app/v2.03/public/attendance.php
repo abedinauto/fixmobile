@@ -100,7 +100,7 @@ function att_ea(PDO $pdo, array $u, string $method): never {
     $err = '';
     $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
     $year = FmEa::validYear($_POST['y'] ?? $_GET['y'] ?? null);
-    $isOwnerU = ($u['role'] ?? '') === 'owner';
+    $isOwnerU = FmAttPro::isHr($u);
     $tabs = $hr ? ($isOwnerU ? FmAttPages::tabs(FmAttPages::OWNER_TABS, 'ea') : FmAttPages::tabs(FmAttPages::staffTabs($u), 'ea')) : FmAttPages::tabs(FmAttPages::staffTabs($u), 'ea');
     $menu = $hr && $isOwnerU ? 'staff_attendance' : 'attendance';
     if (!$hr && (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u))) fail_page(403);
@@ -160,8 +160,6 @@ function att_ea(PDO $pdo, array $u, string $method): never {
 }
 function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     // V2.353: tab yang dibuka kepada Management melalui tetapan menu = lihat sahaja; tindakan (Sah gaji, lulus OT, ubah data) kekal owner.
-    if ($method === 'POST' && ($u['role'] ?? '') !== 'owner' && !isset(FmAttPages::HR_TABS[$t])) fail_page(403);
-    if (($u['role'] ?? '') !== 'owner' && !isset(FmAttPages::HR_TABS[$t])) $GLOBALS['fm_viewonly'] = true; // butang tindakan disorok (CSS)
     if ($t === 'ea') att_ea($pdo, $u, $method);
     $err = '';
     $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
@@ -259,9 +257,9 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     }
     $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
     $pending = FmAttPro::pendingCount($pdo);
-    $isOwnerU = ($u['role'] ?? '') === 'owner';
+    $isOwnerU = FmAttPro::isHr($u);
     $tabs = $isOwnerU ? FmAttPages::tabs(FmAttPages::OWNER_TABS, $t === 'slip' ? 'senarai' : $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>')
-        : FmAttPages::tabs(FmAttPages::hrBar($u), $t, $pending, ($u['role'] ?? '') === 'admin' && fm_menu_user_allows($u, 'g3') ? '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a><a class="fm-chip" href="attendance.php">Kedatangan saya</a>' : '<a class="fm-chip" href="attendance.php">Kedatangan saya</a>');
+        : FmAttPages::tabs(FmAttPages::hrBar($u), $t, $pending, ($u['role'] ?? '') === 'admin' && fm_menu_user_allows($u, 'g3') ? '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>' : '');
     $fs = is_string($_GET['st'] ?? $post['st'] ?? null) ? (string) ($_GET['st'] ?? $post['st']) : '';
     $fq = is_string($_GET['q'] ?? $post['q'] ?? null) ? mb_substr(trim(mb_scrub((string) ($_GET['q'] ?? $post['q']))), 0, 60) : '';
     if ($t === 'papan') {
@@ -410,7 +408,7 @@ try {
     $pdo = db();
     $u = current_user($pdo);
     if (!$u) redirect('index.php');
-    $owner = ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1;
+    $owner = FmAttPro::isHr($u) && (int) ($u['active'] ?? 0) === 1;
     if ($owner && isset($_GET['photo'])) {
         $q = $pdo->prepare('SELECT photo FROM fm_v2_attendance_events WHERE id = ?');
         $q->execute([is_string($_GET['photo']) && ctype_digit($_GET['photo']) ? (int) $_GET['photo'] : 0]);

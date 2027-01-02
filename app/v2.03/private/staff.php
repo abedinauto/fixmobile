@@ -3,7 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/repair.php';
 
 function can_manage_staff(array $actor): bool {
-    return ($actor['role'] ?? null) === 'owner' && (int)($actor['active'] ?? 0) === 1;
+    // V2.355: Management (admin) menguruskan staf dan gaji seperti owner. Akaun owner/Management dijaga dalam staff_manage() dan create().
+    return in_array($actor['role'] ?? null, ['owner', 'admin'], true) && (int)($actor['active'] ?? 0) === 1;
 }
 /** V2.352: owner dan Management (HR) boleh lihat dan edit profil staf (termasuk gaji/bank). Akaun (peranan, kata laluan, padam, cipta) kekal owner sahaja: can_manage_staff. */
 function can_hr_staff(array $actor): bool {
@@ -68,6 +69,7 @@ function staff_manage(PDO $pdo, array $actor, array $input): void {
     $r->execute([$name]);
     $role = $r->fetchColumn();
     if (!is_string($role)) throw new InvalidArgumentException('Akaun staff tidak dijumpai.');
+    if (($actor['role'] ?? null) !== 'owner' && $role !== 'staff') throw new DomainException('Akaun Management hanya boleh diurus oleh owner.');
     if ($action === 'rename') {
         // Tukar ID login: akaun kaunter (jawatan Kaunter atau profil "Kaunter <cawangan>"). Sesi lama ditamatkan.
         $new = staff_username($input['new_username'] ?? null);
@@ -252,6 +254,7 @@ final class FmStaffProfiles
         $errors = [];
         $role = (string) ($in['role'] ?? 'staff');
         if (!isset(self::ROLES[$role])) { $errors['role'] = 'Peranan tidak sah.'; $role = 'staff'; }
+        if ($role !== 'staff' && ($actor['role'] ?? null) !== 'owner') { $errors['role'] = 'Hanya owner boleh mencipta akaun Management.'; $role = 'staff'; }
         $username = '';
         try { $username = staff_username($in['username'] ?? null); } catch (InvalidArgumentException $e) { $errors['username'] = $e->getMessage(); }
         $hash = '';
@@ -286,6 +289,7 @@ final class FmStaffProfiles
         if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
         $role = (string) ($in['role'] ?? 'staff');
         if (!in_array($role, ['staff', 'admin'], true)) return ['ok' => false, 'errors' => ['role' => 'Peranan tidak sah.']];
+        if ($role !== 'staff' && ($actor['role'] ?? null) !== 'owner') return ['ok' => false, 'errors' => ['role' => 'Hanya owner boleh mencipta akaun Management.']];
         $name = '';
         try {
             $bid = staff_branch($this->db, $in['branch_id'] ?? null);
@@ -543,6 +547,24 @@ final class FmStaffRequests
         return can_manage_staff($u);
     }
 
+    /** V2.355: owner dan Management (HR) nampak semua permohonan, lulus/tolak dan tanda dibayar. Padam, edit dan kelayakan cuti (canDecide) kekal owner. */
+    public static function canManage(array $u): bool
+    {
+        return can_manage_staff($u);
+    }
+
+    /** Management tidak boleh lulus/tolak/bayar permohonan sendiri. */
+    public static function ownRecord(array $u, array $r): bool
+    {
+        return ($u['role'] ?? null) !== 'owner' && (int) ($r['user_id'] ?? 0) === (int) ($u['id'] ?? -1);
+    }
+
+    /** Rekod keputusan dalam Log audit (senyap jika jadual belum ada). */
+    public static function audit(PDO $db, array $u, string $action, string $ref, string $summary): void
+    {
+        try { if (class_exists('FmAudit')) FmAudit::log($db, $u, 'staf', $action, $ref, $summary); } catch (\Throwable $e) { /* log tidak boleh menghalang keputusan */ }
+    }
+
     /** Kelayakan cuti: owner dan Management (HR). Tidak memberi hak lulus cuti/tuntutan. */
     public static function canQuota(array $u): bool
     {
@@ -658,7 +680,7 @@ final class FmStaffRequests
      */
     public function addFor(array $u, int $staffId, string $kind, array $in): array
     {
-        if (!self::canDecide($u)) throw new DomainException('Akses ditolak.');
+        if (!self::canManage($u) || (($u['role'] ?? null) !== 'owner' && $staffId === (int) ($u['id'] ?? -1))) throw new DomainException('Akses ditolak.');
         $q = $this->db->prepare("SELECT id, username FROM fm_v2_users WHERE id = ? AND active = 1 AND role IN ('staff','admin')");
         $q->execute([$staffId]);
         $t = $q->fetch();
@@ -718,7 +740,7 @@ final class FmStaffRequests
     /** @return array{0:list<string>,1:list<mixed>} owner: semua; staf/admin: sendiri sahaja */
     private function scope(array $u): array
     {
-        if (self::canDecide($u)) return [[], []];
+        if (self::canManage($u)) return [[], []];
         if (!self::canRequest($u)) throw new DomainException('Akses ditolak.');
         return [['r.user_id = ?'], [(int) $u['id']]];
     }
@@ -747,7 +769,7 @@ final class FmStaffRequests
     /** Jumlah dibayar dalam setahun (owner). @return array{advance_sen:int,loan_sen:int,count:int} */
     public function yearPaid(array $u, int $year): array
     {
-        if (!self::canDecide($u) || !self::validYear($year)) throw new DomainException('Akses ditolak.');
+        if (!self::canManage($u) || !self::validYear($year)) throw new DomainException('Akses ditolak.');
         $q = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN kind='advance' THEN amount_sen END),0) AS advance_sen, COALESCE(SUM(CASE WHEN kind='loan' THEN amount_sen END),0) AS loan_sen, COUNT(*) AS count
             FROM fm_v2_staff_requests WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?");
         $q->execute([$year . '-01-01', ($year + 1) . '-01-01']);
@@ -757,7 +779,7 @@ final class FmStaffRequests
     /** @return array<string,int> bilangan & jumlah untuk kad ringkasan owner */
     public function stats(array $u): array
     {
-        if (!self::canDecide($u)) throw new DomainException('Akses ditolak.');
+        if (!self::canManage($u)) throw new DomainException('Akses ditolak.');
         $r = $this->db->query("SELECT SUM(status='pending') AS pending, COALESCE(SUM(CASE WHEN status='pending' THEN amount_sen END),0) AS pending_sen,
             SUM(status='approved') AS approved, SUM(status='rejected' AND decided_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS rejected_month, COALESCE(SUM(CASE WHEN status='paid' AND kind='advance' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01') THEN amount_sen END),0) AS advance_month_sen,
             COALESCE(SUM(CASE WHEN status='paid' AND kind='loan' THEN monthly_sen END),0) AS loan_monthly_sen FROM fm_v2_staff_requests")->fetch();
@@ -767,7 +789,7 @@ final class FmStaffRequests
     /** Owner tanda beberapa permohonan diluluskan sebagai dibayar. @return array{done:list<int>,failed:list<int>} */
     public function payMany(array $u, array $ids, string $payMethod): array
     {
-        if (!self::canDecide($u) || !isset(self::PAY[$payMethod])) throw new DomainException('Akses ditolak.');
+        if (!self::canManage($u) || !isset(self::PAY[$payMethod])) throw new DomainException('Akses ditolak.');
         $done = $failed = [];
         foreach (array_slice(array_values(array_unique(array_map('intval', $ids))), 0, 200) as $id) {
             if ($id <= 0) continue;
@@ -816,13 +838,13 @@ final class FmStaffRequests
         $r = $this->find($u, $id);
         if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
         $note = mb_substr(trim($note), 0, 255);
-        $owner = self::canDecide($u);
+        $owner = self::canDecide($u); $mgr = self::canManage($u) && !self::ownRecord($u, $r);
         [$from, $sql, $params] = match (true) {
-            $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
-            $action === 'approve' && $owner => ['pending', "status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
-            $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
-            $action === 'paid' && $owner => ['approved', "status = 'paid', paid_by = ?, paid_at = NOW(), pay_method = ?", [(int) $u['id'], $payMethod]],
-            $action === 'delete' && $owner && in_array($r['status'], self::DELETABLE, true) => [(string) $r['status'], "status = 'deleted', decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255)", ['Dipadam oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i') . ($note !== '' ? ': ' . $note : '')]],
+            $action === 'cancel' && !self::canManage($u) && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
+            $action === 'approve' && $mgr => ['pending', "status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'reject' && $mgr => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
+            $action === 'paid' && $mgr => ['approved', "status = 'paid', paid_by = ?, paid_at = NOW(), pay_method = ?", [(int) $u['id'], $payMethod]],
+            $action === 'delete' && $mgr && in_array($r['status'], self::DELETABLE, true) => [(string) $r['status'], "status = 'deleted', decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255)", ['Dipadam oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i') . ($note !== '' ? ': ' . $note : '')]],
             default => [null, '', []],
         };
         if ($from === null) return ['ok' => false, 'error' => 'Tindakan tidak dibenarkan.'];
@@ -830,6 +852,7 @@ final class FmStaffRequests
         if ($action === 'paid' && !isset(self::PAY[$payMethod])) return ['ok' => false, 'error' => 'Pilih cara bayaran.'];
         $q = $this->db->prepare("UPDATE fm_v2_staff_requests SET {$sql} WHERE id = ? AND status = ?");
         $q->execute([...$params, $id, $from]);
+        if ($q->rowCount() === 1 && in_array($action, ['approve', 'reject', 'paid'], true)) self::audit($this->db, $u, 'permohonan_' . $action, self::no($r), ['approve' => 'Lulus', 'reject' => 'Tolak', 'paid' => 'Tanda dibayar'][$action] . ' ' . (($r['kind'] ?? '') === 'loan' ? 'pinjaman' : 'advance') . ' ' . (string) ($r['full_name'] ?? $r['username'] ?? ''));
         return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
     }
 }
@@ -1023,14 +1046,14 @@ final class FmClaims
         $r = $this->find($u, $id);
         if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
         $note = mb_substr(trim($note), 0, 255);
-        $owner = FmStaffRequests::canDecide($u);
+        $owner = FmStaffRequests::canDecide($u) && !FmStaffRequests::ownRecord($u, $r);
         $sen = $r['amount_sen'] === null ? null : (int) $r['amount_sen'];
         if ($action === 'approve' && $owner && ($sen === null || trim($amount) !== '')) {
             $sen = trim($amount) === '' ? null : FmRepair::parseMoney(trim($amount));
             if ($sen === null || $sen < 1 || $sen > self::MAX_SEN) return ['ok' => false, 'error' => 'Masukkan RM (RM 0.01 hingga RM ' . number_format(self::MAX_SEN / 100) . ').'];
         }
         [$from, $sql, $params] = match (true) {
-            $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
+            $action === 'cancel' && !FmStaffRequests::canDecide($u) && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
             $action === 'approve' && $owner => ['pending', "status = 'approved', amount_sen = ?, decided_by = ?, decided_at = NOW(), decision_note = ?", [$sen, (int) $u['id'], $note ?: null]],
             $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
             $action === 'paid' && $owner => ['approved', "status = 'paid', paid_by = ?, paid_at = NOW(), pay_method = ?", [(int) $u['id'], $payMethod]],
@@ -1042,6 +1065,7 @@ final class FmClaims
         if ($action === 'paid' && !isset(FmStaffRequests::PAY[$payMethod])) return ['ok' => false, 'error' => 'Pilih cara bayaran.'];
         $q = $this->db->prepare("UPDATE fm_v2_claims SET {$sql} WHERE id = ? AND status = ?");
         $q->execute([...$params, $id, $from]);
+        if ($q->rowCount() === 1 && in_array($action, ['approve', 'reject', 'paid', 'delete'], true)) FmStaffRequests::audit($this->db, $u, 'claim_' . $action, 'CLM-' . $id, ['approve' => 'Lulus', 'reject' => 'Tolak', 'paid' => 'Tanda dibayar', 'delete' => 'Padam'][$action] . ' claim ' . (string) ($r['full_name'] ?? $r['username'] ?? ''));
         return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
     }
 }
@@ -1213,7 +1237,7 @@ final class FmLeaves
     public function setQuota(array $u, int $userId, int $year, array $vals): array
     {
         if (!FmStaffRequests::canQuota($u)) throw new DomainException('Akses ditolak.');
-        if (!FmStaffRequests::canDecide($u) && (int) ($u['id'] ?? 0) === $userId) return ['ok' => false, 'error' => 'Management tidak boleh mengubah kelayakan cuti sendiri.'];
+        if (($u['role'] ?? null) !== 'owner' && (int) ($u['id'] ?? 0) === $userId) return ['ok' => false, 'error' => 'Management tidak boleh mengubah kelayakan cuti sendiri.'];
         $cur = (int) date('Y');
         if ($year < $cur - 1 || $year > $cur + 1) return ['ok' => false, 'error' => 'Tahun tidak sah.'];
         $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_users WHERE id = ? AND role IN ('staff','admin') AND active = 1");
@@ -1286,9 +1310,9 @@ final class FmLeaves
         $r = $this->find($u, $id);
         if ($r === null) return ['ok' => false, 'error' => 'Permohonan tidak dijumpai.'];
         $note = mb_substr(trim($note), 0, 255);
-        $owner = FmStaffRequests::canDecide($u);
+        $owner = FmStaffRequests::canDecide($u) && !FmStaffRequests::ownRecord($u, $r);
         [$from, $sql, $params] = match (true) {
-            $action === 'cancel' && !$owner && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
+            $action === 'cancel' && !FmStaffRequests::canDecide($u) && (int) $r['user_id'] === (int) $u['id'] => ['pending', "status = 'cancelled'", []],
             $action === 'approve' && $owner => ['pending', "status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
             $action === 'reject' && $owner => ['pending', "status = 'rejected', decided_by = ?, decided_at = NOW(), decision_note = ?", [(int) $u['id'], $note ?: null]],
             $action === 'delete' && $owner && in_array($r['status'], ['pending', 'approved', 'rejected', 'cancelled'], true) => [(string) $r['status'], "status = 'deleted', decision_note = LEFT(CONCAT_WS(' · ', decision_note, ?), 255)", ['Dipadam oleh ' . ($u['username'] ?? 'owner') . ' ' . date('d/m/Y H:i') . ($note !== '' ? ': ' . $note : '')]],
@@ -1298,6 +1322,7 @@ final class FmLeaves
         if ($action === 'reject' && $note === '') return ['ok' => false, 'error' => 'Nyatakan sebab tolak.'];
         $q = $this->db->prepare("UPDATE fm_v2_leaves SET {$sql} WHERE id = ? AND status = ?");
         $q->execute([...$params, $id, $from]);
+        if ($q->rowCount() === 1 && in_array($action, ['approve', 'reject', 'delete'], true)) FmStaffRequests::audit($this->db, $u, 'cuti_' . $action, 'CUTI-' . $id, ['approve' => 'Lulus', 'reject' => 'Tolak', 'delete' => 'Padam'][$action] . ' cuti ' . (string) ($r['full_name'] ?? $r['username'] ?? ''));
         return $q->rowCount() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Status permohonan sudah berubah.'];
     }
 }
@@ -1423,11 +1448,17 @@ final class FmComplaints
     {
         if (!FmStaffRequests::canDecide($u)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (!in_array($status, ['read', 'done'], true)) return ['ok' => false, 'error' => 'Tindakan tidak sah.'];
+        $own = $this->db->prepare('SELECT user_id FROM fm_v2_complaints WHERE id = ?');
+        $own->execute([$id]);
+        $ou = $own->fetchColumn();
+        if ($ou !== false && ($u['role'] ?? null) !== 'owner' && (int) $ou === (int) $u['id']) return ['ok' => false, 'error' => 'Aduan sendiri tidak boleh diurus sendiri.'];
         $q = $this->db->prepare('UPDATE fm_v2_complaints SET status = ?, owner_note = COALESCE(NULLIF(?, \'\'), owner_note), handled_by = ?, handled_at = NOW() WHERE id = ?');
         $q->execute([$status, mb_substr(trim($note), 0, 500), (int) $u['id'], $id]);
         $ok = $this->db->prepare('SELECT COUNT(*) FROM fm_v2_complaints WHERE id = ?');
         $ok->execute([$id]);
-        return (int) $ok->fetchColumn() === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'Aduan tidak dijumpai.'];
+        if ((int) $ok->fetchColumn() !== 1) return ['ok' => false, 'error' => 'Aduan tidak dijumpai.'];
+        FmStaffRequests::audit($this->db, $u, 'aduan_' . $status, 'ADU-' . $id, ($status === 'done' ? 'Aduan selesai' : 'Aduan dibaca'));
+        return ['ok' => true];
     }
 }
 
@@ -1959,7 +1990,7 @@ final class FmAttendance
     /** Tambah (id 0, ikut tarikh + staf) atau kemas kini rekod harian. @return array{ok:bool,error:string} */
     public static function saveRecord(PDO $db, array $actor, int $id, string $date, int $userId, string $status, string $reason): array
     {
-        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!can_manage_staff($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (!isset(self::STATUSES[$status])) return ['ok' => false, 'error' => 'Pilih Hadir atau Tidak hadir.'];
         $reason = mb_substr(trim($reason), 0, 255);
         if ($status === 'present') $reason = '';
@@ -1984,7 +2015,7 @@ final class FmAttendance
 
     public static function deleteRecord(PDO $db, array $actor, int $id): bool
     {
-        if (($actor['role'] ?? '') !== 'owner') return false;
+        if (!can_manage_staff($actor)) return false;
         $q = $db->prepare('DELETE FROM fm_v2_attendance WHERE id = ?');
         $q->execute([$id]);
         return $q->rowCount() > 0;
@@ -2120,7 +2151,7 @@ final class FmClock
     /** @return array{ok:bool,error:string} */
     public static function saveGeo(PDO $db, array $actor, int $branchId, string $map, string $radius): array
     {
-        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!can_manage_staff($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $q = $db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ?');
         $q->execute([$branchId]);
         if (!$q->fetchColumn()) return ['ok' => false, 'error' => 'Cawangan tidak sah.'];
@@ -2273,7 +2304,7 @@ final class FmClock
     /** Owner betulkan jenis / masa (HH:MM) satu peristiwa; tarikh kekal. @return array{ok:bool,error:string} */
     public static function editEvent(PDO $db, array $actor, int $id, string $kind, string $time): array
     {
-        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!can_manage_staff($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (!isset(self::KINDS[$kind])) return ['ok' => false, 'error' => 'Jenis tidak sah.'];
         if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time) !== 1) return ['ok' => false, 'error' => 'Masa tidak sah (HH:MM).'];
         $q = $db->prepare('SELECT at_time FROM fm_v2_attendance_events WHERE id = ?');
@@ -2286,7 +2317,7 @@ final class FmClock
 
     public static function deleteEvent(PDO $db, array $actor, int $id): bool
     {
-        if (($actor['role'] ?? '') !== 'owner') return false;
+        if (!can_manage_staff($actor)) return false;
         $q = $db->prepare('SELECT photo FROM fm_v2_attendance_events WHERE id = ?');
         $q->execute([$id]);
         $photo = $q->fetchColumn();

@@ -7,13 +7,13 @@ final class FmAttPages
     public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'ea' => 'Borang EA', 'mingguan' => 'Gaji mgg.', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const HR_TABS = ['gaji' => 'Gaji staf', 'ea' => 'Borang EA', 'tetapan' => 'Tetapan'];
     /** Tab kedatangan sendiri; Management (HR) turut dapat Gaji staf dan Tetapan. */
-    public static function staffTabs(array $u): array { return FmAttPro::isHr($u) && ($u['role'] ?? '') !== 'owner' ? self::STAFF_TABS + self::hrBar($u) : self::STAFF_TABS; }
+    public static function staffTabs(array $u): array { return FmAttPro::isHr($u) && ($u['role'] ?? '') !== 'owner' ? self::hrBar($u) : self::STAFF_TABS; } // Management: akaun pengurusan sahaja (tiada tab Punch/Rekod Saya)
     /** V2.353 Tab bukan-owner tanpa kebenaran tambahan: Gaji staf, Borang EA, Tetapan (Management). */
     public const HR_BASE = ['gaji', 'ea', 'tetapan'];
     /** Tab owner yang dibuka kepada Management melalui Tetapan > Menu mengikut peranan (lihat sahaja). */
     public static function granted(array $u, string $tab): bool
     {
-        return ($u['role'] ?? '') === 'admin' && isset(self::OWNER_TABS[$tab]) && !in_array($tab, self::HR_BASE, true) && fm_menu_user_allows($u, 'x' . $tab);
+        return ($u['role'] ?? '') === 'admin' && isset(self::OWNER_TABS[$tab]) && fm_menu_user_allows($u, 'x' . $tab); // V2.355: semua tab terbuka kepada Management; tetapan menu hanya menyorok
     }
     /** Bar tab Management (HR): Gaji staf, Borang EA, Tetapan + tab yang diberi, ikut susunan owner. @return array<string,string> */
     public static function hrBar(array $u): array

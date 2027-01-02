@@ -5,7 +5,7 @@ function check(bool $condition,string $name):void {if (!$condition) throw new Ru
 function rejects(callable $fn,string $type):bool {try {$fn();return false;}catch(Throwable $ex){return $ex instanceof $type;}}
 $owner=['role'=>'owner','active'=>1]; $staff=['role'=>'staff','active'=>1];
 check(can_manage_staff($owner),'owner allowed');
-check(!can_manage_staff($staff)&&!can_manage_staff(['role'=>'admin','active'=>1])&&!can_manage_staff(['role'=>'owner','active'=>0]),'nonowner and inactive denied');
+check(!can_manage_staff($staff)&&can_manage_staff(['role'=>'admin','active'=>1])&&!can_manage_staff(['role'=>'admin','active'=>0])&&!can_manage_staff(['role'=>'owner','active'=>0]),'staff and inactive denied, Management allowed');
 check(staff_username('Staff.Demo')==='staff.demo','normalized staff ID');
 check(rejects(fn()=>staff_username("a' OR 1=1"),InvalidArgumentException::class)&&rejects(fn()=>staff_username([]),InvalidArgumentException::class),'invalid ID rejected');
 $p=bin2hex(random_bytes(16)); $hash=staff_hash($p,$p);
@@ -27,7 +27,7 @@ check(rejects(fn()=>staff_manage($pdo,$staff,['username'=>'kaunter.a','action'=>
 check(rejects(fn()=>staff_manage($pdo,$owner,['username'=>'staff.demo','action'=>'owner']),InvalidArgumentException::class),'invalid action rejected');
 check(password_verify('Admin-123456', staff_hash('Admin-123456', 'Admin-123456', 'admin')) && rejects(fn()=>staff_hash('Admin123','Admin123','admin'),InvalidArgumentException::class), 'admin password needs 12');
 check(FmStaffRequests::monthly(150000, 6) === 25000 && FmStaffRequests::monthly(100000, 3) === 33334 && FmStaffRequests::no(['kind' => 'loan', 'id' => 7]) === 'PJM-0007', 'loan monthly + numbering');
-check(FmStaffRequests::canRequest(['role' => 'staff', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'owner', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'staff', 'active' => 0]) && !FmStaffRequests::canDecide(['role' => 'admin', 'active' => 1]), 'request roles');
+check(FmStaffRequests::canRequest(['role' => 'staff', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'owner', 'active' => 1]) && !FmStaffRequests::canRequest(['role' => 'staff', 'active' => 0]) && FmStaffRequests::canDecide(['role' => 'admin', 'active' => 1]) && !FmStaffRequests::canDecide(['role' => 'staff', 'active' => 1]), 'request roles');
 check(rejects(fn()=>(new FmStaffProfiles($pdo))->create($staff, []),DomainException::class) && rejects(fn()=>(new FmStaffProfiles($pdo))->find($staff, 'x'),DomainException::class), 'staff cannot use profiles');
 
 // Overtime & claim (V2.60), tanpa DB
@@ -50,7 +50,7 @@ $pp->exec('CREATE TABLE fm_v2_settings (name VARCHAR(40) PRIMARY KEY, value VARC
 $ow = ['role' => 'owner', 'active' => 1, 'username' => 'owner']; $sf = ['role' => 'staff', 'active' => 1]; $ot2 = ['role' => 'admin', 'active' => 1];
 // V2.150 SOP dan Terma & Syarat: owner tetapkan, staf/admin baca sahaja; teks panjang dipecah kepada kepingan.
 $long = str_repeat("Baris SOP é\n", 400);
-check(FmPolicies::canEdit($ow) && !FmPolicies::canEdit($sf) && !FmPolicies::canEdit($ot2) && FmPolicies::canRead($sf) && FmPolicies::canRead($ow), 'policy: owner edits, staff reads');
+check(FmPolicies::canEdit($ow) && !FmPolicies::canEdit($sf) && FmPolicies::canEdit($ot2) && FmPolicies::canRead($sf) && FmPolicies::canRead($ow), 'policy: owner and Management edit, staff reads');
 check(FmPolicies::save($pp, $sf, 'sop', 'x')['ok'] === false && FmPolicies::get($pp, 'sop')['text'] === '', 'policy: staff cannot save');
 check(FmPolicies::save($pp, $ow, 'sop', $long)['ok'] && FmPolicies::get($pp, 'sop')['text'] === trim($long) && FmPolicies::get($pp, 'sop')['at'] !== null, 'policy: long SOP round-trips in chunks');
 check(FmPolicies::save($pp, $ow, 'sop', 'Pendek')['ok'] && FmPolicies::get($pp, 'sop')['text'] === 'Pendek' && (int) $pp->query("SELECT COUNT(*) FROM fm_v2_settings WHERE name LIKE 'pol:sop:%'")->fetchColumn() === 4, 'policy: shorter text leaves no stale chunks');
@@ -65,8 +65,8 @@ check(FmComplaints::no(['id' => 7]) === 'ADU-0007', 'aduan numbering');
 check(!$cp->check(['subject' => 'ab', 'message' => 'pendek'])['ok'] && $cp->check(['subject' => 'Aircond rosak', 'message' => 'Aircond kaunter tidak sejuk sejak Isnin'])['ok'], 'aduan subject/message rules');
 check(FmComplaints::storeFile(null)['name'] === null && FmComplaints::storeFile(['error' => UPLOAD_ERR_NO_FILE])['error'] === null, 'aduan lampiran pilihan');
 check(FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 99999999, 'tmp_name' => '/tmp/x'])['error'] !== null && FmComplaints::storeFile(['error' => UPLOAD_ERR_OK, 'size' => 10, 'tmp_name' => '/etc/passwd'])['error'] !== null, 'aduan lampiran besar/bukan upload ditolak');
-check(rejects(fn () => $cp->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $cp->stats(['role' => 'admin', 'active' => 1, 'id' => 1]), DomainException::class), 'aduan akses: tidak aktif dan stats bukan-owner ditolak');
-check(!$cp->act(['role' => 'admin', 'active' => 1, 'id' => 2], 1, 'done')['ok'] && !$cp->act(['role' => 'staff', 'active' => 1, 'id' => 2], 1, 'read')['ok'], 'aduan: hanya owner boleh tukar status');
+check(rejects(fn () => $cp->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $cp->stats(['role' => 'staff', 'active' => 1, 'id' => 1]), DomainException::class), 'aduan akses: tidak aktif dan stats staf biasa ditolak');
+check(!$cp->act(['role' => 'staff', 'active' => 1, 'id' => 2], 1, 'read')['ok'], 'aduan: staf biasa tidak boleh tukar status');
 // Cuti staf (V2.151), tanpa DB
 $lv = new FmLeaves(new PDO('sqlite::memory:'));
 $td = new DateTimeImmutable('2026-12-20');
@@ -79,7 +79,7 @@ check(!$lv->check(['category' => 'sakit', 'start_date' => '2026-10-01', 'end_dat
 check(rejects(fn () => $lv->list(['role' => 'staff', 'active' => 0, 'id' => 1]), DomainException::class) && rejects(fn () => $lv->stats(['role' => 'staff', 'active' => 1, 'id' => 1]), DomainException::class) && rejects(fn () => $lv->submit(['role' => 'owner', 'active' => 1, 'id' => 1], []), DomainException::class), 'cuti: akses dihadkan');
 check(FmLeaves::balance(['tahunan' => 20, 'sakit' => 14], ['tahunan' => 5, 'lain' => 2]) === ['tahunan' => 15, 'sakit' => 14, 'lain' => -2, 'khas' => 0, 'ganti' => 0, 'warded' => 0, 'bersalin' => 0], 'cuti: baki = kelayakan - digunakan (boleh negatif)');
 check(rejects(fn () => $lv->setQuota(['role' => 'staff', 'active' => 1, 'id' => 1], 2, (int) date('Y'), []), DomainException::class) && $lv->setQuota(['role' => 'admin', 'active' => 1, 'id' => 1], 1, (int) date('Y'), [])['ok'] === false && rejects(fn () => $lv->balances(['role' => 'staff', 'active' => 1, 'id' => 1], (int) date('Y')), DomainException::class), 'cuti: hanya owner tetapkan kelayakan');
-check(rejects(fn () => $lv->edit(['role' => 'admin', 'active' => 1, 'id' => 1], 1, []), DomainException::class) && $lv->check(['category' => 'sakit', 'start_date' => '2026-01-01', 'end_date' => '2026-01-02', 'reason' => 'a'], $td, true)['ok'], 'cuti: edit hanya owner; owner boleh tarikh lama');
+check(rejects(fn () => $lv->edit(['role' => 'staff', 'active' => 1, 'id' => 1], 1, []), DomainException::class) && $lv->check(['category' => 'sakit', 'start_date' => '2026-01-01', 'end_date' => '2026-01-02', 'reason' => 'a'], $td, true)['ok'], 'cuti: edit hanya owner; owner boleh tarikh lama');
 // Nama pertama / nama akhir (V2.148), tanpa DB
 $sn = new ReflectionMethod(FmStaffProfiles::class, 'splitName'); $sn->setAccessible(true); $spn = new FmStaffProfiles($pdo);
 $nv = []; $ne = []; $used = $sn->invokeArgs($spn, [&$nv, ['first_name' => ' ABDUL  AZIM ', 'last_name' => 'YUSOFF'], &$ne]);
@@ -128,7 +128,7 @@ try {
     $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES ('zz_sp_hr', 'x', 'admin', ?)")->execute([$br]);
     $hr = ['id' => (int) $db->lastInsertId(), 'role' => 'admin', 'active' => 1];
     $db->prepare("INSERT INTO fm_v2_staff_profiles (user_id, full_name, updated_by) VALUES (?, 'ZZ HR', ?)")->execute([$hr['id'], $own['id']]);
-    check(can_hr_staff($hr) && can_hr_staff($own) && !can_hr_staff(['role' => 'staff', 'active' => 1]) && !can_hr_staff(['role' => 'admin', 'active' => 0]) && !can_manage_staff($hr), 'V2.352 can_hr_staff: owner + Management aktif sahaja');
+    check(can_hr_staff($hr) && can_hr_staff($own) && !can_hr_staff(['role' => 'staff', 'active' => 1]) && !can_hr_staff(['role' => 'admin', 'active' => 0]) && can_manage_staff($hr), 'V2.352 can_hr_staff: owner + Management aktif sahaja');
     check($sp->save($own, 'zz_sp_satu', 'payroll', ['bank_name' => 'Maybank', 'bank_acc' => '1140-2233-9876', 'salary' => '2200'])['ok'], 'owner set payroll for HR test');
     $ph = $sp->find($hr, 'zz_sp_satu');
     check($ph['bank_acc'] === '114022339876' && (int) $ph['salary_sen'] === 220000 && count(array_filter(staff_list($db, $hr), fn ($x) => $x['username'] === 'zz_sp_satu')) === 1, 'Management nampak gaji dan no. akaun penuh + senarai');
@@ -138,17 +138,19 @@ try {
     check($selfRes['ok'] === false && $sp->find($own, 'zz_sp_hr')['salary_sen'] === null, 'Management tidak boleh ubah gaji/bank sendiri');
     check($sp->save($hr, 'zz_sp_hr', 'contact', ['phone' => '012-111 2222'])['ok'], 'Management boleh edit kontak sendiri');
     check($sp->find($hr, 'zz_sp_owner') === null, 'rekod owner tidak boleh dicapai Management');
-    check(rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'delete']), DomainException::class) && rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'reset', 'password' => 'Baru12345', 'confirm' => 'Baru12345']), DomainException::class) && rejects(fn () => $sp->create($hr, $ok), DomainException::class), 'Management tidak boleh padam/reset/cipta akaun');
-    // V2.353 Menu mengikut peranan: tab yang dibuka kepada Management (lihat sahaja), lalai mati
+    // V2.355: Management urus akaun staf (reset, padam lembut, cipta) tetapi tidak akaun owner/Management atau peranan itu.
+    $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES ('zz_sp_hr2', 'x', 'admin', ?)")->execute([$br]);
+    check(rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_hr2', 'action' => 'delete']), DomainException::class) && rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_hr2', 'action' => 'reset', 'password' => 'Baru-12345678', 'confirm' => 'Baru-12345678']), DomainException::class) && rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_hr', 'action' => 'disable']), DomainException::class), 'Management tidak boleh urus akaun Management lain atau diri sendiri');
+    $mk = $sp->create($hr, array_merge($ok, ['role' => 'admin', 'username' => 'zz_sp_newadm']));
+    check(($mk['ok'] ?? true) === false && isset($mk['errors']['role']), 'Management tidak boleh cipta akaun Management');
+    staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'disable']); staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'enable']);
+    check((int) $db->query("SELECT active FROM fm_v2_users WHERE username = 'zz_sp_satu'")->fetchColumn() === 1, 'Management boleh sekat/aktifkan akaun staf biasa');
+    $db->exec("DELETE FROM fm_v2_users WHERE username = 'zz_sp_hr2'");
+    // V2.355 semua tab Kedatangan staf terbuka kepada Management; tetapan menu hanya menyorok
     require_once dirname(__DIR__) . '/private/attendance.php'; require_once dirname(__DIR__) . '/private/attendance-pages.php';
     $hrU = ['id' => $hr['id'], 'role' => 'admin', 'active' => 1];
     $db->exec("DELETE FROM fm_v2_settings WHERE name IN ('menu_grant:admin','menu_off:admin')");
-    check(!FmAttPages::granted($hrU, 'senarai') && !FmAttPages::granted($hrU, 'papan') && !fm_menu_user_allows($hrU, 'g3') && array_keys(FmAttPages::hrBar($hrU)) === ['gaji', 'ea', 'tetapan'] && fm_menu_user_allows($hrU, 'xgaji') && fm_menu_user_allows($own + ['role' => 'owner'], 'g3'), 'V2.353 lalai: Management tiada akses baharu');
-    fm_menu_save($db, ['on' => ['admin' => ['g3', 'xsenarai', 'xlulus', 'xgaji', 'xea', 'xtetapan', 'g', 'g1']]]);
-    check((string) $db->query("SELECT value FROM fm_v2_settings WHERE name = 'menu_grant:admin'")->fetchColumn() === 'g3,xsenarai,xlulus', 'V2.353 kotak "beri akses" disimpan dalam menu_grant');
-    // fm_menu_grants ada cache setiap permintaan, jadi semak dalam proses PHP baharu
-    $out = shell_exec(PHP_BINARY . ' -r ' . escapeshellarg('require ' . var_export(dirname(__DIR__) . '/private/auth.php', true) . '; require ' . var_export(dirname(__DIR__) . '/private/attendance.php', true) . '; require ' . var_export(dirname(__DIR__) . '/private/attendance-pages.php', true) . '; $u=["id"=>' . (int) $hr['id'] . ',"role"=>"admin","active"=>1]; echo json_encode([array_keys(FmAttPages::hrBar($u)), FmAttPages::granted($u,"senarai"), FmAttPages::granted($u,"papan"), fm_menu_user_allows($u,"g3"), fm_menu_user_allows($u,"hp")]);'));
-    check($out === '[["gaji","senarai","ea","lulus","tetapan"],true,false,true,false]', 'V2.353 Management nampak tab yang ditanda sahaja');
+    check(fm_menu_user_allows($hrU, 'g3') && fm_menu_user_allows($hrU, 'xsenarai') && array_keys(FmAttPages::hrBar($hrU)) === array_keys(FmAttPages::OWNER_TABS), 'V2.355 lalai: Management nampak semua tab Kedatangan staf');
     check(rejects(fn () => $sp->find(['role' => 'staff', 'active' => 1], 'zz_sp_satu'), DomainException::class) && rejects(fn () => $sp->save(['role' => 'staff', 'active' => 1], 'zz_sp_satu', 'contact', []), DomainException::class), 'staf biasa tidak boleh akses profil');
     check(count(staff_list($db, $own, ['q' => 'ZZ Ujian Baru'])) === 1 && count(staff_list($db, $own, ['position' => 'technician', 'q' => 'zz_sp'])) === 1, 'list filters');
     FmSecret::useTestKey(null);
@@ -246,6 +248,13 @@ try {
     $hr2 = $rq->addFor($own, (int) $su['id'], 'loan', ['amount' => '600', 'months' => '3', 'reason' => 'phone']);
     check($hr2['ok'] && $rq->find($own, $hr2['id'])['bank_acc'] === '000011112222' && (int) $rq->find($own, $hr2['id'])['monthly_sen'] === 20000, 'HR loan: bank from staff profile');
     check(rejects(fn()=>$rq->addFor($su, (int) $su['id'], 'advance', ['amount' => '10']), DomainException::class) && count($rq->staffOptions()) >= 1, 'staff cannot HR-add; options listed');
+    // V2.355 Management lulus/tolak/tanda dibayar semua permohonan, tidak rekod sendiri
+    $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES ('zz_rq_hr', 'x', 'admin', ?)")->execute([$db->query('SELECT id FROM fm_v2_branches LIMIT 1')->fetchColumn() ?: null]);
+    $mg = ['id' => (int) $db->lastInsertId(), 'role' => 'admin', 'active' => 1, 'username' => 'zz_rq_hr'];
+    check(FmStaffRequests::canManage($mg) && count($rq->list($mg)) >= 1 && $rq->stats($mg) !== [], 'V2.355 Management nampak semua permohonan');
+    check($rq->act($mg, (int) $hr1['id'], 'paid', '', 'cash')['ok'] && $rq->find($own, (int) $hr1['id'])['status'] === 'paid', 'V2.355 Management tanda dibayar');
+    check(FmStaffRequests::ownRecord($mg, ['user_id' => $mg['id']]) && !FmStaffRequests::ownRecord($own + ['id' => 1], ['user_id' => 1]) && !FmStaffRequests::ownRecord($mg, ['user_id' => $su['id']]), 'V2.355 rekod sendiri dikenal pasti (owner dikecualikan)');
+    check(!$rq->act($su, (int) $hr2['id'], 'approve')['ok'] && rejects(fn () => $rq->addFor($mg, (int) $mg['id'], 'advance', ['amount' => '10']), DomainException::class), 'V2.355 staf biasa tidak lulus; Management tidak tambah untuk diri sendiri');
     $cb = $db->query('SELECT id FROM fm_v2_branches LIMIT 1')->fetchColumn();
     $cbName = (string) $db->query('SELECT name FROM fm_v2_branches WHERE id = ' . (int) $cb)->fetchColumn();
     if ($cb) {

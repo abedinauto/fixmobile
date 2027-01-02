@@ -125,7 +125,8 @@ final class FmAttPro
     public static function isHr(array $a): bool { return in_array($a['role'] ?? '', ['owner', 'admin'], true) && (int) ($a['active'] ?? 1) === 1; }
     /** Management tidak boleh mengubah kadar gaji sendiri. */
     public static function isSelfHr(array $a, int $uid): bool { return ($a['role'] ?? '') !== 'owner' && (int) ($a['id'] ?? 0) === $uid; }
-    private static function isOwner(array $a): bool { return ($a['role'] ?? '') === 'owner' && (int) ($a['active'] ?? 1) === 1; }
+    /** V2.355: Management (HR) setara owner untuk kehadiran dan gaji. Rekod/bayaran diri sendiri dijaga dengan isSelfHr. */
+    private static function isOwner(array $a): bool { return in_array($a['role'] ?? '', ['owner', 'admin'], true) && (int) ($a['active'] ?? 1) === 1; }
 
     /** @return array{ok:bool,error:string} */
     /** Medan tetapan umum ikut bahagian halaman Tetapan. */
@@ -562,7 +563,7 @@ final class FmAttPro
     /** $shiftId > 0 = syif; 0 = hari rehat; -1 = padam pengecualian. */
     public static function saveRoster(PDO $db, array $actor, int $uid, string $day, int $shiftId, string $note): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isOwner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (self::validDay($day) === null) return ['ok' => false, 'error' => 'Tarikh tidak sah.'];
         if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $actorId = (int) ($actor['id'] ?? 0) ?: null;
@@ -737,7 +738,7 @@ final class FmAttPro
     /** $patch: ot_status ('approved'|'rejected'|'' = kosongkan), ot_min (int|null), late_excused (bool), note. */
     public static function saveFlag(PDO $db, array $actor, int $uid, string $day, array $patch): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isOwner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (self::validDay($day) === null || $day > date('Y-m-d')) return ['ok' => false, 'error' => 'Tarikh tidak sah.'];
         if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $cur = self::flags($db, $day, self::nextDay($day))[$uid . '|' . $day] ?? ['ot_status' => null, 'ot_min' => null, 'late_excused' => false, 'note' => null];
@@ -804,7 +805,7 @@ final class FmAttPro
     /** Owner: tambah punch manual (ditanda manual + diaudit). Tidak boleh masa akan datang. */
     public static function manualPunch(PDO $db, array $actor, int $uid, string $day, string $kind, string $time, string $note, ?int $nowTs = null): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isOwner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (!isset(self::KINDS[$kind]) || self::validDay($day) === null || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time) !== 1) return ['ok' => false, 'error' => 'Jenis, tarikh atau masa tidak sah.'];
         $st = self::staff($db, 0, $uid);
         if ($st === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
@@ -826,7 +827,7 @@ final class FmAttPro
      */
     public static function setDayTimes(PDO $db, array $actor, int $uid, string $day, string $in, string $out, ?int $nowTs = null): array
     {
-        if (!self::isOwner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::isOwner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         $re = '/^([01]\d|2[0-3]):[0-5]\d$/D';
         if (self::validDay($day) === null || ($in !== '' && preg_match($re, $in) !== 1) || ($out !== '' && preg_match($re, $out) !== 1)) return ['ok' => false, 'error' => 'Tarikh atau masa tidak sah.'];
         if (self::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
@@ -872,6 +873,7 @@ final class FmAttPro
             $q->execute([$id]);
             $r = $q->fetch();
             if (!is_array($r) || $r['status'] !== 'pending') { if ($own) $db->rollBack(); return ['ok' => false, 'error' => 'Tuntutan tidak dijumpai atau sudah diputuskan.']; }
+            if (self::isSelfHr($actor, (int) $r['user_id'])) { if ($own) $db->rollBack(); return ['ok' => false, 'error' => 'Tuntutan sendiri tidak boleh diputuskan sendiri.']; }
             $eid = null;
             if ($approve) {
                 $uq = $db->prepare('SELECT branch_id FROM fm_v2_users WHERE id = ?');
@@ -1930,7 +1932,7 @@ final class FmPayRun
 {
     public const DED = ['epf' => 'KWSP', 'socso' => 'SOCSO', 'eis' => 'EIS'];
 
-    private static function owner(array $a): bool { return ($a['role'] ?? '') === 'owner' && (int) ($a['active'] ?? 1) === 1; }
+    private static function owner(array $a): bool { return in_array($a['role'] ?? '', ['owner', 'admin'], true) && (int) ($a['active'] ?? 1) === 1; }
 
     private static function put(PDO $db, string $name, string $value): void
     {
@@ -2169,7 +2171,7 @@ final class FmPayRun
     /** Salin sasaran imbuhan khas daripada staf lain (V2.312, butang "Salin dari staf lain" dalam profil staf). */
     public static function copyImbuhanStaff(PDO $db, array $actor, int $uid, int $src): array
     {
-        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::owner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if ($src === $uid || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak sah.'];
         $r = self::imbuhanRules($db)['u'][$src] ?? null;
         if ($r === null) return ['ok' => false, 'error' => 'Staf itu belum ada sasaran sendiri.'];
@@ -2182,7 +2184,7 @@ final class FmPayRun
     /** Sasaran point dan imbuhan khas bagi seorang staf. Kosong kedua-duanya = ikut Tahap. */
     public static function saveImbuhanStaff(PDO $db, array $actor, int $uid, string $target, string $amount, array $in = []): array
     {
-        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::owner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         $t = trim($target); $a = trim(str_replace(',', '', $amount));
         $names = ['imb:u:' . $uid . ':t', 'imb:u:' . $uid . ':rm'];
@@ -2203,7 +2205,7 @@ final class FmPayRun
     /** Tukar gaji pokok bulanan terus dari Senarai gaji (disimpan ke kadar Kehadiran dan profil staf). */
     public static function saveBase(PDO $db, array $actor, int $uid, string $month, string $rate): array
     {
-        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::owner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf tidak dijumpai.'];
         if (isset(self::snaps($db, $month)[$uid])) return ['ok' => false, 'error' => 'Gaji staf ini sudah disahkan. Buka semula dahulu.'];
         $cur = FmAttPay::profiles($db)[$uid] ?? FmAttPay::defaults();
@@ -2218,7 +2220,7 @@ final class FmPayRun
 
     public static function saveComm(PDO $db, array $actor, int $uid, string $month, string $amount): array
     {
-        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::owner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1 || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf atau bulan tidak sah.'];
         $gs = self::snaps($db, $month)[$uid] ?? null;
         if (($gs !== null && empty($gs['sp'])) || isset(self::komSnaps($db, $month)[$uid])) return ['ok' => false, 'error' => 'Komisen staf ini sudah disahkan. Buka semula dahulu.'];
@@ -2242,6 +2244,7 @@ final class FmPayRun
         foreach ($rows as $r) {
             if ($only && !in_array($r['uid'], $only, true)) continue;
             if ($r['snap'] !== null) continue;
+            if (FmAttPro::isSelfHr($actor, (int) $r['uid'])) { $skip++; continue; }
             if (!$r['c']['hasPay'] || $r['c']['openDays'] > 0 || $r['bad'] || $r['otNoRate']) { $skip++; continue; }
             $sen = static fn (float $v): int => (int) round($v * 100);
             $j = ['b' => $sen($r['base']), 'o' => 0, 'a' => 0, 'c' => 0, 'l' => $sen($r['late']), 'd' => $sen($r['ded']), 'v' => $sen($r['adv']), 'e' => $sen($r['epf']), 's' => $sen($r['socso']), 'i' => $sen($r['eis']), 'n' => $sen($r['net'] - $r['comm'] - $r['ot'] - $r['allow']), 'sp' => 1, 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i'),
@@ -2259,7 +2262,7 @@ final class FmPayRun
 
     public static function reopen(PDO $db, array $actor, int $uid, string $month): array
     {
-        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::owner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1) return ['ok' => false, 'error' => 'Bulan tidak sah.'];
         $old = self::snaps($db, $month)[$uid] ?? null;
         $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['payrun:' . $month . ':' . $uid]);
@@ -2276,6 +2279,7 @@ final class FmPayRun
         foreach ($rows as $r) {
             if ($only && !in_array($r['uid'], $only, true)) continue;
             if ($r['ksnap'] !== null || empty($r['split'])) continue;
+            if (FmAttPro::isSelfHr($actor, (int) $r['uid'])) { $skip++; continue; }
             if ($r['comm'] + $r['ot'] + $r['allow'] <= 0.004) { $skip++; continue; }
             $j = ['c' => (int) round($r['comm'] * 100), 'o' => (int) round($r['ot'] * 100), 'a' => (int) round($r['allow'] * 100), 'u' => (int) ($actor['id'] ?? 0), 't' => date('Y-m-d H:i')];
             self::put($db, 'paykom:' . $month . ':' . $r['uid'], json_encode($j, JSON_THROW_ON_ERROR));
@@ -2287,7 +2291,7 @@ final class FmPayRun
 
     public static function reopenKom(PDO $db, array $actor, int $uid, string $month): array
     {
-        if (!self::owner($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!self::owner($actor) || FmAttPro::isSelfHr($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
         if (preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month) !== 1) return ['ok' => false, 'error' => 'Bulan tidak sah.'];
         $old = self::komSnaps($db, $month)[$uid] ?? null;
         $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['paykom:' . $month . ':' . $uid]);

@@ -439,7 +439,7 @@ elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=pa
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit'],['inventory.php?view=cash_daily','Cash Harian',$active==='inventory'&&$inventoryTab==='cash_daily']];
 elseif ($id==='reports') { $rr=$_GET['r'] ?? ''; $sth=$active==='reports'&&($_GET['t'] ?? '')==='laporan'; $stp=$active==='reports'&&$rr==='profit'; $stf=$active==='reports'&&$rr==='fin'; $sop=$active==='reports'&&!$sth&&!$stp&&!$stf; $children=[['dashboard.php?module=reports&r=ops','Laporan operasi',$sop]]; if ($user['role']==='owner') { $children[]=['dashboard.php?module=reports&r=profit','Laporan untung rugi',$stp]; $children[]=['dashboard.php?module=reports&r=fin','Laporan kewangan',$stf]; $children[]=['attendance.php?t=laporan','Laporan HR',$sth]; } }
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...(in_array($user['role'],['owner','admin'],true)?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
-elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if (in_array($user['role'],['owner','admin'],true)) $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' || ($user['role']==='admin' && fm_menu_user_allows($user,'g3'))) $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; $subOk = in_array($user['role'], ['owner', 'admin'], true); if ($user['role']==='admin' && isset($menu['attendance'])) $children[]=['attendance.php','Kedatangan saya',$active==='attendance']; if ($subOk && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($subOk && isset($menu['claim'])) $children[]=['claim.php','Claim staf',$active==='claim']; if ($subOk && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($subOk && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($subOk && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($subOk && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; if ($user['role']==='admin' && isset($menu['resetpw'])) $children[]=['staff.php?view=reset','Reset kata laluan',$active==='resetpw']; }
+elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if (in_array($user['role'],['owner','admin'],true)) $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' || ($user['role']==='admin' && fm_menu_user_allows($user,'g3'))) $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance'||$active==='attendance']; /* Management: akaun pengurusan sahaja; HR (Gaji staf, Borang EA, Tetapan) melalui Kedatangan staf */ $subOk = in_array($user['role'], ['owner', 'admin'], true); if ($subOk && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($subOk && isset($menu['claim'])) $children[]=['claim.php','Claim staf',$active==='claim']; if ($subOk && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($subOk && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($subOk && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($subOk && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; if ($user['role']==='admin' && isset($menu['resetpw'])) $children[]=['staff.php?view=reset','Reset kata laluan',$active==='resetpw']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
 if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
 <details class="fm-inventory-menu"<?=$open?' open':''?>><summary title="<?=e($label)?>" class="fm-link<?=$open?' is-parent':''?>"><?=fm_nav_icon($id)?><span class="fm-lbl"><?=e($label)?></span><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
@@ -551,10 +551,10 @@ function fm_menu_catalog(): array {
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
         // V2.353: Staf & HR dengan semua submenu, dan tab Kedatangan staf. Elemen ke-5 = true: kotak tanda MEMBERI akses (lalai mati; Management lihat sahaja, tindakan kekal owner).
         'g' => ['Staf & HR', null, ['admin'], null],
-        'g1' => ['Senarai staf', 'g', ['admin'], 'staff.php'], 'g2' => ['Point staf', 'g', ['admin'], 'staff.php?view=point'], 'g3' => ['Kedatangan staf', 'g', ['admin'], 'staff.php?view=attendance', true],
-        'xpapan' => ['Papan', 'g3', ['admin'], null, true], 'xharian' => ['Harian', 'g3', ['admin'], null, true], 'xjadual' => ['Jadual', 'g3', ['admin'], null, true], 'xkalendar' => ['Kalendar', 'g3', ['admin'], null, true],
-        'xgrafik' => ['Grafik', 'g3', ['admin'], null, true], 'xgaji' => ['Gaji', 'g3', ['admin'], null], 'xsenarai' => ['Senarai gaji', 'g3', ['admin'], null, true], 'xea' => ['Borang EA', 'g3', ['admin', 'staff'], null],
-        'xmingguan' => ['Gaji mgg.', 'g3', ['admin'], null, true], 'xjejak' => ['Jejak', 'g3', ['admin'], null, true], 'xlulus' => ['Kelulusan', 'g3', ['admin'], null, true], 'xtetapan' => ['Tetapan', 'g3', ['admin'], null],
+        'g1' => ['Senarai staf', 'g', ['admin'], 'staff.php'], 'g2' => ['Point staf', 'g', ['admin'], 'staff.php?view=point'], 'g3' => ['Kedatangan staf', 'g', ['admin'], 'staff.php?view=attendance'],
+        'xpapan' => ['Papan', 'g3', ['admin'], null], 'xharian' => ['Harian', 'g3', ['admin'], null], 'xjadual' => ['Jadual', 'g3', ['admin'], null], 'xkalendar' => ['Kalendar', 'g3', ['admin'], null],
+        'xgrafik' => ['Grafik', 'g3', ['admin'], null], 'xgaji' => ['Gaji', 'g3', ['admin'], null], 'xsenarai' => ['Senarai gaji', 'g3', ['admin'], null], 'xea' => ['Borang EA', 'g3', ['admin', 'staff'], null],
+        'xmingguan' => ['Gaji mgg.', 'g3', ['admin'], null], 'xjejak' => ['Jejak', 'g3', ['admin'], null], 'xlulus' => ['Kelulusan', 'g3', ['admin'], null], 'xtetapan' => ['Tetapan', 'g3', ['admin'], null],
         'a' => ['Advance & pinjaman', 'g', $saya, null], 'm' => ['Claim staf', 'g', $saya, null], 'v' => ['Cuti staf', 'g', $saya, null],
         'd' => ['Aduan staf', 'g', $saya, null], 's' => ['SOP', 'g', $saya, null], 't' => ['Terma & Syarat', 'g', $saya, null],
         'h' => ['Kedatangan saya / HR', null, $saya, null],
@@ -1501,7 +1501,7 @@ final class FmNotify
     public static function kinds(array $user, array $menuIds): array
     {
         $k = [];
-        if (($user['role'] ?? '') === 'owner') $k[] = 'ot';
+        if (in_array($user['role'] ?? '', ['owner', 'admin'], true)) $k[] = 'ot';
         if (in_array('repair', $menuIds, true) && fm_can($user, 'repair.view')) { $k[] = 'stuck'; $k[] = 'pickup'; }
         if (in_array('inventory', $menuIds, true) && fm_can($user, 'parts.view')) $k[] = 'low';
         return $k;
@@ -1524,7 +1524,7 @@ final class FmNotify
             } catch (Throwable $ex) { /* tanpa cache: kira terus */ }
         }
         $c = ['ot' => 0, 'stuck' => 0, 'pickup' => 0, 'low' => 0];
-        if (($u['role'] ?? '') === 'owner') $c['ot'] = array_sum(array_column(self::otRows($db), 'days'));
+        if (in_array($u['role'] ?? '', ['owner', 'admin'], true)) $c['ot'] = array_sum(array_column(self::otRows($db), 'days'));
         if (fm_can($u, 'repair.view')) {
             [$w, $a] = FmRepair::readScope($u);
             $st = $db->prepare('SELECT COALESCE(SUM(r.status IN ' . self::ACTIVE . ' AND r.updated_at < ?), 0) AS s, COALESCE(SUM(r.status IN (\'ready\',\'rejected\') AND r.updated_at < ?), 0) AS k FROM fm_v2_repairs r WHERE ' . $w);
@@ -1557,7 +1557,7 @@ final class FmNotify
     /** Halaman Kelulusan sudah mengira OT menunggu; simpan angka itu supaya lencana sidebar tidak lapuk. */
     public static function storeOt(PDO $db, array $u, int $n): void
     {
-        if (($u['role'] ?? '') !== 'owner') return;
+        if (!in_array($u['role'] ?? '', ['owner', 'admin'], true)) return;
         try { $c = self::counts($db, $u); $c['ot'] = $n; self::save($db, self::key($u), $c); } catch (Throwable $ex) { error_log('Fix Mobile notification OT store failed'); }
     }
 
