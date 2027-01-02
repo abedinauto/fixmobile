@@ -54,4 +54,40 @@ try {
     $pdo->exec("UPDATE fm_v2_account_setup SET requested_at = '2000-01-01 00:00:00' WHERE user_id = $a");
     $n = count($sent); setup_request($pdo, 'zz.a@example.test', $send);
     verify(count($sent) === $n, 'finished account cannot request again');
+
+    // V2.341 Lupa kata laluan
+    $r1 = $mk('zz_setup_r1', 'staff', 1, 'zz.r1@example.test');
+    $ra = $mk('zz_setup_ra', 'admin', 1, 'zz.ra@example.test');
+    $mk('zz_setup_rowner', 'owner', 1, 'zz.rowner@example.test');
+    $mk('zz_setup_roff', 'staff', 0, 'zz.roff@example.test');
+    $rs = [];
+    $rsend = static function (string $to, string $link, string $u) use (&$rs): void { $rs[] = [$to, $link, $u]; };
+    reset_request($pdo, 'zz.rowner@example.test', $rsend); reset_request($pdo, 'zz.roff@example.test', $rsend); reset_request($pdo, 'nobody@example.test', $rsend);
+    verify($rs === [], 'reset: owner, inactive and unknown email get no link');
+    reset_request($pdo, 'ZZ.R1@example.test', $rsend);
+    verify(count($rs) === 1 && $rs[0][2] === 'zz_setup_r1' && str_starts_with($rs[0][1], FM_SETUP_URL . '?r='), 'reset: staff email gets a link with the username');
+    $rt1 = substr($rs[0][1], strlen(FM_SETUP_URL . '?r='));
+    verify(reset_lookup($pdo, $rt1)['id'] === $r1 && setup_lookup($pdo, $rt1) === null, 'reset: link resolves; first-time setup lookup ignores a finished row');
+    verify((string)$pdo->query("SELECT token_hash FROM fm_v2_account_setup WHERE user_id = $r1")->fetchColumn() === setup_hash($rt1), 'reset: only the hash is stored');
+    reset_request($pdo, 'zz.r1@example.test', $rsend);
+    verify(count($rs) === 1, 'reset: cooldown blocks a second email');
+    verify(reset_complete($pdo, $rt1, 'short', 'short') === 'weak' && reset_lookup($pdo, $rt1) !== null, 'reset: weak password rejected, link still valid');
+    verify(reset_complete($pdo, $rt1, 'password-123', 'password-999') === 'weak', 'reset: mismatched confirm rejected');
+    $oldv = (int)$pdo->query("SELECT session_version FROM fm_v2_users WHERE id = $r1")->fetchColumn();
+    verify(reset_complete($pdo, $rt1, 'password-123', 'password-123') === 'ok', 'reset: completes');
+    $row = $pdo->query("SELECT username, password_hash, session_version FROM fm_v2_users WHERE id = $r1")->fetch();
+    verify($row['username'] === 'zz_setup_r1' && password_verify('password-123', $row['password_hash']) && (int)$row['session_version'] === $oldv + 1, 'reset: password set, username kept, old sessions ended');
+    verify(reset_complete($pdo, $rt1, 'password-456', 'password-456') === 'invalid' && reset_lookup($pdo, $rt1) === null, 'reset: link is single use');
+    $lnk = reset_issue($pdo, $r1);
+    $rt2 = substr((string)$lnk, strlen(FM_SETUP_URL . '?r='));
+    verify($lnk !== null && reset_lookup($pdo, $rt2) !== null, 'reset: owner-issued link works without email');
+    $exp = strtotime((string)$pdo->query("SELECT expires_at FROM fm_v2_account_setup WHERE user_id = $r1")->fetchColumn());
+    verify($exp > time() + 3000 && $exp <= time() + 3700, 'reset: owner-issued link lasts about 1 hour');
+    $lnk2 = reset_issue($pdo, $r1);
+    verify(reset_lookup($pdo, $rt2) === null && reset_lookup($pdo, substr((string)$lnk2, strlen(FM_SETUP_URL . '?r='))) !== null, 'reset: new link cancels the old one');
+    verify(reset_issue($pdo, (int)$pdo->query("SELECT id FROM fm_v2_users WHERE username = 'zz_setup_rowner'")->fetchColumn()) === null && reset_issue($pdo, (int)$pdo->query("SELECT id FROM fm_v2_users WHERE username = 'zz_setup_roff'")->fetchColumn()) === null, 'reset: no link for owner or inactive account');
+    $rta = substr((string)reset_issue($pdo, $ra), strlen(FM_SETUP_URL . '?r='));
+    verify(reset_complete($pdo, $rta, 'abcdefgh1', 'abcdefgh1') === 'weak' && reset_complete($pdo, $rta, 'abcdefghijkl1', 'abcdefghijkl1') === 'ok', 'reset: admin needs 12 characters');
+    $pdo->exec("UPDATE fm_v2_account_setup SET expires_at = '2000-01-01 00:00:00' WHERE user_id = $r1");
+    verify(reset_lookup($pdo, substr((string)$lnk2, strlen(FM_SETUP_URL . '?r='))) === null, 'reset: expired link rejected');
 } finally { $clean(); }

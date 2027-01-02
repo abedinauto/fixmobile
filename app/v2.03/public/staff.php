@@ -4,6 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/private/staff.php';
 require_once dirname(__DIR__) . '/private/repair-pages.php';
 require_once dirname(__DIR__) . '/private/attendance.php';
+require_once dirname(__DIR__) . '/private/account-setup.php';
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
@@ -639,6 +640,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
             . '<form method="post" action="staff.php" class="inline">' . $csrf . '<label class="grow">Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($p['branch_id'] ?? '')) . '</label><button class="ghost" type="submit" name="action" value="branch">Tukar cawangan</button></form>'
             . ((int) $p['active'] === 2 ? '<p class="muted small">Akaun ini sudah dipadam.</p>' : '<form method="post" action="staff.php" class="inline">' . $csrf . '<button class="ghost" type="submit" name="action" value="' . ((int) $p['active'] === 1 ? 'disable">Sekat akaun' : 'enable">Aktifkan akaun') . '</button></form>') . '</section>'
             . ((($counter || ($p['position'] ?? '') === 'counter') && (int) $p['active'] !== 2) ? '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="rename"><h3>Tukar ID login kaunter</h3><div class="fm-form-grid"><label>ID login baharu<input type="text" name="new_username" required minlength="3" maxlength="64" pattern="[a-zA-Z0-9_.-]{3,64}" autocomplete="off" autocapitalize="none" spellcheck="false" value="' . fe($u) . '"></label></div><p class="muted small">Huruf, nombor, titik, sengkang atau garis bawah (3–64). Sesi login lama ditamatkan; kata laluan tidak berubah.</p><button type="submit">Simpan ID login</button></form>' : '')
+            . ((int) $p['active'] === 1 ? '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="reset_link"><h3>Pautan set semula sekali guna</h3><p class="muted small">Untuk staf yang lupa kata laluan dan tiada emel dalam rekod. Jana pautan, hantar kepada staf (cth. WhatsApp); staf pilih kata laluan sendiri. Sah 1 jam. Pautan lama terbatal.</p><button class="ghost" type="submit">Jana pautan</button></form>' : '')
             . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="reset"><h3>Reset kata laluan</h3><div class="fm-form-grid">'
             . '<label>Kata laluan baharu<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
             . '<p class="muted small">Kata laluan asal tidak boleh dilihat. Reset menamatkan sesi lama. Staf minimum 8 aksara; admin minimum 12.</p><button type="submit">Reset kata laluan</button></form>';
@@ -852,6 +854,34 @@ try {
     $pdo = db();
     $actor = current_user($pdo);
     if (!$actor) redirect('index.php');
+    if (($actor['role'] ?? '') === 'admin' && (int) ($actor['active'] ?? 0) === 1) {
+        // Management: hanya jana pautan set semula kata laluan untuk akaun staf (bukan owner/Management lain).
+        $rq = st_str($_GET, 'q', 60); $rnote = $_SESSION['staff_notice'] ?? ''; unset($_SESSION['staff_notice']);
+        if ($method === 'POST') {
+            if (!csrf_ok($_POST['csrf'] ?? null) || st_str($_POST, 'do', 20) !== 'reset_link') fail_page(403);
+            $tq = $pdo->prepare("SELECT id, username FROM fm_v2_users WHERE username = ? AND role = 'staff' AND active = 1");
+            $tq->execute([strtolower(st_str($_POST, 'username', 64))]);
+            $tu = $tq->fetch();
+            $link = $tu ? reset_issue($pdo, (int) $tu['id']) : null;
+            if ($link === null) { $_SESSION['staff_notice'] = 'Akaun staf tidak dijumpai atau tidak aktif.'; redirect('staff.php?view=reset'); }
+            FmAudit::log($pdo, $actor, 'staf', 'akaun_pautan_reset', 'Staf ' . (string) $tu['username'], 'Jana pautan set semula kata laluan (sah 1 jam)');
+            $_SESSION['staff_notice'] = 'Pautan set semula untuk @' . (string) $tu['username'] . ' (sah 1 jam, sekali guna). Hantar kepada staf: ' . $link;
+            redirect('staff.php?view=reset');
+        }
+        if (st_str($_GET, 'view', 20) !== 'reset') fail_page(403);
+        $lq = $pdo->prepare("SELECT u.username, COALESCE(p.full_name, u.username) AS full_name, b.name AS branch_name, p.email FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles p ON p.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role = 'staff' AND u.active = 1 AND (? = '' OR u.username LIKE ? OR p.full_name LIKE ?) ORDER BY full_name LIMIT 30");
+        $like = '%' . addcslashes($rq, '%_\\') . '%';
+        $lq->execute([$rq, $like, $like]);
+        $h = '<div class="row"><h2>Reset kata laluan staf</h2></div><p class="muted small">Jana pautan sekali guna (sah 1 jam) untuk staf yang lupa kata laluan. Hantar pautan kepada staf; staf pilih kata laluan sendiri.</p>'
+            . ($rnote !== '' ? '<p class="fm-notice" role="status">' . fe($rnote) . '</p>' : '')
+            . '<form class="filters" method="get" action="staff.php" data-fm-auto><input type="hidden" name="view" value="reset"><input type="search" name="q" placeholder="Cari nama atau ID" maxlength="60" value="' . fe($rq) . '"><button type="submit">Cari</button></form>'
+            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Emel</th><th></th></tr></thead><tbody>';
+        foreach ($lq->fetchAll() as $r) {
+            $h .= '<tr><td><strong>' . fe((string) $r['full_name']) . '</strong><span class="muted small">@' . fe((string) $r['username']) . '</span></td><td>' . fe((string) ($r['branch_name'] ?? '-')) . '</td><td>' . ($r['email'] ? 'Ada' : 'Tiada') . '</td>'
+                . '<td><form method="post" action="staff.php" class="inline"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="reset_link"><input type="hidden" name="username" value="' . fe((string) $r['username']) . '"><button class="ghost" type="submit">Jana pautan</button></form></td></tr>';
+        }
+        st_page($actor, 'Reset kata laluan', $h . '</tbody></table></div>', 'resetpw');
+    }
     if (!can_manage_staff($actor)) fail_page(403);
     $svc = new FmStaffProfiles($pdo);
     $branches = staff_branches($pdo);
@@ -966,6 +996,14 @@ try {
             $auP?->done('Kemas kini profil staf (' . $tab . ')');
             $_SESSION['staff_notice'] = 'Profil disimpan.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
+        }
+        if ($do === 'reset_link') {
+            if (!can_manage_staff($actor) || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+            $link = reset_issue($pdo, (int) $p['id']);
+            if ($link === null) { http_response_code(400); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, 'access', $branches, [], [], '', 'Akaun tidak aktif: pautan tidak boleh dijana.')); }
+            FmAudit::log($pdo, $actor, 'staf', 'akaun_pautan_reset', 'Staf ' . (string) $p['username'], 'Jana pautan set semula kata laluan (sah 1 jam)');
+            $_SESSION['staff_notice'] = 'Pautan set semula (sah 1 jam, sekali guna). Hantar kepada staf: ' . $link;
+            redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=access');
         }
         try {
             $auM = FmAudit::begin($pdo, $actor, 'staf', 'akaun_' . (string) ($in['action'] ?? ''), 'Staf ' . (string) $p['username'], [['fm_v2_users', 'id', (int) $p['id']]]);
