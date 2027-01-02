@@ -1117,7 +1117,7 @@ final class FmCashDeposits
     }
     public const OWNER_BACK_DAYS = 400;
     public const OWNER_PER_PAGE = 10;
-    public static function isOwner(array $u): bool { return ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1; }
+    public static function isOwner(array $u): bool { return in_array($u['role'] ?? '', ['owner', 'admin'], true) && (int) ($u['active'] ?? 0) === 1; } // V2.357: Management setara owner (Cash Deposit / Cash Harian)
     /** Kaunter atau owner boleh mengakses halaman/fail. */
     public static function canView(array $u): bool { return self::allowed($u) || self::isOwner($u); }
     /** Cawangan skop: kaunter = cawangan sendiri; owner = null (semua). */

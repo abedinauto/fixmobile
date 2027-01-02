@@ -4,7 +4,7 @@ require dirname(__DIR__) . '/private/auth.php';
 function check(bool $condition, string $name): void { if (!$condition) throw new RuntimeException($name); echo "PASS $name\n"; }
 check(e('<script>') === '&lt;script&gt;', 'escape');
 check(in_array('Kewangan', role_modules('owner'), true), 'owner scope');
-check(!in_array('Kewangan', role_modules('admin'), true) && !in_array('Staf & HR', role_modules('staff'), true), 'restricted scope');
+check(in_array('Kewangan', role_modules('admin'), true) && !in_array('Tetapan', role_modules('admin'), true) && !in_array('Staf & HR', role_modules('staff'), true), 'restricted scope');
 check(role_modules('unknown') === [], 'unknown role denied');
 $_SESSION = []; $token = csrf(); check(strlen($token) === 64 && csrf_ok($token) && !csrf_ok('wrong') && !csrf_ok([]), 'CSRF');
 $s=['uid'=>1,'version'=>1,'started'=>1000,'seen'=>1100];
