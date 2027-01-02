@@ -7,7 +7,7 @@ if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; 
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.357-noedit"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv<?=($u['role'] ?? '') === 'admin' ? ' fm-noedit' : ''?>"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -130,7 +130,7 @@ try {
                 $res = $exp->create($u,$input,$rc);
                 if ($res['ok']) redirect('inventory.php?view=expense_new&saved=1');
                 http_response_code(422);
-                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::isAdmin($u),FmRepair::isAdmin($u)?'form':'both'),'expenses');
+                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->viewBranches($u),$sup->names($u),$exp->page($u),$input,$res['errors'],'',false,FmRepair::canViewAll($u),FmRepair::canViewAll($u)?'form':'both'),'expenses');
             case 'cash_daily_save':
                 if (!FmCashDeposits::isOwner($u)) fail_page(403);
                 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -178,7 +178,7 @@ try {
                 $r = $exp->savePv($u,$id,$input['pv_no'] ?? '');
                 if ($r['ok']) redirect('inventory.php?view=pv_new&from=' . $id . '&saved=1');
                 http_response_code(422);
-                inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm(['date'=>$input['date'] ?? date('Y-m-d'),'pv_no'=>$input['pv_no'] ?? '','account_no'=>$input['account_no'] ?? '','account'=>$input['account'] ?? '','pay_to'=>$input['pay_to'] ?? '','pay_for'=>$input['pay_for'] ?? '','cheque_no'=>$input['cheque_no'] ?? '','amount'=>$input['amount'] ?? '','words'=>$input['words'] ?? '','notes'=>$input['notes'] ?? ''],$svc->branches($u),$input['branch'] ?? '',csrf(),$id,$r['error']),'pv');
+                inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm(['date'=>$input['date'] ?? date('Y-m-d'),'pv_no'=>$input['pv_no'] ?? '','account_no'=>$input['account_no'] ?? '','account'=>$input['account'] ?? '','pay_to'=>$input['pay_to'] ?? '','pay_for'=>$input['pay_for'] ?? '','cheque_no'=>$input['cheque_no'] ?? '','amount'=>$input['amount'] ?? '','words'=>$input['words'] ?? '','notes'=>$input['notes'] ?? ''],$svc->viewBranches($u),$input['branch'] ?? '',csrf(),$id,$r['error']),'pv');
             case 'expense_paymany':
                 fm_require($u,'expense.manage');
                 $back = is_string($_POST['back'] ?? null) && preg_match('/^inventory\.php\?view=expense_unpaid[A-Za-z0-9=&_%+.\-]*$/', $_POST['back']) ? $_POST['back'] : 'inventory.php?view=expense_unpaid';
@@ -201,7 +201,7 @@ try {
                 if ($ok) redirect($back . (str_contains($back,'saved=1') ? '' : '&saved=1'));
                 http_response_code(422);
                 $ef = ['branch'=>0,'category'=>'','from'=>'','to'=>''];
-                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,'',1,$ef),[],[],'',false,true,'list',$ef,$exp->stats($u,0),$msg),'expenses');
+                inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->viewBranches($u),$sup->names($u),$exp->page($u,'',1,$ef),[],[],'',false,true,'list',$ef,$exp->stats($u,0),$msg),'expenses');
             case 'supplier_create':
                 $res=$sup->create($u,$input);
                 if($res['ok']) redirect('inventory.php?view=purchase_new');
@@ -233,10 +233,10 @@ try {
                     $plan=$buy->previewCosts($u,$branch,array_values(array_filter($lines,'is_array')),q_str($_POST,'defmode',4));
                     if(!$plan['ok']){ $error=$plan['error']; $plan=[]; http_response_code(422); } else $plan=$plan['rows'];
                 }
-                inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::isAdmin($u),$sup->names($u),fm_can($u,'parts.manage'),$plan,q_str($_POST,'defmode',4)),'purchases');
+                inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->viewBranches($u),$input,array_values(array_filter($lines,'is_array')),$results,$error,FmRepair::canViewAll($u),$sup->names($u),fm_can($u,'parts.manage'),$plan,q_str($_POST,'defmode',4)),'purchases');
             case 'create':
                 $res = $p->create($u, $input, $img);
-                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), $input, $res['errors'], $p->suggestions(), $p->nextItemNo()), 'stock'); }
+                if (!$res['ok']) { http_response_code(422); inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::canViewAll($u), $svc->viewBranches($u), $input, $res['errors'], $p->suggestions(), $p->nextItemNo()), 'stock'); }
                 redirect('inventory.php?id=' . $res['id']);
             case 'update':
                 $au = FmAudit::begin($pdo, $u, 'stok', 'ubah_item', 'Part #' . $id, inv_audit_tables($pdo, $id));
@@ -266,10 +266,10 @@ try {
                     : ($do === 'rosak_off' ? $p->writeoffRosak($u, $id, q_int($_POST, 'qty'), q_str($_POST, 'reason', 40), q_str($_POST, 'other', 150)) : $p->defectToStore($u, $id, q_int($_POST, 'qty')));
                 if ($res['ok']) redirect('inventory.php?view=rosak&done=1');
                 http_response_code(422);
-                inv_page($u, 'Stok Rosak', FmInventoryPages::rosak($u, $p->defectPage($u), ['q' => '', 'branch' => 0], $svc->branches($u), csrf(), (string) ($res['error'] ?? 'Ralat.'), false, $do === 'rosak_new' ? $input : []), 'rosak');
+                inv_page($u, 'Stok Rosak', FmInventoryPages::rosak($u, $p->defectPage($u), ['q' => '', 'branch' => 0], $svc->viewBranches($u), csrf(), (string) ($res['error'] ?? 'Ralat.'), false, $do === 'rosak_new' ? $input : []), 'rosak');
             case 'request':
                 $from = q_int($_POST, 'from');
-                $to = FmRepair::isAdmin($u) ? q_int($_POST, 'to') : (int) ($u['branch_id'] ?? 0);
+                $to = FmRepair::canViewAll($u) ? q_int($_POST, 'to') : (int) ($u['branch_id'] ?? 0);
                 $sq = q_str($_POST, 'sq', 60);
                 $browse = q_str($_POST, 'browse', 6);
                 if ($browse !== '') {
@@ -376,18 +376,18 @@ try {
         $rf=['q'=>q_str($_GET,'q'),'branch'=>q_int($_GET,'branch'),'page'=>max(1,q_int($_GET,'page'))];
         inv_page($u,'Stok Rosak',FmInventoryPages::rosak($u,$p->defectPage($u,$rf),$rf,$svc->viewBranches($u),csrf(),'',q_str($_GET,'done',1)==='1'),'rosak');
     }
-    if ($view==='expense_unpaid') { fm_require($u,'expense.manage'); inv_page($u,'Belum bayar',FmInventoryPages::expenseUnpaid($exp->unpaidPage($u,q_str($_GET,'month',7),max(1,q_int($_GET,'page')),FmRepair::canViewAll($u)?q_int($_GET,'branch'):0),csrf(),FmRepair::isAdmin($u),q_int($_GET,'skip')>0?q_int($_GET,'skip').' rekod dilangkau (sudah dibayar atau tidak dijumpai).':'',isset($_GET['paid'])?q_int($_GET,'paid').' rekod ditandakan dibayar.':''),'expense_unpaid'); }
+    if ($view==='expense_unpaid') { fm_require($u,'expense.manage'); inv_page($u,'Belum bayar',FmInventoryPages::expenseUnpaid($exp->unpaidPage($u,q_str($_GET,'month',7),max(1,q_int($_GET,'page')),FmRepair::canViewAll($u)?q_int($_GET,'branch'):0),csrf(),FmRepair::canViewAll($u),q_int($_GET,'skip')>0?q_int($_GET,'skip').' rekod dilangkau (sudah dibayar atau tidak dijumpai).':'',isset($_GET['paid'])?q_int($_GET,'paid').' rekod ditandakan dibayar.':''),'expense_unpaid'); }
     if ($view==='pv_list') { fm_require($u,'expense.manage'); $pq=q_str($_GET,'q',80); inv_page($u,'Payment Voucher',FmInventoryPages::pvList($exp->pvPage($u,$pq,max(1,q_int($_GET,'page')),q_str($_GET,'month',7)),$pq),'pv'); }
     if ($view==='pv_new') {
         fm_require($u,'expense.manage');
         $pv = ['date'=>date('Y-m-d')]; $bn = ''; $from = 0;
-        if (q_int($_GET,'from') > 0 && FmRepair::isAdmin($u) && ($r = $exp->voucher($u, q_int($_GET,'from')))) {
+        if (q_int($_GET,'from') > 0 && FmRepair::canViewAll($u) && ($r = $exp->voucher($u, q_int($_GET,'from')))) {
             $from = (int) $r['id'];
             $sen = (int) $r['amount_sen'];
             $pv = ['pv_no'=>(string) ($r['pv_no'] ?? '') !== '' ? (string) $r['pv_no'] : 'PV-'.str_pad((string) $r['id'],5,'0',STR_PAD_LEFT),'date'=>(string) $r['exp_date'],'account'=>(string) $r['pay_mode'],'pay_to'=>(string) $r['supplier'],'pay_for'=>trim((string) $r['ref_no'].' '.(string) $r['category']),'amount'=>number_format($sen/100,2,'.',''),'words'=>FmExpenses::words($sen),'notes'=>(string) $r['note']];
             $bn = (string) $r['branch_name'];
         }
-        inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm($pv,$svc->branches($u),$bn,csrf(),$from,'',q_str($_GET,'saved',1)==='1'),'pv');
+        inv_page($u,'Payment Voucher',FmInventoryPages::voucherForm($pv,$svc->viewBranches($u),$bn,csrf(),$from,'',q_str($_GET,'saved',1)==='1'),'pv');
     }
     if ($view==='cash_yearly') {
         if (!FmCashDeposits::isOwner($u)) fail_page(403);
@@ -410,15 +410,15 @@ try {
         foreach ($recent as $i => $r) $recent[$i]['_sys'] = $cd->systemCash($u, (string) $r['sales_date']);
         inv_page($u, 'Cash Deposit', FmInventoryPages::cashDeposit(csrf(), $cd->branchName($u), $cd->strip($u, date('Y-m-d')), $dt, $cd->systemCash($u, $dt), $cd->find($u, $dt), [], [], $recent, q_str($_GET, 'saved', 1) === '1', q_str($_GET, 'saved', 1) === '2' ? 'Gambar dimuat naik.' : ''), 'cash_deposit');
     }
-    if ($view==='expense_add' && FmRepair::isAdmin($u)) { fm_require($u,'expense.manage'); inv_page($u,'Tambah Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),['rows'=>[],'total'=>0,'page'=>1,'pages'=>1,'sum_sen'=>0],[],[],'',false,true,'form'),'expenses'); }
-    if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::isAdmin($u); $ef=['branch'=>q_int($_GET,'branch'),'category'=>q_str($_GET,'category',40),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10)]; inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page')),$ef),[],[],$eq,q_str($_GET,'saved',1)==='1',FmRepair::canViewAll($u),$own?'list':'both',$ef,$own?$exp->stats($u,$ef['branch']):[],'',$own?'inventory.php?'.http_build_query(array_filter(['view'=>'expense_new','q'=>$eq,'branch'=>$ef['branch']?:null,'category'=>$ef['category'],'from'=>$ef['from'],'to'=>$ef['to'],'page'=>q_int($_GET,'page')>1?q_int($_GET,'page'):null],static fn($x)=>$x!==null&&$x!=='')):'inventory.php?view=expense_new'),'expenses'); }
+    if ($view==='expense_add' && FmRepair::canViewAll($u)) { fm_require($u,'expense.manage'); inv_page($u,'Tambah Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->viewBranches($u),$sup->names($u),['rows'=>[],'total'=>0,'page'=>1,'pages'=>1,'sum_sen'=>0],[],[],'',false,true,'form'),'expenses'); }
+    if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::canViewAll($u); $ef=['branch'=>q_int($_GET,'branch'),'category'=>q_str($_GET,'category',40),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10)]; inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->viewBranches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page')),$ef),[],[],$eq,q_str($_GET,'saved',1)==='1',FmRepair::canViewAll($u),$own?'list':'both',$ef,$own?$exp->stats($u,$ef['branch']):[],'',$own?'inventory.php?'.http_build_query(array_filter(['view'=>'expense_new','q'=>$eq,'branch'=>$ef['branch']?:null,'category'=>$ef['category'],'from'=>$ef['from'],'to'=>$ef['to'],'page'=>q_int($_GET,'page')>1?q_int($_GET,'page'):null],static fn($x)=>$x!==null&&$x!=='')):'inventory.php?view=expense_new'),'expenses'); }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
     if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }
-    if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); if (($u['role'] ?? '')!=='owner') fail_page(403); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
-    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u),$sup->names($u),fm_can($u,'parts.manage')),'purchases'); }
+    if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); if (!in_array($u['role'] ?? '', ['owner','admin'], true)) fail_page(403); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
+    if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->viewBranches($u),[],[],[],'',FmRepair::canViewAll($u),$sup->names($u),fm_can($u,'parts.manage')),'purchases'); }
     if ($view === 'new') {
         fm_require($u, 'parts.manage');
-        inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::isAdmin($u), $svc->branches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');
+        inv_page($u, 'Item baru', FmInventoryPages::newItem(csrf(), FmRepair::canViewAll($u), $svc->viewBranches($u), [], [], $p->suggestions(), $p->nextItemNo()), 'stock');
     }
     if ($view === 'matrix') {
         $mx = $p->matrix($u, $f);
@@ -437,7 +437,7 @@ try {
     if ($view === 'transfer_new') {
         fm_require($u, 'transfer.request');
         $from = q_int($_GET, 'from');
-        $to = FmRepair::isAdmin($u) ? q_int($_GET, 'to') : (int) ($u['branch_id'] ?? 0);
+        $to = FmRepair::canViewAll($u) ? q_int($_GET, 'to') : (int) ($u['branch_id'] ?? 0);
         $ok = $from > 0 && $to > 0 && $from !== $to;
         inv_page($u, 'Minta stok baharu', FmInventoryPages::transferNew($u, csrf(), $t->allBranches(), $from, $to, $ok ? $t->sourceItemsPage($u, $from, q_str($_GET, 'sq', 60), max(1, q_int($_GET, 'page'))) : [], ($from > 0 && $from === $to) ? 'Cawangan pengirim dan penerima mesti berbeza.' : '', q_str($_GET, 'sq', 60)), 'transfers');
     }

@@ -230,7 +230,8 @@ check('pelarasan tolak perlu sebab', $psvc->adjust($mgr, $p1['id'], -1, '')['ok'
 check('pelarasan tidak boleh negatif', $psvc->adjust($mgr, $p1['id'], -5, 'rosak')['ok'] === false);
 check('stok masuk', $psvc->adjust($mgr, $p1['id'], 4, '')['ok'] && $qty($p1['id']) === 5);
 $psvc->adjust($mgr, $p1['id'], -4, 'set semula ujian');
-check('manager A tidak boleh laras stok B', $psvc->adjust($mgr, $p2['id'], 1, '')['ok'] === false);
+check('V2.360 Management A boleh laras stok cawangan B (semua cawangan)', $psvc->adjust($mgr, $p2['id'], 1, '')['ok'] === true);
+$psvc->adjust($mgr, $p2['id'], -1, 'set semula ujian');
 
 // Caj dan bayaran
 check('caj upah', $svc->setLabour($a, $idA, '50')['ok'] && $svc->summary($idA)['total_sen'] === 45000);

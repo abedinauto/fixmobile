@@ -969,7 +969,7 @@ final class FmInventoryPages
      */
     public static function transferNew(array $user, string $csrf, array $branches, int $from, int $to, array $pg, string $error = '', string $sq = '', array $sel = [], string $note = ''): string
     {
-        $owner = FmRepair::isAdmin($user);
+        $owner = FmRepair::canViewAll($user);
         $own = (int) ($user['branch_id'] ?? 0);
         $b = ['' => 'Pilih cawangan'];
         foreach ($branches as $br) {

@@ -55,7 +55,7 @@ final class FmTransfers
     {
         fm_require($user, 'parts.view');
         [$scope, $sp] = self::scope($user);
-        $admin = FmRepair::isAdmin($user);
+        $admin = FmRepair::canViewAll($user);
         $own = self::branchOf($user);
         $mine = static fn (string $col): array => $admin ? ['1 = 1', []] : ["t.{$col} = ?", [$own]];
         [$shipW, $shipP] = fm_can($user, 'transfer.ship') ? $mine('from_branch') : ['1 = 0', []];
@@ -175,7 +175,7 @@ final class FmTransfers
     public function request(array $user, int $fromBranch, int $toBranch, array $lines, string $note = ''): array
     {
         fm_require($user, 'transfer.request');
-        if (!FmRepair::isAdmin($user)) {
+        if (!FmRepair::canViewAll($user)) {
             $toBranch = self::branchOf($user);
         }
         $note = trim($note);
@@ -337,7 +337,7 @@ final class FmTransfers
     /** Apa yang pengguna boleh buat pada pindahan ini sekarang. @return list<string> */
     public static function actions(array $user, array $t): array
     {
-        $own = static fn (string $col): bool => FmRepair::isAdmin($user) || (int) $t[$col] === self::branchOf($user);
+        $own = static fn (string $col): bool => FmRepair::canViewAll($user) || (int) $t[$col] === self::branchOf($user);
         $out = [];
         if ($t['status'] === 'requested' && fm_can($user, 'transfer.ship') && $own('from_branch')) {
             array_push($out, 'ship', 'reject');
@@ -357,7 +357,7 @@ final class FmTransfers
         $st = $this->db->prepare('SELECT t.*, fb.name AS from_name, tb.name AS to_name FROM fm_v2_transfers t JOIN fm_v2_branches fb ON fb.id = t.from_branch JOIN fm_v2_branches tb ON tb.id = t.to_branch WHERE t.id = ? FOR UPDATE');
         $st->execute([$id]);
         $t = $st->fetch();
-        if (!$t || (!FmRepair::isAdmin($user) && (int) $t[$col] !== self::branchOf($user))) {
+        if (!$t || (!FmRepair::canViewAll($user) && (int) $t[$col] !== self::branchOf($user))) {
             return 'Pindahan tidak dijumpai.';
         }
         if ($t['status'] !== $status) {
@@ -410,7 +410,7 @@ final class FmPurchases
     public function __construct(private PDO $db) {}
     private function branchAllowed(array $u, int $branch, bool $lock = false): bool
     {
-        if ($branch < 1 || (!FmRepair::isAdmin($u) && $branch !== (int) ($u['branch_id'] ?? 0))) return false;
+        if ($branch < 1 || (!FmRepair::canViewAll($u) && $branch !== (int) ($u['branch_id'] ?? 0))) return false;
         $s = $this->db->prepare('SELECT id FROM fm_v2_branches WHERE id = ? AND active = 1' . ($lock ? ' FOR UPDATE' : ''));
         $s->execute([$branch]);
         return (bool) $s->fetchColumn();
@@ -695,7 +695,7 @@ final class FmSuppliers
     /** Invois lama menyimpan nama sebagai teks, jadi ubah nama tidak mengubah invois yang sudah direkodkan. */
     public function update(array $u,int $id,array $input): array {
         fm_require($u,'supplier.manage');
-        if (($u['role'] ?? '')!=='owner') return ['ok'=>false,'error'=>'Hanya owner boleh mengedit supplier.'];
+        if (!in_array($u['role'] ?? '', ['owner','admin'], true)) return ['ok'=>false,'error'=>'Hanya owner atau Management boleh mengedit supplier.'];
         if($id<1||!$this->find($u,$id)) return ['ok'=>false,'error'=>'Supplier tidak ditemui.'];
         [$v,$err]=$this->clean($input);
         if($err!=='') return ['ok'=>false,'error'=>$err];
@@ -790,7 +790,7 @@ final class FmExpenses
         if (!isset(self::KINDS[$kind])) $e['kind'] = 'Pilih jenis.';
         $branch = ctype_digit($s('branch_id', 9)) ? (int) $s('branch_id', 9) : 0;
         $okBranch = false;
-        if ($branch > 0 && (FmRepair::isAdmin($u) || $branch === (int) ($u['branch_id'] ?? 0))) {
+        if ($branch > 0 && (FmRepair::canViewAll($u) || $branch === (int) ($u['branch_id'] ?? 0))) {
             $q = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1 AND name <> ?');
             $q->execute([$branch, FmParts::STORE_NAME]);
             $okBranch = (bool) $q->fetchColumn();
@@ -848,7 +848,7 @@ final class FmExpenses
     private function editable(array $u, int $id): ?array
     {
         fm_require($u, 'expense.manage');
-        if (!FmRepair::isAdmin($u)) throw new FmForbidden('expense.owner');
+        if (!FmRepair::canViewAll($u)) throw new FmForbidden('expense.owner');
         $s = $this->db->prepare("SELECT * FROM fm_v2_expenses WHERE id = ? AND status <> 'deleted'");
         $s->execute([$id]);
         $r = $s->fetch();
@@ -1009,7 +1009,7 @@ final class FmExpenses
     public function markPaidMany(array $u, array $ids, string $from = '', string $mode = ''): array
     {
         fm_require($u, 'expense.manage');
-        if (!FmRepair::isAdmin($u)) throw new FmForbidden('expense.owner');
+        if (!FmRepair::canViewAll($u)) throw new FmForbidden('expense.owner');
         $paid = $skipped = 0;
         $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $i): bool => $i > 0))), 0, 200);
         $sel = $this->db->prepare("SELECT money_from,pay_mode FROM fm_v2_expenses WHERE id = ? AND status = 'unpaid'");
@@ -1120,7 +1120,7 @@ final class FmCashDeposits
     public const OWNER_PER_PAGE = 10;
     public static function isOwner(array $u): bool { return in_array($u['role'] ?? '', ['owner', 'admin'], true) && (int) ($u['active'] ?? 0) === 1; } // V2.357: Management setara owner (Cash Deposit / Cash Harian)
     /** V2.357: Management boleh lihat dan tambah rekod baharu, tetapi tidak edit rekod sedia ada. */
-    public static function realOwner(array $u): bool { return ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1; }
+    public static function realOwner(array $u): bool { return in_array($u['role'] ?? '', ['owner', 'admin'], true) && (int) ($u['active'] ?? 0) === 1; } // V2.360: Management boleh edit rekod sedia ada
     /** Kaunter atau owner boleh mengakses halaman/fail. */
     public static function canView(array $u): bool { return self::allowed($u) || self::isOwner($u); }
     /** Cawangan skop: kaunter = cawangan sendiri; owner = null (semua). */
@@ -1341,7 +1341,6 @@ final class FmCashDeposits
     /** Muat naik gambar yang belum ada (resit / CDM) pada rekod sedia ada. Gambar sedia ada tidak diganti. @return array{ok:bool,error:string} */
     public function attach(array $u, int $id, array $files): array
     {
-        if (($u['role'] ?? '') === 'admin') return ['ok' => false, 'error' => 'Management tidak boleh mengedit rekod sedia ada.'];
         $sc = self::scope($u);
         $q = $this->db->prepare('SELECT id,branch_id,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE id = ?');
         $q->execute([$id]);
