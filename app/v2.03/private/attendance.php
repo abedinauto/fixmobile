@@ -657,7 +657,7 @@ final class FmAttPro
         ['2027-08-31', 'Hari Kebangsaan', ['kel', 'sel', 'prk']],
         ['2027-09-16', 'Hari Malaysia', ['kel', 'sel', 'prk']],
         ['2027-09-29', 'Hari Keputeraan Sultan Kelantan', ['kel']],
-        ['2027-11-05', 'Hari Keputeraan Sultan Perak', ['kel', 'prk']],
+        ['2027-11-05', 'Hari Keputeraan Sultan Perak', ['prk']],
         ['2027-12-11', 'Hari Keputeraan Sultan Selangor', ['kel', 'sel']],
     ];
 
