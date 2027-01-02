@@ -7,7 +7,7 @@ function fm_navigation(string $role, bool $counter = false): array {
     if ($counter) $allowed[] = 'Kewangan';
     $all = [
         'repair'=>['Repair','Operasi'], 'pos'=>['Opay','Operasi'], 'inventory'=>['Inventori','Operasi'],
-        'customers'=>['Pelanggan','Operasi'], 'warranty'=>['Waranti','Operasi'],
+        'customers'=>['Pelanggan','Operasi'], 'warranty'=>['Waranti','Operasi'], 'quotation'=>['Sebut harga','Operasi'],
         'staff'=>['Staf & HR','Pengurusan'], 'attendance'=>['Kedatangan saya','Saya'], 'advance'=>['Advance & pinjaman', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'claim'=>['Claim staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'leave'=>['Cuti staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'complaint'=>['Aduan staf', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'sop'=>['SOP', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'tnc'=>['Terma & Syarat', $role === 'owner' ? 'Pengurusan' : 'Saya', 'sub'], 'finance'=>['Kewangan','Pengurusan'],
         'resetpw'=>['Reset kata laluan','Pengurusan'], 'reports'=>[$role === 'admin' ? 'Laporan operasi' : 'Laporan','Pengurusan'], 'settings'=>['Tetapan','Pengurusan'],
     ];
@@ -400,6 +400,7 @@ function fm_nav_icon(string $id): string {
         'pos' => '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
         'inventory' => '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
         'customers' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',
+        'quotation' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12h6M9 16h3"/>',
         'warranty' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
         'staff' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
         'attendance' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -427,7 +428,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
 <?php if (in_array($user['role'] ?? '', ['staff', 'admin'], true) && !fm_is_counter($user)): ?><div hidden data-fm-track data-csrf="<?=e(csrf())?>"></div><?php endif; ?>
 <?php $fmCol = ($_COOKIE['fm_sb'] ?? '') === '1'; ?><div class="fm-shell<?=$fmCol?' is-collapsed':''?>"><aside class="fm-sidebar"><div class="fm-brandrow"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="fm-mono" aria-hidden="true">FM</span><button type="button" class="fm-collapse" data-fm-collapse aria-label="Kecilkan sidebar" aria-expanded="<?=$fmCol?'false':'true'?>" title="Kecilkan / besarkan sidebar"><?=fm_nav_icon('collapse')?></button></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" title="Dashboard" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>><?=fm_nav_icon('home')?><span class="fm-lbl">Dashboard</span></a><a href="dashboard.php?module=notif" title="Notifikasi<?=$nfN>0?' ('.$nfN.')':''?>" class="fm-link fm-nf-link<?=$active==='notif'?' is-active':''?>"<?=$active==='notif'?' aria-current="page"':''?>><?=fm_nav_icon('bell')?><span class="fm-lbl">Notifikasi</span><?php if ($nfN>0): ?><span class="fm-nf-n" aria-label="<?=$nfN?> notifikasi"><?=$nfN>99?'99+':$nfN?></span><?php endif; ?></a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
-<p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='resetpw'?'staff.php?view=reset':($id==='customers'?'point.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id))))))))))))); ?>
+<p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='quotation'?'quotation.php':($id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='resetpw'?'staff.php?view=reset':($id==='customers'?'point.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id)))))))))))))); ?>
 <?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
 <?php
 $children=null; $label=$item[0];
@@ -541,7 +542,7 @@ function fm_menu_catalog(): array {
         'i1' => ['Stok', 'i', $all, 'inventory.php'], 'i2' => ['Tambah Stok', 'i', $all, 'inventory.php?view=purchase_new'], 'i3' => ['Sejarah Stok Masuk', 'i', $all, 'inventory.php?view=stock_history'],
         'i4' => ['Minta Stok', 'i', $all, 'inventory.php?view=transfers'], 'i5' => ['Stok Rosak', 'i', $all, 'inventory.php?view=rosak'], 'i6' => ['Supplier', 'i', ['admin'], 'inventory.php?view=supplier_new'],
         'i7' => ['Pembelian & Belanja', 'i', ['admin'], 'inventory.php?view=expense_new'],
-        'c' => ['Pelanggan', null, ['admin', 'counter'], null], 'w' => ['Waranti', null, ['admin'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
+        'c' => ['Pelanggan', null, ['admin', 'counter'], null], 'w' => ['Waranti', null, ['admin'], null], 'q' => ['Sebut harga', null, $all, null], 'l' => ['Laporan operasi', null, ['admin'], null],
         'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'], 'l3' => ['Laporan tiket technician', 'l', ['admin'], 'dashboard.php?module=reports&r=tech'], 'l4' => ['Laporan jualan Opay', 'l', ['admin'], 'dashboard.php?module=reports&r=opay'],
         'f' => ['Kewangan', null, ['counter'], null],
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
@@ -549,7 +550,7 @@ function fm_menu_catalog(): array {
         'd' => ['Aduan staf', null, $saya, null], 's' => ['SOP', null, $saya, null], 't' => ['Terma & Syarat', null, $saya, null],
     ];
 }
-const FM_MENU_IDS = ['repair' => 'r', 'pos' => 'o', 'inventory' => 'i', 'customers' => 'c', 'warranty' => 'w', 'reports' => 'l', 'finance' => 'f', 'advance' => 'a', 'claim' => 'm', 'leave' => 'v', 'complaint' => 'd', 'sop' => 's', 'tnc' => 't'];
+const FM_MENU_IDS = ['repair' => 'r', 'pos' => 'o', 'inventory' => 'i', 'customers' => 'c', 'warranty' => 'w', 'quotation' => 'q', 'reports' => 'l', 'finance' => 'f', 'advance' => 'a', 'claim' => 'm', 'leave' => 'v', 'complaint' => 'd', 'sop' => 's', 'tnc' => 't'];
 function fm_menu_group(array $user): ?string {
     $role = (string) ($user['role'] ?? '');
     if ($role === 'admin') return 'admin';

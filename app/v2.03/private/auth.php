@@ -9,9 +9,9 @@ const FM_MAX_SESSION = 28800;
 function e(string $value): string { return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function role_modules(string $role): array {
     return match ($role) {
-        'owner' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Staf & HR', 'Kewangan', 'Laporan', 'Tetapan'],
-        'admin' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Laporan operasi', 'Reset kata laluan'],
-        'staff' => ['Repair', 'Opay', 'Inventori', 'Pelanggan'],
+        'owner' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Sebut harga', 'Staf & HR', 'Kewangan', 'Laporan', 'Tetapan'],
+        'admin' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Sebut harga', 'Laporan operasi', 'Reset kata laluan'],
+        'staff' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Sebut harga'],
         default => [],
     };
 }
@@ -130,7 +130,7 @@ require_once __DIR__ . '/layout.php';
  */
 final class FmAudit
 {
-    public const MODULES = ['jualan' => 'Jualan Opay', 'invois' => 'Invois repair', 'stok' => 'Stok & harga', 'gaji' => 'Gaji & komisen', 'kehadiran' => 'Kehadiran & syif', 'staf' => 'Staf & akaun', 'kewangan' => 'Kewangan', 'point' => 'Point pelanggan', 'tetapan' => 'Tetapan'];
+    public const MODULES = ['jualan' => 'Jualan Opay', 'invois' => 'Invois repair', 'stok' => 'Stok & harga', 'gaji' => 'Gaji & komisen', 'kehadiran' => 'Kehadiran & syif', 'staf' => 'Staf & akaun', 'kewangan' => 'Kewangan', 'point' => 'Point pelanggan', 'sebutharga' => 'Sebut harga', 'tetapan' => 'Tetapan'];
     private const HIDE = '/pass|hash|token|secret|^ic$|ic_enc|bank_acc|bank_no|photo|image|receipt|passcode|salt|last4/i';
     private const SKIP = ['updated_at', 'created_at', 'session_version'];
 
