@@ -9,13 +9,15 @@ function fm_navigation(string $role, bool $counter = false): array {
         'repair'=>['Repair','Operasi'], 'pos'=>['Opay','Operasi'], 'inventory'=>['Inventori','Operasi'],
         'customers'=>['Pelanggan','Operasi'], 'warranty'=>['Waranti','Operasi'], 'quotation'=>['Sebut harga','Operasi'],
         'staff'=>['Staf & HR','Pengurusan'], 'attendance'=>['Kedatangan saya','Saya'], 'advance'=>['Advance & pinjaman', in_array($role, ['owner', 'admin'], true) ? 'Pengurusan' : 'Saya', 'sub'], 'claim'=>['Claim staf', in_array($role, ['owner', 'admin'], true) ? 'Pengurusan' : 'Saya', 'sub'], 'leave'=>['Cuti staf', in_array($role, ['owner', 'admin'], true) ? 'Pengurusan' : 'Saya', 'sub'], 'complaint'=>['Aduan staf', in_array($role, ['owner', 'admin'], true) ? 'Pengurusan' : 'Saya', 'sub'], 'sop'=>['SOP', in_array($role, ['owner', 'admin'], true) ? 'Pengurusan' : 'Saya', 'sub'], 'tnc'=>['Terma & Syarat', in_array($role, ['owner', 'admin'], true) ? 'Pengurusan' : 'Saya', 'sub'], 'finance'=>['Kewangan','Pengurusan'],
-        'resetpw'=>['Reset kata laluan','Pengurusan'], 'reports'=>[$role === 'admin' ? 'Laporan operasi' : 'Laporan','Pengurusan'], 'settings'=>['Tetapan','Pengurusan'],
+        'resetpw'=>['Reset kata laluan','Pengurusan'], 'reports'=>['Laporan','Pengurusan'], 'settings'=>['Tetapan','Pengurusan'],
     ];
     // Advance & pinjaman: semua peranan; bagi owner ia sub-menu di bawah Staf & HR.
     if (!in_array($role, ['owner', 'admin'], true)) unset($all['advance'][2], $all['claim'][2], $all['leave'][2], $all['complaint'][2], $all['sop'][2], $all['tnc'][2]);
     // V2.355: Management disusun seperti owner: Kedatangan saya, Advance, Claim, Cuti, Aduan, SOP, T&C dan Reset kata laluan ialah submenu Staf & HR.
     if ($role === 'admin') { $all['attendance'][1] = 'Pengurusan'; $all['attendance'][2] = 'sub'; $all['resetpw'][2] = 'sub'; }
     if ($role === 'owner') unset($all['attendance']);
+    // V2.356: Management nampak semua laporan seperti owner; Ringkasan kewangan menjadi submenu Laporan.
+    if ($role === 'admin') $all['finance'] = ['Ringkasan kewangan', 'Pengurusan', 'sub'];
     // Menu Pelanggan: hanya admin cawangan dan kaunter; staf biasa tidak memerlukannya (hanya menu, kebenaran tidak berubah).
     if ($role === 'staff' && !$counter) unset($all['customers'], $all['quotation']);
     if ($counter) $all['finance'] = ['Kewangan', 'Pengurusan'];
@@ -437,7 +439,7 @@ $children=null; $label=$item[0];
 if ($id==='inventory') { $children=[]; foreach (fm_inventory_navigation($user) as $key=>[$href,$lbl]) $children[]=[$href,$lbl,$active==='inventory'&&($inventoryTab===$key||($inventoryTab===''&&$key==='stock'))]; $label='Inventori'; }
 elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit']];
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit'],['inventory.php?view=cash_daily','Cash Harian',$active==='inventory'&&$inventoryTab==='cash_daily']];
-elseif ($id==='reports') { $rr=$_GET['r'] ?? ''; $sth=$active==='reports'&&($_GET['t'] ?? '')==='laporan'; $stp=$active==='reports'&&$rr==='profit'; $stf=$active==='reports'&&$rr==='fin'; $sop=$active==='reports'&&!$sth&&!$stp&&!$stf; $children=[['dashboard.php?module=reports&r=ops','Laporan operasi',$sop]]; if ($user['role']==='owner') { $children[]=['dashboard.php?module=reports&r=profit','Laporan untung rugi',$stp]; $children[]=['dashboard.php?module=reports&r=fin','Laporan kewangan',$stf]; $children[]=['attendance.php?t=laporan','Laporan HR',$sth]; } }
+elseif ($id==='reports') { $rr=$_GET['r'] ?? ''; $sth=$active==='reports'&&($_GET['t'] ?? '')==='laporan'; $stp=$active==='reports'&&$rr==='profit'; $stf=$active==='reports'&&$rr==='fin'; $sop=$active==='reports'&&!$sth&&!$stp&&!$stf; $children=[['dashboard.php?module=reports&r=ops','Laporan operasi',$sop]]; if (in_array($user['role'],['owner','admin'],true)) { $children[]=['dashboard.php?module=reports&r=profit','Laporan untung rugi',$stp]; $children[]=['dashboard.php?module=reports&r=fin','Laporan kewangan',$stf]; $children[]=['attendance.php?t=laporan','Laporan HR',$sth]; if ($user['role']==='admin') $children[]=['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance']; } }
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...(in_array($user['role'],['owner','admin'],true)?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
 elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if (in_array($user['role'],['owner','admin'],true)) $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' || ($user['role']==='admin' && fm_menu_user_allows($user,'g3'))) $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance'||$active==='attendance']; /* Management: akaun pengurusan sahaja; HR (Gaji staf, Borang EA, Tetapan) melalui Kedatangan staf */ $subOk = in_array($user['role'], ['owner', 'admin'], true); if ($subOk && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($subOk && isset($menu['claim'])) $children[]=['claim.php','Claim staf',$active==='claim']; if ($subOk && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($subOk && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($subOk && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($subOk && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; if ($user['role']==='admin' && isset($menu['resetpw'])) $children[]=['staff.php?view=reset','Reset kata laluan',$active==='resetpw']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
@@ -478,7 +480,7 @@ function fm_dashboard_demo(): array {
 }
 function fm_dashboard_blocks(array $menu): array {
     $need = ['avg_receipt'=>'pos','revenue_month'=>'finance','repair_open'=>'repair','chart'=>'pos','earning'=>'finance','branches'=>'reports','activity'=>null,'sources'=>'pos','tx'=>'pos'];
-    return array_keys(array_filter($need, static fn(?string $m): bool => $m === null || isset($menu[$m])));
+    return array_keys(array_filter($need, static fn(?string $m): bool => $m === null || isset($menu[$m]) && !($m === 'finance' && isset($menu[$m][2]))));  // Ringkasan kewangan (submenu Management) tidak menambah blok dashboard
 }
 function fm_bar_chart(array $rows, array $series): string {
     $max = 0.0; foreach ($rows as [, $v]) $max = max($max, array_sum($v)); $max = ceil($max / 4) * 4;
@@ -545,8 +547,9 @@ function fm_menu_catalog(): array {
         'i1' => ['Stok', 'i', $all, 'inventory.php'], 'i2' => ['Tambah Stok', 'i', $all, 'inventory.php?view=purchase_new'], 'i3' => ['Sejarah Stok Masuk', 'i', $all, 'inventory.php?view=stock_history'],
         'i4' => ['Minta Stok', 'i', $all, 'inventory.php?view=transfers'], 'i5' => ['Stok Rosak', 'i', $all, 'inventory.php?view=rosak'], 'i6' => ['Supplier', 'i', ['admin'], 'inventory.php?view=supplier_new'],
         'i7' => ['Pembelian & Belanja', 'i', ['admin'], 'inventory.php?view=expense_new'],
-        'c' => ['Pelanggan', null, ['admin', 'counter'], null], 'w' => ['Waranti', null, ['admin'], null], 'q' => ['Sebut harga', null, ['admin', 'counter'], null], 'l' => ['Laporan operasi', null, ['admin'], null],
+        'c' => ['Pelanggan', null, ['admin', 'counter'], null], 'w' => ['Waranti', null, ['admin'], null], 'q' => ['Sebut harga', null, ['admin', 'counter'], null], 'l' => ['Laporan', null, ['admin'], null],
         'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'], 'l3' => ['Laporan tiket technician', 'l', ['admin'], 'dashboard.php?module=reports&r=tech'], 'l4' => ['Laporan jualan Opay', 'l', ['admin'], 'dashboard.php?module=reports&r=opay'],
+        'l5' => ['Laporan untung rugi', 'l', ['admin'], 'dashboard.php?module=reports&r=profit'], 'l6' => ['Laporan kewangan', 'l', ['admin'], 'dashboard.php?module=reports&r=fin'], 'l7' => ['Laporan HR', 'l', ['admin'], 'attendance.php?t=laporan'], 'l8' => ['Ringkasan kewangan', 'l', ['admin'], 'dashboard.php?module=finance'],
         'f' => ['Kewangan', null, ['counter'], null],
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
         // V2.353: Staf & HR dengan semua submenu, dan tab Kedatangan staf. Elemen ke-5 = true: kotak tanda MEMBERI akses (lalai mati; Management lihat sahaja, tindakan kekal owner).
@@ -1177,7 +1180,7 @@ function fm_profit_target(PDO $db): int
 /** Simpan sasaran (owner, POST). Dipanggil sebelum sebarang output. */
 function fm_profit_target_post(array $user): never
 {
-    if ($user['role'] !== 'owner' || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+    if ($user['role'] !== 'owner' || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403); // sasaran untung: owner sahaja
     $raw = str_replace(',', '', trim((string) ($_POST['target'] ?? '')));
     $back = 'dashboard.php?module=reports&r=profit&v=goal&y=' . (int) ($_POST['y'] ?? date('Y')) . '&m=' . (int) ($_POST['m'] ?? date('n'));
     if (preg_match('/^\d{1,9}$/D', $raw) !== 1) redirect($back . '&err=1');
@@ -1190,7 +1193,7 @@ function fm_profit_target_post(array $user): never
 /** CSV bulan semasa laporan, satu baris setiap cawangan (owner sahaja). */
 function fm_profit_csv(array $user): never
 {
-    if ($user['role'] !== 'owner') fail_page(403);
+    if (!in_array($user['role'], ['owner', 'admin'], true)) fail_page(403);
     $year = (int) ($_GET['y'] ?? date('Y')); $month = (int) ($_GET['m'] ?? date('n'));
     if ($year < 2020 || $year > 2100 || $month < 1 || $month > 12) fail_page(404);
     $db = db(); $d = fm_profit_report_data($db, $year, $month); $names = $db->query('SELECT id, name FROM fm_v2_branches ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -1206,7 +1209,7 @@ function fm_profit_csv(array $user): never
 }
 function fm_profit_report_page(array $user, PDO $db): void
 {
-    if ($user['role'] !== 'owner') { echo '<p class="muted">Laporan ini untuk owner sahaja.</p>'; return; }
+    if (!in_array($user['role'], ['owner', 'admin'], true)) { echo '<p class="muted">Laporan ini untuk owner sahaja.</p>'; return; }
     $year = (int) ($_GET['y'] ?? date('Y')); $month = (int) ($_GET['m'] ?? date('n'));
     if ($year < 2020 || $year > 2100) $year = (int) date('Y');
     if ($month < 1 || $month > 12) $month = (int) date('n');
@@ -1294,7 +1297,7 @@ function fm_profit_report_page(array $user, PDO $db): void
 <div class="fm-pl-prog-l"><span><?= $reach ?>% dicapai</span><?php if ($due > 0 && $isNow): ?><span>Patut setakat hari ini: <?= fm_profit_rm($due) ?></span><?php endif; ?><span class="<?= $net >= $target ? 'fm-pl-g' : '' ?>"><?= $net >= $target ? 'Lebih ' . fm_profit_rm($net - $target) : 'Baki ' . fm_profit_rm($target - $net) ?></span></div>
 <?php else: ?><p class="muted">Sasaran belum ditetapkan. Isi jumlah di bawah.</p><?php endif; ?>
 <?php if (isset($_GET['saved'])): ?><p class="fm-notice" role="status">Sasaran disimpan.</p><?php endif; ?><?php if (isset($_GET['err'])): ?><p class="error" role="alert">Jumlah sasaran tidak sah (nombor bulat RM).</p><?php endif; ?>
-<form method="post" action="dashboard.php?module=reports&amp;r=profit" class="fm-pl-tf fm-noprint"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>"><label>Sasaran untung bersih sebulan (RM, kosong = padam)<input name="target" inputmode="numeric" maxlength="11" value="<?= $target > 0 ? (int) ($target / 100) : '' ?>"></label><button type="submit">Simpan</button></form></div>
+<?php if ($user['role'] === 'owner'): ?><form method="post" action="dashboard.php?module=reports&amp;r=profit" class="fm-pl-tf fm-noprint"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><input type="hidden" name="y" value="<?= $year ?>"><input type="hidden" name="m" value="<?= $month ?>"><label>Sasaran untung bersih sebulan (RM, kosong = padam)<input name="target" inputmode="numeric" maxlength="11" value="<?= $target > 0 ? (int) ($target / 100) : '' ?>"></label><button type="submit">Simpan</button></form><?php endif; ?></div>
 <div class="fm-slr-kpi">
 <div><span>Untung bersih bulan ini</span><b class="<?= $net >= 0 ? 'fm-pl-g' : 'fm-pl-r' ?>"><?= fm_profit_rm($net) ?></b><span class="small">hasil <?= fm_profit_rm($T['rev']) ?></span></div>
 <div><span><?= $isNow ? 'Unjuran hujung bulan' : 'Bulan lepas' ?></span><b class="y"><?= fm_profit_rm($isNow ? $proj : $P['net']) ?></b><span class="small"><?= $isNow ? 'jika rentak sama (hari kalendar)' : 'untung bersih' ?></span></div>
@@ -1409,7 +1412,7 @@ function fm_fin_params(): array
 }
 function fm_fin_csv(array $user): never
 {
-    if ($user['role'] !== 'owner') fail_page(403);
+    if (!in_array($user['role'], ['owner', 'admin'], true)) fail_page(403);
     [$year, $month, $view, $only, $kind] = fm_fin_params(); $db = db();
     if ($only && !isset(fm_report_branches($db)[$only])) $only = 0;
     $x = fm_fin_view($db, $view, $year, $month, $only, $kind);
@@ -1428,7 +1431,7 @@ function fm_fin_csv(array $user): never
 }
 function fm_fin_report_page(array $user, PDO $db): void
 {
-    if ($user['role'] !== 'owner') { echo '<p class="muted">Laporan ini untuk owner sahaja.</p>'; return; }
+    if (!in_array($user['role'], ['owner', 'admin'], true)) { echo '<p class="muted">Laporan ini untuk owner sahaja.</p>'; return; }
     [$year, $month, $view, $only, $kind] = fm_fin_params(); $all = fm_report_branches($db); if (!isset($all[$only])) $only = 0;
     $mn = ['', 'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
     $pm = $month === 1 ? [$year - 1, 12] : [$year, $month - 1]; $nm = $month === 12 ? [$year + 1, 1] : [$year, $month + 1];
