@@ -2132,3 +2132,5 @@ body.fm-cus{font-size:13.5px}.fm-cus-top{max-width:920px;padding:10px 14px}.fm-c
 .fm-ea-r>span:last-child{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap}.fm-ea-r>span:first-child{flex:1 1 auto}
 .fm-repair .fm-ea-r input.fm-ea-in{width:104px;height:28px;min-height:0;padding:2px 8px;margin:0;font-size:13px;line-height:1.2}.fm-repair .fm-ea-r input.fm-ea-in.fm-ea-tx{width:150px}
 .fm-repair label.fm-ea-rad{display:flex;flex-direction:row;align-items:center;gap:8px;margin:4px 0;color:var(--fg)}.fm-repair label.fm-ea-rad input{width:auto;height:auto;margin:0}
+
+.fm-repair .fm-sp-filter label:not(.fm-paid-q){flex:0 0 auto!important;max-width:none!important}.fm-repair .fm-sp-filter label.fm-paid-q{flex:3 1 300px!important;min-width:min(100%,300px)!important;max-width:100%!important;box-sizing:border-box}.fm-repair .fm-sp-filter label.fm-paid-q input{min-width:0!important;flex:1 1 120px}

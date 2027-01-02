@@ -320,10 +320,16 @@ final class FmPos
         return ['ok' => true, 'id' => $id, 'change_sen' => $tendered - $total];
     }
 
+    /** V2.359: owner dan Management nampak jualan semua cawangan (senarai sahaja; refund Management kekal cawangan sendiri). */
+    public static function seesAll(array $user): bool
+    {
+        return in_array($user['role'] ?? '', ['owner', 'admin'], true) && (int) ($user['active'] ?? 0) === 1;
+    }
+
     public function find(array $user, int $id): ?array
     {
         fm_require($user, 'pos.view');
-        [$where, $params] = FmRepair::scope($user, 's.branch_id');
+        [$where, $params] = self::seesAll($user) ? ['1 = 1', []] : FmRepair::scope($user, 's.branch_id');
         $st = $this->db->prepare("SELECT s.*, b.name AS branch_name, COALESCE(NULLIF(cp.full_name, ''), cu.username, u.username) AS cashier, ru.username AS refunded_name FROM fm_v2_sales s JOIN fm_v2_branches b ON b.id = s.branch_id JOIN fm_v2_users u ON u.id = s.created_by LEFT JOIN fm_v2_users cu ON cu.id = s.cashier_id LEFT JOIN fm_v2_staff_profiles cp ON cp.user_id = s.cashier_id LEFT JOIN fm_v2_users ru ON ru.id = s.refunded_by WHERE s.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
         return $st->fetch() ?: null;
@@ -352,7 +358,7 @@ final class FmPos
     public function day(array $user, string $date, int $branch = 0, string $q = ''): array
     {
         fm_require($user, 'pos.view');
-        [$where, $params] = FmRepair::scope($user, 's.branch_id');
+        [$where, $params] = self::seesAll($user) ? ['1 = 1', []] : FmRepair::scope($user, 's.branch_id');
         $where .= ' AND s.created_at >= ? AND s.created_at < ? + INTERVAL 1 DAY';
         array_push($params, $date, $date);
         if ($branch > 0) {
@@ -748,6 +754,7 @@ final class FmPos
         $this->db->beginTransaction();
         try {
             $s = $this->find($user, $id);
+            if ($s !== null && ($user['role'] ?? '') === 'admin' && (int) $s['branch_id'] !== (int) ($user['branch_id'] ?? 0)) $s = null; // Management refund cawangan sendiri sahaja
             if ($s === null) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
@@ -808,6 +815,7 @@ final class FmPos
         $this->db->beginTransaction();
         try {
             $s = $this->find($user, $saleId);
+            if ($s !== null && ($user['role'] ?? '') === 'admin' && (int) $s['branch_id'] !== (int) ($user['branch_id'] ?? 0)) $s = null; // Management refund cawangan sendiri sahaja
             if ($s === null) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
@@ -1011,14 +1019,14 @@ final class FmPosPages
     {
         $h = '<form method="get" action="pos.php" class="panel fm-card inline fm-sp-filter" data-fm-auto><input type="hidden" name="view" value="sales">'
             . '<label>Tarikh<input type="date" name="date" value="' . fe($date) . '"></label>';
-        if (FmRepair::isAdmin($user)) {
+        if (FmPos::seesAll($user)) {
             $h .= '<label>Cawangan<select name="branch"><option value="0">Semua cawangan</option>';
             foreach ($branches as $b) {
                 $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
             }
             $h .= '</select></label>';
         }
-        $h .= '<label class="grow fm-paid-q">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label>' . ($q !== '' || $date !== date('Y-m-d') || (FmRepair::isAdmin($user) && $branch > 0) ? '<a class="btn ghost" href="pos.php?view=sales">Reset</a>' : '') . '</form>';
+        $h .= '<label class="grow fm-paid-q">Cari no resit, telefon, nama atau IMEI<input type="search" name="q" value="' . fe($q) . '" maxlength="60"></label>' . ($q !== '' || $date !== date('Y-m-d') || (FmPos::seesAll($user) && $branch > 0) ? '<a class="btn ghost" href="pos.php?view=sales">Reset</a>' : '') . '</form>';
         // V2.139 Navigasi hari seperti Invois dibayar: ← Jualan Opay DD/MM/YYYY →; tiada hari akan datang.
         $dateOk = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1 && strtotime($date) !== false ? $date : date('Y-m-d');
         $todayKl = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
