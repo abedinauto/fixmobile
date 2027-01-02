@@ -20,7 +20,7 @@ function st_in(string $label, string $name, array $old, array $errors, string $t
     return '<label>' . fe($label) . '<input type="' . $type . '" name="' . fe($name) . '" value="' . fe($old[$name] ?? '') . '" ' . $attrs . '>' . st_err($errors, $name) . '</label>';
 }
 function st_page(array $actor, string $title, string $body, string $active = 'staff'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.351-menu"></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.353-tab"></head><body>
 <?php fm_shell_start($actor, $active, 'Staf & HR / ' . $title); ?><div class="fm-repair fm-inv fm-staff"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
 }
@@ -308,7 +308,7 @@ function st_letters_card(array $p, array $letters): string {
 
 /** Cetak surat HR (halaman bersih). */
 function st_letter_print(array $p, array $l): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.351-menu"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e((string) $l['subject'])?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.353-tab"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><div class="fm-rec-head"><div class="brand">FIX <b>MOBILE</b><small>SURAT RASMI</small></div></div><div class="fm-pv-letter fm-pv-letter-print"><?=e((string) $l['body'])?></div></main></body></html><?php
     exit;
@@ -715,7 +715,7 @@ function st_record(array $p): string {
         . '<p class="fm-rec-foot">Sulit. Untuk kegunaan dalaman Fix Mobile sahaja.</p>';
 }
 function st_print(array $p): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.351-menu"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Rekod staf <?=e((string) ($p['full_name'] ?? $p['username']))?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.353-tab"></head><body class="fm-rec-body">
 <p class="fm-rec-bar"><a class="fm-back" href="staff.php?u=<?=e(rawurlencode((string) $p['username']))?>">&larr; Kembali ke profil</a><span class="muted small">Tekan Ctrl+P (Windows) atau Cmd+P (Mac) untuk cetak atau simpan PDF.</span></p>
 <main class="fm-rec"><?=st_record($p)?></main></body></html><?php
     exit;
@@ -773,7 +773,7 @@ function st_attendance(array $counts, array $events, array $recs, int $total, ar
     $bo = '<option value="0">Semua cawangan</option>';
     foreach ($branches as $b) $bo .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === $branch ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
     require_once __DIR__ . '/../private/attendance-pages.php';
-    $h = FmAttPages::tabs(FmAttPages::OWNER_TABS, '', 0, '<a class="fm-chip fm-chip-on" href="staff.php?view=attendance" aria-current="page">Kedatangan</a>') . '<div class="row"><h2>Kedatangan staf</h2></div>' . ($notice !== '' ? '<p class="notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
+    $h = FmAttPages::tabs(($GLOBALS['st_owner'] ?? false) ? FmAttPages::OWNER_TABS : FmAttPages::hrBar(['role' => 'admin', 'active' => 1, 'id' => (int) ($GLOBALS['st_actor_id'] ?? 0)]), '', 0, '<a class="fm-chip fm-chip-on" href="staff.php?view=attendance" aria-current="page">Kedatangan</a>') . '<div class="row"><h2>Kedatangan staf</h2></div>' . ($notice !== '' ? '<p class="notice" role="status">' . fe($notice) . '</p>' : '') . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
         . '<div class="fm-att"><div class="fm-hbar fm-kf"><form method="get" action="staff.php" data-fm-auto><input type="hidden" name="view" value="attendance">'
         . '<a class="btn ghost" href="' . fe(st_att_url(date('Y-m-d', strtotime($date . ' -1 day')), $branch, 1, $q)) . '" title="Hari sebelum" aria-label="Hari sebelum">&lsaquo;</a><input type="date" name="d" aria-label="Tarikh" value="' . fe($date) . '" max="' . $today . '" required>'
         . ($date < $today ? '<a class="btn ghost" href="' . fe(st_att_url(date('Y-m-d', strtotime($date . ' +1 day')), $branch, 1, $q)) . '" title="Hari selepas" aria-label="Hari selepas">&rsaquo;</a>' : '')
@@ -890,7 +890,7 @@ try {
     if (!can_hr_staff($actor)) fail_page(403);
     $isOwner = ($actor['role'] ?? '') === 'owner';
     $GLOBALS['st_owner'] = $isOwner; $GLOBALS['st_actor_id'] = (int) ($actor['id'] ?? 0);
-    if (!$isOwner && $method !== 'POST' && (in_array(st_str($_GET, 'view', 20), ['attendance', 'positions', 'reset'], true) || isset($_GET['new']))) fail_page(403);
+    if (!$isOwner && $method !== 'POST' && (in_array(st_str($_GET, 'view', 20), ['positions', 'reset'], true) || isset($_GET['new']) || (st_str($_GET, 'view', 20) === 'attendance' && !fm_menu_user_allows($actor, 'g3')))) fail_page(403);
     $svc = new FmStaffProfiles($pdo);
     $branches = staff_branches($pdo);
     $GLOBALS['st_pos'] = $svc->positions();

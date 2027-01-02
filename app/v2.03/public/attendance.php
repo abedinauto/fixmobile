@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.351-menu"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.353-tab"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -159,6 +159,8 @@ function att_ea(PDO $pdo, array $u, string $method): never {
     ck_page($u, $tabs . FmEaPages::lista(FmEa::rows($pdo, $year, $branch, $q), $year, ['branch' => $branch, 'q' => $q], $branches, $notice, $err, $emp, $u), $menu, 'Borang EA');
 }
 function att_owner(PDO $pdo, array $u, string $t, string $method): never {
+    // V2.353: tab yang dibuka kepada Management melalui tetapan menu = lihat sahaja; tindakan (Sah gaji, lulus OT, ubah data) kekal owner.
+    if ($method === 'POST' && ($u['role'] ?? '') !== 'owner' && !isset(FmAttPages::HR_TABS[$t])) fail_page(403);
     if ($t === 'ea') att_ea($pdo, $u, $method);
     $err = '';
     $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
@@ -258,7 +260,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     $pending = FmAttPro::pendingCount($pdo);
     $isOwnerU = ($u['role'] ?? '') === 'owner';
     $tabs = $isOwnerU ? FmAttPages::tabs(FmAttPages::OWNER_TABS, $t === 'slip' ? 'senarai' : $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>')
-        : FmAttPages::tabs(FmAttPages::HR_TABS, $t, 0, '<a class="fm-chip" href="attendance.php">Kedatangan saya</a>');
+        : FmAttPages::tabs(FmAttPages::hrBar($u), $t, $pending, ($u['role'] ?? '') === 'admin' && fm_menu_user_allows($u, 'g3') ? '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a><a class="fm-chip" href="attendance.php">Kedatangan saya</a>' : '<a class="fm-chip" href="attendance.php">Kedatangan saya</a>');
     $fs = is_string($_GET['st'] ?? $post['st'] ?? null) ? (string) ($_GET['st'] ?? $post['st']) : '';
     $fq = is_string($_GET['q'] ?? $post['q'] ?? null) ? mb_substr(trim(mb_scrub((string) ($_GET['q'] ?? $post['q']))), 0, 60) : '';
     if ($t === 'papan') {
@@ -424,7 +426,7 @@ try {
         if (!isset(FmAttPages::OWNER_TABS[$tab]) && $tab !== 'slip') redirect('staff.php?view=attendance');
         att_owner($pdo, $u, $tab, $method);
     }
-    if (FmAttPro::isHr($u) && isset(FmAttPages::HR_TABS[$tab])) att_owner($pdo, $u, $tab, $method);
+    if (FmAttPro::isHr($u) && (isset(FmAttPages::HR_TABS[$tab]) || FmAttPages::granted($u, $tab))) att_owner($pdo, $u, $tab, $method);
     if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);
     if ($method === 'POST' && isset($_POST['ping'])) {
         header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');

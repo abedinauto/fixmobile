@@ -7,7 +7,21 @@ final class FmAttPages
     public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual mingguan', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'ea' => 'Borang EA', 'mingguan' => 'Gaji mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const HR_TABS = ['gaji' => 'Gaji staf', 'ea' => 'Borang EA', 'tetapan' => 'Tetapan'];
     /** Tab kedatangan sendiri; Management (HR) turut dapat Gaji staf dan Tetapan. */
-    public static function staffTabs(array $u): array { return FmAttPro::isHr($u) && ($u['role'] ?? '') !== 'owner' ? self::STAFF_TABS + self::HR_TABS : self::STAFF_TABS; }
+    public static function staffTabs(array $u): array { return FmAttPro::isHr($u) && ($u['role'] ?? '') !== 'owner' ? self::STAFF_TABS + self::hrBar($u) : self::STAFF_TABS; }
+    /** V2.353 Tab bukan-owner tanpa kebenaran tambahan: Gaji staf, Borang EA, Tetapan (Management). */
+    public const HR_BASE = ['gaji', 'ea', 'tetapan'];
+    /** Tab owner yang dibuka kepada Management melalui Tetapan > Menu mengikut peranan (lihat sahaja). */
+    public static function granted(array $u, string $tab): bool
+    {
+        return ($u['role'] ?? '') === 'admin' && isset(self::OWNER_TABS[$tab]) && !in_array($tab, self::HR_BASE, true) && fm_menu_user_allows($u, 'x' . $tab);
+    }
+    /** Bar tab Management (HR): Gaji staf, Borang EA, Tetapan + tab yang diberi, ikut susunan owner. @return array<string,string> */
+    public static function hrBar(array $u): array
+    {
+        $o = [];
+        foreach (self::OWNER_TABS as $k => $l) if (in_array($k, self::HR_BASE, true) || self::granted($u, $k)) $o[$k] = $k === 'gaji' ? self::HR_TABS['gaji'] : $l;
+        return $o;
+    }
     public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
     public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch', 'slip' => 'Slip gaji', 'ea' => 'Borang EA'];
@@ -55,6 +69,8 @@ final class FmAttPages
     {
         $h = '<p class="fm-chips fm-atabs">' . $extraFirst;
         foreach ($tabs as $k => $l) {
+            $mk = ['punch' => 'hp', 'rekod' => 'hr', 'tuntut' => 'ht', 'slip' => 'hs'][$k] ?? 'x' . $k;
+            if (function_exists('fm_menu_session_allows') && ($_SESSION['uid'] ?? null) !== null && !fm_menu_session_allows($mk)) continue; // disembunyikan / tidak diberi (owner sentiasa lulus)
             $url = $k === 'punch' ? 'attendance.php' : 'attendance.php?t=' . $k;
             $h .= '<a class="fm-chip' . ($k === $active ? ' fm-chip-on' : '') . '" href="' . fe($url) . '"' . ($k === $active ? ' aria-current="page"' : '') . '>' . fe($l) . ($k === 'lulus' && $pending > 0 ? ' <strong>(' . $pending . ')</strong>' : '') . '</a>';
         }
