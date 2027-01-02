@@ -13,7 +13,7 @@ function qt_str(array $src, string $k, int $max = 60): string { return is_string
 function qt_err(array $e, string $k): string { return isset($e[$k]) ? '<span class="error">' . fe($e[$k]) . '</span>' : ''; }
 function qt_pill(string $st): string { return '<span class="fm-pill fm-st fm-st-' . fe(FmQuotations::PILL[$st] ?? 'cancelled') . '">' . fe(FmQuotations::STATUSES[$st] ?? $st) . '</span>'; }
 function qt_page(array $u, string $title, string $body): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.345-sebutharga-stok"><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.346-sebutharga-padat"><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, 'quotation', 'Sebut harga / ' . $title); ?><div class="fm-repair fm-inv fm-qt"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -25,14 +25,14 @@ function qt_form(array $u, PDO $pdo, array $old = [], array $errors = []): strin
         foreach ($pdo->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) $branch .= '<option value="' . (int) $b['id'] . '"' . ((string) $v['branch_id'] === (string) $b['id'] ? ' selected' : '') . '>' . fe($b['name']) . '</option>';
         $branch .= '</select>' . qt_err($errors, 'branch_id') . '</label>';
     }
-    return '<form class="panel fm-card" method="post" action="quotation.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="request">'
-        . '<h3>' . (FmQuotations::canManage($u) ? 'Sebut harga baharu' : 'Minta sebut harga') . '</h3>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
-        . $branch
+    return '<form class="panel fm-card fm-qt-req" method="post" action="quotation.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="request">'
+        . '<strong>' . (FmQuotations::canManage($u) ? 'Sebut harga baharu' : 'Minta sebut harga') . '</strong>' . ($errors ? '<p class="error" role="alert">Sila betulkan ralat di bawah.</p>' : '')
+        . '<div class="fm-qt-grid">' . $branch
         . '<label>Nama pelanggan<input name="customer_name" maxlength="80" required value="' . fe((string) $v['customer_name']) . '">' . qt_err($errors, 'customer_name') . '</label>'
         . '<label>No. telefon (pilihan)<input name="customer_phone" maxlength="20" inputmode="tel" value="' . fe((string) $v['customer_phone']) . '">' . qt_err($errors, 'customer_phone') . '</label>'
         . '<label>Model / peranti (pilihan)<input name="device" maxlength="120" value="' . fe((string) $v['device']) . '">' . qt_err($errors, 'device') . '</label>'
-        . '<label>Keperluan pelanggan<textarea name="need" rows="4" maxlength="1000" required>' . fe((string) $v['need']) . '</textarea>' . qt_err($errors, 'need') . '</label>'
-        . '<button type="submit" class="fm-big-btn">' . (FmQuotations::canManage($u) ? 'Simpan permintaan' : 'Hantar kepada Management') . '</button></form>';
+        . '<label class="fm-qt-full">Keperluan pelanggan<textarea name="need" rows="2" maxlength="1000" required>' . fe((string) $v['need']) . '</textarea>' . qt_err($errors, 'need') . '</label></div>'
+        . '<button type="submit">' . (FmQuotations::canManage($u) ? 'Simpan permintaan' : 'Hantar kepada Management') . '</button></form>';
 }
 function qt_table(array $rows, bool $manage): string {
     if (!$rows) return '<section class="panel fm-card"><p class="muted">Tiada sebut harga.</p></section>';
@@ -47,41 +47,41 @@ function qt_table(array $rows, bool $manage): string {
 function qt_detail(array $u, array $r, array $items, string $error = '', ?array $draft = null, ?array $stock = null, string $cari = ''): string {
     $manage = FmQuotations::canManage($u);
     $id = (int) $r['id'];
-    $row = fn (string $k, string $v) => '<dt>' . fe($k) . '</dt><dd>' . $v . '</dd>';
-    $h = '<p><a class="fm-back" href="quotation.php">&larr; Senarai</a></p><div class="fm-thead"><h2>' . fe(FmQuotations::no($r)) . '</h2>' . qt_pill((string) $r['status']) . '</div>'
+    $row = fn (string $k, string $v, bool $wide = false) => '<dt>' . fe($k) . '</dt><dd' . ($wide ? ' class="fm-qt-w"' : '') . '>' . $v . '</dd>';
+    $h = '<div class="fm-thead fm-qt-head"><a class="fm-back" href="quotation.php">&larr; Senarai</a><h2>' . fe(FmQuotations::no($r)) . '</h2>' . qt_pill((string) $r['status']) . '</div>'
         . ($error !== '' ? '<p class="error" role="alert">' . fe($error) . '</p>' : '')
-        . '<section class="panel fm-card fm-narrow"><dl>' . $row('Cawangan', fe($r['branch_name'])) . $row('Diminta oleh', fe($r['requester']) . ' &middot; ' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))))
+        . '<section class="panel fm-card fm-qt-info"><dl>' . $row('Cawangan', fe($r['branch_name'])) . $row('Diminta oleh', fe($r['requester']) . ' &middot; ' . fe(date('d/m/Y H:i', strtotime((string) $r['created_at']))))
         . $row('Pelanggan', '<strong>' . fe($r['customer_name']) . '</strong>' . ($r['customer_phone'] !== '' ? ' &middot; ' . fe($r['customer_phone']) : ''))
-        . ($r['device'] !== '' ? $row('Peranti', fe($r['device'])) : '') . $row('Keperluan', nl2br(fe($r['need'])));
-    if ($r['status'] !== 'request') $h .= $row('Dikeluarkan', fe((string) $r['issuer']) . ' &middot; ' . fe(date('d/m/Y H:i', strtotime((string) $r['issued_at']))) . ' &middot; sah hingga ' . fe(date('d/m/Y', strtotime((string) $r['valid_until']))));
+        . ($r['device'] !== '' ? $row('Peranti', fe($r['device'])) : '') . $row('Keperluan', nl2br(fe($r['need'])), true);
+    if ($r['status'] !== 'request') $h .= $row('Dikeluarkan', fe((string) $r['issuer']) . ' &middot; ' . fe(date('d/m/Y H:i', strtotime((string) $r['issued_at']))) . ' &middot; sah hingga ' . fe(date('d/m/Y', strtotime((string) $r['valid_until']))), true);
     $h .= '</dl></section>';
     $open = in_array($r['status'], ['request', 'quoted'], true);
-    if ($r['status'] !== 'request' && $r['status'] !== 'cancelled') $h .= '<p class="fm-btn-row"><a class="btn" href="quotation.php?print=' . $id . '">&#128424; Cetak sebut harga</a></p>';
+    if ($r['status'] !== 'request' && $r['status'] !== 'cancelled') $h .= '<p class="fm-btn-row fm-qt-print"><a class="btn" href="quotation.php?print=' . $id . '">&#128424; Cetak sebut harga</a></p>';
     if ($r['status'] !== 'request' && !($manage && $open)) $h .= qt_items_view($r, $items);
     if ($manage && $open) {
         $rows = $draft ?? array_map(static fn ($i) => ['d' => (string) $i['description'], 'q' => (string) $i['qty'], 'p' => number_format((int) $i['unit_price_sen'] / 100, 2, '.', '')], $items);
         if ($draft === null && count($rows) < FmQuotations::MAX_LINES) $rows[] = ['d' => '', 'q' => '', 'p' => ''];
         $f = qt_stock($r, $stock, $cari)
             . '<form class="panel fm-card" method="post" action="quotation.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '">'
-            . '<h3>' . ($r['status'] === 'request' ? 'Siapkan sebut harga' : 'Kemas kini sebut harga') . '</h3><div class="fm-table-wrap"><table class="fm-list fm-qt-edit"><thead><tr><th>Huraian</th><th>Kuantiti</th><th>Harga seunit (RM)</th></tr></thead><tbody>';
+            . '<strong class="fm-qt-ft">' . ($r['status'] === 'request' ? 'Siapkan sebut harga' : 'Kemas kini sebut harga') . '</strong><div class="fm-table-wrap"><table class="fm-list fm-qt-edit"><thead><tr><th>Huraian</th><th>Kuantiti</th><th>Harga seunit (RM)</th></tr></thead><tbody>';
         foreach ($rows as $x) $f .= '<tr><td><input name="desc[]" maxlength="160" value="' . fe($x['d']) . '" aria-label="Huraian"></td><td><input name="qty[]" inputmode="numeric" maxlength="3" value="' . fe($x['q']) . '" aria-label="Kuantiti"></td><td><input name="price[]" inputmode="decimal" maxlength="12" value="' . fe($x['p']) . '" aria-label="Harga seunit"></td></tr>';
         $f .= '</tbody></table></div><div class="fm-qt-opts"><label>Diskaun (RM)<input name="discount" inputmode="decimal" maxlength="12" value="' . fe($draft !== null ? (string) ($_POST['discount'] ?? '') : ((int) $r['discount_sen'] > 0 ? number_format((int) $r['discount_sen'] / 100, 2, '.', '') : '')) . '"></label>'
-            . '<label>Sah (hari)<input name="valid_days" inputmode="numeric" maxlength="2" value="' . fe($draft !== null ? (string) ($_POST['valid_days'] ?? '7') : '7') . '"></label></div>'
-            . '<label>Catatan pada sebut harga (pilihan)<textarea name="note" rows="3" maxlength="500">' . fe($draft !== null ? (string) ($_POST['note'] ?? '') : (string) $r['note']) . '</textarea></label>'
-            . '<p class="muted small">Harga boleh diubah untuk sebut harga ini sahaja; stok dan harga item tidak berubah. Kosongkan huraian untuk buang baris. Baris kosong di bawah untuk item lain (cth. upah); selepas simpan, satu baris kosong baharu disediakan.</p>'
-            . '<div class="fm-btn-row"><button type="submit" name="do" value="save" class="ghost">Simpan draf</button><button type="submit" name="do" value="issue">' . ($r['status'] === 'request' ? 'Keluarkan sebut harga' : 'Simpan dan keluarkan semula') . '</button></div></form>';
+            . '<label>Sah (hari)<input name="valid_days" inputmode="numeric" maxlength="2" value="' . fe($draft !== null ? (string) ($_POST['valid_days'] ?? '7') : '7') . '"></label>'
+            . '<label class="fm-qt-note-l">Catatan (pilihan)<input name="note" maxlength="500" value="' . fe($draft !== null ? (string) ($_POST['note'] ?? '') : (string) $r['note']) . '"></label>'
+            . '<div class="fm-btn-row"><button type="submit" name="do" value="save" class="ghost">Simpan draf</button><button type="submit" name="do" value="issue">' . ($r['status'] === 'request' ? 'Keluarkan' : 'Keluarkan semula') . '</button></div></div>'
+            . '<p class="muted small">Harga hanya untuk sebut harga ini (stok dan harga item tidak berubah). Kosongkan huraian untuk buang baris; baris kosong untuk item lain (cth. upah).</p></form>';
         $h .= $f;
     }
     if ($manage && $open) {
         $btns = ($r['status'] === 'quoted' ? '<button type="submit" name="do" value="accepted">Tandakan diterima</button><button type="submit" name="do" value="declined" class="ghost">Pelanggan menolak</button>' : '') . '<button type="submit" name="do" value="cancelled" class="ghost">Batalkan</button>';
-        $h .= '<form class="panel fm-card fm-narrow" method="post" action="quotation.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><h3>Tutup sebut harga</h3><div class="fm-btn-row">' . $btns . '</div></form>';
+        $h .= '<form class="panel fm-card fm-qt-close" method="post" action="quotation.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="id" value="' . $id . '"><strong>Tutup sebut harga</strong><div class="fm-btn-row">' . $btns . '</div></form>';
     }
     return $h;
 }
 function qt_stock(array $r, ?array $stock, string $cari): string {
     $id = (int) $r['id'];
-    $h = '<section class="panel fm-card fm-qt-stock"><h3>Pilih item daripada stok ' . fe($r['branch_name']) . '</h3><form class="filters fm-adv-search" method="get" action="quotation.php"><input type="hidden" name="id" value="' . $id . '"><input type="search" name="cari" placeholder="Cari nama, SKU atau barcode item" maxlength="60" value="' . fe($cari) . '"><button type="submit" class="ghost">Cari</button></form>';
-    if ($stock === null) return $h . '<p class="muted small">Hanya item yang ada stok tersedia dipaparkan. Menambah item tidak menolak stok.</p></section>';
+    $h = '<section class="panel fm-card fm-qt-stock"><div class="fm-qt-srch"><strong>Stok ' . fe($r['branch_name']) . '</strong><form method="get" action="quotation.php"><input type="hidden" name="id" value="' . $id . '"><input type="search" name="cari" placeholder="Cari nama, SKU atau barcode (hanya yang ada stok; tidak menolak stok)" maxlength="60" value="' . fe($cari) . '"><button type="submit" class="ghost">Cari</button></form></div>';
+    if ($stock === null) return $h . '</section>';
     if (!$stock) return $h . '<p class="muted">Tiada item yang ada stok tersedia untuk carian ini.</p></section>';
     $h .= '<div class="fm-table-wrap"><table class="fm-list fm-qt-pick"><thead><tr><th>Item</th><th>SKU</th><th>Stok</th><th>Harga jual</th><th></th></tr></thead><tbody>';
     foreach ($stock as $x) $h .= '<tr><td class="fm-qt-name">' . fe($x['name']) . '</td><td>' . fe($x['sku']) . '</td><td>' . (int) $x['available'] . '</td><td>' . fe(FmQuotations::rm((int) $x['price_sen'])) . '</td>'
