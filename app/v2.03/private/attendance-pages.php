@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 final class FmAttPages
 {
-    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual mingguan', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'mingguan' => 'Gaji mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
-    public const HR_TABS = ['gaji' => 'Gaji staf', 'tetapan' => 'Tetapan'];
+    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual mingguan', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'ea' => 'Borang EA', 'mingguan' => 'Gaji mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const HR_TABS = ['gaji' => 'Gaji staf', 'ea' => 'Borang EA', 'tetapan' => 'Tetapan'];
     /** Tab kedatangan sendiri; Management (HR) turut dapat Gaji staf dan Tetapan. */
     public static function staffTabs(array $u): array { return FmAttPro::isHr($u) && ($u['role'] ?? '') !== 'owner' ? self::STAFF_TABS + self::HR_TABS : self::STAFF_TABS; }
     public const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     public const BOARD = ['kerja' => ['Bekerja', 'ok'], 'rehat' => ['Rehat', 'pur'], 'balik' => ['Sudah balik', 'blue'], 'belum' => ['Belum masuk', ''], 'tiada' => ['Belum punch / tidak hadir', 'bad'], 'cuti' => ['Cuti', 'blue'], 'umum' => ['Cuti umum', 'pur'], 'off' => ['Hari rehat', '']];
-    public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch', 'slip' => 'Slip gaji'];
+    public const STAFF_TABS = ['punch' => 'Punch', 'rekod' => 'Rekod Saya', 'tuntut' => 'Tuntut punch', 'slip' => 'Slip gaji', 'ea' => 'Borang EA'];
 
     private static function dlg(string $id, string $title, string $body): string
     {
@@ -1279,5 +1279,164 @@ final class FmHrPages
             }
         }
         return $o;
+    }
+}
+
+/** V2.350 Borang EA (C.P.8A): senarai, semakan, cetak A4 dan paparan staf. Logik dalam FmEa. */
+final class FmEaPages
+{
+    private static function hid(string $do, array $extra = []): string
+    {
+        $h = '<input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="t" value="ea"><input type="hidden" name="do" value="' . fe($do) . '">';
+        foreach ($extra as $k => $v) $h .= '<input type="hidden" name="' . fe((string) $k) . '" value="' . fe((string) $v) . '">';
+        return $h;
+    }
+    private static function rm(int $sen): string { return number_format($sen / 100, 2); }
+    private static function in(int $sen): string { return $sen > 0 ? number_format($sen / 100, 2, '.', '') : ''; }
+    private static function dlg(string $id, string $title, string $body): string
+    {
+        return '<dialog class="fm-modal fm-rc-modal" id="' . fe($id) . '" aria-label="' . fe($title) . '"><div class="fm-thead"><h3>' . fe($title) . '</h3></div>' . $body . '</dialog>';
+    }
+    private static function icon(string $href, string $label, string $path): string
+    {
+        return '<a class="fm-ibtn" href="' . fe($href) . '" title="' . fe($label) . '" aria-label="' . fe($label) . '"><svg class="fm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $path . '</svg></a>';
+    }
+    private const I_EDIT = '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', I_PRINT = '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>';
+
+    /** @param list<array<string,mixed>> $rows @param array<string,mixed> $f @param list<array<string,mixed>> $branches @param array<string,string> $emp */
+    public static function lista(array $rows, int $year, array $f, array $branches, string $notice, string $err, array $emp, array $actor): string
+    {
+        $n = count($rows); $ok = 0; $rev = 0; $pub = 0;
+        foreach ($rows as $r) { if ($r['f']['pub'] !== '') $pub++; elseif ($r['problem'] === '') $ok++; else $rev++; }
+        $past = $year < (int) date('Y');
+        $h = '<div class="row"><h2>Borang EA ' . $year . '</h2></div>'
+            . '<p class="muted small">Penyata gaji setahun (C.P.8A) untuk cukai pendapatan staf. Wajib diberi kepada staf selewat-lewatnya 28 Februari ' . ($year + 1) . '. Angka daripada slip gaji yang sudah Sah, atau ditaip manual.</p>';
+        if ($notice !== '') $h .= '<p class="fm-notice" role="status">' . fe($notice) . '</p>';
+        if ($err !== '') $h .= '<p class="fm-error" role="alert">' . fe($err) . '</p>';
+        $h .= '<div class="fm-sgl-bar fm-noprint"><form class="inline fm-sgl-f" method="get" action="attendance.php" data-fm-auto><input type="hidden" name="t" value="ea"><label>Tahun<select name="y">';
+        foreach (FmEa::years() as $y) $h .= '<option value="' . $y . '"' . ($y === $year ? ' selected' : '') . '>' . $y . '</option>';
+        $h .= '</select></label><label>Cawangan<select name="branch"><option value="0">Semua</option>';
+        foreach ($branches as $b) $h .= '<option value="' . (int) $b['id'] . '"' . ((int) $b['id'] === (int) $f['branch'] ? ' selected' : '') . '>' . fe((string) $b['name']) . '</option>';
+        $h .= '</select></label><label>Cari<input type="search" name="q" value="' . fe((string) $f['q']) . '" maxlength="60" placeholder="Nama staf"></label><button type="submit" class="ghost">Cari</button></form></div>';
+        $h .= '<div class="fm-sgl-sum"><span class="fm-sgl-st fm-sgl-st-g">Staf <strong>' . $n . '</strong></span><span class="fm-sgl-st fm-sgl-st-g">Lengkap <strong>' . $ok . '</strong></span><span class="fm-sgl-st fm-sgl-st-w">Perlu semak <strong>' . $rev . '</strong></span><span class="fm-sgl-st fm-sgl-st-g">Diterbitkan <strong>' . $pub . ' / ' . $n . '</strong></span>'
+            . '<span class="fm-noprint"><button type="button" class="ghost fm-att-b" data-fm-open="ea-emp">Butiran majikan</button>'
+            . ($past && $ok > 0 ? ' <button type="button" class="ghost fm-att-b" data-fm-open="ea-pubs">Terbitkan semua lengkap (' . $ok . ')</button>' : '')
+            . ($n > 0 ? ' <a class="btn ghost fm-att-b" href="attendance.php?' . fe(http_build_query(['t' => 'ea', 'y' => $year, 'print' => 'all', 'branch' => $f['branch'], 'q' => $f['q']])) . '">Cetak semua</a> <a class="btn ghost fm-att-b" href="attendance.php?' . fe(http_build_query(['t' => 'ea', 'y' => $year, 'csv' => 1, 'branch' => $f['branch'], 'q' => $f['q']])) . '">CSV</a>' : '') . '</span></div>';
+        if ($emp['eno'] === '') $h .= '<p class="fm-error" role="alert">No. E majikan belum diisi. Isi di Butiran majikan sebelum menerbitkan EA.</p>';
+        if ($n === 0) return $h . '<p class="muted">Tiada staf.</p>' . self::empDlg($emp, $year, $f);
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl fm-ea-l"><thead><tr><th class="fm-bil">Bil</th><th>Nama</th><th>Bulan Sah</th><th>Pendapatan kasar (B)</th><th>KWSP</th><th>SOCSO + EIS</th><th>PCB</th><th>Status</th><th class="fm-noprint">Tindakan</th></tr></thead><tbody>';
+        $i = 0; $dl = '';
+        foreach ($rows as $r) {
+            $i++; $s = $r['s']; $x = $r['f']; $uid = (int) $s['id'];
+            $st = $x['pub'] !== '' ? '<span class="fm-badge fm-ea-ok" title="Diterbitkan ' . fe($x['pub']) . '">Diterbitkan</span>'
+                : ($r['problem'] === '' ? '<span class="fm-badge fm-ea-ok">Lengkap</span>' : '<span class="fm-badge fm-badge-0">' . fe($r['problem']) . '</span>');
+            $q = ['t' => 'ea', 'y' => $year, 'uid' => $uid];
+            $act = self::icon('attendance.php?' . http_build_query($q), 'Semak / edit', self::I_EDIT);
+            if ($x['gross'] > 0) $act .= self::icon('attendance.php?' . http_build_query($q + ['print' => 1]), 'Cetak / simpan PDF', self::I_PRINT);
+            $h .= '<tr><td class="fm-bil">' . $i . '</td><td class="fm-sgl-n"><strong>' . fe((string) $s['name']) . '</strong><span class="muted small">' . fe((string) ($s['branch_name'] ?? '')) . '</span></td><td>' . ($x['manual'] ? 'Manual' : $x['months'] . ' / 12') . '</td><td class="num">' . self::rm($x['gross']) . '</td><td class="num">' . self::rm($x['epf']) . '</td><td class="num">' . self::rm($x['soc']) . '</td><td class="num">' . self::rm($x['pcb']) . '</td><td>' . $st . '</td><td class="fm-noprint">' . $act . '</td></tr>';
+        }
+        $h .= '</tbody></table></div><p class="muted small">PCB, CP38, zakat dan elaun bebas cukai belum dikira oleh sistem: isi manual di halaman semak setiap staf.</p>';
+        $hidf = ['y' => $year, 'branch' => $f['branch'], 'q' => $f['q']];
+        $dl .= self::dlg('ea-pubs', 'Terbitkan EA ' . $year, '<form method="post" action="attendance.php">' . self::hid('pub_all', $hidf) . '<p>Terbitkan EA ' . $year . ' semua staf yang berstatus Lengkap? Staf boleh melihat dan memuat turun EA sendiri selepas ini. Angka dibekukan.</p><div class="fm-actions"><button type="submit">Ya, terbitkan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
+        return $h . $dl . self::empDlg($emp, $year, $f);
+    }
+
+    private static function empDlg(array $emp, int $year, array $f): string
+    {
+        $fld = static fn (string $k, string $l, int $max): string => '<label>' . $l . '<input name="' . $k . '" maxlength="' . $max . '" value="' . fe((string) $emp[$k]) . '"></label>';
+        return self::dlg('ea-emp', 'Butiran majikan untuk EA', '<form method="post" action="attendance.php">' . self::hid('emp', ['y' => $year]) . '<p class="muted small">Diisi sekali. Alamat dan telefon diambil daripada Tetapan resit cawangan.</p>'
+            . self::fld('name', 'Nama syarikat', 60, $emp) . self::fld('eno', 'No. E majikan (LHDN)', 15, $emp) . self::fld('lhdn', 'Cawangan LHDNM', 25, $emp) . self::fld('off', 'Nama pegawai menandatangani', 40, $emp) . self::fld('ttl', 'Jawatan pegawai', 25, $emp)
+            . '<div class="fm-actions"><button type="submit">Simpan</button> <button type="button" class="ghost" data-fm-close>Batal</button></div></form>');
+    }
+    private static function fld(string $k, string $l, int $max, array $emp): string { return '<label>' . $l . '<input name="' . $k . '" maxlength="' . $max . '" value="' . fe((string) $emp[$k]) . '"></label>'; }
+
+    /** Halaman semak dan edit satu staf. @param array<string,mixed> $s @param array<string,mixed> $x @param array<string,mixed> $rec */
+    public static function semak(array $s, array $x, array $rec, int $year, string $notice, string $err, bool $canEdit, string $problem): string
+    {
+        $uid = (int) $s['id']; $locked = $x['pub'] !== ''; $ro = !$canEdit || $locked;
+        $tag = static fn (string $t): string => ' <span class="fm-ea-tag fm-ea-' . $t . '">' . ($t === 's' ? 'Sistem' : 'Manual') . '</span>';
+        $inp = static fn (string $name, int $sen, bool $off): string => '<input class="fm-ea-in" name="' . $name . '" inputmode="decimal" maxlength="10" value="' . fe(self::in($sen)) . '"' . ($off ? ' disabled' : '') . '>';
+        $man = (bool) $x['manual'];
+        $h = '<div class="row"><h2>Borang EA ' . $year . ': ' . fe((string) $s['name']) . '</h2><a class="btn ghost fm-att-b fm-noprint" href="attendance.php?' . fe(http_build_query(['t' => 'ea', 'y' => $year])) . '">Senarai EA</a></div>';
+        if ($notice !== '') $h .= '<p class="fm-notice" role="status">' . fe($notice) . '</p>';
+        if ($err !== '') $h .= '<p class="fm-error" role="alert">' . fe($err) . '</p>';
+        if ($locked) $h .= '<p class="fm-notice">Diterbitkan pada ' . fe($x['pub']) . '. Tarik balik untuk mengubah.</p>';
+        $h .= '<form method="post" action="attendance.php" class="fm-ea-f">' . self::hid('save', ['y' => $year, 'uid' => $uid]);
+        $h .= '<div class="fm-ea-g"><div><section class="fm-ea-c"><h3>Bahagian A: Butiran pekerja</h3>'
+            . '<div class="fm-ea-r"><span>Nama</span><span>' . fe((string) $s['name']) . $tag('s') . '</span></div>'
+            . '<div class="fm-ea-r"><span>Jawatan</span><span>' . fe($x['pos'] !== '' ? $x['pos'] : '-') . $tag('s') . '</span></div>'
+            . '<div class="fm-ea-r"><span>No. KP</span><span>' . fe($x['ic'] !== '' ? $x['ic'] : 'belum diisi di profil') . $tag('s') . '</span></div>'
+            . '<div class="fm-ea-r"><span>No. KWSP / SOCSO</span><span>' . fe(($x['epfno'] !== '' ? $x['epfno'] : '-') . ' / ' . ($x['socno'] !== '' ? $x['socno'] : '-')) . $tag('s') . '</span></div>'
+            . '<div class="fm-ea-r"><span>No. TIN (cukai)</span><span><input class="fm-ea-in fm-ea-tx" name="tn" maxlength="14" value="' . fe((string) $x['tin']) . '"' . ($ro ? ' disabled' : '') . '>' . $tag('m') . '</span></div>'
+            . '<div class="fm-ea-r"><span>Bil. anak layak pelepasan</span><span><input class="fm-ea-in" name="k" inputmode="numeric" maxlength="2" value="' . (int) $x['kids'] . '"' . ($ro ? ' disabled' : '') . '>' . $tag('m') . '</span></div></section>'
+            . '<section class="fm-ea-c"><h3>Sumber angka Bahagian B dan E</h3><p class="muted small">Sistem: jumlah slip gaji yang sudah Sah bagi ' . $year . ' (' . (int) $x['months'] . ' / 12 bulan Sah). Manual: taip angka setahun, contohnya 2026 daripada sistem lama.</p>'
+            . '<label class="fm-ea-rad"><input type="radio" name="m" value="auto"' . (!$man ? ' checked' : '') . ($ro ? ' disabled' : '') . '> Ambil daripada slip Sah</label><label class="fm-ea-rad"><input type="radio" name="m" value="manual"' . ($man ? ' checked' : '') . ($ro ? ' disabled' : '') . '> Taip manual</label></section>'
+            . '<section class="fm-ea-c"><h3>Bahagian B: Pendapatan pekerjaan</h3>'
+            . '<div class="fm-ea-r"><span>1(a) Gaji, upah (termasuk OT)</span><span>' . ($man ? $inp('a', $x['g'], $ro) . $tag('m') : 'RM ' . self::rm($x['g']) . $tag('s')) . '</span></div>'
+            . '<div class="fm-ea-r"><span>1(b) Komisen / bonus</span><span>' . ($man ? $inp('c', $x['k'], $ro) . $tag('m') : 'RM ' . self::rm($x['k']) . $tag('s')) . '</span></div>'
+            . '<div class="fm-ea-r"><span>1(c) Elaun / ganjaran lain</span><span>' . ($man ? $inp('o', $x['a'], $ro) . $tag('m') : 'RM ' . self::rm($x['a']) . $tag('s')) . '</span></div>'
+            . '<div class="fm-ea-r fm-ea-t"><span>Jumlah kasar</span><span>RM ' . self::rm($x['gross']) . '</span></div></section></div>'
+            . '<div><section class="fm-ea-c"><h3>Bahagian D: Potongan</h3>'
+            . '<div class="fm-ea-r"><span>1. PCB dibayar ke LHDN</span><span>' . $inp('pcb', $x['pcb'], $ro) . $tag('m') . '</span></div>'
+            . '<div class="fm-ea-r"><span>2. CP38</span><span>' . $inp('cp38', $x['cp38'], $ro) . $tag('m') . '</span></div>'
+            . '<div class="fm-ea-r"><span>3. Zakat melalui gaji</span><span>' . $inp('zk', $x['zk'], $ro) . $tag('m') . '</span></div></section>'
+            . '<section class="fm-ea-c"><h3>Bahagian E: Caruman pekerja</h3>'
+            . '<div class="fm-ea-r"><span>KWSP (pekerja)</span><span>' . ($man ? $inp('e', $x['epf'], $ro) . $tag('m') : 'RM ' . self::rm($x['epf']) . $tag('s')) . '</span></div>'
+            . '<div class="fm-ea-r"><span>SOCSO + EIS (pekerja)</span><span>' . ($man ? $inp('s', $x['soc'], $ro) . $tag('m') : 'RM ' . self::rm($x['soc']) . $tag('s')) . '</span></div></section>'
+            . '<section class="fm-ea-c"><h3>Bahagian F: Elaun bebas cukai</h3><div class="fm-ea-r"><span>Jumlah</span><span>' . $inp('ex', $x['ex'], $ro) . $tag('m') . '</span></div></section>'
+            . '<section class="fm-ea-c fm-ea-chk"><h3>Semakan</h3><div class="fm-ea-r"><span>' . ($problem === '' ? 'Lengkap' : fe($problem)) . '</span><span class="fm-badge ' . ($problem === '' ? 'fm-ea-ok' : 'fm-badge-0') . '">' . ($problem === '' ? 'OK' : 'Perhatian') . '</span></div>'
+            . '<p class="muted small">PCB belum dikira oleh sistem, isi manual jika ada. Angka kosong dikira RM0.00.</p>';
+        $h .= '<div class="fm-actions fm-noprint">' . (!$ro ? '<button type="submit">Simpan</button> ' : '') . ($x['gross'] > 0 ? '<a class="btn ghost" href="attendance.php?' . fe(http_build_query(['t' => 'ea', 'y' => $year, 'uid' => $uid, 'print' => 1])) . '">Pratonton cetak</a>' : '') . '</div></section></div></div></form>';
+        if ($canEdit) {
+            $act = '';
+            if ($locked) $act = '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('withdraw', ['y' => $year, 'uid' => $uid]) . '<button type="submit" class="ghost">Tarik balik penerbitan</button></form>';
+            elseif ($year < (int) date('Y') && $problem === '') $act = '<form method="post" action="attendance.php" class="fm-inline-form">' . self::hid('pub', ['y' => $year, 'uid' => $uid]) . '<button type="submit">Terbitkan kepada staf</button></form>';
+            elseif ($year < (int) date('Y')) $act = '<p class="muted small">Lengkapkan butiran yang ditanda Perhatian dahulu sebelum menerbitkan.</p>';
+            elseif ($year >= (int) date('Y')) $act = '<p class="muted small">Boleh diterbitkan selepas tahun ' . $year . ' tamat.</p>';
+            $h .= '<div class="fm-noprint">' . $act . '</div>';
+        }
+        return $h;
+    }
+
+    /** Borang C.P.8A boleh cetak (A4). @param array<string,mixed> $s @param array<string,mixed> $x @param array<string,string> $emp */
+    public static function doc(array $s, array $x, array $emp, int $year, int $serial): string
+    {
+        $i = function_exists('fm_receipt_info') ? fm_receipt_info((int) ($s['branch_id'] ?? 0)) : ['address' => '', 'phone' => '', 'reg_no' => ''];
+        $r = static fn (string $a, string $b): string => '<tr><td>' . $a . '</td><td class="num">' . $b . '</td></tr>';
+        $tot = $x['gross'];
+        $h = '<div class="fm-slip fm-slip-doc fm-ea-doc"><div class="fm-ea-top"><b>' . fe($emp['name']) . '</b><span>Borang C.P.8A</span></div>'
+            . '<h1 class="fm-ea-h">PENYATA ELAUN, UPAH DAN GAJI DARIPADA PEKERJAAN<br>untuk tahun berakhir 31 Disember ' . $year . '</h1>'
+            . '<p class="fm-ea-ids">No. Siri: ' . str_pad((string) $serial, 4, '0', STR_PAD_LEFT) . ' &nbsp; No. E Majikan: ' . fe($emp['eno']) . ' &nbsp; No. TIN Pekerja: ' . fe((string) $x['tin']) . ' &nbsp; Cawangan LHDNM: ' . fe($emp['lhdn']) . '</p>'
+            . '<table class="fm-ea-t"><thead><tr><th colspan="2">BAHAGIAN A: BUTIRAN PEKERJA</th></tr></thead><tbody>'
+            . '<tr><td>1. Nama penuh</td><td>' . fe(mb_strtoupper((string) $s['name'])) . '</td></tr><tr><td>2. Jawatan</td><td>' . fe((string) $x['pos']) . '</td></tr>'
+            . '<tr><td>4. No. KP baru</td><td>' . fe((string) $x['ic']) . '</td></tr><tr><td>6. No. KWSP / 7. No. PERKESO</td><td>' . fe((string) $x['epfno']) . ' / ' . fe((string) $x['socno']) . '</td></tr>'
+            . '<tr><td>8. Bil. anak layak pelepasan</td><td>' . (int) $x['kids'] . '</td></tr></tbody></table>'
+            . '<table class="fm-ea-t"><thead><tr><th colspan="2">BAHAGIAN B: PENDAPATAN PEKERJAAN, FAEDAH DAN KEDIAMAN</th></tr></thead><tbody>'
+            . $r('1(a) Kasar gaji, upah atau gaji cuti', self::rm($x['g'])) . $r('1(b) Fi (termasuk komisen atau bonus)', self::rm($x['k'])) . $r('1(c) Tip, perkuisit, ganjaran atau elaun lain', self::rm($x['a']))
+            . '<tr class="fm-ea-sum"><td>Jumlah pendapatan pekerjaan</td><td class="num">' . self::rm($tot) . '</td></tr></tbody></table>'
+            . '<table class="fm-ea-t"><thead><tr><th colspan="2">BAHAGIAN D: JUMLAH POTONGAN</th></tr></thead><tbody>'
+            . $r('1. Potongan cukai bulanan (PCB) yang dibayar kepada LHDNM', self::rm($x['pcb'])) . $r('2. Potongan CP38 yang dibayar kepada LHDNM', self::rm($x['cp38'])) . $r('3. Zakat yang dibayar melalui potongan gaji', self::rm($x['zk'])) . '</tbody></table>'
+            . '<table class="fm-ea-t"><thead><tr><th colspan="2">BAHAGIAN E: CARUMAN PEKERJA KEPADA KWSP DAN PERKESO</th></tr></thead><tbody>'
+            . $r('KWSP (caruman wajib pekerja)', self::rm($x['epf'])) . $r('PERKESO / SOCSO dan EIS (caruman wajib pekerja)', self::rm($x['soc'])) . '</tbody></table>'
+            . '<table class="fm-ea-t"><thead><tr><th colspan="2">BAHAGIAN F: JUMLAH ELAUN, PERKUISIT, HADIAH ATAU FAEDAH BEBAS CUKAI</th></tr></thead><tbody>' . $r('Jumlah (RM)', self::rm($x['ex'])) . '</tbody></table>'
+            . '<p class="fm-ea-sig">Nama pegawai: ' . fe($emp['off']) . ' &nbsp; Jawatan: ' . fe($emp['ttl']) . ' &nbsp; Tarikh: ' . fe($x['pub'] !== '' ? date('d/m/Y', strtotime($x['pub'])) : date('d/m/Y')) . '<br>Nama dan alamat majikan: ' . fe($emp['name']) . ($i['address'] !== '' ? ', ' . fe($i['address']) : '') . ($i['phone'] !== '' ? ' &nbsp; Tel: ' . fe($i['phone']) : '') . '</p></div>';
+        return $h;
+    }
+
+    /** Muka cetak satu atau banyak borang. @param list<string> $docs */
+    public static function printPage(array $docs, int $year, string $back): string
+    {
+        return '<div class="row fm-noprint"><h2>Borang EA ' . $year . '</h2><span><button type="button" data-fm-print>Cetak / simpan PDF</button> <a class="btn ghost" href="' . fe($back) . '">Kembali</a></span></div>' . implode('', $docs);
+    }
+
+    /** Senarai EA untuk staf. @param array<int,array<string,mixed>> $items */
+    public static function staff(array $items): string
+    {
+        $h = '<div class="row"><h2>Borang EA saya</h2></div>';
+        if (!$items) return $h . '<p class="muted">Belum ada Borang EA. Borang muncul selepas tahun berakhir dan diterbitkan oleh HR.</p>';
+        $h .= '<div class="fm-table-wrap"><table class="fm-list fm-sgl"><thead><tr><th>Tahun</th><th>Pendapatan kasar</th><th>Diterbitkan</th><th>Borang</th></tr></thead><tbody>';
+        krsort($items);
+        foreach ($items as $y => $x) $h .= '<tr><td><strong>' . (int) $y . '</strong></td><td class="num">RM ' . self::rm($x['gross']) . '</td><td>' . fe(date('d/m/Y', strtotime($x['pub']))) . '</td><td><a class="btn ghost" href="attendance.php?' . fe(http_build_query(['t' => 'ea', 'y' => $y, 'print' => 1])) . '">Buka</a></td></tr>';
+        return $h . '</tbody></table></div><p class="muted small">Gunakan Cetak / simpan PDF untuk e-Filing LHDN atau permohonan pinjaman bank.</p>';
     }
 }

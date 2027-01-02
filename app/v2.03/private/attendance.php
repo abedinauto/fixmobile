@@ -2295,3 +2295,251 @@ final class FmPayRun
         return ['ok' => true, 'error' => ''];
     }
 }
+
+/**
+ * V2.350 Borang EA (C.P.8A) staf. Tiada jadual baharu: fm_v2_settings ('ea:emp' butiran majikan, 'ea:YYYY:uid' data setiap staf).
+ * Angka Bahagian B dan E diambil daripada slip yang sudah Sah (payrun / paykom), atau ditaip manual (cth. 2026 daripada sistem lama).
+ * Owner dan Management boleh sediakan dan terbitkan; Management tidak boleh mengubah EA sendiri. Staf hanya nampak EA sendiri yang sudah diterbitkan.
+ */
+final class FmEa
+{
+    public const FIRST_YEAR = 2026;
+
+    private static function hr(array $a): bool { return FmAttPro::isHr($a); }
+
+    private static function put(PDO $db, string $name, string $value): void
+    {
+        $u = $db->prepare('UPDATE fm_v2_settings SET value = ? WHERE name = ?'); $u->execute([$value, $name]);
+        if ($u->rowCount() === 0) {
+            $q = $db->prepare('SELECT COUNT(*) FROM fm_v2_settings WHERE name = ?'); $q->execute([$name]);
+            if ((int) $q->fetchColumn() === 0) $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?)')->execute([$name, $value]);
+        }
+    }
+
+    /** @return list<int> */
+    public static function years(): array
+    {
+        $o = [];
+        for ($y = self::FIRST_YEAR; $y <= max(2027, (int) date('Y')); $y++) $o[] = $y;
+        return $o;
+    }
+
+    public static function validYear(mixed $y): int
+    {
+        $y = is_string($y) && preg_match('/^20\d\d$/D', $y) === 1 ? (int) $y : 0;
+        return in_array($y, self::years(), true) ? $y : max(self::FIRST_YEAR, min((int) date('Y') - 1, max(self::years())));
+    }
+
+    /** @return array{name:string,eno:string,lhdn:string,off:string,ttl:string} */
+    public static function emp(PDO $db): array
+    {
+        $o = ['name' => 'FIX MOBILE SALE & SERVICE', 'eno' => '', 'lhdn' => '', 'off' => '', 'ttl' => ''];
+        try { $q = $db->prepare("SELECT value FROM fm_v2_settings WHERE name = 'ea:emp'"); $q->execute(); $v = $q->fetchColumn(); } catch (PDOException) { return $o; }
+        $j = is_string($v) ? json_decode($v, true) : null;
+        if (is_array($j)) foreach ($o as $k => $d) if (is_string($j[$k] ?? null)) $o[$k] = $j[$k];
+        return $o;
+    }
+
+    /** @return array{ok:bool,error:string} */
+    public static function saveEmp(PDO $db, array $actor, array $in): array
+    {
+        if (!self::hr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $lim = ['name' => 60, 'eno' => 15, 'lhdn' => 25, 'off' => 40, 'ttl' => 25]; $new = [];
+        foreach ($lim as $k => $n) {
+            $v = trim(preg_replace('/\s+/u', ' ', mb_scrub((string) ($in[$k] ?? ''))) ?? '');
+            if (mb_strlen($v) > $n) return ['ok' => false, 'error' => 'Butiran majikan terlalu panjang (maksimum ' . $n . ' aksara).'];
+            if (preg_match('/[\x00-\x1f<>"\\\\]/u', $v) === 1) return ['ok' => false, 'error' => 'Butiran majikan mengandungi aksara yang tidak dibenarkan.'];
+            $new[$k] = $v;
+        }
+        if ($new['name'] === '') return ['ok' => false, 'error' => 'Nama syarikat diperlukan.'];
+        if ($new['eno'] !== '' && preg_match('/^[A-Za-z0-9 \-]{1,15}$/D', $new['eno']) !== 1) return ['ok' => false, 'error' => 'No. E majikan tidak sah.'];
+        $json = json_encode($new, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        if (strlen($json) > 250) return ['ok' => false, 'error' => 'Butiran majikan terlalu panjang.'];
+        $old = self::emp($db); self::put($db, 'ea:emp', $json);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'ea', 'emp', null, null, $old, $new);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Rekod EA setiap staf bagi tahun: uid => data. @return array<int,array<string,mixed>> */
+    public static function records(PDO $db, int $year): array
+    {
+        $o = [];
+        try {
+            $q = $db->prepare('SELECT name, value FROM fm_v2_settings WHERE name LIKE ?'); $q->execute(['ea:' . $year . ':%']);
+            foreach ($q->fetchAll() as $r) { $j = json_decode((string) $r['value'], true); if (is_array($j)) $o[(int) substr((string) $r['name'], 8)] = $j; }
+        } catch (PDOException) { /* tiada tetapan */ }
+        return $o;
+    }
+
+    /** Angka yang dibekukan semasa diterbitkan: uid => {g,k,a,e,s,n} (sen). @return array<int,array<string,int>> */
+    public static function frozen(PDO $db, int $year): array
+    {
+        $o = [];
+        try {
+            $q = $db->prepare('SELECT name, value FROM fm_v2_settings WHERE name LIKE ?'); $q->execute(['eaf:' . $year . ':%']);
+            foreach ($q->fetchAll() as $r) { $j = json_decode((string) $r['value'], true); if (is_array($j)) $o[(int) substr((string) $r['name'], 9)] = array_map('intval', $j); }
+        } catch (PDOException) { /* tiada tetapan */ }
+        return $o;
+    }
+
+    /** Jumlah gaji Sah sebulan-sebulan bagi satu tahun: uid => angka (sen). @return array<int,array{n:int,g:int,k:int,a:int,e:int,s:int}> */
+    public static function auto(PDO $db, int $year): array
+    {
+        $o = []; $last = $year < (int) date('Y') ? 12 : ($year > (int) date('Y') ? 0 : (int) date('n'));
+        for ($m = 1; $m <= $last; $m++) {
+            $ym = sprintf('%04d-%02d', $year, $m); $ks = FmPayRun::komSnaps($db, $ym);
+            foreach (FmPayRun::snaps($db, $ym) as $uid => $s) {
+                $x = $o[$uid] ?? ['n' => 0, 'g' => 0, 'k' => 0, 'a' => 0, 'e' => 0, 's' => 0];
+                $k = !empty($s['sp']) ? ($ks[$uid] ?? []) : [];
+                $x['n']++;
+                $x['g'] += (int) ($s['b'] ?? 0) + (int) ($s['o'] ?? 0) + (int) ($k['o'] ?? 0);
+                $x['k'] += (int) ($s['c'] ?? 0) + (int) ($k['c'] ?? 0);
+                $x['a'] += (int) ($s['a'] ?? 0) + (int) ($k['a'] ?? 0);
+                $x['e'] += (int) ($s['e'] ?? 0);
+                $x['s'] += (int) ($s['s'] ?? 0) + (int) ($s['i'] ?? 0);
+                $o[$uid] = $x;
+            }
+        }
+        return $o;
+    }
+
+    /** @return array{tn:string,ic:string,epfno:string,socno:string,pos:string} */
+    private static function profile(PDO $db, int $uid): array
+    {
+        $o = ['tn' => '', 'epfno' => '', 'socno' => '', 'pos' => ''];
+        try { $q = $db->prepare('SELECT tax_no FROM fm_v2_staff_profiles WHERE user_id = ?'); $q->execute([$uid]); $o['tn'] = (string) ($q->fetchColumn() ?: ''); } catch (PDOException) { /* tiada lajur */ }
+        try {
+            $q = $db->prepare('SELECT epf_no, socso_no, position FROM fm_v2_staff_profiles WHERE user_id = ?'); $q->execute([$uid]); $r = $q->fetch();
+            if ($r) { $o['epfno'] = (string) ($r['epf_no'] ?? ''); $o['socno'] = (string) ($r['socso_no'] ?? ''); $o['pos'] = (string) ($r['position'] ?? ''); }
+        } catch (PDOException) { /* tiada profil */ }
+        try { $q = $db->prepare('SELECT p.name FROM fm_v2_positions p JOIN fm_v2_staff_profiles s ON s.position = p.code WHERE s.user_id = ?'); $q->execute([$uid]); $n = $q->fetchColumn(); if (is_string($n) && $n !== '') $o['pos'] = $n; } catch (PDOException) { /* tiada jawatan */ }
+        $o['ic'] = FmPayRun::identity($db, $uid)['ic'];
+        return $o;
+    }
+
+    /**
+     * Angka lengkap satu staf. @param array<string,mixed>|null $rec @param array<string,int>|null $au
+     * @return array<string,mixed>
+     */
+    public static function figures(PDO $db, int $year, int $uid, ?array $rec, ?array $au, bool $withProfile = true, ?array $fz = null): array
+    {
+        $rec ??= []; $frozenManual = null;
+        if ($fz !== null && !empty($rec['p'])) { $frozenManual = (int) ($fz['mm'] ?? 0) === 1; $au = ['n' => (int) ($fz['n'] ?? 0), 'g' => (int) ($fz['g'] ?? 0), 'k' => (int) ($fz['k'] ?? 0), 'a' => (int) ($fz['a'] ?? 0), 'e' => (int) ($fz['e'] ?? 0), 's' => (int) ($fz['s'] ?? 0)]; $rec['m'] = 0; }
+        $manual = isset($rec['m']) ? (int) $rec['m'] === 1 : $year <= 2026;
+        $au ??= ['n' => 0, 'g' => 0, 'k' => 0, 'a' => 0, 'e' => 0, 's' => 0];
+        $p = $withProfile ? self::profile($db, $uid) : ['tn' => '', 'ic' => '', 'epfno' => '', 'socno' => '', 'pos' => ''];
+        $g = $manual ? (int) ($rec['a'] ?? 0) : $au['g']; $k = $manual ? (int) ($rec['c'] ?? 0) : $au['k']; $a = $manual ? (int) ($rec['o'] ?? 0) : $au['a'];
+        return ['manual' => $frozenManual ?? $manual, 'months' => $au['n'], 'g' => $g, 'k' => $k, 'a' => $a, 'gross' => $g + $k + $a,
+            'epf' => $manual ? (int) ($rec['e'] ?? 0) : $au['e'], 'soc' => $manual ? (int) ($rec['s'] ?? 0) : $au['s'],
+            'pcb' => (int) ($rec['pcb'] ?? 0), 'cp38' => (int) ($rec['cp38'] ?? 0), 'zk' => (int) ($rec['zk'] ?? 0), 'ex' => (int) ($rec['ex'] ?? 0), 'kids' => (int) ($rec['k'] ?? 0),
+            'tin' => trim((string) ($rec['tn'] ?? '')) !== '' ? trim((string) $rec['tn']) : trim($p['tn']), 'ic' => $p['ic'], 'epfno' => $p['epfno'], 'socno' => $p['socno'], 'pos' => $p['pos'],
+            'pub' => is_string($rec['p'] ?? null) ? $rec['p'] : ''];
+    }
+
+    /** @return string '' jika lengkap, lain-lain sebab. */
+    public static function problem(array $f, array $emp, int $year): string
+    {
+        if ($emp['eno'] === '') return 'No. E majikan belum diisi';
+        if ($f['tin'] === '') return 'Tiada No. TIN';
+        if ($f['gross'] <= 0) return 'Tiada pendapatan';
+        if (!$f['manual'] && $f['months'] < 12) return 'Hanya ' . $f['months'] . ' / 12 bulan Sah';
+        return '';
+    }
+
+    /** @return list<array<string,mixed>> */
+    public static function rows(PDO $db, int $year, int $branch, string $q): array
+    {
+        $au = self::auto($db, $year); $rc = self::records($db, $year); $fz = self::frozen($db, $year); $emp = self::emp($db); $o = [];
+        foreach (FmAttPro::staff($db, $branch) as $s) {
+            if (!FmAttPro::nameMatch($s, $q)) continue;
+            $id = (int) $s['id']; $f = self::figures($db, $year, $id, $rc[$id] ?? null, $au[$id] ?? null, true, $fz[$id] ?? null);
+            $o[] = ['s' => $s, 'f' => $f, 'problem' => self::problem($f, $emp, $year), 'has' => isset($rc[$id])];
+        }
+        return $o;
+    }
+
+    private static function sen(mixed $v, string $label): array
+    {
+        $v = trim(str_replace(',', '', (string) $v));
+        if ($v === '') return [0, ''];
+        if (preg_match('/^\d{1,7}(\.\d{1,2})?$/D', $v) !== 1) return [0, $label . ': RM sahaja, maksimum 2 perpuluhan.'];
+        return [(int) round((float) $v * 100), ''];
+    }
+
+    private static function canEdit(array $actor, int $uid): bool { return self::hr($actor) && !FmAttPro::isSelfHr($actor, $uid); }
+
+    /** @return array{ok:bool,error:string} */
+    public static function save(PDO $db, array $actor, int $year, int $uid, array $in): array
+    {
+        if (!self::canEdit($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        if (!in_array($year, self::years(), true) || FmAttPro::staff($db, 0, $uid) === []) return ['ok' => false, 'error' => 'Staf atau tahun tidak sah.'];
+        $old = self::records($db, $year)[$uid] ?? [];
+        if (!empty($old['p'])) return ['ok' => false, 'error' => 'EA ini sudah diterbitkan. Tarik balik dahulu untuk mengubah.'];
+        $tn = strtoupper(trim((string) ($in['tn'] ?? '')));
+        if ($tn !== '' && preg_match('/^[A-Z0-9 \-]{1,14}$/D', $tn) !== 1) return ['ok' => false, 'error' => 'No. TIN tidak sah (huruf, nombor, maksimum 14).'];
+        $kids = trim((string) ($in['k'] ?? ''));
+        if ($kids !== '' && (preg_match('/^\d{1,2}$/D', $kids) !== 1)) return ['ok' => false, 'error' => 'Bil. anak mesti nombor 0 hingga 99.'];
+        $r = ['m' => ($in['m'] ?? '') === 'manual' ? 1 : 0, 'tn' => $tn, 'k' => (int) $kids];
+        foreach (['pcb' => 'PCB', 'cp38' => 'CP38', 'zk' => 'Zakat', 'ex' => 'Elaun bebas cukai', 'a' => 'Gaji dan upah', 'c' => 'Komisen dan bonus', 'o' => 'Elaun lain', 'e' => 'KWSP', 's' => 'SOCSO dan EIS'] as $k => $label) {
+            [$v, $err] = self::sen($in[$k] ?? '', $label);
+            if ($err !== '') return ['ok' => false, 'error' => $err];
+            if ($v > 0 || in_array($k, ['pcb', 'cp38', 'zk', 'ex'], true)) $r[$k] = $v;
+            if ($r['m'] === 0 && in_array($k, ['a', 'c', 'o', 'e', 's'], true)) unset($r[$k]);
+        }
+        $json = json_encode($r, JSON_THROW_ON_ERROR);
+        if (strlen($json) > 250) return ['ok' => false, 'error' => 'Data terlalu panjang.'];
+        self::put($db, 'ea:' . $year . ':' . $uid, $json);
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'ea', 'save', $uid, null, $old ?: null, ['year' => $year] + $r);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** Terbitkan kepada staf. $only = [] bermaksud semua yang lengkap. @return array{ok:bool,error:string,n:int,skip:int} */
+    public static function publish(PDO $db, array $actor, int $year, array $only = []): array
+    {
+        if (!self::hr($actor)) return ['ok' => false, 'error' => 'Akses ditolak.', 'n' => 0, 'skip' => 0];
+        if (!in_array($year, self::years(), true) || $year >= (int) date('Y')) return ['ok' => false, 'error' => 'EA hanya boleh diterbitkan selepas tahun itu tamat.', 'n' => 0, 'skip' => 0];
+        $emp = self::emp($db); $rc = self::records($db, $year); $au = self::auto($db, $year); $n = 0; $skip = 0;
+        foreach (FmAttPro::staff($db) as $s) {
+            $id = (int) $s['id'];
+            if (($only && !in_array($id, $only, true)) || !self::canEdit($actor, $id)) continue;
+            $rec = $rc[$id] ?? []; if (!empty($rec['p'])) continue;
+            $f = self::figures($db, $year, $id, $rec, $au[$id] ?? null);
+            if (self::problem($f, $emp, $year) !== '') { $skip++; continue; }
+            $fzj = json_encode(['mm' => $f['manual'] ? 1 : 0, 'n' => $f['months'], 'g' => $f['g'], 'k' => $f['k'], 'a' => $f['a'], 'e' => $f['epf'], 's' => $f['soc']], JSON_THROW_ON_ERROR);
+            $rec['p'] = date('Y-m-d'); $rec['u'] = (int) ($actor['id'] ?? 0);
+            if (!isset($rec['m'])) $rec['m'] = $f['manual'] ? 1 : 0;
+            if (!isset($rec['tn']) || $rec['tn'] === '') $rec['tn'] = $f['tin'];
+            $json = json_encode($rec, JSON_THROW_ON_ERROR);
+            if (strlen($json) > 250) { $skip++; continue; }
+            self::put($db, 'eaf:' . $year . ':' . $id, $fzj); self::put($db, 'ea:' . $year . ':' . $id, $json);
+            FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'ea', 'publish', $id, null, null, ['year' => $year] + $rec);
+            $n++;
+        }
+        return ['ok' => true, 'error' => '', 'n' => $n, 'skip' => $skip];
+    }
+
+    /** @return array{ok:bool,error:string} */
+    public static function withdraw(PDO $db, array $actor, int $year, int $uid): array
+    {
+        if (!self::canEdit($actor, $uid)) return ['ok' => false, 'error' => 'Akses ditolak.'];
+        $rec = self::records($db, $year)[$uid] ?? [];
+        if (empty($rec['p'])) return ['ok' => true, 'error' => ''];
+        unset($rec['p'], $rec['u']);
+        $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute(['eaf:' . $year . ':' . $uid]);
+        self::put($db, 'ea:' . $year . ':' . $uid, json_encode($rec, JSON_THROW_ON_ERROR));
+        FmAttPro::audit($db, (int) ($actor['id'] ?? 0) ?: null, 'ea', 'withdraw', $uid, null, null, ['year' => $year]);
+        return ['ok' => true, 'error' => ''];
+    }
+
+    /** EA yang sudah diterbitkan bagi satu staf: tahun => angka. @return array<int,array<string,mixed>> */
+    public static function published(PDO $db, int $uid): array
+    {
+        $o = [];
+        foreach (self::years() as $y) {
+            $rc = self::records($db, $y)[$uid] ?? null;
+            if ($rc === null || empty($rc['p'])) continue;
+            $o[$y] = self::figures($db, $y, $uid, $rc, null, true, self::frozen($db, $y)[$uid] ?? null);
+        }
+        return $o;
+    }
+}
