@@ -14,7 +14,7 @@ $menu = fm_navigation($u['role'], fm_is_counter($u));
 $active = ($_GET['module'] ?? '') === 'notif' ? 'notif' : fm_section($_GET['module'] ?? null, $menu, 'home');
 if ($active === null) fail_page(403);
 if ($active === 'settings' && $u['role'] !== 'owner') fail_page(403);
-if ($active === 'finance' && $u['role'] !== 'owner') fail_page(403);
+if ($active === 'finance' && !in_array($u['role'], ['owner', 'admin'], true)) fail_page(403);
 if ($active === 'reports' && $isProfit) { if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') fm_profit_target_post($u); if (($_GET['csv'] ?? '') === '1') fm_profit_csv($u); }
 if ($active === 'reports' && ($_GET['r'] ?? '') === 'fin' && ($_GET['csv'] ?? '') === '1') fm_fin_csv($u);
 if ($active === 'staff') redirect('staff.php');
