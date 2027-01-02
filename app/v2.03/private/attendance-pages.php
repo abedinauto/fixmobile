@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class FmAttPages
 {
-    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual mingguan', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'ea' => 'Borang EA', 'mingguan' => 'Gaji mingguan', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
+    public const OWNER_TABS = ['papan' => 'Papan', 'harian' => 'Harian', 'jadual' => 'Jadual', 'kalendar' => 'Kalendar', 'grafik' => 'Grafik', 'gaji' => 'Gaji', 'senarai' => 'Senarai gaji', 'ea' => 'Borang EA', 'mingguan' => 'Gaji mgg.', 'jejak' => 'Jejak', 'lulus' => 'Kelulusan', 'tetapan' => 'Tetapan'];
     public const HR_TABS = ['gaji' => 'Gaji staf', 'ea' => 'Borang EA', 'tetapan' => 'Tetapan'];
     /** Tab kedatangan sendiri; Management (HR) turut dapat Gaji staf dan Tetapan. */
     public static function staffTabs(array $u): array { return FmAttPro::isHr($u) && ($u['role'] ?? '') !== 'owner' ? self::STAFF_TABS + self::hrBar($u) : self::STAFF_TABS; }

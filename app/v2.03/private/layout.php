@@ -550,9 +550,9 @@ function fm_menu_catalog(): array {
         // V2.353: Staf & HR dengan semua submenu, dan tab Kedatangan staf. Elemen ke-5 = true: kotak tanda MEMBERI akses (lalai mati; Management lihat sahaja, tindakan kekal owner).
         'g' => ['Staf & HR', null, ['admin'], null],
         'g1' => ['Senarai staf', 'g', ['admin'], 'staff.php'], 'g2' => ['Point staf', 'g', ['admin'], 'staff.php?view=point'], 'g3' => ['Kedatangan staf', 'g', ['admin'], 'staff.php?view=attendance', true],
-        'xpapan' => ['Papan', 'g3', ['admin'], null, true], 'xharian' => ['Harian', 'g3', ['admin'], null, true], 'xjadual' => ['Jadual mingguan', 'g3', ['admin'], null, true], 'xkalendar' => ['Kalendar', 'g3', ['admin'], null, true],
+        'xpapan' => ['Papan', 'g3', ['admin'], null, true], 'xharian' => ['Harian', 'g3', ['admin'], null, true], 'xjadual' => ['Jadual', 'g3', ['admin'], null, true], 'xkalendar' => ['Kalendar', 'g3', ['admin'], null, true],
         'xgrafik' => ['Grafik', 'g3', ['admin'], null, true], 'xgaji' => ['Gaji', 'g3', ['admin'], null], 'xsenarai' => ['Senarai gaji', 'g3', ['admin'], null, true], 'xea' => ['Borang EA', 'g3', ['admin', 'staff'], null],
-        'xmingguan' => ['Gaji mingguan', 'g3', ['admin'], null, true], 'xjejak' => ['Jejak', 'g3', ['admin'], null, true], 'xlulus' => ['Kelulusan', 'g3', ['admin'], null, true], 'xtetapan' => ['Tetapan', 'g3', ['admin'], null],
+        'xmingguan' => ['Gaji mgg.', 'g3', ['admin'], null, true], 'xjejak' => ['Jejak', 'g3', ['admin'], null, true], 'xlulus' => ['Kelulusan', 'g3', ['admin'], null, true], 'xtetapan' => ['Tetapan', 'g3', ['admin'], null],
         'a' => ['Advance & pinjaman', 'g', $saya, null], 'm' => ['Claim staf', 'g', $saya, null], 'v' => ['Cuti staf', 'g', $saya, null],
         'd' => ['Aduan staf', 'g', $saya, null], 's' => ['SOP', 'g', $saya, null], 't' => ['Terma & Syarat', 'g', $saya, null],
         'h' => ['Kedatangan saya / HR', null, $saya, null],
