@@ -8,6 +8,7 @@ $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'active' => 1], 'transfer.request') && fm_can(['role' => 'staff', 'active' => 1], 'transfer.receive') && !fm_can(['role' => 'staff', 'active' => 1], 'transfer.ship'));
 check('matriks owner sahaja', fm_can(['role' => 'owner', 'active' => 1], 'inventory.matrix') && !fm_can(['role' => 'admin', 'active' => 1], 'inventory.matrix'));
+check('V2.357 Management: supplier baharu boleh, edit tidak; owner edit', fm_can(['role' => 'admin', 'active' => 1], 'supplier.manage') && (new FmSuppliers(new PDO('sqlite::memory:')))->update(['role' => 'admin', 'active' => 1], 1, [])['ok'] === false && FmCashDeposits::isOwner(['role' => 'admin', 'active' => 1]) && !FmCashDeposits::realOwner(['role' => 'admin', 'active' => 1]) && FmCashDeposits::realOwner(['role' => 'owner', 'active' => 1]));
 check('Inventori default 20 item sehalaman', FmParts::perPage([]) === 20 && FmParts::perPage(['per'=>0]) === 20 && FmParts::perPage(['per'=>999]) === 20);
 check('Inventori pilihan halaman lama kekal', FmParts::perPage(['per'=>25]) === 25 && FmParts::perPage(['per'=>20]) === 20 && FmParts::perPage(['per'=>100]) === 100);
 check('Sticker date follows Malaysia timezone at midnight', FmInventoryPages::stickerDate(new DateTimeImmutable('2026-12-13T16:01:00Z')) === '14/12/2026');

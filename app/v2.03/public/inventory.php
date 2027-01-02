@@ -6,8 +6,8 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
 
 function inv_page(array $u, string $title, string $body, string $tab = ''): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.354-vo"></head><body>
-<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.357-noedit"></head><body>
+<?php fm_shell_start($u, 'inventory', 'Inventori / ' . $title, $tab); ?><div class="fm-repair fm-inv<?=($u['role'] ?? '') === 'admin' ? ' fm-noedit' : ''?>"><?=$body?></div><?php fm_shell_end(); ?><script src="fm.js?v=2.318-hr-tambah"></script></body></html><?php
     exit;
 }
 function q_str(array $src, string $k, int $max = 60): string { return is_string($src[$k] ?? null) ? mb_substr(trim($src[$k]), 0, $max) : ''; }
@@ -42,7 +42,7 @@ function inv_voucher(array $u, FmExpenses $x, int $id): never {
     $sen = (int) $r['amount_sen'];
     $row = static fn (string $k, string $v): string => '<div class="fm-pv-row"><dt>' . e($k) . '</dt><dd>' . ($v !== '' ? e($v) : '-') . '</dd></div>';
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Payment Voucher PV-<?=str_pad((string) $id, 5, '0', STR_PAD_LEFT)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.354-vo"></head><body class="fm-rec-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Payment Voucher PV-<?=str_pad((string) $id, 5, '0', STR_PAD_LEFT)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.357-noedit"></head><body class="fm-rec-body">
     <div class="fm-rec-bar"><a href="inventory.php?view=expense_new">&larr; Senarai rekod</a><button type="button" data-fm-print hidden>Cetak</button></div>
     <article class="fm-rec fm-pv"><header class="fm-pv-head"><img src="dashboard.php?logo=1" alt="Fix Mobile" width="106" height="102"><dl class="fm-pv-meta"><div><dt>PV No</dt><dd>PV-<?=e(str_pad((string) $id, 5, '0', STR_PAD_LEFT))?></dd></div><div><dt>Date</dt><dd><?=e(date('d/m/Y', strtotime((string) $r['exp_date'])))?></dd></div><div><dt>Branch</dt><dd><?=e((string) $r['branch_name'])?></dd></div></dl></header>
     <h2>PAYMENT VOUCHER</h2><dl class="fm-pv-body"><?=$row('Account No', '')?><?=$row('Account', (string) $r['pay_mode'])?><?=$row('Pay to', (string) $r['supplier'])?><?=$row('Pay for', trim((string) $r['ref_no'] . ' ' . (string) $r['category']))?><?=$row('Cheque No', '')?><?=$row('Amount', 'RM ' . number_format($sen / 100, 2))?><?=$row('The sum of Ringgit Malaysia', FmExpenses::words($sen))?><?=$row('Notes', (string) $r['note'])?></dl>
@@ -56,7 +56,7 @@ function inv_sticker(array $u, FmParts $p, int $id): never {
     $copies = min(100, max(1, q_int($_GET, 'copies') ?: 1));
     $label = FmInventoryPages::stickerLabel($r);
     header('Cache-Control: no-store');
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.354-vo"></head><body class="fm-item-sticker-body">
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title>Cetak sticker | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.357-noedit"></head><body class="fm-item-sticker-body">
     <div class="fm-item-sticker-controls"><a class="fm-back" href="inventory.php">Kembali ke jadual inventori</a><h2>Cetak sticker</h2>
     <form method="get" action="inventory.php"><input type="hidden" name="id" value="<?=$id?>"><input type="hidden" name="sticker" value="1">
     <label>Salinan<input type="number" name="copies" min="1" max="100" value="<?=$copies?>" required></label>
@@ -397,7 +397,7 @@ try {
     if ($view==='cash_daily') {
         if (!FmCashDeposits::isOwner($u)) fail_page(403);
         date_default_timezone_set('Asia/Kuala_Lumpur');
-        inv_page($u, 'Cash Harian', FmInventoryPages::cashDaily((new FmCashDeposits($pdo))->daily($u, q_str($_GET, 'date', 10)), csrf(), q_str($_GET, 'saved', 1) === '1' ? 'Cash in hand disimpan.' : '', '', q_str($_GET, 'edit', 1) === '1'), 'cash_daily');
+        inv_page($u, 'Cash Harian', FmInventoryPages::cashDaily((new FmCashDeposits($pdo))->daily($u, q_str($_GET, 'date', 10)), csrf(), q_str($_GET, 'saved', 1) === '1' ? 'Cash in hand disimpan.' : '', '', q_str($_GET, 'edit', 1) === '1' && FmCashDeposits::realOwner($u)), 'cash_daily');
     }
     if ($view==='cash_deposit') {
         if (!FmCashDeposits::canView($u)) fail_page(403);
@@ -414,7 +414,7 @@ try {
     if ($view==='expense_new') { fm_require($u,'expense.manage'); $eq=q_str($_GET,'q',80); $own=FmRepair::isAdmin($u); $ef=['branch'=>q_int($_GET,'branch'),'category'=>q_str($_GET,'category',40),'from'=>q_str($_GET,'from',10),'to'=>q_str($_GET,'to',10)]; inv_page($u,'Pembelian & Belanja',FmInventoryPages::expenses(csrf(),$svc->branches($u),$sup->names($u),$exp->page($u,$eq,max(1,q_int($_GET,'page')),$ef),[],[],$eq,q_str($_GET,'saved',1)==='1',$own,$own?'list':'both',$ef,$own?$exp->stats($u,$ef['branch']):[],'',$own?'inventory.php?'.http_build_query(array_filter(['view'=>'expense_new','q'=>$eq,'branch'=>$ef['branch']?:null,'category'=>$ef['category'],'from'=>$ef['from'],'to'=>$ef['to'],'page'=>q_int($_GET,'page')>1?q_int($_GET,'page'):null],static fn($x)=>$x!==null&&$x!=='')):'inventory.php?view=expense_new'),'expenses'); }
     if ($view==='purchases') redirect('inventory.php?view=stock_history');
     if ($view==='supplier_new') { fm_require($u,'supplier.manage'); $sq=q_str($_GET,'sq',80); inv_page($u,'Supplier',FmInventoryPages::supplierForm(csrf(),$sup->page($u,$sq,q_int($_GET,'page')),[],'',$sq),'suppliers'); }
-    if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
+    if ($view==='supplier_edit') { fm_require($u,'supplier.manage'); if (($u['role'] ?? '')!=='owner') fail_page(403); $row=$sup->find($u,q_int($_GET,'sid')); if(!$row) fail_page(404); inv_page($u,'Ubah Supplier',FmInventoryPages::supplierEdit(csrf(),$row),'suppliers'); }
     if ($view==='purchase_new') { fm_require($u,'parts.receive'); inv_page($u,'Tambah Stok',FmInventoryPages::purchaseNew(csrf(),$svc->branches($u),[],[],[],'',FmRepair::isAdmin($u),$sup->names($u),fm_can($u,'parts.manage')),'purchases'); }
     if ($view === 'new') {
         fm_require($u, 'parts.manage');

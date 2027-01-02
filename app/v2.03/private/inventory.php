@@ -695,6 +695,7 @@ final class FmSuppliers
     /** Invois lama menyimpan nama sebagai teks, jadi ubah nama tidak mengubah invois yang sudah direkodkan. */
     public function update(array $u,int $id,array $input): array {
         fm_require($u,'supplier.manage');
+        if (($u['role'] ?? '')!=='owner') return ['ok'=>false,'error'=>'Hanya owner boleh mengedit supplier.'];
         if($id<1||!$this->find($u,$id)) return ['ok'=>false,'error'=>'Supplier tidak ditemui.'];
         [$v,$err]=$this->clean($input);
         if($err!=='') return ['ok'=>false,'error'=>$err];
@@ -1117,7 +1118,9 @@ final class FmCashDeposits
     }
     public const OWNER_BACK_DAYS = 400;
     public const OWNER_PER_PAGE = 10;
-    public static function isOwner(array $u): bool { return ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1; }
+    public static function isOwner(array $u): bool { return in_array($u['role'] ?? '', ['owner', 'admin'], true) && (int) ($u['active'] ?? 0) === 1; } // V2.357: Management setara owner (Cash Deposit / Cash Harian)
+    /** V2.357: Management boleh lihat dan tambah rekod baharu, tetapi tidak edit rekod sedia ada. */
+    public static function realOwner(array $u): bool { return ($u['role'] ?? '') === 'owner' && (int) ($u['active'] ?? 0) === 1; }
     /** Kaunter atau owner boleh mengakses halaman/fail. */
     public static function canView(array $u): bool { return self::allowed($u) || self::isOwner($u); }
     /** Cawangan skop: kaunter = cawangan sendiri; owner = null (semua). */
@@ -1204,6 +1207,7 @@ final class FmCashDeposits
             $raw = isset($dep[$id]) && is_string($dep[$id]) ? trim($dep[$id]) : '';
             if ($raw === '') continue;
             $ex = $this->findIn($id, $date);
+            if ($ex !== null && !self::realOwner($u)) { $errors[] = $b['name'] . ': rekod sedia ada tidak boleh diedit oleh Management'; continue; }
             $new = FmExpenses::senFrom(str_replace(',', '', $raw));
             if ($new === null) { $errors[] = $b['name'] . ': jumlah tidak sah'; continue; }
             if ($ex !== null && (int) $ex['deposit_sen'] === $new) continue;
@@ -1289,6 +1293,7 @@ final class FmCashDeposits
         $ok = false;
         foreach ($this->branches() as $br) if ((int) $br['id'] === $bid) $ok = true;
         if (!$ok) return ['ok' => false, 'errors' => ['branch_id' => 'Pilih cawangan.'], 'date' => (string) ($in['sales_date'] ?? '')];
+        if (!self::realOwner($u) && $this->findIn($bid, is_string($in['sales_date'] ?? null) ? trim($in['sales_date']) : '') !== null) return ['ok' => false, 'errors' => ['sales_date' => 'Rekod tarikh ini sudah ada; Management tidak boleh mengedit.'], 'date' => (string) ($in['sales_date'] ?? '')];
         return $this->saveFor($u, $bid, $in, $files, self::OWNER_BACK_DAYS);
     }
     /** @return array<int,array{id:mixed,name:mixed}> cawangan jualan aktif (tanpa Stor Utama) */
@@ -1336,6 +1341,7 @@ final class FmCashDeposits
     /** Muat naik gambar yang belum ada (resit / CDM) pada rekod sedia ada. Gambar sedia ada tidak diganti. @return array{ok:bool,error:string} */
     public function attach(array $u, int $id, array $files): array
     {
+        if (($u['role'] ?? '') === 'admin') return ['ok' => false, 'error' => 'Management tidak boleh mengedit rekod sedia ada.'];
         $sc = self::scope($u);
         $q = $this->db->prepare('SELECT id,branch_id,bank_receipt,cdm_receipt FROM fm_v2_cash_deposits WHERE id = ?');
         $q->execute([$id]);
