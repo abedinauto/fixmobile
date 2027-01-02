@@ -66,7 +66,10 @@ $errs = [
 ];
 check(count(array_filter($errs, fn ($e) => $e['ok'] === false)) === 6 && $svc->find($owner, 1)['total_sen'] === $before && count($svc->items(1)) === 1, 'input tidak sah ditolak tanpa ubah data');
 // 9. Tutup: diterima hanya dari sebut harga; selepas tutup tidak boleh diubah.
-check($svc->close($mgmt, 1, 'accepted')['ok'] && $svc->find($mgmt, 1)['status'] === 'accepted' && !$svc->issue($mgmt, 1, ['desc' => ['A'], 'qty' => ['1'], 'price' => ['1']])['ok'] && !$svc->close($mgmt, 1, 'cancelled')['ok'] && !$svc->close($mgmt, 1, 'hack')['ok'], 'tutup sebut harga dan kunci suntingan');
+check($svc->close($mgmt, 1, 'accepted')['ok'] && $svc->find($mgmt, 1)['status'] === 'accepted' && !$svc->close($mgmt, 1, 'cancelled')['ok'] && !$svc->close($mgmt, 1, 'hack')['ok'], 'tutup sebut harga: diterima hanya dari sebut harga, tindakan palsu ditolak');
+// 9b. Diterima masih boleh diedit (status kekal, perubahan dalam audit); dibatalkan dikunci.
+$e = $svc->issue($mgmt, 1, ['desc' => ['LCD'], 'qty' => ['2'], 'price' => ['90'], 'valid_days' => '7']);
+check($e['ok'] && $svc->find($mgmt, 1)['status'] === 'accepted' && (int) $svc->find($mgmt, 1)['total_sen'] === 18000 && (int) $db->query("SELECT COUNT(*) FROM fm_v2_audit_log WHERE action = 'kemas_kini' AND summary LIKE '%diterima kekal%'")->fetchColumn() === 1, 'sebut harga diterima boleh diedit, status kekal dan direkod dalam audit');
 $p = $svc->request($mgmt, ['customer_name' => 'Ahmad', 'need' => 'Bateri Samsung', 'branch_id' => '3']);
 check($p['ok'] && $svc->find($abu, $p['id']) !== null && !$svc->close($mgmt, $p['id'], 'accepted')['ok'] && $svc->close($mgmt, $p['id'], 'cancelled')['ok'], 'Management pilih cawangan; permintaan belum dikeluarkan hanya boleh dibatalkan');
 $bad = $svc->request($mgmt, ['customer_name' => 'Ahmad', 'need' => 'Bateri', 'branch_id' => '99']);
@@ -95,3 +98,14 @@ $draftEmpty = $svc->issue($mgmt, $sid, ['desc' => [], 'qty' => [], 'price' => []
 check($draftEmpty['ok'] && $svc->items($sid) === [] && !$svc->issue($mgmt, $sid, ['desc' => [], 'qty' => [], 'price' => []])['ok'], 'draf boleh dikosongkan; keluarkan perlu sekurang-kurangnya satu baris');
 $svc->addItem($mgmt, $sid, 10);
 check($svc->issue($mgmt, $sid, ['desc' => ['LCD iPhone 13'], 'qty' => ['1'], 'price' => ['340'], 'valid_days' => '7'])['ok'] && $svc->find($mgmt, $sid)['status'] === 'quoted' && (int) $svc->find($mgmt, $sid)['total_sen'] === 34000, 'keluarkan selepas pilih dari stok');
+
+// 14. Padam: lembut (nombor tidak digunakan semula), hanya owner/Management, hilang dari senarai, carian dan statistik.
+$before = count($svc->list($owner));
+$thr = 0; try { $svc->delete($ali, $sid); } catch (DomainException) { $thr++; } try { $svc->delete($indiv, $sid); } catch (DomainException) { $thr++; }
+check($thr === 2 && $svc->find($owner, $sid) !== null, 'akaun cawangan dan staf individu tidak boleh padam');
+check($svc->delete($mgmt, $sid)['ok'] && $svc->find($owner, $sid) === null && $svc->find($ali, $sid) === null && count($svc->list($owner)) === $before - 1 && count($svc->list($owner, '', 'Razak')) === 0 && $svc->stats($owner)['total'] === $before - 1, 'padam menyembunyikan daripada senarai, carian dan statistik');
+check((string) $db->query("SELECT status FROM fm_v2_quotations WHERE id = $sid")->fetchColumn() === 'deleted' && !$svc->delete($mgmt, $sid)['ok'] && !$svc->issue($mgmt, $sid, ['desc' => ['A'], 'qty' => ['1'], 'price' => ['1']])['ok'] && !$svc->addItem($mgmt, $sid, 10)['ok'], 'rekod kekal (deleted), tidak boleh diubah atau dipadam semula');
+$nn = $svc->request($ali, ['customer_name' => 'Baru', 'need' => 'Cover']);
+check($nn['ok'] && $nn['id'] > $sid && (int) $db->query("SELECT COUNT(*) FROM fm_v2_audit_log WHERE action = 'padam'")->fetchColumn() === 1, 'nombor tidak digunakan semula selepas padam; padam direkod dalam audit');
+// 15. Lajur Tindakan: cetak untuk semua, edit/padam untuk pengurus sahaja.
+check(str_contains($page, 'qt_actions') && str_contains($page, 'fm-qdel-') && str_contains($page, "'delete'") && str_contains($page, 'Cetak sebut harga'), 'halaman ada lajur Tindakan dengan ikon cetak, edit dan padam');

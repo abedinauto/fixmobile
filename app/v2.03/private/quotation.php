@@ -8,6 +8,8 @@ final class FmQuotations
 {
     public const STATUSES = ['request' => 'Permintaan', 'quoted' => 'Sebut harga', 'accepted' => 'Diterima', 'declined' => 'Ditolak', 'cancelled' => 'Dibatalkan'];
     public const PILL = ['request' => 'pending', 'quoted' => 'paid', 'accepted' => 'approved', 'declined' => 'rejected', 'cancelled' => 'cancelled'];
+    /** Status yang boleh diubah baris dan harganya oleh owner/Management (perubahan direkod dalam log audit). Dibatalkan dan Dipadam dikunci. */
+    public const EDITABLE = ['request', 'quoted', 'accepted', 'declined'];
     public const MAX_LINES = 15;
     public const MAX_SEN = 99999999;
 
@@ -63,7 +65,7 @@ final class FmQuotations
     public function find(array $u, int $id): ?array
     {
         if (!self::canView($u) || $id <= 0) return null;
-        $q = $this->db->prepare('SELECT q.*, b.name AS branch_name, r.username AS requester, i.username AS issuer FROM fm_v2_quotations q JOIN fm_v2_branches b ON b.id = q.branch_id JOIN fm_v2_users r ON r.id = q.requested_by LEFT JOIN fm_v2_users i ON i.id = q.issued_by WHERE q.id = ?');
+        $q = $this->db->prepare('SELECT q.*, b.name AS branch_name, r.username AS requester, i.username AS issuer FROM fm_v2_quotations q JOIN fm_v2_branches b ON b.id = q.branch_id JOIN fm_v2_users r ON r.id = q.requested_by LEFT JOIN fm_v2_users i ON i.id = q.issued_by WHERE q.id = ? AND q.status <> \'deleted\'');
         $q->execute([$id]);
         $r = $q->fetch();
         if (!$r) return null;
@@ -83,7 +85,7 @@ final class FmQuotations
     public function list(array $u, string $status = '', string $search = '', int $limit = 100): array
     {
         if (!self::canView($u)) return [];
-        $w = []; $p = [];
+        $w = ["q.status <> 'deleted'"]; $p = [];
         if (!self::canManage($u)) { $w[] = 'q.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
         if (isset(self::STATUSES[$status])) { $w[] = 'q.status = ?'; $p[] = $status; }
         $search = trim($search);
@@ -105,7 +107,7 @@ final class FmQuotations
     {
         $out = ['request' => 0, 'quoted' => 0, 'accepted' => 0, 'total' => 0];
         if (!self::canView($u)) return $out;
-        $scope = self::canManage($u) ? '' : ' WHERE branch_id = ' . (int) ($u['branch_id'] ?? 0);
+        $scope = " WHERE status <> 'deleted'" . (self::canManage($u) ? '' : ' AND branch_id = ' . (int) ($u['branch_id'] ?? 0));
         foreach ($this->db->query('SELECT status, COUNT(*) c FROM fm_v2_quotations' . $scope . ' GROUP BY status')->fetchAll() as $r) {
             $out['total'] += (int) $r['c'];
             if (isset($out[$r['status']])) $out[$r['status']] = (int) $r['c'];
@@ -124,7 +126,7 @@ final class FmQuotations
         if (!self::canManage($u)) throw new DomainException('Akses ditolak.');
         $r = $this->find($u, $id);
         if ($r === null) return ['ok' => false, 'error' => 'Sebut harga tidak dijumpai.'];
-        if (!in_array($r['status'], ['request', 'quoted'], true)) return ['ok' => false, 'error' => 'Sebut harga ini sudah ditutup dan tidak boleh diubah.'];
+        if (!in_array($r['status'], self::EDITABLE, true)) return ['ok' => false, 'error' => 'Sebut harga ini sudah dibatalkan dan tidak boleh diubah.'];
         $desc = is_array($in['desc'] ?? null) ? array_values($in['desc']) : [];
         $qty = is_array($in['qty'] ?? null) ? array_values($in['qty']) : [];
         $price = is_array($in['price'] ?? null) ? array_values($in['price']) : [];
@@ -157,13 +159,13 @@ final class FmQuotations
             $this->db->prepare('DELETE FROM fm_v2_quotation_items WHERE quotation_id = ?')->execute([$id]);
             $ins = $this->db->prepare('INSERT INTO fm_v2_quotation_items (quotation_id, description, qty, unit_price_sen) VALUES (?,?,?,?)');
             foreach ($lines as [$d, $q, $s]) $ins->execute([$id, $d, $q, $s]);
-            $this->db->prepare("UPDATE fm_v2_quotations SET status = ?, issued_by = ?, issued_at = ?, valid_until = ?, discount_sen = ?, total_sen = ?, note = ? WHERE id = ?")->execute([$issue ? 'quoted' : $r['status'], (int) $u['id'], date('Y-m-d H:i:s'), $valid, $disc, $grand, $note, $id]);
+            $this->db->prepare("UPDATE fm_v2_quotations SET status = ?, issued_by = ?, issued_at = ?, valid_until = ?, discount_sen = ?, total_sen = ?, note = ? WHERE id = ?")->execute([$issue && in_array($r['status'], ['request', 'quoted'], true) ? 'quoted' : $r['status'], (int) $u['id'], date('Y-m-d H:i:s'), $valid, $disc, $grand, $note, $id]);
             $this->db->commit();
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
-        FmAudit::log($this->db, $u, 'sebutharga', $issue && $r['status'] === 'request' ? 'keluar' : 'kemas_kini', self::no($r), ($issue ? 'Sebut harga ' : 'Draf sebut harga ') . self::rm($grand) . ' untuk ' . $r['customer_name']);
+        FmAudit::log($this->db, $u, 'sebutharga', $issue && $r['status'] === 'request' ? 'keluar' : 'kemas_kini', self::no($r), ($issue ? 'Sebut harga ' : 'Draf sebut harga ') . self::rm($grand) . ' untuk ' . $r['customer_name'] . (in_array($r['status'], ['accepted', 'declined'], true) ? ' (status ' . strtolower(self::STATUSES[$r['status']]) . ' kekal)' : ''), ['jumlah_sen' => (int) $r['total_sen']], ['jumlah_sen' => $grand]);
         return ['ok' => true];
     }
 
@@ -187,7 +189,7 @@ final class FmQuotations
         if (!self::canManage($u)) throw new DomainException('Akses ditolak.');
         $r = $this->find($u, $id);
         if ($r === null) return ['ok' => false, 'error' => 'Sebut harga tidak dijumpai.'];
-        if (!in_array($r['status'], ['request', 'quoted'], true)) return ['ok' => false, 'error' => 'Sebut harga ini sudah ditutup dan tidak boleh diubah.'];
+        if (!in_array($r['status'], self::EDITABLE, true)) return ['ok' => false, 'error' => 'Sebut harga ini sudah dibatalkan dan tidak boleh diubah.'];
         $st = $this->db->prepare('SELECT it.name, it.sku, it.price_sen FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.id = ? AND p.branch_id = ? AND p.active = 1 AND it.active = 1 AND ' . FmPos::AVAILABLE_SQL . ' > 0');
         $st->execute([$partId, (int) $r['branch_id']]);
         $it = $st->fetch();
@@ -205,6 +207,17 @@ final class FmQuotations
             throw $e;
         }
         FmAudit::log($this->db, $u, 'sebutharga', 'tambah_item', self::no($r), 'Tambah ' . $it['name'] . ' (' . $it['sku'] . ')');
+        return ['ok' => true];
+    }
+
+    /** Padam sebut harga (owner/Management): rekod kekal sebagai 'deleted' supaya nombor tidak digunakan semula; hilang dari senarai. @return array{ok:bool,error?:string} */
+    public function delete(array $u, int $id): array
+    {
+        if (!self::canManage($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Sebut harga tidak dijumpai.'];
+        $this->db->prepare("UPDATE fm_v2_quotations SET status = 'deleted' WHERE id = ?")->execute([$id]);
+        FmAudit::log($this->db, $u, 'sebutharga', 'padam', self::no($r), 'Padam sebut harga ' . $r['customer_name'] . ' (' . self::rm((int) $r['total_sen']) . ', status ' . strtolower(self::STATUSES[$r['status']] ?? $r['status']) . ')', ['status' => $r['status']], ['status' => 'deleted']);
         return ['ok' => true];
     }
 
