@@ -27,11 +27,11 @@ if crontab -l 2>/dev/null | grep -Fq 'fixmobile-deploy/sync.sh'; then stop 'old 
 # access control; the hostname restriction below and the unauthenticated access check stay mandatory.
 grep -Fq 'RewriteCond %{HTTP_HOST} !^dev\.fixmobile\.my$ [NC]' "$dest/.htaccess" || stop 'missing testing hostname restriction'
 grep -Fq 'RewriteRule ^ - [F,L]' "$dest/.htaccess" || stop 'missing hostname denial'
-public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php akaun.php point.php style.css fm.js leaflet.js leaflet.css fm-map.js)
-entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php akaun.php point.php)
+public=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php akaun.php point.php quotation.php style.css fm.js leaflet.js leaflet.css fm-map.js)
+entries=(index.php dashboard.php staff.php logout.php repair.php inventory.php advance.php pos.php claim.php complaint.php leave.php attendance.php setup.php akaun.php point.php quotation.php)
 # repair.php (V2.05), inventory.php (V2.08), advance.php (V2.14), fm.js (V2.14.2), pos.php (V2.17) claim.php (V2.60) and complaint.php (V2.70) and leave.php (V2.151) may be absent before their first deploy, but never a link.
 for f in "${public[@]}"; do
-  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php || "$f" == akaun.php || "$f" == point.php || "$f" == leaflet.js || "$f" == leaflet.css || "$f" == fm-map.js ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
+  if [[ ( "$f" == repair.php || "$f" == inventory.php || "$f" == advance.php || "$f" == fm.js || "$f" == pos.php || "$f" == claim.php || "$f" == complaint.php || "$f" == leave.php || "$f" == attendance.php || "$f" == setup.php || "$f" == akaun.php || "$f" == point.php || "$f" == quotation.php || "$f" == leaflet.js || "$f" == leaflet.css || "$f" == fm-map.js ) && ! -e "$dest/$f" && ! -L "$dest/$f" ]]; then continue; fi
   [[ -f "$dest/$f" && ! -L "$dest/$f" ]] || stop "unsafe live file $f"
 done
 access_check(){
@@ -61,7 +61,7 @@ base=app/v2.03
 expected_public=$(printf '%s\n' "${public[@]}" | sort)
 actual_public=$(git ls-tree -r --name-only "$release" "$base/public/" | sed "s|^$base/public/||" | sort)
 [[ "$actual_public" == "$expected_public" ]] || stop 'public file set changed; review runner'
-expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php attendance.php attendance-pages.php points.php | sort)
+expected_private=$(printf '%s\n' auth.php staff.php layout.php create-user.php configure-testing.php add-passcode-key.php repair.php repair-pages.php inventory.php inventory-pages.php pos.php account-setup.php attendance.php attendance-pages.php points.php quotation.php | sort)
 actual_private=$(git ls-tree -r --name-only "$release" "$base/private/" | sed "s|^$base/private/||" | sort)
 [[ "$actual_private" == "$expected_private" ]] || stop 'private file set changed; review runner'
 # SQL is never run by this runner. Only these reviewed files (applied manually) are accepted.
@@ -96,6 +96,7 @@ expected_rot_sql=$(printf '%s\n' "$expected_hr_sql" "0acc2674b3b90d0de6a5d144150
 expected_points_sql=$(printf '%s\n' "$expected_rot_sql" "21a1bf1ffcd1fe20314fc1dd0d9d605fe06106b67a8c33fd3345b227a4897e6a  testing-points.sql" | sort -k2)
 expected_profile_sql=$(printf '%s\n' "$expected_points_sql" "22eaacfa6ad9e3d54850295245093576554f54ee676feff9f1ee84720218fe2b  testing-profile.sql" | sort -k2)
 expected_audit_sql=$(printf '%s\n' "$expected_profile_sql" "5a7bda965a80b62ef8e46abf2a9e55c2556504e3143a775f1762d88af897bf53  testing-audit.sql" | sort -k2)
+expected_quote_sql=$(printf '%s\n' "$expected_audit_sql" "4bf6e0680e2b6c6ea97bff9928f49b29458cc3470ed1cd0e84c4ce919d36597a  testing-quotation.sql" | sort -k2)
 intake_schema=0
 supplier_schema=0
 partwarranty_schema=0
@@ -124,13 +125,17 @@ hr_schema=0
 points_schema=0
 profile_schema=0
 audit_schema=0
-if [[ "$actual_sql" == "$expected_audit_sql" ]]; then
+quote_schema=0
+if [[ "$actual_sql" == "$expected_quote_sql" ]]; then
+  quote_schema=1
+fi
+if [[ "$actual_sql" == "$expected_audit_sql" || "$actual_sql" == "$expected_quote_sql" ]]; then
   audit_schema=1
 fi
-if [[ "$actual_sql" == "$expected_profile_sql" || "$actual_sql" == "$expected_audit_sql" ]]; then
+if [[ "$actual_sql" == "$expected_profile_sql" || "$actual_sql" == "$expected_audit_sql" || "$actual_sql" == "$expected_quote_sql" ]]; then
   profile_schema=1
 fi
-if [[ "$actual_sql" == "$expected_points_sql" || "$actual_sql" == "$expected_profile_sql" || "$actual_sql" == "$expected_audit_sql" ]]; then
+if [[ "$actual_sql" == "$expected_points_sql" || "$actual_sql" == "$expected_profile_sql" || "$actual_sql" == "$expected_audit_sql" || "$actual_sql" == "$expected_quote_sql" ]]; then
   points_schema=1
   rot_schema=1
   hr_schema=1
@@ -508,7 +513,7 @@ cleanup(){
 }
 trap cleanup EXIT
 mkdir -p "$work/app/public" "$work/app/private" "$work/app/tests" "$work/wrappers"
-files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/akaun.php public/point.php public/style.css public/fm.js public/leaflet.js public/leaflet.css public/fm-map.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php private/points.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php tests/points.php tests/audit.php)
+files=(public/index.php public/dashboard.php public/staff.php public/logout.php public/repair.php public/inventory.php public/advance.php public/pos.php public/claim.php public/complaint.php public/leave.php public/attendance.php public/setup.php public/akaun.php public/point.php public/quotation.php public/style.css public/fm.js public/leaflet.js public/leaflet.css public/fm-map.js private/auth.php private/staff.php private/layout.php private/repair.php private/repair-pages.php private/inventory.php private/inventory-pages.php private/pos.php private/account-setup.php private/attendance.php private/attendance-pages.php private/points.php private/quotation.php tests/unit.php tests/staff.php tests/navigation.php tests/repair.php tests/inventory.php tests/pos.php tests/setup.php tests/attendance-pro.php tests/points.php tests/audit.php tests/quotation.php)
 # Every public entry wrapper must have its release file, or the page fails with HTTP 500.
 for f in "${entries[@]}"; do [[ " ${files[*]} " == *" public/$f "* ]] || stop "release file list missing public/$f"; done
 for f in "${files[@]}"; do
@@ -517,7 +522,7 @@ for f in "${files[@]}"; do
   [[ -s "$work/app/$f" ]] || stop "empty release file $f"
   if [[ "$f" == *.php ]]; then "$php" -l "$work/app/$f" >/dev/null; fi
 done
-for f in unit staff navigation repair inventory pos setup attendance-pro points audit; do "$php" "$work/app/tests/$f.php"; done
+for f in unit staff navigation repair inventory pos setup attendance-pro points audit quotation; do "$php" "$work/app/tests/$f.php"; done
 # Read-only DB preflight using current local secrets; never copy them into release.
 "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id FROM fm_v2_users LIMIT 0"); $p->query("SELECT bucket FROM fm_v2_login_limits LIMIT 0"); $p->query("SELECT branch_id FROM fm_v2_users LIMIT 0"); foreach (["fm_v2_branches","fm_v2_repairs","fm_v2_repair_history","fm_v2_parts","fm_v2_part_movements","fm_v2_repair_parts","fm_v2_repair_payments","fm_v2_service_packages","fm_v2_passcode_views","fm_v2_transfers","fm_v2_transfer_items","fm_v2_staff_profiles","fm_v2_positions","fm_v2_staff_requests","fm_v2_repair_assignments","fm_v2_sales","fm_v2_sale_items","fm_v2_sale_payments","fm_v2_items"] as $t) $p->query("SELECT 1 FROM $t LIMIT 0"); $p->query("SELECT package_id, assigned_to, due_at, customer_note, tech_notes, passcode_type, passcode_enc FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT deducted FROM fm_v2_repair_parts LIMIT 0"); $p->query("SELECT kind, parent_id, warranty_days, warranty_extra_days, warranty_extra_sen, collected_at FROM fm_v2_repairs LIMIT 0"); $p->query("SELECT item_id, min_qty, defect_qty FROM fm_v2_parts LIMIT 0"); $p->query("SELECT sku, barcode, name, category, cost_sen, price_sen, brand, colour, point, pointshop, warranty_months, promo_sen, image, active FROM fm_v2_items LIMIT 0"); $p->query("SELECT postcode, state, appointed_date, allowance_sen, attendance_allowance_sen FROM fm_v2_staff_profiles LIMIT 0"); echo "DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 # The new schema is checked read-only; never import or alter it from the runner.
@@ -627,6 +632,10 @@ fi
 # Audit log table must already be applied manually; validate without modifying data.
 if (( audit_schema )); then
   "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,at_time,actor_id,actor_name,actor_role,branch_id,module,action,ref,summary,old_json,new_json,ip FROM fm_v2_audit_log LIMIT 0"); $s=$p->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"fm_v2_audit_log\""); if(strcasecmp((string)$s->fetchColumn(),"InnoDB")!==0) throw new RuntimeException("engine"); echo "AUDIT LOG DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"AUDIT LOG DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php" || stop 'audit log schema missing; import testing-audit.sql manually'
+fi
+# Quotation tables must already be applied manually; validate without modifying data.
+if (( quote_schema )); then
+  "$php" -r 'define("FM_RUNTIME_DIR", $argv[1]); require $argv[2]; try { $p=db(); $p->query("SELECT id,branch_id,customer_name,customer_phone,device,need,status,requested_by,issued_by,issued_at,valid_until,discount_sen,total_sen,note FROM fm_v2_quotations LIMIT 0"); $p->query("SELECT id,quotation_id,description,qty,unit_price_sen FROM fm_v2_quotation_items LIMIT 0"); echo "QUOTATION DB PREFLIGHT OK\n"; } catch(Throwable $e){fwrite(STDERR,"QUOTATION DB PREFLIGHT FAILED\n");exit(1);}' "$runtime" "$work/app/private/auth.php"
 fi
 # Customer points tables must already be applied manually; validate without modifying data.
 if (( points_schema )); then
