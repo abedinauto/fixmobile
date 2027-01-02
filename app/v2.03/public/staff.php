@@ -854,6 +854,34 @@ try {
     $pdo = db();
     $actor = current_user($pdo);
     if (!$actor) redirect('index.php');
+    if (($actor['role'] ?? '') === 'admin' && (int) ($actor['active'] ?? 0) === 1) {
+        // Management: hanya jana pautan set semula kata laluan untuk akaun staf (bukan owner/Management lain).
+        $rq = st_str($_GET, 'q', 60); $rnote = $_SESSION['staff_notice'] ?? ''; unset($_SESSION['staff_notice']);
+        if ($method === 'POST') {
+            if (!csrf_ok($_POST['csrf'] ?? null) || st_str($_POST, 'do', 20) !== 'reset_link') fail_page(403);
+            $tq = $pdo->prepare("SELECT id, username FROM fm_v2_users WHERE username = ? AND role = 'staff' AND active = 1");
+            $tq->execute([strtolower(st_str($_POST, 'username', 64))]);
+            $tu = $tq->fetch();
+            $link = $tu ? reset_issue($pdo, (int) $tu['id']) : null;
+            if ($link === null) { $_SESSION['staff_notice'] = 'Akaun staf tidak dijumpai atau tidak aktif.'; redirect('staff.php?view=reset'); }
+            FmAudit::log($pdo, $actor, 'staf', 'akaun_pautan_reset', 'Staf ' . (string) $tu['username'], 'Jana pautan set semula kata laluan (sah 1 jam)');
+            $_SESSION['staff_notice'] = 'Pautan set semula untuk @' . (string) $tu['username'] . ' (sah 1 jam, sekali guna). Hantar kepada staf: ' . $link;
+            redirect('staff.php?view=reset');
+        }
+        if (st_str($_GET, 'view', 20) !== 'reset') fail_page(403);
+        $lq = $pdo->prepare("SELECT u.username, COALESCE(p.full_name, u.username) AS full_name, b.name AS branch_name, p.email FROM fm_v2_users u LEFT JOIN fm_v2_staff_profiles p ON p.user_id = u.id LEFT JOIN fm_v2_branches b ON b.id = u.branch_id WHERE u.role = 'staff' AND u.active = 1 AND (? = '' OR u.username LIKE ? OR p.full_name LIKE ?) ORDER BY full_name LIMIT 30");
+        $like = '%' . addcslashes($rq, '%_\\') . '%';
+        $lq->execute([$rq, $like, $like]);
+        $h = '<div class="row"><h2>Reset kata laluan staf</h2></div><p class="muted small">Jana pautan sekali guna (sah 1 jam) untuk staf yang lupa kata laluan. Hantar pautan kepada staf; staf pilih kata laluan sendiri.</p>'
+            . ($rnote !== '' ? '<p class="fm-notice" role="status">' . fe($rnote) . '</p>' : '')
+            . '<form class="filters" method="get" action="staff.php" data-fm-auto><input type="hidden" name="view" value="reset"><input type="search" name="q" placeholder="Cari nama atau ID" maxlength="60" value="' . fe($rq) . '"><button type="submit">Cari</button></form>'
+            . '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Nama</th><th>Cawangan</th><th>Emel</th><th></th></tr></thead><tbody>';
+        foreach ($lq->fetchAll() as $r) {
+            $h .= '<tr><td><strong>' . fe((string) $r['full_name']) . '</strong><span class="muted small">@' . fe((string) $r['username']) . '</span></td><td>' . fe((string) ($r['branch_name'] ?? '-')) . '</td><td>' . ($r['email'] ? 'Ada' : 'Tiada') . '</td>'
+                . '<td><form method="post" action="staff.php" class="inline"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="do" value="reset_link"><input type="hidden" name="username" value="' . fe((string) $r['username']) . '"><button class="ghost" type="submit">Jana pautan</button></form></td></tr>';
+        }
+        st_page($actor, 'Reset kata laluan', $h . '</tbody></table></div>', 'resetpw');
+    }
     if (!can_manage_staff($actor)) fail_page(403);
     $svc = new FmStaffProfiles($pdo);
     $branches = staff_branches($pdo);
