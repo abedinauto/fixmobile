@@ -118,7 +118,9 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             $msg = $do === 'jadual_save' ? 'Jadual minggu disimpan (' . (int) ($res['n'] ?? 0) . ' perubahan).' : 'Jadual minggu lepas disalin.'; $keep = ['w' => $jw, 'branch' => $jb, 'all' => $ja];
         }
         elseif ($do === 'cycle') { $res = FmAttPro::saveCycle($pdo, $u, (array) ($post['cycle'] ?? [])); $msg = 'Kitaran syif disimpan.'; }
-        elseif ($do === 'holiday') { $res = FmAttPro::saveHoliday($pdo, $u, $day, (string) ($post['name'] ?? ''), (string) ($post['kind'] ?? 'umum'), (string) ($post['old'] ?? '')); $msg = 'Cuti disimpan.'; }
+        elseif ($do === 'holiday') { $res = FmAttPro::saveHoliday($pdo, $u, $day, (string) ($post['name'] ?? ''), (string) ($post['kind'] ?? 'umum'), (string) ($post['old'] ?? '')); if ($res['ok']) $res = FmAttPro::saveHolidayStates($pdo, $u, $day, is_array($post['st'] ?? null) ? $post['st'] : [], (string) ($post['old'] ?? '')); $msg = 'Cuti disimpan.'; }
+        elseif ($do === 'holiday_seed') { $res = FmAttPro::seedHolidays2027($pdo, $u); $msg = $res['ok'] ? ($res['added'] > 0 ? $res['added'] . ' hari cuti umum 2027 dimasukkan.' : 'Semua cuti umum 2027 sudah ada.') : ''; }
+        elseif ($do === 'branch_states') { $res = FmAttPro::saveBranchStates($pdo, $u, is_array($post['bs'] ?? null) ? $post['bs'] : []); $msg = 'Negeri cawangan disimpan.'; }
         elseif ($do === 'holiday_del') { $res = FmAttPro::deleteHoliday($pdo, $u, $day) ? ['ok' => true, 'error' => ''] : ['ok' => false, 'error' => 'Cuti tidak dijumpai.']; $msg = 'Cuti dipadam.'; }
         elseif ($do === 'roster') { $sh = (string) ($post['shift'] ?? '-1'); $res = FmAttPro::saveRoster($pdo, $u, $uid, $day, preg_match('/^(-1|\d+)$/D', $sh) === 1 ? (int) $sh : -1, (string) ($post['note'] ?? '')); $msg = 'Jadual harian disimpan.'; $keep = ['d' => $day, 'branch' => (int) ($post['branch'] ?? 0)]; }
         elseif ($do === 'flag') {
@@ -287,7 +289,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
         $from = date('Y-m-01'); $to = date('Y-m-d', strtotime($from . ' +1 year'));
         $geos = [];
         foreach ($pdo->query('SELECT id, name FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) $geos[] = ['id' => (int) $b['id'], 'name' => (string) $b['name'], 'geo' => FmClock::geo($pdo, (int) $b['id'])];
-        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err, FmAttPro::locs($pdo), FmAttPro::staffLocs($pdo), $branches, att_map_locs($pdo), is_string($_GET['s'] ?? $_POST['s'] ?? null) ? (string) ($_GET['s'] ?? $_POST['s']) : 'waktu', $geos, $err !== '' && ($post['do'] ?? '') === 'geo' ? $post : [], FmAttPro::cycle($pdo), FmAttPro::shiftKinds($pdo));
+        $body = FmAttPages::tetapan(FmAttPro::settings($pdo), FmAttPro::shifts($pdo), FmAttPro::staff($pdo), FmAttPro::staffSched($pdo), FmAttPro::holidays($pdo, date('Y-01-01'), $to), $notice, $err, FmAttPro::locs($pdo), FmAttPro::staffLocs($pdo), $branches, att_map_locs($pdo), is_string($_GET['s'] ?? $_POST['s'] ?? null) ? (string) ($_GET['s'] ?? $_POST['s']) : 'waktu', $geos, $err !== '' && ($post['do'] ?? '') === 'geo' ? $post : [], FmAttPro::cycle($pdo), FmAttPro::shiftKinds($pdo), FmAttPro::holidayStates($pdo), FmAttPro::branchStates($pdo));
     }
     ck_page($u, $tabs . $body, 'staff_attendance', 'Kehadiran');
 }
