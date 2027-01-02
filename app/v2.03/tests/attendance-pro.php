@@ -379,6 +379,7 @@ check(!FmAttPro::saveSettingsPart($db, ['id' => 2, 'role' => 'staff', 'active' =
 $pr = ['pay_type' => 'daily', 'rate' => '60', 'ot_rate' => '12', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4'];
 check(FmAttPay::save($db, $hr, 2, $pr)['ok'], 'Management simpan kadar gaji staf');
 check(!FmAttPay::save($db, $hr, 9, $pr)['ok'] && !FmAttPay::save($db, ['id' => 2, 'role' => 'staff', 'active' => 1], 2, $pr)['ok'], 'Management tidak boleh ubah gaji sendiri; staf tidak boleh');
-check(!FmAttPro::decideRequest($db, $hr, 1, true, '')['ok'] && !FmAttPro::saveFlag($db, $hr, 2, '2027-01-05', ['ot_status' => 'approved'])['ok'], 'Management tidak boleh luluskan OT');
-check(!FmPayRun::setDeduct($db, $hr, 'epf', true)['ok'], 'Management tidak boleh ubah suis potongan / Sah');
+$yd = date('Y-m-d', strtotime('-1 day'));
+check(FmAttPro::saveFlag($db, $hr, 2, $yd, ['ot_status' => 'approved'])['ok'] && !FmAttPro::saveFlag($db, $hr, 9, $yd, ['ot_status' => 'approved'])['ok'], 'Management luluskan OT staf tetapi bukan OT sendiri');
+check(FmPayRun::setDeduct($db, $hr, 'epf', true)['ok'] && !FmPayRun::setDeduct($db, ['id' => 2, 'role' => 'staff', 'active' => 1], 'epf', true)['ok'], 'Management ubah suis KWSP; staf biasa tidak');
 echo "ALL OK\n";

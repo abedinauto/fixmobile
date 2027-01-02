@@ -442,7 +442,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
             . $wdBlock
             . ($edit ? '<p class="muted small">Cawangan ditukar di Akses sistem.</p>' : ''));
         if ($owner) {
-            $stOwner = (bool) ($GLOBALS['st_owner'] ?? false);
+            $stOwner = (bool) ($GLOBALS['st_realowner'] ?? false);
             $payLock = !$stOwner && (int) $p['id'] === (int) ($GLOBALS['st_actor_id'] ?? 0); // Management: gaji/bank sendiri hanya lihat
             $fp = $payLock ? static fn (string $l, $x, ?string $ctl = null): string => '<div class="fm-pv-row"><span>' . fe($l) . '</span><strong>' . $val($x) . '</strong></div>' : $f;
             $coSw = '';
@@ -473,7 +473,7 @@ function st_overview(array $p, bool $owner, string $notice = '', bool $edit = fa
             . $f('Bidang', $p['edu_field'] ?? null, $inp('edu_field', 'text', 'maxlength="120"')) . $f('Tahun tamat', $p['edu_year'] ?? null, $inp('edu_year', 'number', 'min="1950" max="2100"')) . '</div>');
     }
     if (!$edit && !$counter && $hr) $main .= st_hr_cards($p, $hr, $hrErr) . st_letters_card($p, $letters);
-    $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid"><div class="fm-pv-row"><span>ID login</span><strong>@' . fe($u) . '</strong></div><div class="fm-pv-row"><span>Peranan</span><strong>' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</strong></div><div class="fm-pv-row"><span>Status akaun</span><strong>' . ((int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</strong></div></div>', (bool) ($GLOBALS['st_owner'] ?? false));
+    $main .= $card('Akses sistem', 'access', '<div class="fm-pv-grid"><div class="fm-pv-row"><span>ID login</span><strong>@' . fe($u) . '</strong></div><div class="fm-pv-row"><span>Peranan</span><strong>' . fe(FmStaffProfiles::ROLES[$p['role']]) . '</strong></div><div class="fm-pv-row"><span>Status akaun</span><strong>' . ((int) $p['active'] === 1 ? 'Aktif' : 'Tidak aktif') . '</strong></div></div>', (bool) ($GLOBALS['st_owner'] ?? false) && ((bool) ($GLOBALS['st_realowner'] ?? false) || ($p['role'] ?? '') === 'staff'));
     $stepDlg = '';
     if ($edit && $owner && ($GLOBALS['st_owner'] ?? false)) {
         $stepDlg = st_att_dlg('fm-steps', 'Urus tangga gaji', '<form method="post" action="staff.php"><input type="hidden" name="csrf" value="' . fe(csrf()) . '"><input type="hidden" name="username" value="' . fe($u) . '"><input type="hidden" name="do" value="salary_steps">'
@@ -888,9 +888,10 @@ try {
     }
     // V2.352: owner dan Management (HR) boleh lihat/edit profil staf; akaun, jawatan, surat, rekod HR, kedatangan kekal owner sahaja.
     if (!can_hr_staff($actor)) fail_page(403);
-    $isOwner = ($actor['role'] ?? '') === 'owner';
-    $GLOBALS['st_owner'] = $isOwner; $GLOBALS['st_actor_id'] = (int) ($actor['id'] ?? 0);
-    if (!$isOwner && $method !== 'POST' && (in_array(st_str($_GET, 'view', 20), ['positions', 'reset'], true) || isset($_GET['new']) || (st_str($_GET, 'view', 20) === 'attendance' && !fm_menu_user_allows($actor, 'g3')))) fail_page(403);
+    // V2.355: Management menguruskan staf dan gaji seperti owner. Bezanya: akaun owner/Management, dan gaji/bank sendiri.
+    $isRealOwner = ($actor['role'] ?? '') === 'owner';
+    $isOwner = can_manage_staff($actor);
+    $GLOBALS['st_owner'] = $isOwner; $GLOBALS['st_realowner'] = $isRealOwner; $GLOBALS['st_actor_id'] = (int) ($actor['id'] ?? 0);
     $svc = new FmStaffProfiles($pdo);
     $branches = staff_branches($pdo);
     $GLOBALS['st_pos'] = $svc->positions();
@@ -902,7 +903,6 @@ try {
         if (!csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
         $in = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
         $do = st_str($_POST, 'do', 20);
-        if (!$isOwner && !in_array($do, ['profile_all', 'profile'], true)) fail_page(403);
         if (in_array($do, ['att_add', 'att_edit', 'att_del', 'ev_edit', 'ev_del'], true)) {
             $ad = FmAttendance::validDate(st_str($_POST, 'd', 10)) ?? date('Y-m-d');
             $ab = ctype_digit(st_str($_POST, 'branch', 9)) ? (int) $_POST['branch'] : 0;
@@ -940,12 +940,12 @@ try {
             $_SESSION['staff_notice'] = 'Jawatan disimpan.';
             redirect('staff.php?view=positions');
         }
-        if ($do === 'salary_steps' && ($actor['role'] ?? '') === 'owner') {
+        if ($do === 'salary_steps' && $isOwner) {
             $err = st_salary_steps_save(st_str($_POST, 'steps', 600));
             $_SESSION['staff_notice'] = $err ?? 'Tangga gaji disimpan.';
             redirect('staff.php?u=' . rawurlencode(strtolower(st_str($_POST, 'username', 64))) . '&edit=1');
         }
-        if ($do === 'techlevel' && ($actor['role'] ?? '') === 'owner') {
+        if ($do === 'techlevel' && $isOwner) {
             $tu = st_str($_POST, 'username', 64);
             $tp = $tu !== '' ? $svc->find($actor, strtolower($tu)) : null;
             if ($tp !== null && (($tp['position'] ?? '') === 'technician' || in_array('technician', $tp['extra_positions'] ?? [], true)) && isset(FmStaffPoints::LEVELS[st_str($_POST, 'level', 6)])) {
@@ -983,14 +983,14 @@ try {
         if ($do === 'profile_all') {
             $counterAcc = ($p['branch_name'] ?? '') !== '' && ($p['full_name'] ?? '') === 'Kaunter ' . $p['branch_name'];
             $errs = [];
-            $selfHr = !$isOwner && (int) $p['id'] === (int) $actor['id']; // Management: gaji/bank/hari kerja sendiri dikunci
+            $selfHr = !$isRealOwner && (int) $p['id'] === (int) $actor['id']; // Management: gaji/bank/hari kerja sendiri dikunci
             foreach ($counterAcc ? ['personal'] : ['personal', 'employment', 'contact', 'payroll', 'education'] as $t) {
                 if ($t === 'payroll' && $selfHr) continue;
                 $r = $svc->save($actor, (string) $p['username'], $t, $in);
                 if (!$r['ok']) $errs += $r['errors'] ?? [];
             }
             if (!$errs && !$counterAcc && isset($in['md_present']) && (require_once __DIR__ . '/../private/attendance.php') !== false && !$selfHr && ctype_digit(st_str($in, 'monthly_workdays', 2))) FmAttPay::saveMonthlyDays($pdo, $actor, (int) $p['id'], (int) $in['monthly_workdays']);
-            if (!$errs && !$counterAcc && ($actor['role'] ?? '') === 'owner' && isset($in['imb_present']) && (require_once __DIR__ . '/../private/attendance.php') !== false) {
+            if (!$errs && !$counterAcc && $isOwner && !(!$isRealOwner && (int) $p['id'] === (int) $actor['id']) && isset($in['imb_present']) && (require_once __DIR__ . '/../private/attendance.php') !== false) {
                 $cp = st_str($in, 'imb_copy', 6);
                 $ri = ctype_digit($cp) && (int) $cp > 0 ? FmPayRun::copyImbuhanStaff($pdo, $actor, (int) $p['id'], (int) $cp) : FmPayRun::saveImbuhanStaff($pdo, $actor, (int) $p['id'], st_str($in, 'imb_t', 4), st_str($in, 'imb_rm', 9), $in);
                 if (!$ri['ok']) $errs['imb_t'] = $ri['error'];
@@ -1009,7 +1009,7 @@ try {
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
         }
         if ($do === 'reset_link') {
-            if (!can_manage_staff($actor) || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+            if (!can_manage_staff($actor) || (!$isRealOwner && ($p['role'] ?? '') !== 'staff') || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
             $link = reset_issue($pdo, (int) $p['id']);
             if ($link === null) { http_response_code(400); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, 'access', $branches, [], [], '', 'Akaun tidak aktif: pautan tidak boleh dijana.')); }
             FmAudit::log($pdo, $actor, 'staf', 'akaun_pautan_reset', 'Staf ' . (string) $p['username'], 'Jana pautan set semula kata laluan (sah 1 jam)');
@@ -1085,7 +1085,7 @@ try {
         if (!isset($_GET['section'])) st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_overview($p, true, $notice, false, [], [], $isOwner ? (new FmStaffHr($pdo))->all((int) $p['id']) : [], [], $isOwner ? (new FmStaffLetters($pdo))->list((int) $p['id']) : []));
         $tab = fm_section($_GET['section'] ?? null, fm_staff_sections(), 'personal');
         if ($tab === null) { http_response_code(404); exit; }
-        if (!$isOwner && ($tab === 'access' || ($tab === 'payroll' && (int) $p['id'] === (int) $actor['id']))) fail_page(403);
+        if (!$isRealOwner && (($tab === 'access' && ($p['role'] ?? '') !== 'staff') || ($tab === 'payroll' && (int) $p['id'] === (int) $actor['id']))) fail_page(403);
         st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, $tab, $branches, [], [], $notice));
     }
     $f = ['q' => st_str($_GET, 'q', 60), 'branch' => ctype_digit(st_str($_GET, 'branch', 9)) ? (int) $_GET['branch'] : 0, 'position' => isset($GLOBALS['st_pos_all'][st_str($_GET, 'position', 20)]) ? st_str($_GET, 'position', 20) : '', 'status' => in_array(st_str($_GET, 'status', 8), ['off', 'all'], true) ? st_str($_GET, 'status', 8) : 'active'];
