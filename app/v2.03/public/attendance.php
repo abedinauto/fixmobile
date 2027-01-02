@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.343-negeri"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.344-notif"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -282,6 +282,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
             if (!$d['future'] && $d['workday'] && !$d['present'] && $d['leave'] === null) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'issue' => 'Tidak hadir tanpa cuti'];
             elseif ($d['open'] && $d['key'] < date('Y-m-d')) $iss['rec'][] = ['day' => $d['key'], 'uid' => $uid, 'name' => $nm, 'short' => $short[$uid], 'issue' => 'Tiada punch balik'];
         }
+        FmNotify::storeOt($pdo, $u, $otAll);
         foreach (['late', 'rec'] as $k) usort($iss[$k], static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
         usort($pend, static fn (array $a, array $b): int => strcmp($b['day'], $a['day']));
         $body = FmAttPages::lulus(FmAttPro::requests($pdo, '', 0, 100), $pend, $notice, $err, $iss, ['q' => $lq, 'branch' => $lb, 'total' => $otAll, 'branches' => $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll()]);

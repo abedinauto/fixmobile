@@ -394,6 +394,7 @@ function fm_point_rules_section(): string {
 /** V2.228 Ikon sidebar (garis, warna ikut teks) supaya sidebar boleh dikecilkan kepada ikon sahaja. */
 function fm_nav_icon(string $id): string {
     $p = [
+        'bell' => '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
         'home' => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
         'repair' => '<path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.4-.6-.6-2.4z"/>',
         'pos' => '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
@@ -420,9 +421,11 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
     $menu = fm_navigation($user['role'], fm_is_counter($user));
     $mg = fm_menu_group($user); $menuOff = $mg !== null ? fm_menu_off($mg) : [];
     if ($menuOff) $menu = array_filter($menu, static fn($item, $id) => !in_array(FM_MENU_IDS[$id] ?? '', $menuOff, true), ARRAY_FILTER_USE_BOTH);
+    $nfN = 0; // V2.344 lencana notifikasi (senyap jika DB tidak tersedia)
+    if (isset($user['id'])) { try { $nfN = FmNotify::badge(db(), $user, array_keys($menu)); } catch (Throwable $ex) { $nfN = 0; } }
     ?>
 <?php if (in_array($user['role'] ?? '', ['staff', 'admin'], true) && !fm_is_counter($user)): ?><div hidden data-fm-track data-csrf="<?=e(csrf())?>"></div><?php endif; ?>
-<?php $fmCol = ($_COOKIE['fm_sb'] ?? '') === '1'; ?><div class="fm-shell<?=$fmCol?' is-collapsed':''?>"><aside class="fm-sidebar"><div class="fm-brandrow"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="fm-mono" aria-hidden="true">FM</span><button type="button" class="fm-collapse" data-fm-collapse aria-label="Kecilkan sidebar" aria-expanded="<?=$fmCol?'false':'true'?>" title="Kecilkan / besarkan sidebar"><?=fm_nav_icon('collapse')?></button></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" title="Dashboard" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>><?=fm_nav_icon('home')?><span class="fm-lbl">Dashboard</span></a>
+<?php $fmCol = ($_COOKIE['fm_sb'] ?? '') === '1'; ?><div class="fm-shell<?=$fmCol?' is-collapsed':''?>"><aside class="fm-sidebar"><div class="fm-brandrow"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="fm-mono" aria-hidden="true">FM</span><button type="button" class="fm-collapse" data-fm-collapse aria-label="Kecilkan sidebar" aria-expanded="<?=$fmCol?'false':'true'?>" title="Kecilkan / besarkan sidebar"><?=fm_nav_icon('collapse')?></button></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" title="Dashboard" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>><?=fm_nav_icon('home')?><span class="fm-lbl">Dashboard</span></a><a href="dashboard.php?module=notif" title="Notifikasi<?=$nfN>0?' ('.$nfN.')':''?>" class="fm-link fm-nf-link<?=$active==='notif'?' is-active':''?>"<?=$active==='notif'?' aria-current="page"':''?>><?=fm_nav_icon('bell')?><span class="fm-lbl">Notifikasi</span><?php if ($nfN>0): ?><span class="fm-nf-n" aria-label="<?=$nfN?> notifikasi"><?=$nfN>99?'99+':$nfN?></span><?php endif; ?></a>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
 <p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='resetpw'?'staff.php?view=reset':($id==='customers'?'point.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id))))))))))))); ?>
 <?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
@@ -1411,4 +1414,161 @@ function fm_fin_report_page(array $user, PDO $db): void
 <?php endif; ?>
 </section>
 <?php
+}
+
+/**
+ * V2.344 Notifikasi dalam sistem. Tiada SQL baharu: semua dikira daripada jadual sedia ada; kiraan disimpan ringkas
+ * 2 minit dalam fm_v2_settings ('nf:<skop>') supaya sidebar tidak mengira OT pada setiap halaman.
+ * Setiap orang hanya nampak apa yang sudah boleh dilihat/diuruskannya:
+ *  - OT menunggu kelulusan: owner sahaja (yang meluluskan).
+ *  - Tiket tersangkut / lama tak diambil: sesiapa yang boleh lihat Repair (owner & Management semua cawangan, lain cawangan sendiri).
+ *  - Stok rendah: sesiapa yang boleh lihat Inventori, skop sama dengan Inventori.
+ */
+final class FmNotify
+{
+    /** Tiket aktif (Diterima/Diagnosis/Tunggu alat ganti/Sedang dibaiki) tanpa sebarang kemas kini selama ini = tersangkut. */
+    public const STUCK_DAYS = 5;
+    /** Tiket Siap / Tak dapat dibaiki yang masih belum diambil pelanggan selama ini. */
+    public const PICKUP_DAYS = 14;
+    /** OT menunggu: sama dengan tab Kelulusan (31 hari lepas). */
+    public const OT_DAYS = 31;
+    public const TTL = 120;
+    public const ACTIVE = "('received','diagnosing','waiting_parts','repairing')";
+    private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
+
+    /** @param list<string> $menuIds kunci menu yang dibenarkan (ikut peranan dan tetapan menu). @return list<string> */
+    public static function kinds(array $user, array $menuIds): array
+    {
+        $k = [];
+        if (($user['role'] ?? '') === 'owner') $k[] = 'ot';
+        if (in_array('repair', $menuIds, true) && fm_can($user, 'repair.view')) { $k[] = 'stuck'; $k[] = 'pickup'; }
+        if (in_array('inventory', $menuIds, true) && fm_can($user, 'parts.view')) $k[] = 'low';
+        return $k;
+    }
+
+    public static function key(array $u): string
+    {
+        return ($u['role'] ?? '') === 'owner' ? 'nf:o' : 'nf:' . substr((string) ($u['role'] ?? 'x'), 0, 1) . (int) ($u['branch_id'] ?? 0);
+    }
+
+    /** @return array{ot:int,stuck:int,pickup:int,low:int} */
+    public static function counts(PDO $db, array $u, bool $fresh = false): array
+    {
+        $key = self::key($u);
+        if (!$fresh) {
+            try {
+                $st = $db->prepare('SELECT value FROM fm_v2_settings WHERE name = ?'); $st->execute([$key]);
+                $p = explode('|', (string) $st->fetchColumn());
+                if (count($p) === 5 && ctype_digit($p[0]) && (int) $p[0] > time() - self::TTL) return ['ot' => (int) $p[1], 'stuck' => (int) $p[2], 'pickup' => (int) $p[3], 'low' => (int) $p[4]];
+            } catch (Throwable $ex) { /* tanpa cache: kira terus */ }
+        }
+        $c = ['ot' => 0, 'stuck' => 0, 'pickup' => 0, 'low' => 0];
+        if (($u['role'] ?? '') === 'owner') $c['ot'] = self::otPending($db);
+        if (fm_can($u, 'repair.view')) {
+            [$w, $a] = FmRepair::readScope($u);
+            $st = $db->prepare('SELECT COALESCE(SUM(r.status IN ' . self::ACTIVE . ' AND r.updated_at < ?), 0) AS s, COALESCE(SUM(r.status IN (\'ready\',\'rejected\') AND r.updated_at < ?), 0) AS k FROM fm_v2_repairs r WHERE ' . $w);
+            $st->execute([self::ago(self::STUCK_DAYS), self::ago(self::PICKUP_DAYS), ...$a]);
+            $r = $st->fetch() ?: [];
+            $c['stuck'] = (int) ($r['s'] ?? 0); $c['pickup'] = (int) ($r['k'] ?? 0);
+        }
+        if (fm_can($u, 'parts.view')) {
+            [$w, $a] = FmRepair::scope($u, 'p.branch_id');
+            $st = $db->prepare('SELECT COUNT(*) FROM ' . FmParts::FROM . ' WHERE p.active = 1 AND it.active = 1 AND ' . $w . ' AND p.qty - ' . self::RESERVED . ' > 0 AND p.qty - ' . self::RESERVED . ' < ' . FmParts::LOW);
+            $st->execute($a);
+            $c['low'] = (int) $st->fetchColumn();
+        }
+        self::save($db, $key, $c);
+        return $c;
+    }
+
+    private static function h(mixed $v): string { return e((string) $v); }
+
+    private static function ago(int $days): string { return date('Y-m-d H:i:s', strtotime('-' . $days . ' days')); }
+
+    private static function save(PDO $db, string $key, array $c): void
+    {
+        try {
+            $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')
+                ->execute([$key, time() . '|' . (int) $c['ot'] . '|' . (int) $c['stuck'] . '|' . (int) $c['pickup'] . '|' . (int) $c['low']]);
+        } catch (Throwable $ex) { error_log('Fix Mobile notification cache failed'); }
+    }
+
+    /** Halaman Kelulusan sudah mengira OT menunggu; simpan angka itu supaya lencana sidebar tidak lapuk. */
+    public static function storeOt(PDO $db, array $u, int $n): void
+    {
+        if (($u['role'] ?? '') !== 'owner') return;
+        try { $c = self::counts($db, $u); $c['ot'] = $n; self::save($db, self::key($u), $c); } catch (Throwable $ex) { error_log('Fix Mobile notification OT store failed'); }
+    }
+
+    /** OT menunggu kelulusan: hari yang sama dikira seperti tab Kelulusan (31 hari lepas). */
+    public static function otPending(PDO $db): int
+    {
+        require_once __DIR__ . '/attendance.php';
+        $from = date('Y-m-d', strtotime('-' . self::OT_DAYS . ' days')); $next = FmAttPro::nextDay(date('Y-m-d'));
+        $ctx = FmAttPro::context($db, $from, $next); $ev = FmAttPro::events($db, $from, $next); $n = 0;
+        foreach (FmAttPro::staff($db) as $s) foreach (FmAttPro::computeDays($ctx, $ev, (int) $s['id'], $from, $next) as $d) if ($d['otStatus'] === 'pending') $n++;
+        return $n;
+    }
+
+    /** Jumlah untuk lencana sidebar, hanya bagi jenis yang dibenarkan. */
+    public static function badge(PDO $db, array $u, array $menuIds): int
+    {
+        $c = self::counts($db, $u); $n = 0;
+        foreach (self::kinds($u, $menuIds) as $k) $n += $c[$k];
+        return $n;
+    }
+
+    /** @return list<array<string,mixed>> tiket paling lama tanpa kemas kini. */
+    public static function tickets(PDO $db, array $u, string $kind, int $limit = 10): array
+    {
+        [$w, $a] = FmRepair::readScope($u);
+        $cond = $kind === 'pickup' ? "r.status IN ('ready','rejected') AND r.updated_at < ?" : 'r.status IN ' . self::ACTIVE . ' AND r.updated_at < ?';
+        $st = $db->prepare('SELECT r.id, r.ticket_no, r.status, r.customer_name, r.device_brand, r.device_model, r.updated_at, b.name AS branch_name FROM fm_v2_repairs r JOIN fm_v2_branches b ON b.id = r.branch_id WHERE ' . $w . ' AND ' . $cond . ' ORDER BY r.updated_at ASC, r.id ASC LIMIT ' . max(1, min(50, $limit)));
+        $st->execute([...$a, self::ago($kind === 'pickup' ? self::PICKUP_DAYS : self::STUCK_DAYS)]);
+        return $st->fetchAll();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public static function lowStock(PDO $db, array $u, int $limit = 10): array
+    {
+        [$w, $a] = FmRepair::scope($u, 'p.branch_id');
+        $av = 'p.qty - ' . self::RESERVED;
+        $st = $db->prepare('SELECT it.name, it.sku, b.name AS branch_name, ' . $av . ' AS available FROM ' . FmParts::FROM . ' JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.active = 1 AND it.active = 1 AND ' . $w . ' AND ' . $av . ' > 0 AND ' . $av . ' < ' . FmParts::LOW . ' ORDER BY it.name, b.name LIMIT ' . max(1, min(50, $limit)));
+        $st->execute($a);
+        return $st->fetchAll();
+    }
+
+    public static function page(PDO $db, array $u, array $menuIds): string
+    {
+        $kinds = self::kinds($u, $menuIds);
+        $c = self::counts($db, $u, true);
+        $now = time();
+        $card = static function (string $id, string $title, string $hint, int $n, string $href, string $link, string $body): string {
+            return '<section class="panel fm-card fm-nf-card' . ($n > 0 ? ' is-on' : '') . '" id="nf-' . $id . '"><div class="fm-section-head"><h3>' . self::h($title) . ' <span class="fm-badge' . ($n > 0 ? '' : ' fm-badge-0') . '">' . $n . '</span></h3>' . ($n > 0 ? '<a class="fm-nf-go" href="' . self::h($href) . '">' . self::h($link) . ' &rarr;</a>' : '') . '</div><p class="muted small">' . self::h($hint) . '</p>' . ($n > 0 ? $body : '<p class="muted">Tiada. Semua beres.</p>') . '</section>';
+        };
+        $tk = static function (array $rows, int $total) use ($now): string {
+            $h = '<div class="fm-table-wrap"><table class="fm-list fm-nf-t"><thead><tr><th>Tiket</th><th>Cawangan</th><th>Pelanggan</th><th>Peranti</th><th>Status</th><th>Sudah</th></tr></thead><tbody>';
+            foreach ($rows as $r) {
+                $days = max(0, (int) floor(($now - strtotime((string) $r['updated_at'])) / 86400));
+                $h .= '<tr><td><a href="repair.php?id=' . (int) $r['id'] . '"><strong>' . self::h($r['ticket_no'] ?? ('#' . $r['id'])) . '</strong></a></td><td>' . self::h($r['branch_name']) . '</td><td>' . self::h($r['customer_name']) . '</td><td>' . self::h(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</td><td>' . self::h(FmRepair::STATUSES[$r['status']] ?? $r['status']) . '</td><td class="num"><strong>' . $days . '</strong> hari</td></tr>';
+            }
+            return $h . '</tbody></table></div>' . ($total > count($rows) ? '<p class="muted small">Dipaparkan ' . count($rows) . ' yang paling lama daripada ' . $total . '. Tiket lain ada dalam senarai Repair.</p>' : '');
+        };
+        $out = '<p class="kicker">NOTIFIKASI</p><h2>Notifikasi</h2><p class="muted">Hanya perkara yang anda boleh lihat atau uruskan. Angka dikemas kini setiap kali halaman ini dibuka.</p><div class="fm-nf">';
+        if (!$kinds) return $out . '<section class="panel"><p class="muted">Tiada notifikasi untuk akaun ini.</p></section></div>';
+        $total = 0; foreach ($kinds as $k) $total += $c[$k];
+        if ($total === 0) $out .= '<section class="panel fm-card fm-nf-clear"><strong>Tiada apa yang menunggu.</strong> <span class="muted">Tiada OT, tiket tersangkut atau stok rendah setakat ini.</span></section>';
+        foreach ($kinds as $k) {
+            if ($k === 'ot') $out .= $card('ot', 'OT menunggu kelulusan', 'Hari kerja lebih masa dalam ' . self::OT_DAYS . ' hari lepas yang belum diluluskan atau ditolak. OT tidak dibayar sebelum diluluskan.', $c['ot'], 'attendance.php?t=lulus#lu-ot', 'Buka Kelulusan', '<p>' . $c['ot'] . ' hari OT menunggu keputusan anda.</p>');
+            elseif ($k === 'stuck') $out .= $card('stuck', 'Tiket tersangkut', 'Tiket Diterima, Diagnosis, Tunggu alat ganti atau Sedang dibaiki yang tiada sebarang kemas kini lebih ' . self::STUCK_DAYS . ' hari.', $c['stuck'], 'repair.php', 'Buka Repair', $c['stuck'] > 0 ? $tk(self::tickets($db, $u, 'stuck'), $c['stuck']) : '');
+            elseif ($k === 'pickup') $out .= $card('pickup', 'Lama tak diambil', 'Tiket Siap atau Tak dapat dibaiki yang masih belum diambil pelanggan lebih ' . self::PICKUP_DAYS . ' hari.', $c['pickup'], 'repair.php', 'Buka Repair', $c['pickup'] > 0 ? $tk(self::tickets($db, $u, 'pickup'), $c['pickup']) : '');
+            elseif ($k === 'low') {
+                $rows = $c['low'] > 0 ? self::lowStock($db, $u) : []; $b = '<div class="fm-table-wrap"><table class="fm-list fm-nf-t"><thead><tr><th>Item</th><th>Kod</th><th>Cawangan</th><th>Stok</th></tr></thead><tbody>';
+                foreach ($rows as $r) $b .= '<tr><td><strong>' . self::h($r['name']) . '</strong></td><td>' . self::h($r['sku']) . '</td><td>' . self::h($r['branch_name']) . '</td><td class="num">' . (int) $r['available'] . '</td></tr>';
+                $b .= '</tbody></table></div>' . ($c['low'] > count($rows) ? '<p class="muted small">Dipaparkan ' . count($rows) . ' daripada ' . $c['low'] . '. Selebihnya ada dalam Inventori.</p>' : '');
+                $out .= $card('low', 'Stok rendah', 'Stok tersedia tinggal ' . (FmParts::LOW - 1) . ' unit (peraturan sama seperti Inventori). Stok 0 tidak dikira kerana tidak semua cawangan menyimpan semua item.', $c['low'], 'inventory.php?low=1', 'Buka Inventori', $b);
+            }
+        }
+        return $out . '</div>';
+    }
 }

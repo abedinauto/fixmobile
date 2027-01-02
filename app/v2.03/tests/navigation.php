@@ -46,6 +46,12 @@ verify(str_contains($out,'href="inventory.php?view=expense_unpaid"') && str_cont
 ob_start();fm_shell_start($staff,'home','Dashboard');fm_shell_end();$out=ob_get_clean();
 verify(!str_contains($out,'<details class="fm-inventory-menu" open>') && str_contains($out,'href="advance.php" title="Advance &amp; pinjaman" class="fm-link"'),'closed on other pages; staff Advance standalone');
 verify(preg_match('/(?<![-\\w])style="/',file_get_contents(dirname(__DIR__).'/private/layout.php'))===0,'layout.php has no inline style (blocked by CSP)');
+ob_start();fm_shell_start($staff,'notif','Notifikasi');fm_shell_end();$out=ob_get_clean();
+verify(str_contains($out,'href="dashboard.php?module=notif"') && str_contains($out,'fm-nf-link is-active') && !str_contains($out,'fm-nf-n"'),'Notifikasi sidebar link, active on its page, no badge without DB');
+verify(FmNotify::kinds($owner,['repair','inventory'])===['ot','stuck','pickup','low'] && FmNotify::kinds($admin,['repair','inventory'])===['stuck','pickup','low'] && FmNotify::kinds($staff,['repair','inventory','pos'])===['stuck','pickup','low'] && FmNotify::kinds($staff,['pos'])===[] && !in_array('ot',FmNotify::kinds(['role'=>'staff','active'=>1],['repair']),true),'notification kinds by role and menu: OT owner only');
+$nfSrc=file_get_contents(dirname(__DIR__).'/private/layout.php');$nfSrc=substr($nfSrc,strpos($nfSrc,'final class FmNotify'));
+verify(!preg_match('/(?<![\\w:>])fe\\(/',$nfSrc),'FmNotify does not use fe() (dashboard.php does not load repair-pages.php)');
+verify(FmNotify::key($owner)==='nf:o' && FmNotify::key($staff)==='nf:s2' && FmNotify::key($admin)==='nf:a2' && strlen(FmNotify::key(['role'=>'admin','branch_id'=>999999]))<=40,'notification cache keys per scope');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/public/inventory.php'),'class="fm-rtabs" aria-label="Inventori"'),'old inventory horizontal tabs removed');
 
 verify(fm_can($owner,'inventory.matrix') && !fm_can($staff,'inventory.matrix') && !fm_can($admin,'inventory.matrix'),'matrix backend permission retained');
