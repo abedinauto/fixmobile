@@ -471,14 +471,14 @@ final class FmAttPages
                 . '<label>Tarikh<input type="date" name="day" value="' . fe($day) . '" required></label><label>Nama<input name="name" maxlength="80" value="' . fe($name) . '" required></label><label>Jenis<select name="kind"><option value="umum">Cuti umum</option><option value="syarikat"' . ($kind === 'syarikat' ? ' selected' : '') . '>Cuti syarikat</option></select></label>' . $stBoxes($on) . '<div class="fm-btn-row"><button type="submit">Simpan</button>' . self::CLOSE . '</div></form>';
             $dl .= self::dlg('ph-add', 'Tambah cuti', $phForm('', '', 'umum', []));
             // negeri setiap cawangan: menentukan cuti khusus negeri yang mana dikira bagi staf cawangan itu
-            $bf = '<form class="panel fm-card" method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'branch_states']) . '<p class="small muted">Negeri setiap cawangan. Cuti khusus negeri hanya dikira bagi staf cawangan di negeri itu. Cawangan tanpa negeri mendapat semua cuti.</p><div class="fm-filter">';
+            $bf = '<form class="panel fm-card fm-bst-f" method="post" action="attendance.php">' . self::hid('tetapan', ['s' => $sec, 'do' => 'branch_states']) . '<p class="small muted">Negeri setiap cawangan. Cuti khusus negeri hanya dikira bagi staf cawangan di negeri itu. Cawangan tanpa negeri mendapat semua cuti.</p><div class="fm-bst">';
             foreach ($branches as $b) {
                 $bid = (int) ($b['id'] ?? 0); if ($bid <= 0) continue;
-                $bf .= '<label>' . fe((string) ($b['name'] ?? '')) . '<select name="bs[' . $bid . ']"><option value="">Tiada negeri</option>';
+                $bf .= '<label><span>' . fe((string) ($b['name'] ?? '')) . '</span><select name="bs[' . $bid . ']"><option value="">Tiada negeri</option>';
                 foreach (FmAttPro::STATES as $c => $n) $bf .= '<option value="' . $c . '"' . (($bst[$bid] ?? '') === $c ? ' selected' : '') . '>' . fe($n) . '</option>';
                 $bf .= '</select></label>';
             }
-            $h .= $bf . '</div><div class="fm-btn-row"><button type="submit">Simpan negeri cawangan</button></div></form>';
+            $h .= $bf . '</div><div class="fm-btn-row"><button type="submit">Simpan</button></div></form>';
             if (!$holidays) $h .= '<p class="muted">Tiada cuti dalam tempoh ini.</p>';
             else {
                 $h .= '<div class="fm-table-wrap"><table class="fm-list"><thead><tr><th>Tarikh</th><th>Nama</th><th>Jenis</th><th>Negeri</th><th>Tindakan</th></tr></thead><tbody>';
