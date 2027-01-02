@@ -123,6 +123,22 @@ try {
     check($sp->save($own, 'zz_sp_satu', 'contact', ['email' => 'bukan'])['ok'] === false, 'bad email rejected');
     check($sp->save($own, 'zz_sp_satu', 'hack', [])['ok'] === false, 'unknown tab rejected');
     check($sp->save($own, 'zz_sp_satu', 'personal', ['full_name' => 'ZZ Ujian Baru', 'ic' => ''])['ok'] && $sp->find($own, 'zz_sp_satu')['ic'] === null, 'clear IC');
+    // V2.352 Management (HR): lihat + edit profil staf (gaji/bank penuh), kecuali gaji/bank sendiri; akaun kekal owner.
+    $db->prepare("INSERT INTO fm_v2_users (username, password_hash, role, branch_id) VALUES ('zz_sp_hr', 'x', 'admin', ?)")->execute([$br]);
+    $hr = ['id' => (int) $db->lastInsertId(), 'role' => 'admin', 'active' => 1];
+    $db->prepare("INSERT INTO fm_v2_staff_profiles (user_id, full_name, updated_by) VALUES (?, 'ZZ HR', ?)")->execute([$hr['id'], $own['id']]);
+    check(can_hr_staff($hr) && can_hr_staff($own) && !can_hr_staff(['role' => 'staff', 'active' => 1]) && !can_hr_staff(['role' => 'admin', 'active' => 0]) && !can_manage_staff($hr), 'V2.352 can_hr_staff: owner + Management aktif sahaja');
+    check($sp->save($own, 'zz_sp_satu', 'payroll', ['bank_name' => 'Maybank', 'bank_acc' => '1140-2233-9876', 'salary' => '2200'])['ok'], 'owner set payroll for HR test');
+    $ph = $sp->find($hr, 'zz_sp_satu');
+    check($ph['bank_acc'] === '114022339876' && (int) $ph['salary_sen'] === 220000 && count(array_filter(staff_list($db, $hr), fn ($x) => $x['username'] === 'zz_sp_satu')) === 1, 'Management nampak gaji dan no. akaun penuh + senarai');
+    check($sp->save($hr, 'zz_sp_satu', 'payroll', ['bank_name' => 'CIMB', 'bank_acc' => '7000-1111-2222', 'salary' => '2400'])['ok'] && (int) $sp->find($own, 'zz_sp_satu')['salary_sen'] === 240000 && $sp->find($own, 'zz_sp_satu')['bank_acc'] === '700011112222', 'Management edit gaji/bank staf lain');
+    check($sp->save($hr, 'zz_sp_satu', 'contact', ['phone' => '012-999 8888'])['ok'], 'Management edit kontak staf');
+    $selfRes = $sp->save($hr, 'zz_sp_hr', 'payroll', ['bank_name' => 'CIMB', 'salary' => '9999']);
+    check($selfRes['ok'] === false && $sp->find($own, 'zz_sp_hr')['salary_sen'] === null, 'Management tidak boleh ubah gaji/bank sendiri');
+    check($sp->save($hr, 'zz_sp_hr', 'contact', ['phone' => '012-111 2222'])['ok'], 'Management boleh edit kontak sendiri');
+    check($sp->find($hr, 'zz_sp_owner') === null, 'rekod owner tidak boleh dicapai Management');
+    check(rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'delete']), DomainException::class) && rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'reset', 'password' => 'Baru12345', 'confirm' => 'Baru12345']), DomainException::class) && rejects(fn () => $sp->create($hr, $ok), DomainException::class), 'Management tidak boleh padam/reset/cipta akaun');
+    check(rejects(fn () => $sp->find(['role' => 'staff', 'active' => 1], 'zz_sp_satu'), DomainException::class) && rejects(fn () => $sp->save(['role' => 'staff', 'active' => 1], 'zz_sp_satu', 'contact', []), DomainException::class), 'staf biasa tidak boleh akses profil');
     check(count(staff_list($db, $own, ['q' => 'ZZ Ujian Baru'])) === 1 && count(staff_list($db, $own, ['position' => 'technician', 'q' => 'zz_sp'])) === 1, 'list filters');
     FmSecret::useTestKey(null);
     if (FmSecret::key() === null) check(isset($sp->save($own, 'zz_sp_satu', 'personal', ['full_name' => 'X', 'ic' => '950101035521'])['errors']['ic']), 'no key: IC refused');

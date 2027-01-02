@@ -10,7 +10,7 @@ function e(string $value): string { return htmlspecialchars($value, ENT_QUOTES |
 function role_modules(string $role): array {
     return match ($role) {
         'owner' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Sebut harga', 'Staf & HR', 'Kewangan', 'Laporan', 'Tetapan'],
-        'admin' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Sebut harga', 'Laporan operasi', 'Reset kata laluan'],
+        'admin' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Waranti', 'Sebut harga', 'Staf & HR', 'Laporan operasi', 'Reset kata laluan'],
         'staff' => ['Repair', 'Opay', 'Inventori', 'Pelanggan', 'Sebut harga'],
         default => [],
     };
