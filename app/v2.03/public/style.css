@@ -1184,6 +1184,7 @@ dialog.fm-cp-modal::backdrop{background:rgba(0,0,0,.35)}
 .fm-menuaccess .fm-cap-tbl th:not(:first-child),.fm-menuaccess .fm-cap-tbl td:not(:first-child){text-align:center;width:7.5em}
 .fm-menuaccess .fm-cap-tbl td:first-child{width:auto;opacity:1}
 .fm-viewonly form[method=post],.fm-viewonly [data-fm-open],.fm-viewonly dialog{display:none!important}
+.fm-noedit .fm-cdd-editbtn,.fm-noedit a[href*="view=supplier_edit"],.fm-noedit [data-fm-open^="cdu-"]{display:none!important}
 .fm-chips.fm-atabs{flex-wrap:nowrap;overflow-x:auto;gap:0;padding:4px;scrollbar-width:thin}.fm-chips.fm-atabs a.fm-chip{flex:1 1 auto;padding:8px 3px;font-size:12px;border-width:0}
 .fm-techcap .fm-cap-tbl td input{width:4em;height:24px;min-height:0;padding:0 4px;font-size:.82rem;text-align:center;border-radius:4px;margin:0}
 .fm-techcap .fm-cap-filter{margin:6px 0}.fm-techcap .fm-cap-filter label{display:flex;align-items:center;gap:8px;margin:0}.fm-techcap .fm-cap-filter select{width:auto;min-width:180px}
