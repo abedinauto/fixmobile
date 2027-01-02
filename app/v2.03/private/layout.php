@@ -426,7 +426,7 @@ function fm_shell_start(array $user, string $active, string $title, string $inve
     if (isset($user['id'])) { try { $nfN = FmNotify::badge(db(), $user, array_keys($menu)); } catch (Throwable $ex) { $nfN = 0; } }
     ?>
 <?php if (in_array($user['role'] ?? '', ['staff', 'admin'], true) && !fm_is_counter($user)): ?><div hidden data-fm-track data-csrf="<?=e(csrf())?>"></div><?php endif; ?>
-<?php $fmCol = ($_COOKIE['fm_sb'] ?? '') === '1'; ?><div class="fm-shell<?=$fmCol?' is-collapsed':''?>"><aside class="fm-sidebar"><div class="fm-brandrow"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="fm-mono" aria-hidden="true">FM</span><button type="button" class="fm-collapse" data-fm-collapse aria-label="Kecilkan sidebar" aria-expanded="<?=$fmCol?'false':'true'?>" title="Kecilkan / besarkan sidebar"><?=fm_nav_icon('collapse')?></button></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" title="Dashboard" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>><?=fm_nav_icon('home')?><span class="fm-lbl">Dashboard</span></a><a href="dashboard.php?module=notif" title="Notifikasi<?=$nfN>0?' ('.$nfN.')':''?>" class="fm-link fm-nf-link<?=$active==='notif'?' is-active':''?>"<?=$active==='notif'?' aria-current="page"':''?>><?=fm_nav_icon('bell')?><span class="fm-lbl">Notifikasi</span><?php if ($nfN>0): ?><span class="fm-nf-n" aria-label="<?=$nfN?> notifikasi"><?=$nfN>99?'99+':$nfN?></span><?php endif; ?></a>
+<?php $fmCol = ($_COOKIE['fm_sb'] ?? '') === '1'; ?><div class="fm-shell<?=$fmCol?' is-collapsed':''?>"><aside class="fm-sidebar"><div class="fm-brandrow"><div class="brand">FIX <b>MOBILE</b><small>BUSINESS MANAGEMENT</small></div><span class="fm-mono" aria-hidden="true">FM</span><button type="button" class="fm-collapse" data-fm-collapse aria-label="Kecilkan sidebar" aria-expanded="<?=$fmCol?'false':'true'?>" title="Kecilkan / besarkan sidebar"><?=fm_nav_icon('collapse')?></button></div><details open class="fm-menu"><summary>Menu sistem</summary><nav aria-label="Menu utama"><a href="dashboard.php" title="Dashboard" class="fm-link<?=$active==='home'?' is-active':''?>"<?=$active==='home'?' aria-current="page"':''?>><?=fm_nav_icon('home')?><span class="fm-lbl">Dashboard</span></a><?php if (!in_array('n', $menuOff, true)): ?><a href="dashboard.php?module=notif" title="Notifikasi<?=$nfN>0?' ('.$nfN.')':''?>" class="fm-link fm-nf-link<?=$active==='notif'?' is-active':''?>"<?=$active==='notif'?' aria-current="page"':''?>><?=fm_nav_icon('bell')?><span class="fm-lbl">Notifikasi</span><?php if ($nfN>0): ?><span class="fm-nf-n" aria-label="<?=$nfN?> notifikasi"><?=$nfN>99?'99+':$nfN?></span><?php endif; ?></a><?php endif; ?>
 <?php foreach (['Operasi','Pengurusan','Saya'] as $group): $items = array_filter($menu, static fn($item)=>$item[1]===$group); if (!$items) continue; ?>
 <p class="fm-group"><?=e($group)?></p><?php foreach ($items as $id=>$item): $url=$id==='quotation'?'quotation.php':($id==='attendance'?'attendance.php':($id==='advance'?'advance.php':($id==='sop'?'complaint.php?view=sop':($id==='tnc'?'complaint.php?view=tnc':($id==='claim'?'claim.php':($id==='leave'?'leave.php':($id==='complaint'?'complaint.php':($id==='staff'?'staff.php':($id==='resetpw'?'staff.php?view=reset':($id==='customers'?'point.php':($id==='repair'?'repair.php':($id==='inventory'?'inventory.php':($id==='warranty'?'repair.php?view=warranty':($id==='pos'?($user['role']==='owner'?'pos.php?view=sales':'pos.php'):'dashboard.php?module='.$id)))))))))))))); ?>
 <?php if (isset($item[2])) continue; // sub-item: dipaparkan di bawah induknya ?>
@@ -535,6 +535,7 @@ function fm_menu_catalog(): array {
     $all = ['admin', 'staff', 'counter'];
     $saya = ['admin', 'staff'];
     return [
+        'n' => ['Notifikasi', null, $all, null],
         'r' => ['Repair', null, $all, null],
         'r1' => ['Semua tiket', 'r', $all, 'repair.php'], 'r2' => ['Invois dibayar', 'r', $all, 'repair.php?view=paid'], 'r3' => ['Senarai tukar part', 'r', $all, 'repair.php?view=partlog'],
         'o' => ['Opay', null, $all, null],
@@ -548,9 +549,13 @@ function fm_menu_catalog(): array {
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
         'a' => ['Advance & pinjaman', null, $saya, null], 'm' => ['Claim staf', null, $saya, null], 'v' => ['Cuti staf', null, $saya, null],
         'd' => ['Aduan staf', null, $saya, null], 's' => ['SOP', null, $saya, null], 't' => ['Terma & Syarat', null, $saya, null],
+        // V2.351: Kedatangan saya (HR Management: Senarai gaji, Kelulusan OT, Borang EA dll. ada di dalam), Reset kata laluan, dan Staf & HR (owner sahaja: semua lajur "-").
+        'h' => ['Kedatangan saya / HR', null, $saya, null], 'p' => ['Reset kata laluan', null, ['admin'], null],
+        'g' => ['Staf & HR', null, [], null],
+        'g1' => ['Senarai staf', 'g', [], 'staff.php'], 'g2' => ['Point staf', 'g', [], 'staff.php?view=point'], 'g3' => ['Kedatangan staf', 'g', [], 'staff.php?view=attendance'],
     ];
 }
-const FM_MENU_IDS = ['repair' => 'r', 'pos' => 'o', 'inventory' => 'i', 'customers' => 'c', 'warranty' => 'w', 'quotation' => 'q', 'reports' => 'l', 'finance' => 'f', 'advance' => 'a', 'claim' => 'm', 'leave' => 'v', 'complaint' => 'd', 'sop' => 's', 'tnc' => 't'];
+const FM_MENU_IDS = ['staff' => 'g', 'attendance' => 'h', 'resetpw' => 'p', 'repair' => 'r', 'pos' => 'o', 'inventory' => 'i', 'customers' => 'c', 'warranty' => 'w', 'quotation' => 'q', 'reports' => 'l', 'finance' => 'f', 'advance' => 'a', 'claim' => 'm', 'leave' => 'v', 'complaint' => 'd', 'sop' => 's', 'tnc' => 't'];
 function fm_menu_group(array $user): ?string {
     $role = (string) ($user['role'] ?? '');
     if ($role === 'admin') return 'admin';
@@ -589,7 +594,7 @@ function fm_menu_save(PDO $db, array $post): void {
     }
 }
 function fm_menu_section(): string {
-    $h = '<section class="panel fm-repair fm-settings fm-menuaccess"><h3>Menu mengikut peranan</h3><p class="muted small">Tanda = menu dipaparkan di sidebar. Ini hanya menyembunyikan menu; kebenaran sebenar peranan tidak berubah. Owner sentiasa nampak semua menu.</p>'
+    $h = '<section class="panel fm-repair fm-settings fm-menuaccess"><h3>Menu mengikut peranan</h3><p class="muted small">Tanda = menu dipaparkan di sidebar. Ini hanya menyembunyikan menu; kebenaran sebenar peranan tidak berubah. Owner sentiasa nampak semua menu. &ndash; = peranan itu memang tidak boleh membuka menu tersebut (contoh Staf &amp; HR: owner sahaja).</p>'
         . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="menus">'
         . '<table class="fm-cap-tbl"><thead><tr><th>Menu / submenu</th>';
     foreach (FM_MENU_GROUPS as $label) $h .= '<th>' . e($label) . '</th>';
