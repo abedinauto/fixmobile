@@ -11,6 +11,8 @@ verify(fm_menu_child_key('repair','repair.php?view=paid')==='r2' && fm_menu_chil
 verify(fm_menu_child_key('finance','inventory.php?view=cash_deposit')==='f3','Cash Deposit menu key for counter');
 verify(fm_navigation('unknown')===[],'unknown role');
 verify(!in_array('staff',fm_menu_catalog()['c'][2],true) && in_array('counter',fm_menu_catalog()['c'][2],true) && !isset($s['customers']) && isset($k['customers']) && isset($a['customers']),'menu Pelanggan: kaunter dan admin sahaja, staf biasa tidak');
+verify(isset(fm_menu_catalog()['g'],fm_menu_catalog()['h'],fm_menu_catalog()['p'],fm_menu_catalog()['n']) && fm_menu_catalog()['g'][2]===[] && fm_menu_catalog()['g1'][1]==='g' && in_array('admin',fm_menu_catalog()['p'][2],true) && !in_array('staff',fm_menu_catalog()['p'][2],true) && in_array('staff',fm_menu_catalog()['h'][2],true),'V2.351 katalog menu: Staf & HR (owner sahaja), Kedatangan saya, Reset kata laluan, Notifikasi');
+verify(fm_menu_child_key('staff','staff.php?view=point')==='g2' && FM_MENU_IDS['attendance']==='h' && FM_MENU_IDS['resetpw']==='p','V2.351 kunci menu Staf & HR');
 verify(fm_section('finance',$s,'home')===null && fm_section(['repair'],$s,'home')===null,'forged route denied');
 verify(fm_section('repair',$s,'home')==='repair' && fm_section(null,$s,'home')==='home','valid route');
 verify(count(fm_staff_sections())===7 && fm_section('access',fm_staff_sections(),'access')==='access','staff sections');
