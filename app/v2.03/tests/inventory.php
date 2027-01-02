@@ -8,7 +8,7 @@ $failures = 0;
 function check(string $name, bool $cond): void { global $failures; fwrite(STDOUT, ($cond ? 'PASS ' : 'FAIL ') . $name . "\n"); $failures += $cond ? 0 : 1; }
 check('staff boleh minta & terima, tidak hantar', fm_can(['role' => 'staff', 'active' => 1], 'transfer.request') && fm_can(['role' => 'staff', 'active' => 1], 'transfer.receive') && !fm_can(['role' => 'staff', 'active' => 1], 'transfer.ship'));
 check('matriks owner sahaja', fm_can(['role' => 'owner', 'active' => 1], 'inventory.matrix') && !fm_can(['role' => 'admin', 'active' => 1], 'inventory.matrix'));
-check('V2.357 Management: supplier baharu boleh, edit tidak; owner edit', fm_can(['role' => 'admin', 'active' => 1], 'supplier.manage') && (new FmSuppliers(new PDO('sqlite::memory:')))->update(['role' => 'admin', 'active' => 1], 1, [])['ok'] === false && FmCashDeposits::isOwner(['role' => 'admin', 'active' => 1]) && !FmCashDeposits::realOwner(['role' => 'admin', 'active' => 1]) && FmCashDeposits::realOwner(['role' => 'owner', 'active' => 1]));
+check('V2.360 Management: supplier, Cash Deposit/Harian boleh diedit macam owner; staff tidak', fm_can(['role' => 'admin', 'active' => 1], 'supplier.manage') && !fm_can(['role' => 'staff', 'active' => 1], 'supplier.manage') && FmCashDeposits::isOwner(['role' => 'admin', 'active' => 1]) && FmCashDeposits::realOwner(['role' => 'admin', 'active' => 1]) && FmCashDeposits::realOwner(['role' => 'owner', 'active' => 1]) && !FmCashDeposits::realOwner(['role' => 'staff', 'active' => 1]));
 check('Inventori default 20 item sehalaman', FmParts::perPage([]) === 20 && FmParts::perPage(['per'=>0]) === 20 && FmParts::perPage(['per'=>999]) === 20);
 check('Inventori pilihan halaman lama kekal', FmParts::perPage(['per'=>25]) === 25 && FmParts::perPage(['per'=>20]) === 20 && FmParts::perPage(['per'=>100]) === 100);
 check('Sticker date follows Malaysia timezone at midnight', FmInventoryPages::stickerDate(new DateTimeImmutable('2026-12-13T16:01:00Z')) === '14/12/2026');
@@ -57,7 +57,7 @@ check('kategori tidak sah ditolak', isset($p->create($adA, ['sku' => 'ZZ-X', 'na
 check('barcode pendua cawangan sama ditolak', isset($p->create($adA, ['sku' => 'ZZ-Y', 'name' => 'Y', 'barcode' => 'ZZ1234'])['errors']['barcode']));
 $p->create($adB, ['sku' => 'ZZ-CASE', 'name' => 'Casing Ujian', 'price' => '25', 'qty' => '1', 'category' => 'accessory', 'min_qty' => '5']);
 check('carian barcode', count($p->inventory($adA, ['q' => 'ZZ1234'])) === 1);
-check('skop: Management B tidak boleh buka/ubah item A (find ikut cawangan sendiri)', $p->find($adB, $lcdA) === null);
+check('skop: V2.360 Management B boleh buka item A (semua cawangan)', $p->find($adB, $lcdA) !== null);
 check('Management B nampak stok semua cawangan (senarai) dan boleh tapis cawangan', count($p->inventory($adB, ['q' => 'ZZ-'])) === 2 && count($p->inventory($adB, ['q' => 'ZZ-', 'branch' => $B])) === 1);
 check('penapis stok rendah', count($p->inventory($adB, ['low' => true, 'q' => 'ZZ-', 'branch' => $B])) === 1 && count($p->inventory($adA, ['low' => true, 'q' => 'ZZ-', 'branch' => $A])) === 0);
 check('stok masuk dengan pembekal/invois', $p->stockIn($adA, $lcdA, 5, 'Pembekal Contoh', 'INV-9')['ok'] && (int) $p->find($adA, $lcdA)['qty'] === 15 && str_contains((string) $p->movements($lcdA)[0]['note'], 'INV-9'));
@@ -74,14 +74,14 @@ $req = $t->request($stB, $A, $B, [$lcdA => 6], 'Untuk minggu ini');
 check('staff B minta stok dari A', $req['ok']);
 $tid = $req['id'];
 check('staff tidak boleh hantar', $forbidden(fn () => $t->ship($stB, $tid, [])));
-check('admin B tidak boleh hantar dari A', $t->ship($adB, $tid, [])['ok'] === false);
+check('V2.360 Management B boleh hantar dari A (semua cawangan)', in_array('ship', FmTransfers::actions($adB, ['status' => 'requested', 'from_branch' => $A, 'to_branch' => $B]), true));
 check('staff C tidak nampak pindahan A->B', $t->find($stC, $tid) === null);
 $item = $t->items($tid)[0];
 check('hantar melebihi permintaan ditolak', $t->ship($adA, $tid, [(int) $item['id'] => 7])['ok'] === false);
 check('admin A hantar 5 dari 6', $t->ship($adA, $tid, [(int) $item['id'] => 5])['ok'] && (int) $p->find($adA, $lcdA)['qty'] === 10);
 check('status dalam perjalanan', $t->find($owner, $tid)['status'] === 'shipped');
 check('tidak boleh hantar dua kali', $t->ship($adA, $tid, [])['ok'] === false);
-check('admin A tidak boleh terima untuk B', $t->receive($adA, $tid, [])['ok'] === false);
+check('V2.360 Management A boleh terima untuk B (semua cawangan)', in_array('receive', FmTransfers::actions($adA, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]), true));
 check('terima kurang tanpa nota ditolak', $t->receive($stB, $tid, [(int) $item['id'] => 4])['ok'] === false);
 check('staff B terima 4 dengan nota', $t->receive($stB, $tid, [(int) $item['id'] => 4], '1 unit pecah')['ok']);
 $dest = $p->inventory($adB, ['q' => 'ZZ-LCD', 'branch' => $B]);
@@ -95,9 +95,9 @@ check('hantar ditolak jika stok tidak cukup', $t->ship($adA, $r2['id'], [])['ok'
 check('tolak perlu sebab', $t->close($adA, $r2['id'], 'rejected', '')['ok'] === false);
 check('admin A tolak', $t->close($adA, $r2['id'], 'rejected', 'Stok tidak cukup')['ok'] && $t->find($owner, $r2['id'])['status'] === 'rejected');
 $r3 = $t->request($stB, $A, $B, [$lcdA => 1]);
-check('pengirim tidak boleh batal bagi pihak peminta', $t->close($adA, $r3['id'], 'cancelled', 'x')['ok'] === false);
+check('pengirim staff cawangan lain tidak boleh batal bagi pihak peminta', $t->close($stC, $r3['id'], 'cancelled', 'x')['ok'] === false);
 check('peminta batal', $t->close($stB, $r3['id'], 'cancelled', 'Tak jadi')['ok']);
-check('tindakan ikut peranan', FmTransfers::actions($adA, ['status' => 'requested', 'from_branch' => $A, 'to_branch' => $B]) === ['ship', 'reject']
+check('tindakan ikut peranan', FmTransfers::actions($adA, ['status' => 'requested', 'from_branch' => $A, 'to_branch' => $B]) === ['ship', 'reject', 'cancel']
     && FmTransfers::actions($stB, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]) === ['receive']
     && FmTransfers::actions($stC, ['status' => 'shipped', 'from_branch' => $A, 'to_branch' => $B]) === []);
 check('statistik', $p->stats($adA)['items'] >= 1);
@@ -149,7 +149,7 @@ $dq = static fn (int $id): array => array_map('intval', $db->query('SELECT qty, 
 [$q0, $d0] = $dq((int) $byB[$A]['id']);
 check('V2.19.4 tanda rosak: stok -> defect', $p->defect($adA, (int) $byB[$A]['id'], 'mark', 2, 'LCD pecah')['ok'] && $dq((int) $byB[$A]['id']) === [$q0 - 2, $d0 + 2]);
 check('V2.19.4 defect perlu sebab & tidak lebih stok', !$p->defect($adA, (int) $byB[$A]['id'], 'mark', 1, '')['ok'] && !$p->defect($adA, (int) $byB[$A]['id'], 'mark', 9999, 'x')['ok']);
-check('V2.19.4 admin cawangan lain tidak boleh', !$p->defect($adB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && !$p->defect($stB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && $forbidden(fn () => $p->defect($stB, (int) $byB[$B]['id'], 'writeoff', 1, 'x')));
+check('V2.19.4 staff cawangan lain tidak boleh', !$p->defect($stB, (int) $byB[$A]['id'], 'mark', 1, 'x')['ok'] && $forbidden(fn () => $p->defect($stB, (int) $byB[$B]['id'], 'writeoff', 1, 'x')));
 check('V2.19.4 buang defect', $p->defect($adA, (int) $byB[$A]['id'], 'writeoff', 1, 'Buang')['ok'] && $dq((int) $byB[$A]['id']) === [$q0 - 2, $d0 + 1]
     && !$p->defect($adA, (int) $byB[$A]['id'], 'writeoff', 5, 'x')['ok'] && $p->movements((int) $byB[$A]['id'])[0]['reason'] === 'defect_out');
 check('V2.19.4 statistik defect', $p->stats($owner)['defect'] >= 1);

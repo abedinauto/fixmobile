@@ -2138,7 +2138,7 @@ final class FmParts
         $errors = [];
         // Owner: stok awal setiap cawangan sekali gus (macam borang ADD ITEM lama). Lain: cawangan sendiri sahaja.
         $qtys = [];
-        $multi = FmRepair::isAdmin($user) && (($input['all_branches'] ?? '') === '1' || array_filter(array_keys($input), static fn ($k): bool => str_starts_with((string) $k, 'qty_b')) !== []);
+        $multi = FmRepair::canViewAll($user) && (($input['all_branches'] ?? '') === '1' || array_filter(array_keys($input), static fn ($k): bool => str_starts_with((string) $k, 'qty_b')) !== []);
         if ($multi) {
             foreach ($this->db->query('SELECT id FROM fm_v2_branches WHERE active = 1 ORDER BY name')->fetchAll() as $b) {
                 $qtys[(int) $b['id']] = $s('qty_b' . (int) $b['id']);
@@ -2147,7 +2147,7 @@ final class FmParts
                 $errors['qty'] = 'Tiada cawangan aktif.';
             }
         } else {
-            $branchId = FmRepair::isAdmin($user) ? (int) $s('branch_id') : (int) ($user['branch_id'] ?? 0);
+            $branchId = FmRepair::canViewAll($user) ? ((int) $s('branch_id') ?: (int) ($user['branch_id'] ?? 0)) : (int) ($user['branch_id'] ?? 0);
             $st = $this->db->prepare('SELECT 1 FROM fm_v2_branches WHERE id = ? AND active = 1');
             $st->execute([$branchId]);
             if (!$st->fetchColumn()) {
@@ -2429,7 +2429,7 @@ final class FmParts
         if (mb_strlen($note) > 255) {
             return ['ok' => false, 'error' => 'Nota terlalu panjang.'];
         }
-        [$where, $params] = FmRepair::scope($user, 'branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'branch_id');
         $this->db->beginTransaction();
         try {
             $active = $receipt ? " AND active=1 AND EXISTS (SELECT 1 FROM fm_v2_branches b WHERE b.id=fm_v2_parts.branch_id AND b.active=1) AND EXISTS (SELECT 1 FROM fm_v2_items it WHERE it.id=fm_v2_parts.item_id AND it.active=1)" : '';
@@ -2463,7 +2463,7 @@ final class FmParts
         if ($note === '' || mb_strlen($note) > 200) {
             return ['ok' => false, 'error' => 'Nyatakan sebab (maks 200 aksara).'];
         }
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $this->db->beginTransaction();
         try {
             $sql = $action === 'mark'
@@ -2558,7 +2558,7 @@ final class FmParts
         if ($err !== '') {
             return ['ok' => false, 'error' => $err];
         }
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $st = $this->db->prepare('SELECT p.id FROM ' . self::FROM . " WHERE p.branch_id = ? AND (it.sku = ? OR it.barcode = ?) AND {$where} LIMIT 1");
         $st->execute([$branch, $sku, $sku, ...$params]);
         $id = (int) $st->fetchColumn();
@@ -2582,7 +2582,7 @@ final class FmParts
         if ($qty < 1 || $qty > 100000) {
             return ['ok' => false, 'error' => 'Kuantiti rosak tidak sah.'];
         }
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $this->db->beginTransaction();
         try {
             $st = $this->db->prepare('SELECT p.item_id, p.defect_qty, b.name AS branch_name FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.id = ? AND ' . $where . ' FOR UPDATE');
@@ -2797,7 +2797,7 @@ final class FmParts
     public function find(array $user, int $id): ?array
     {
         fm_require($user, 'parts.view');
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $st = $this->db->prepare('SELECT ' . self::COLS . ', b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
             FROM ' . self::FROM . " JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.id = ? AND {$where}");
         $st->execute([$id, ...$params]);
