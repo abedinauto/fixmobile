@@ -188,7 +188,9 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
     }
     $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
     $pending = FmAttPro::pendingCount($pdo);
-    $tabs = FmAttPages::tabs(FmAttPages::OWNER_TABS, $t === 'slip' ? 'senarai' : $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>');
+    $isOwnerU = ($u['role'] ?? '') === 'owner';
+    $tabs = $isOwnerU ? FmAttPages::tabs(FmAttPages::OWNER_TABS, $t === 'slip' ? 'senarai' : $t, $pending, '<a class="fm-chip" href="staff.php?view=attendance">Kedatangan</a>')
+        : FmAttPages::tabs(FmAttPages::HR_TABS, $t, 0, '<a class="fm-chip" href="attendance.php">Kedatangan saya</a>');
     $fs = is_string($_GET['st'] ?? $post['st'] ?? null) ? (string) ($_GET['st'] ?? $post['st']) : '';
     $fq = is_string($_GET['q'] ?? $post['q'] ?? null) ? mb_substr(trim(mb_scrub((string) ($_GET['q'] ?? $post['q']))), 0, 60) : '';
     if ($t === 'papan') {
@@ -328,7 +330,7 @@ function att_staff(PDO $pdo, array $u, string $t, string $method): never {
     } else {
         $body = FmAttPages::tuntut(FmAttPro::requests($pdo, '', $uid, 50), $notice, $err, $in);
     }
-    ck_page($u, FmAttPages::tabs(FmAttPages::STAFF_TABS, $t) . $body, 'attendance', 'Kedatangan saya');
+    ck_page($u, FmAttPages::tabs(FmAttPages::staffTabs($u), $t) . $body, 'attendance', 'Kedatangan saya');
 }
 
 try {
@@ -352,6 +354,7 @@ try {
         if (!isset(FmAttPages::OWNER_TABS[$tab]) && $tab !== 'slip') redirect('staff.php?view=attendance');
         att_owner($pdo, $u, $tab, $method);
     }
+    if (FmAttPro::isHr($u) && isset(FmAttPages::HR_TABS[$tab])) att_owner($pdo, $u, $tab, $method);
     if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);
     if ($method === 'POST' && isset($_POST['ping'])) {
         header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
@@ -386,7 +389,7 @@ try {
         $on = $geo !== null && in_array($kind, $st['allowed'], true);
         return '<button type="button" class="fm-clock-btn ' . $cls . '" data-fm-clock-act="' . $kind . '"' . (in_array($kind, FmClock::PHOTO_KINDS, true) ? ' data-photo="1"' : '') . ($on ? '' : ' disabled') . '>' . fe(FmClock::KINDS[$kind]) . '</button>';
     };
-    $h = FmAttPages::tabs(FmAttPages::STAFF_TABS, 'punch') . '<div class="row"><h2>Kedatangan saya</h2></div>';
+    $h = FmAttPages::tabs(FmAttPages::staffTabs($u), 'punch') . '<div class="row"><h2>Kedatangan saya</h2></div>';
     if ($notice !== null && isset(FmClock::KINDS[(string) $notice['kind']])) {
         $remind = [
             'in' => 'Peringatan: jangan lupa tekan Check Out bila habis kerja, dan Rest In / Rest Out semasa rehat (minimum ' . FmClock::REST_FREE_MIN . ' minit, lebihan tidak dibayar).',

@@ -537,6 +537,12 @@ final class FmStaffRequests
         return can_manage_staff($u);
     }
 
+    /** Kelayakan cuti: owner dan Management (HR). Tidak memberi hak lulus cuti/tuntutan. */
+    public static function canQuota(array $u): bool
+    {
+        return self::canDecide($u) || (($u['role'] ?? null) === 'admin' && (int) ($u['active'] ?? 0) === 1);
+    }
+
     public static function monthly(int $sen, int $months): int
     {
         return $months > 0 ? intdiv($sen + $months - 1, $months) : $sen;
@@ -1173,7 +1179,7 @@ final class FmLeaves
      */
     public function balances(array $u, int $year, string $search = '', int $branch = 0): array
     {
-        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        if (!FmStaffRequests::canQuota($u)) throw new DomainException('Akses ditolak.');
         $w = ["u.role IN ('staff','admin')", 'u.active = 1']; $p = [];
         $search = mb_substr(trim($search), 0, 60);
         if ($search !== '') { $like = '%' . addcslashes($search, '%_\\') . '%'; $w[] = '(u.username LIKE ? OR sp.full_name LIKE ?)'; array_push($p, $like, $like); }
@@ -1200,7 +1206,8 @@ final class FmLeaves
     /** Owner tetapkan kelayakan satu staf. $vals: kategori => hari. @return array{ok:bool,error?:string} */
     public function setQuota(array $u, int $userId, int $year, array $vals): array
     {
-        if (!FmStaffRequests::canDecide($u)) throw new DomainException('Akses ditolak.');
+        if (!FmStaffRequests::canQuota($u)) throw new DomainException('Akses ditolak.');
+        if (!FmStaffRequests::canDecide($u) && (int) ($u['id'] ?? 0) === $userId) return ['ok' => false, 'error' => 'Management tidak boleh mengubah kelayakan cuti sendiri.'];
         $cur = (int) date('Y');
         if ($year < $cur - 1 || $year > $cur + 1) return ['ok' => false, 'error' => 'Tahun tidak sah.'];
         $q = $this->db->prepare("SELECT COUNT(*) FROM fm_v2_users WHERE id = ? AND role IN ('staff','admin') AND active = 1");
@@ -2128,7 +2135,7 @@ final class FmClock
     /** Simpan lokasi semua cawangan sekali gus; baris tanpa perubahan dilangkau. @return array{ok:bool,error:string,saved:int} */
     public static function saveGeoAll(PDO $db, array $actor, array $branches, array $maps, array $rads): array
     {
-        if (($actor['role'] ?? '') !== 'owner') return ['ok' => false, 'error' => 'Akses ditolak.', 'saved' => 0];
+        if (!in_array($actor['role'] ?? '', ['owner', 'admin'], true) || (int) ($actor['active'] ?? 1) !== 1) return ['ok' => false, 'error' => 'Akses ditolak.', 'saved' => 0];
         $errs = []; $saved = 0;
         foreach ($branches as $br) {
             $id = (int) $br['id'];

@@ -149,6 +149,12 @@ $dd = [$mkDay(['present' => true, 'worked' => 480.0, 'regular' => 420.0, 'ot' =>
 $pDaily = ['pay_type' => 'daily', 'rate_sen' => 5000, 'ot_rate_sen' => 1000, 'late_mode' => 'per_minute', 'late_rate_sen' => 50, 'monthly_workdays' => 26, 'allowance_sen' => 10000, 'pay_day' => 4];
 $c = FmAttPay::compute($dd, $pDaily, $setP, [], '2026-11');
 check(abs($c['base'] - 100.0) < 0.001 && abs($c['leavePay'] - 50.0) < 0.001 && abs($c['otPay'] - 10.0) < 0.001 && abs($c['lateDeduct'] - round($c['lateMin'] * 50 / 7.5 / 60, 2)) < 0.001 && $c['absent'] === 1 && abs($c['net'] - (100 + 50 + 10 + 100 - $c['lateDeduct'])) < 0.001, 'gaji harian: asas, cuti berbayar, OT, lewat, elaun');
+$c15 = FmAttPay::compute($dd, $pDaily, array_merge($setP, ['ot_normal_mult' => '1.50', 'ph_work_extra' => '0.00']), [], '2026-11');
+check(abs($c15['otPay'] - 15.0) < 0.001 && abs($c['otPay'] - 10.0) < 0.001, 'kadar OT hari biasa 1.5x');
+$dph = [$mkDay(['present' => true, 'type' => 'ph', 'worked' => 480.0, 'regular' => 480.0, 'sched' => ['normallyWork' => true] + ($mkDay([])['sched'] ?? [])])];
+$p0 = FmAttPay::compute($dph, $pDaily, array_merge($setP, ['ot_normal_mult' => '1.00', 'ph_work_extra' => '0.00']), [], '2026-11');
+$p1 = FmAttPay::compute($dph, $pDaily, array_merge($setP, ['ot_normal_mult' => '1.00', 'ph_work_extra' => '1.00']), [], '2026-11');
+check(abs(($p1['holidayPay'] - $p0['holidayPay']) - 50.0) < 0.001 && abs(($p1['net'] - $p0['net']) - 50.0) < 0.001, 'tambahan gaji kerja cuti umum 1x gaji sehari');
 check(count($c['otDays']) === 1 && $c['otDays'][0]['m'] === 60 && abs($c['otDays'][0]['rm'] - 10.0) < 0.001 && $c['otDays'][0]['k'] === 'normal', 'senarai OT diluluskan: tarikh, minit dan RM sepadan jumlah OT');
 $cm = FmAttPay::compute($dd, ['pay_type' => 'monthly', 'rate_sen' => 260000, 'ot_rate_sen' => 0, 'late_mode' => 'none', 'late_rate_sen' => 0, 'monthly_workdays' => 26, 'allowance_sen' => 0, 'pay_day' => 4], $setP, [['amt' => 100.0, 'n' => 1, 'of' => 2, 'kind' => 'loan']], '2026-11');
 check(abs($cm['absentDeduct'] - 100.0) < 0.001 && abs($cm['unpaidDeduct'] - 100.0) < 0.001 && abs($cm['net'] - (2600 - 100 - 100 - 100 + 12.5 - $cm['lateDeduct'])) < 0.001, 'gaji bulanan: potong tidak hadir, cuti tanpa gaji, advance (+ OT lalai RM12.50)');
@@ -347,4 +353,20 @@ check(!FmAttPro::saveRosterWeek($db, ['id' => 5, 'role' => 'staff'], $mon, [2 =>
 $cp = FmAttPro::copyRosterWeek($db, $owner, '2027-01-04', [2]);
 $r2 = FmAttPro::roster($db, '2027-01-04', '2027-01-11');
 check($cp['ok'] && $cp['n'] === 3 && array_key_exists('2|2027-01-05', $r2) && $r2['2|2027-01-05']['shift_id'] === null && $r2['2|2027-01-06']['shift_id'] === $byName['Shift2'], 'salin minggu lepas');
+// V2.342 Management (admin) sebagai HR: tetapan dan kadar gaji, bukan luluskan OT / Sah
+$hr = ['id' => 9, 'role' => 'admin', 'active' => 1];
+$db->exec("INSERT INTO fm_v2_users VALUES (9,'hr','admin',1,1)");
+check(FmAttPro::isHr($hr) && FmAttPro::isHr($owner) && !FmAttPro::isHr(['id' => 2, 'role' => 'staff', 'active' => 1]) && !FmAttPro::isHr(['id' => 9, 'role' => 'admin', 'active' => 0]), 'isHr owner + admin sahaja');
+$ex = FmAttPro::extras($db);
+check($ex['ot_normal_mult'] === '1.00' && $ex['ph_work_extra'] === '0.00', 'tetapan tambahan lalai = kiraan lama');
+$rs = FmAttPro::saveSettingsPart($db, $hr, 'ot', ['ot_min_minutes' => '30', 'ot_restday_mult' => '1.50', 'ot_ph_mult' => '2.00', 'ot_normal_mult' => '1.50', 'ph_work_extra' => '1.00', 'ot_offday_all' => '1']);
+$ex = FmAttPro::extras($db);
+check($rs['ok'] && $ex['ot_normal_mult'] === '1.50' && $ex['ph_work_extra'] === '1.00' && FmAttPro::settings($db)['ot_normal_mult'] === '1.50', 'Management simpan OT hari biasa dan tambahan cuti umum');
+check(!FmAttPro::saveSettingsPart($db, $hr, 'ot', ['ot_min_minutes' => '30', 'ot_restday_mult' => '1.50', 'ot_ph_mult' => '2.00', 'ot_normal_mult' => '9.00', 'ph_work_extra' => '1.00'])['ok'], 'kadar OT di luar had ditolak');
+check(!FmAttPro::saveSettingsPart($db, ['id' => 2, 'role' => 'staff', 'active' => 1], 'ot', ['ot_min_minutes' => '30', 'ot_restday_mult' => '1.50', 'ot_ph_mult' => '2.00'])['ok'], 'staf biasa tidak boleh simpan tetapan');
+$pr = ['pay_type' => 'daily', 'rate' => '60', 'ot_rate' => '12', 'late_mode' => 'none', 'late_rate' => '0', 'allowance' => '0', 'monthly_workdays' => '26', 'pay_day' => '4'];
+check(FmAttPay::save($db, $hr, 2, $pr)['ok'], 'Management simpan kadar gaji staf');
+check(!FmAttPay::save($db, $hr, 9, $pr)['ok'] && !FmAttPay::save($db, ['id' => 2, 'role' => 'staff', 'active' => 1], 2, $pr)['ok'], 'Management tidak boleh ubah gaji sendiri; staf tidak boleh');
+check(!FmAttPro::decideRequest($db, $hr, 1, true, '')['ok'] && !FmAttPro::saveFlag($db, $hr, 2, '2027-01-05', ['ot_status' => 'approved'])['ok'], 'Management tidak boleh luluskan OT');
+check(!FmPayRun::setDeduct($db, $hr, 'epf', true)['ok'], 'Management tidak boleh ubah suis potongan / Sah');
 echo "ALL OK\n";

@@ -16,7 +16,7 @@ function lv_date(string $d): string { return date('d/m/Y', strtotime($d)); }
 function lv_range(array $r): string { return $r['start_date'] === $r['end_date'] ? lv_date((string) $r['start_date']) : lv_date((string) $r['start_date']) . ' - ' . lv_date((string) $r['end_date']); }
 function lv_page(array $u, string $title, string $body, string $tab): never {
     $owner = FmStaffRequests::canDecide($u);
-    $tabs = $owner ? ['pending' => ['leave.php', 'Menunggu'], 'approved' => ['leave.php?status=approved', 'Diluluskan'], 'all' => ['leave.php?status=all', 'Semua'], 'quota' => ['leave.php?view=quota', 'Baki cuti staf']] : [];
+    $tabs = !$owner && FmStaffRequests::canQuota($u) ? ['mine' => ['leave.php', 'Cuti saya'], 'quota' => ['leave.php?view=quota', 'Baki cuti staf']] : ($owner ? ['pending' => ['leave.php', 'Menunggu'], 'approved' => ['leave.php?status=approved', 'Diluluskan'], 'all' => ['leave.php?status=all', 'Semua'], 'quota' => ['leave.php?view=quota', 'Baki cuti staf']] : []);
     ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=e($title)?> | Fix Mobile</title><link rel="stylesheet" href="style.css?v=2.340-audit"><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, 'leave', 'Cuti staf / ' . $title); ?><div class="fm-repair fm-inv fm-adv fm-leave<?=$owner ? ' fm-claim' : ''?>"><?php if ($tabs): ?><nav class="fm-rtabs" aria-label="Cuti staf"><?php foreach ($tabs as $k => [$url, $label]): ?><a href="<?=e($url)?>"<?=$k === $tab ? ' class="is-on" aria-current="page"' : ''?>><?=e($label)?></a><?php endforeach; ?></nav><?php endif; ?><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
@@ -200,7 +200,7 @@ try {
             redirect('leave.php?id=' . $res['id']);
         }
         if ($do === 'quota') {
-            if (!$owner) fail_page(403);
+            if (!FmStaffRequests::canQuota($u)) fail_page(403);
             $yr = ctype_digit(lv_str($_POST, 'year', 4)) ? (int) $_POST['year'] : 0;
             $uid = ctype_digit(lv_str($_POST, 'user_id', 12)) ? (int) $_POST['user_id'] : 0;
             $vals = [];
@@ -228,7 +228,7 @@ try {
         if ($r === null) { http_response_code(404); lv_page($u, 'Tidak dijumpai', '<p class="muted">Permohonan tidak dijumpai.</p>', ''); }
         lv_page($u, FmLeaves::no($r), $msg . lv_detail($u, $r), '');
     }
-    if ($owner && lv_str($_GET, 'view', 5) === 'quota') {
+    if (FmStaffRequests::canQuota($u) && lv_str($_GET, 'view', 5) === 'quota') {
         $cur = (int) date('Y');
         $year = ctype_digit(lv_str($_GET, 'year', 4)) && abs((int) $_GET['year'] - $cur) <= 1 ? (int) $_GET['year'] : $cur;
         $search = lv_str($_GET, 'q', 60);
