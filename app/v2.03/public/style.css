@@ -2076,3 +2076,4 @@ body.fm-cus{font-size:13.5px}.fm-cus-top{max-width:920px;padding:10px 14px}.fm-c
 @media(max-width:700px){.fm-nf-n{margin-left:6px}}
 .fm-nf-t{width:100%}.fm-nf-t td a{color:var(--yellow);text-decoration:none}.fm-nf-t td a:hover{text-decoration:underline}.fm-nf-t td:last-child{white-space:nowrap}
 .fm-nf-t td:last-child strong{display:inline}
+.fm-qt .fm-qt-stock .fm-adv-search{margin:4px 0 8px}.fm-qt .fm-qt-pick{min-width:520px}.fm-qt .fm-qt-pick td,.fm-qt .fm-qt-pick th{text-align:center}.fm-qt .fm-qt-pick td.fm-qt-name,.fm-qt .fm-qt-pick th:first-child{text-align:left}.fm-qt .fm-qt-pick form{margin:0}.fm-qt .fm-qt-pick .btn{margin:0;padding:5px 12px}

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 // V2.344 Sebut harga pelanggan. Staf cawangan hantar permintaan; owner dan Management (admin) siapkan sebut harga.
 // Akses ini TIDAK membuka suntingan tiket Repair. Staf hanya nampak sebut harga cawangan sendiri.
+require_once __DIR__ . '/pos.php';
+
 final class FmQuotations
 {
     public const STATUSES = ['request' => 'Permintaan', 'quoted' => 'Sebut harga', 'accepted' => 'Diterima', 'declined' => 'Ditolak', 'cancelled' => 'Dibatalkan'];
@@ -15,8 +17,10 @@ final class FmQuotations
     public static function active(array $u): bool { return (int) ($u['active'] ?? 0) === 1; }
     /** Owner dan Management menyiapkan sebut harga. */
     public static function canManage(array $u): bool { return self::active($u) && in_array($u['role'] ?? null, ['owner', 'admin'], true); }
-    /** Staf cawangan (termasuk kaunter) dan Management boleh hantar permintaan. */
-    public static function canRequest(array $u): bool { return self::active($u) && in_array($u['role'] ?? null, ['staff', 'admin', 'owner'], true); }
+    /** Akaun cawangan (kaunter) sahaja di kalangan staf; akaun staf individu tidak mempunyai sebut harga. 'is_counter' diisi oleh halaman daripada fm_is_counter() (pelayan); tiada nilai = ditolak. */
+    public static function branchAccount(array $u): bool { return ($u['role'] ?? null) === 'staff' && !empty($u['is_counter']); }
+    /** Akaun cawangan, Management dan owner boleh hantar permintaan. */
+    public static function canRequest(array $u): bool { return self::active($u) && (in_array($u['role'] ?? null, ['admin', 'owner'], true) || self::branchAccount($u)); }
     public static function canView(array $u): bool { return self::canRequest($u); }
 
     /** RM (cth "12.50" atau "1,200") kepada sen; null jika tidak sah. */
@@ -110,11 +114,12 @@ final class FmQuotations
     }
 
     /**
-     * Simpan item dan keluarkan sebut harga (owner/Management sahaja).
+     * Simpan baris dan (jika $issue) keluarkan sebut harga (owner/Management sahaja). Tanpa $issue, status kekal dan baris boleh kosong.
+     * Tidak pernah mengubah kuantiti stok atau harga item.
      * @param array<string,mixed> $in desc[], qty[], price[], discount, valid_days, note
      * @return array{ok:bool,error?:string}
      */
-    public function issue(array $u, int $id, array $in): array
+    public function issue(array $u, int $id, array $in, bool $issue = true): array
     {
         if (!self::canManage($u)) throw new DomainException('Akses ditolak.');
         $r = $this->find($u, $id);
@@ -137,7 +142,7 @@ final class FmQuotations
             $lines[] = [$d, $q, $s];
             $total += $q * $s;
         }
-        if (!$lines) return ['ok' => false, 'error' => 'Masukkan sekurang-kurangnya satu item.'];
+        if (!$lines && $issue) return ['ok' => false, 'error' => 'Masukkan sekurang-kurangnya satu item.'];
         $disc = self::sen((string) ($in['discount'] ?? ''));
         if ($disc === null || $disc > $total) return ['ok' => false, 'error' => 'Diskaun tidak sah (tidak boleh melebihi jumlah).'];
         $days = (string) ($in['valid_days'] ?? '7');
@@ -152,13 +157,54 @@ final class FmQuotations
             $this->db->prepare('DELETE FROM fm_v2_quotation_items WHERE quotation_id = ?')->execute([$id]);
             $ins = $this->db->prepare('INSERT INTO fm_v2_quotation_items (quotation_id, description, qty, unit_price_sen) VALUES (?,?,?,?)');
             foreach ($lines as [$d, $q, $s]) $ins->execute([$id, $d, $q, $s]);
-            $this->db->prepare("UPDATE fm_v2_quotations SET status = 'quoted', issued_by = ?, issued_at = ?, valid_until = ?, discount_sen = ?, total_sen = ?, note = ? WHERE id = ?")->execute([(int) $u['id'], date('Y-m-d H:i:s'), $valid, $disc, $grand, $note, $id]);
+            $this->db->prepare("UPDATE fm_v2_quotations SET status = ?, issued_by = ?, issued_at = ?, valid_until = ?, discount_sen = ?, total_sen = ?, note = ? WHERE id = ?")->execute([$issue ? 'quoted' : $r['status'], (int) $u['id'], date('Y-m-d H:i:s'), $valid, $disc, $grand, $note, $id]);
             $this->db->commit();
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
-        FmAudit::log($this->db, $u, 'sebutharga', $r['status'] === 'request' ? 'keluar' : 'kemas_kini', self::no($r), 'Sebut harga ' . self::rm($grand) . ' untuk ' . $r['customer_name']);
+        FmAudit::log($this->db, $u, 'sebutharga', $issue && $r['status'] === 'request' ? 'keluar' : 'kemas_kini', self::no($r), ($issue ? 'Sebut harga ' : 'Draf sebut harga ') . self::rm($grand) . ' untuk ' . $r['customer_name']);
+        return ['ok' => true];
+    }
+
+    /** Cari item stok yang ADA (tersedia > 0) di cawangan sebut harga. @return list<array<string,mixed>> */
+    public function searchStock(array $u, int $id, string $q): array
+    {
+        if (!self::canManage($u)) return [];
+        $r = $this->find($u, $id);
+        $q = trim($q);
+        if ($r === null || $q === '') return [];
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $st = $this->db->prepare('SELECT p.id, it.sku, it.name, it.brand, it.price_sen, ' . FmPos::AVAILABLE_SQL . ' AS available FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id
+            WHERE p.branch_id = ? AND p.active = 1 AND it.active = 1 AND (it.barcode = ? OR it.sku = ? OR it.name LIKE ? OR it.sku LIKE ? OR it.brand LIKE ?) AND ' . FmPos::AVAILABLE_SQL . ' > 0 ORDER BY it.name LIMIT 20');
+        $st->execute([(int) $r['branch_id'], $q, $q, $like, $like, $like]);
+        return $st->fetchAll();
+    }
+
+    /** Tambah satu baris daripada stok cawangan (kuantiti 1, harga jual item; boleh diedit selepas itu). Stok tidak diubah. @return array{ok:bool,error?:string} */
+    public function addItem(array $u, int $id, int $partId): array
+    {
+        if (!self::canManage($u)) throw new DomainException('Akses ditolak.');
+        $r = $this->find($u, $id);
+        if ($r === null) return ['ok' => false, 'error' => 'Sebut harga tidak dijumpai.'];
+        if (!in_array($r['status'], ['request', 'quoted'], true)) return ['ok' => false, 'error' => 'Sebut harga ini sudah ditutup dan tidak boleh diubah.'];
+        $st = $this->db->prepare('SELECT it.name, it.sku, it.price_sen FROM fm_v2_parts p JOIN fm_v2_items it ON it.id = p.item_id WHERE p.id = ? AND p.branch_id = ? AND p.active = 1 AND it.active = 1 AND ' . FmPos::AVAILABLE_SQL . ' > 0');
+        $st->execute([$partId, (int) $r['branch_id']]);
+        $it = $st->fetch();
+        if (!$it) return ['ok' => false, 'error' => 'Item tiada stok tersedia di cawangan ini.'];
+        if ((int) $this->db->query('SELECT COUNT(*) FROM fm_v2_quotation_items WHERE quotation_id = ' . (int) $id)->fetchColumn() >= self::MAX_LINES) return ['ok' => false, 'error' => 'Maksimum ' . self::MAX_LINES . ' baris.'];
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT INTO fm_v2_quotation_items (quotation_id, description, qty, unit_price_sen) VALUES (?,?,?,?)')->execute([$id, mb_substr((string) $it['name'], 0, 160), 1, (int) $it['price_sen']]);
+            $sum = (int) $this->db->query('SELECT COALESCE(SUM(qty * unit_price_sen), 0) FROM fm_v2_quotation_items WHERE quotation_id = ' . (int) $id)->fetchColumn();
+            $disc = min((int) $r['discount_sen'], $sum);
+            $this->db->prepare('UPDATE fm_v2_quotations SET discount_sen = ?, total_sen = ? WHERE id = ?')->execute([$disc, $sum - $disc, $id]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+        FmAudit::log($this->db, $u, 'sebutharga', 'tambah_item', self::no($r), 'Tambah ' . $it['name'] . ' (' . $it['sku'] . ')');
         return ['ok' => true];
     }
 
