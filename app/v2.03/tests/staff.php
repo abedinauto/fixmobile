@@ -97,6 +97,7 @@ $clean = static function () use ($db): void {
     $db->exec("DELETE FROM fm_v2_staff_profiles WHERE user_id IN (SELECT id FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%')");
     $db->exec("DELETE FROM fm_v2_users WHERE username LIKE 'zz\\_sp\\_%'");
     $db->exec("DELETE FROM fm_v2_branches WHERE name = 'ZZ SP Cawangan'");
+    $db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'menu\\_%'"); // V2.353: tetapan menu yang diuji
 };
 $clean();
 FmSecret::useTestKey(random_bytes(32));
@@ -138,6 +139,16 @@ try {
     check($sp->save($hr, 'zz_sp_hr', 'contact', ['phone' => '012-111 2222'])['ok'], 'Management boleh edit kontak sendiri');
     check($sp->find($hr, 'zz_sp_owner') === null, 'rekod owner tidak boleh dicapai Management');
     check(rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'delete']), DomainException::class) && rejects(fn () => staff_manage($db, $hr, ['username' => 'zz_sp_satu', 'action' => 'reset', 'password' => 'Baru12345', 'confirm' => 'Baru12345']), DomainException::class) && rejects(fn () => $sp->create($hr, $ok), DomainException::class), 'Management tidak boleh padam/reset/cipta akaun');
+    // V2.353 Menu mengikut peranan: tab yang dibuka kepada Management (lihat sahaja), lalai mati
+    require_once dirname(__DIR__) . '/private/attendance.php'; require_once dirname(__DIR__) . '/private/attendance-pages.php';
+    $hrU = ['id' => $hr['id'], 'role' => 'admin', 'active' => 1];
+    $db->exec("DELETE FROM fm_v2_settings WHERE name IN ('menu_grant:admin','menu_off:admin')");
+    check(!FmAttPages::granted($hrU, 'senarai') && !FmAttPages::granted($hrU, 'papan') && !fm_menu_user_allows($hrU, 'g3') && array_keys(FmAttPages::hrBar($hrU)) === ['gaji', 'ea', 'tetapan'] && fm_menu_user_allows($hrU, 'xgaji') && fm_menu_user_allows($own + ['role' => 'owner'], 'g3'), 'V2.353 lalai: Management tiada akses baharu');
+    fm_menu_save($db, ['on' => ['admin' => ['g3', 'xsenarai', 'xlulus', 'xgaji', 'xea', 'xtetapan', 'g', 'g1']]]);
+    check((string) $db->query("SELECT value FROM fm_v2_settings WHERE name = 'menu_grant:admin'")->fetchColumn() === 'g3,xsenarai,xlulus', 'V2.353 kotak "beri akses" disimpan dalam menu_grant');
+    // fm_menu_grants ada cache setiap permintaan, jadi semak dalam proses PHP baharu
+    $out = shell_exec(PHP_BINARY . ' -r ' . escapeshellarg('require ' . var_export(dirname(__DIR__) . '/private/auth.php', true) . '; require ' . var_export(dirname(__DIR__) . '/private/attendance.php', true) . '; require ' . var_export(dirname(__DIR__) . '/private/attendance-pages.php', true) . '; $u=["id"=>' . (int) $hr['id'] . ',"role"=>"admin","active"=>1]; echo json_encode([array_keys(FmAttPages::hrBar($u)), FmAttPages::granted($u,"senarai"), FmAttPages::granted($u,"papan"), fm_menu_user_allows($u,"g3"), fm_menu_user_allows($u,"hp")]);'));
+    check($out === '[["gaji","senarai","ea","lulus","tetapan"],true,false,true,false]', 'V2.353 Management nampak tab yang ditanda sahaja');
     check(rejects(fn () => $sp->find(['role' => 'staff', 'active' => 1], 'zz_sp_satu'), DomainException::class) && rejects(fn () => $sp->save(['role' => 'staff', 'active' => 1], 'zz_sp_satu', 'contact', []), DomainException::class), 'staf biasa tidak boleh akses profil');
     check(count(staff_list($db, $own, ['q' => 'ZZ Ujian Baru'])) === 1 && count(staff_list($db, $own, ['position' => 'technician', 'q' => 'zz_sp'])) === 1, 'list filters');
     FmSecret::useTestKey(null);

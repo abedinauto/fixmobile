@@ -437,7 +437,7 @@ elseif ($id==='finance' && fm_is_counter($user)) $children=[['repair.php?view=pa
 elseif ($id==='finance' && $user['role']==='owner') $children=[['dashboard.php?module=finance','Ringkasan kewangan',$active==='finance'],['inventory.php?view=expense_new','Pembelian & Belanja',$active==='inventory'&&$inventoryTab==='expenses'],['inventory.php?view=expense_unpaid','Belum bayar',$active==='inventory'&&$inventoryTab==='expense_unpaid'],['inventory.php?view=pv_list','Payment Voucher',$active==='inventory'&&$inventoryTab==='pv'],['inventory.php?view=cash_deposit','Cash Deposit',$active==='inventory'&&$inventoryTab==='cash_deposit'],['inventory.php?view=cash_daily','Cash Harian',$active==='inventory'&&$inventoryTab==='cash_daily']];
 elseif ($id==='reports') { $rr=$_GET['r'] ?? ''; $sth=$active==='reports'&&($_GET['t'] ?? '')==='laporan'; $stp=$active==='reports'&&$rr==='profit'; $stf=$active==='reports'&&$rr==='fin'; $sop=$active==='reports'&&!$sth&&!$stp&&!$stf; $children=[['dashboard.php?module=reports&r=ops','Laporan operasi',$sop]]; if ($user['role']==='owner') { $children[]=['dashboard.php?module=reports&r=profit','Laporan untung rugi',$stp]; $children[]=['dashboard.php?module=reports&r=fin','Laporan kewangan',$stf]; $children[]=['attendance.php?t=laporan','Laporan HR',$sth]; } }
 elseif ($id==='repair') $children=[['repair.php','Semua tiket',$active==='repair'],['repair.php?view=paid','Invois dibayar',$active==='repair_paid'],...(in_array($user['role'],['owner','admin'],true)?[['repair.php?view=special','Invois special case',$active==='repair_special']]:[]),['repair.php?view=partlog','Senarai tukar part',$active==='repair_partlog']];
-elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if (in_array($user['role'],['owner','admin'],true)) $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner') $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Claim staf',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
+elseif ($id==='staff') { $children=[['staff.php','Senarai staf',$active==='staff']]; if (in_array($user['role'],['owner','admin'],true)) $children[]=['staff.php?view=point','Point staf',$active==='staff_point']; if ($user['role']==='owner' || ($user['role']==='admin' && fm_menu_user_allows($user,'g3'))) $children[]=['staff.php?view=attendance','Kedatangan staf',$active==='staff_attendance']; if ($user['role']==='owner' && isset($menu['advance'])) $children[]=['advance.php','Advance & pinjaman',$active==='advance']; if ($user['role']==='owner' && isset($menu['claim'])) $children[]=['claim.php','Claim staf',$active==='claim']; if ($user['role']==='owner' && isset($menu['leave'])) $children[]=['leave.php','Cuti staf',$active==='leave']; if ($user['role']==='owner' && isset($menu['complaint'])) $children[]=['complaint.php','Aduan staf',$active==='complaint']; if ($user['role']==='owner' && isset($menu['sop'])) $children[]=['complaint.php?view=sop','SOP',$active==='sop']; if ($user['role']==='owner' && isset($menu['tnc'])) $children[]=['complaint.php?view=tnc','Terma & Syarat',$active==='tnc']; }
 if ($children!==null && $menuOff) { $children=array_values(array_filter($children,static fn($c)=>!in_array(fm_menu_child_key($id,$c[0]),$menuOff,true))); if (!$children) continue; }
 if ($children!==null): $open=(bool)array_filter($children,static fn($c)=>$c[2]); ?>
 <details class="fm-inventory-menu"<?=$open?' open':''?>><summary title="<?=e($label)?>" class="fm-link<?=$open?' is-parent':''?>"><?=fm_nav_icon($id)?><span class="fm-lbl"><?=e($label)?></span><span class="fm-inventory-arrow" aria-hidden="true"></span></summary>
@@ -547,12 +547,17 @@ function fm_menu_catalog(): array {
         'l1' => ['Laporan jualan servis', 'l', ['admin'], 'dashboard.php?module=reports'], 'l2' => ['Laporan status tiket', 'l', ['admin'], 'dashboard.php?module=reports&r=status'], 'l3' => ['Laporan tiket technician', 'l', ['admin'], 'dashboard.php?module=reports&r=tech'], 'l4' => ['Laporan jualan Opay', 'l', ['admin'], 'dashboard.php?module=reports&r=opay'],
         'f' => ['Kewangan', null, ['counter'], null],
         'f1' => ['Invois dibayar', 'f', ['counter'], 'repair.php?view=paid'], 'f2' => ['Pembelian & Belanja', 'f', ['counter'], 'inventory.php?view=expense_new'], 'f3' => ['Cash Deposit', 'f', ['counter'], 'inventory.php?view=cash_deposit'],
-        'a' => ['Advance & pinjaman', null, $saya, null], 'm' => ['Claim staf', null, $saya, null], 'v' => ['Cuti staf', null, $saya, null],
-        'd' => ['Aduan staf', null, $saya, null], 's' => ['SOP', null, $saya, null], 't' => ['Terma & Syarat', null, $saya, null],
-        // V2.351: Kedatangan saya (HR Management: Senarai gaji, Kelulusan OT, Borang EA dll. ada di dalam), Reset kata laluan, dan Staf & HR (owner + Management: Senarai staf dan Point staf; lain-lain owner sahaja).
-        'h' => ['Kedatangan saya / HR', null, $saya, null], 'p' => ['Reset kata laluan', null, ['admin'], null],
+        // V2.353: Staf & HR dengan semua submenu, dan tab Kedatangan staf. Elemen ke-5 = true: kotak tanda MEMBERI akses (lalai mati; Management lihat sahaja, tindakan kekal owner).
         'g' => ['Staf & HR', null, ['admin'], null],
-        'g1' => ['Senarai staf', 'g', ['admin'], 'staff.php'], 'g2' => ['Point staf', 'g', ['admin'], 'staff.php?view=point'], 'g3' => ['Kedatangan staf', 'g', [], 'staff.php?view=attendance'],
+        'g1' => ['Senarai staf', 'g', ['admin'], 'staff.php'], 'g2' => ['Point staf', 'g', ['admin'], 'staff.php?view=point'], 'g3' => ['Kedatangan staf', 'g', ['admin'], 'staff.php?view=attendance', true],
+        'xpapan' => ['Papan', 'g3', ['admin'], null, true], 'xharian' => ['Harian', 'g3', ['admin'], null, true], 'xjadual' => ['Jadual mingguan', 'g3', ['admin'], null, true], 'xkalendar' => ['Kalendar', 'g3', ['admin'], null, true],
+        'xgrafik' => ['Grafik', 'g3', ['admin'], null, true], 'xgaji' => ['Gaji', 'g3', ['admin'], null], 'xsenarai' => ['Senarai gaji', 'g3', ['admin'], null, true], 'xea' => ['Borang EA', 'g3', ['admin', 'staff'], null],
+        'xmingguan' => ['Gaji mingguan', 'g3', ['admin'], null, true], 'xjejak' => ['Jejak', 'g3', ['admin'], null, true], 'xlulus' => ['Kelulusan', 'g3', ['admin'], null, true], 'xtetapan' => ['Tetapan', 'g3', ['admin'], null],
+        'a' => ['Advance & pinjaman', 'g', $saya, null], 'm' => ['Claim staf', 'g', $saya, null], 'v' => ['Cuti staf', 'g', $saya, null],
+        'd' => ['Aduan staf', 'g', $saya, null], 's' => ['SOP', 'g', $saya, null], 't' => ['Terma & Syarat', 'g', $saya, null],
+        'h' => ['Kedatangan saya / HR', null, $saya, null],
+        'hp' => ['Punch', 'h', $saya, null], 'hr' => ['Rekod Saya', 'h', $saya, null], 'ht' => ['Tuntut punch', 'h', $saya, null], 'hs' => ['Slip gaji', 'h', $saya, null],
+        'p' => ['Reset kata laluan', null, ['admin'], null],
     ];
 }
 const FM_MENU_IDS = ['staff' => 'g', 'attendance' => 'h', 'resetpw' => 'p', 'repair' => 'r', 'pos' => 'o', 'inventory' => 'i', 'customers' => 'c', 'warranty' => 'w', 'quotation' => 'q', 'reports' => 'l', 'finance' => 'f', 'advance' => 'a', 'claim' => 'm', 'leave' => 'v', 'complaint' => 'd', 'sop' => 's', 'tnc' => 't'];
@@ -576,6 +581,39 @@ function fm_menu_off(string $group): array {
     }
     return $cache[$group];
 }
+/** V2.353 kunci yang MEMBERI akses (kotak tanda mati secara lalai). @return array<int,string> kunci yang diberi kepada kumpulan */
+function fm_menu_grants(string $group): array {
+    static $cache = [];
+    if (!isset($cache[$group])) {
+        $cache[$group] = [];
+        try {
+            $q = db()->prepare('SELECT value FROM fm_v2_settings WHERE name = ?');
+            $q->execute(['menu_grant:' . $group]);
+            $v = $q->fetchColumn();
+            if (is_string($v) && $v !== '') $cache[$group] = array_values(array_filter(array_intersect(explode(',', $v), array_keys(fm_menu_catalog())), static fn ($k) => !empty(fm_menu_catalog()[$k][4])));
+        } catch (Throwable $ex) { $cache[$group] = []; }
+    }
+    return $cache[$group];
+}
+/** Owner sentiasa; Management/staf: kunci "beri akses" mesti ditanda; kunci biasa mesti tidak disembunyikan. */
+function fm_menu_user_allows(array $user, string $key): bool {
+    $g = fm_menu_group($user);
+    if ($g === null) return ($user['role'] ?? '') === 'owner';
+    $cat = fm_menu_catalog();
+    if (!isset($cat[$key]) || !in_array($g, $cat[$key][2], true)) return false;
+    return !empty($cat[$key][4]) ? in_array($key, fm_menu_grants($g), true) : !in_array($key, fm_menu_off($g), true);
+}
+/** Pengguna sesi semasa (untuk bar tab yang dibina sebelum sidebar). */
+function fm_menu_session_allows(string $key): bool {
+    static $u = false;
+    if ($u === false) {
+        $u = null;
+        try {
+            if (isset($_SESSION['uid'])) { $q = db()->prepare('SELECT id, role, active FROM fm_v2_users WHERE id = ?'); $q->execute([(int) $_SESSION['uid']]); $u = $q->fetch() ?: null; }
+        } catch (Throwable $ex) { $u = null; }
+    }
+    return $u === null ? false : fm_menu_user_allows($u, $key);
+}
 /** Kunci submenu daripada induk (id menu) dan href. */
 function fm_menu_child_key(string $parentId, string $href): ?string {
     $p = FM_MENU_IDS[$parentId] ?? null;
@@ -586,25 +624,35 @@ function fm_menu_save(PDO $db, array $post): void {
     $cat = fm_menu_catalog();
     foreach (array_keys(FM_MENU_GROUPS) as $g) {
         $on = is_array($post['on'][$g] ?? null) ? array_filter($post['on'][$g], 'is_string') : [];
-        $off = [];
-        foreach ($cat as $k => [, , $groups]) if (in_array($g, $groups, true) && !in_array((string) $k, $on, true)) $off[] = (string) $k;
+        $off = []; $grant = [];
+        foreach ($cat as $k => $c) {
+            if (!in_array($g, $c[2], true)) continue;
+            if (!empty($c[4])) { if (in_array((string) $k, $on, true)) $grant[] = (string) $k; }
+            elseif (!in_array((string) $k, $on, true)) $off[] = (string) $k;
+        }
+        $gn = 'menu_grant:' . $g;
+        if ($grant) $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute([$gn, implode(',', $grant)]);
+        else $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$gn]);
         $name = 'menu_off:' . $g;
         if ($off) $db->prepare('INSERT INTO fm_v2_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute([$name, implode(',', $off)]);
         else $db->prepare('DELETE FROM fm_v2_settings WHERE name = ?')->execute([$name]);
     }
 }
 function fm_menu_section(): string {
-    $h = '<section class="panel fm-repair fm-settings fm-menuaccess"><h3>Menu mengikut peranan</h3><p class="muted small">Tanda = menu dipaparkan di sidebar. Ini hanya menyembunyikan menu; kebenaran sebenar peranan tidak berubah. Owner sentiasa nampak semua menu. &ndash; = peranan itu memang tidak boleh membuka menu tersebut (contoh Kedatangan staf: owner sahaja).</p>'
+    $h = '<section class="panel fm-repair fm-settings fm-menuaccess"><h3>Menu mengikut peranan</h3><p class="muted small">Tanda = menu dipaparkan di sidebar. Kebanyakan baris hanya menyembunyikan menu; kebenaran sebenar peranan tidak berubah. Baris bertanda <strong>*</strong> (contoh Kedatangan staf, Senarai gaji, Kelulusan) lain: tanda = Management <strong>boleh membuka</strong> halaman itu (lihat sahaja; Sah gaji, lulus OT dan tindakan lain kekal owner) dan tiada tanda = tidak boleh. Owner sentiasa nampak semua menu. &ndash; = peranan itu tidak boleh membuka menu tersebut.</p>'
         . '<form method="post" action="dashboard.php?module=settings"><input type="hidden" name="csrf" value="' . e(csrf()) . '"><input type="hidden" name="act" value="menus">'
         . '<table class="fm-cap-tbl"><thead><tr><th>Menu / submenu</th>';
     foreach (FM_MENU_GROUPS as $label) $h .= '<th>' . e($label) . '</th>';
     $h .= '</tr></thead><tbody>';
-    $offs = []; foreach (array_keys(FM_MENU_GROUPS) as $g) $offs[$g] = fm_menu_off($g);
-    foreach (fm_menu_catalog() as $k => [$label, $parent, $groups]) {
-        $h .= '<tr><td>' . ($parent !== null ? '&nbsp;&nbsp;&rarr; ' : '<strong>') . e($label) . ($parent !== null ? '' : '</strong>') . '</td>';
+    $offs = []; $grs = []; foreach (array_keys(FM_MENU_GROUPS) as $g) { $offs[$g] = fm_menu_off($g); $grs[$g] = fm_menu_grants($g); }
+    $cat = fm_menu_catalog();
+    foreach ($cat as $k => $c) {
+        [$label, $parent, $groups] = $c; $grant = !empty($c[4]);
+        $depth = $parent === null ? 0 : (($cat[$parent][1] ?? null) === null ? 1 : 2);
+        $h .= '<tr><td>' . str_repeat('&nbsp;&nbsp;', max(0, $depth - 1) * 2) . ($parent !== null ? '&nbsp;&nbsp;&rarr; ' : '<strong>') . e($label) . ($parent !== null ? '' : '</strong>') . ($grant ? ' <span class="muted small" title="Tanda = Management boleh buka (lihat sahaja; tindakan kekal owner)">*</span>' : '') . '</td>';
         foreach (array_keys(FM_MENU_GROUPS) as $g) {
             $h .= in_array($g, $groups, true)
-                ? '<td><input type="checkbox" name="on[' . $g . '][]" value="' . e((string) $k) . '" aria-label="' . e($label . ' - ' . FM_MENU_GROUPS[$g]) . '"' . (in_array((string) $k, $offs[$g], true) ? '' : ' checked') . '></td>'
+                ? '<td><input type="checkbox" name="on[' . $g . '][]" value="' . e((string) $k) . '" aria-label="' . e($label . ' - ' . FM_MENU_GROUPS[$g]) . '"' . (($grant ? in_array((string) $k, $grs[$g], true) : !in_array((string) $k, $offs[$g], true)) ? ' checked' : '') . '></td>'
                 : '<td class="muted">&ndash;</td>';
         }
         $h .= '</tr>';
