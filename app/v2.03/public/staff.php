@@ -4,6 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/private/staff.php';
 require_once dirname(__DIR__) . '/private/repair-pages.php';
 require_once dirname(__DIR__) . '/private/attendance.php';
+require_once dirname(__DIR__) . '/private/account-setup.php';
 web_start();
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET', 'POST'], true)) { http_response_code(405); exit; }
@@ -639,6 +640,7 @@ function st_profile(array $p, string $tab, array $branches, array $old = [], arr
             . '<form method="post" action="staff.php" class="inline">' . $csrf . '<label class="grow">Cawangan' . st_sel('branch_id', st_branch_opts($branches), (string) ($p['branch_id'] ?? '')) . '</label><button class="ghost" type="submit" name="action" value="branch">Tukar cawangan</button></form>'
             . ((int) $p['active'] === 2 ? '<p class="muted small">Akaun ini sudah dipadam.</p>' : '<form method="post" action="staff.php" class="inline">' . $csrf . '<button class="ghost" type="submit" name="action" value="' . ((int) $p['active'] === 1 ? 'disable">Sekat akaun' : 'enable">Aktifkan akaun') . '</button></form>') . '</section>'
             . ((($counter || ($p['position'] ?? '') === 'counter') && (int) $p['active'] !== 2) ? '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="rename"><h3>Tukar ID login kaunter</h3><div class="fm-form-grid"><label>ID login baharu<input type="text" name="new_username" required minlength="3" maxlength="64" pattern="[a-zA-Z0-9_.-]{3,64}" autocomplete="off" autocapitalize="none" spellcheck="false" value="' . fe($u) . '"></label></div><p class="muted small">Huruf, nombor, titik, sengkang atau garis bawah (3–64). Sesi login lama ditamatkan; kata laluan tidak berubah.</p><button type="submit">Simpan ID login</button></form>' : '')
+            . ((int) $p['active'] === 1 ? '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="do" value="reset_link"><h3>Pautan set semula sekali guna</h3><p class="muted small">Untuk staf yang lupa kata laluan dan tiada emel dalam rekod. Jana pautan, hantar kepada staf (cth. WhatsApp); staf pilih kata laluan sendiri. Sah 1 jam. Pautan lama terbatal.</p><button class="ghost" type="submit">Jana pautan</button></form>' : '')
             . '<form class="panel fm-card" method="post" action="staff.php">' . $csrf . '<input type="hidden" name="action" value="reset"><h3>Reset kata laluan</h3><div class="fm-form-grid">'
             . '<label>Kata laluan baharu<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><label>Sahkan kata laluan<input type="password" name="confirm" required minlength="8" maxlength="72" autocomplete="new-password"></label></div>'
             . '<p class="muted small">Kata laluan asal tidak boleh dilihat. Reset menamatkan sesi lama. Staf minimum 8 aksara; admin minimum 12.</p><button type="submit">Reset kata laluan</button></form>';
@@ -966,6 +968,14 @@ try {
             $auP?->done('Kemas kini profil staf (' . $tab . ')');
             $_SESSION['staff_notice'] = 'Profil disimpan.';
             redirect('staff.php?u=' . rawurlencode((string) $p['username']));
+        }
+        if ($do === 'reset_link') {
+            if (!can_manage_staff($actor) || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+            $link = reset_issue($pdo, (int) $p['id']);
+            if ($link === null) { http_response_code(400); st_page($actor, (string) ($p['full_name'] ?? $p['username']), st_profile($p, 'access', $branches, [], [], '', 'Akaun tidak aktif: pautan tidak boleh dijana.')); }
+            FmAudit::log($pdo, $actor, 'staf', 'akaun_pautan_reset', 'Staf ' . (string) $p['username'], 'Jana pautan set semula kata laluan (sah 1 jam)');
+            $_SESSION['staff_notice'] = 'Pautan set semula (sah 1 jam, sekali guna). Hantar kepada staf: ' . $link;
+            redirect('staff.php?u=' . rawurlencode((string) $p['username']) . '&section=access');
         }
         try {
             $auM = FmAudit::begin($pdo, $actor, 'staf', 'akaun_' . (string) ($in['action'] ?? ''), 'Staf ' . (string) $p['username'], [['fm_v2_users', 'id', (int) $p['id']]]);
