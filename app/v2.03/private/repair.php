@@ -366,7 +366,7 @@ final class FmRepair
     public function list(array $user, ?string $status = null, string $search = '', int $limit = 100): array
     {
         fm_require($user, 'repair.view');
-        [$where, $params] = $this->scope($user);
+        [$where, $params] = self::readScope($user);
         if ($status !== null && str_starts_with($status, 'group:')) {
             $filter = self::displayStatusFilter(substr($status, 6));
             $where .= $filter !== null ? ' AND (' . $filter . ')' : ' AND 1 = 0';
@@ -1636,7 +1636,7 @@ final class FmRepair
     public function warrantyList(array $user, string $search = '', bool $claims = false): array
     {
         fm_require($user, 'repair.view');
-        [$where, $params] = $this->scope($user);
+        [$where, $params] = self::readScope($user);
         $until = 'DATE(r.collected_at + INTERVAL (r.warranty_days + r.warranty_extra_days) DAY)';
         $where .= $claims ? " AND r.kind = 'warranty'" : " AND r.status = 'collected' AND r.warranty_days + r.warranty_extra_days > 0 AND {$until} >= CURDATE()";
         $search = trim($search);
@@ -1857,7 +1857,7 @@ final class FmRepair
     public function partChanges(array $user, array $f): array
     {
         fm_require($user, 'repair.view');
-        [$where, $params] = $this->scope($user);
+        [$where, $params] = self::readScope($user);
         $d = (string) ($f['date'] ?? '');
         $date = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) === 1 && strtotime($d) !== false && date('Y-m-d', strtotime($d)) === $d ? $d : (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kuala_Lumpur')))->format('Y-m-d');
         $where .= ' AND DATE(rp.added_at) = ?';
@@ -1993,7 +1993,7 @@ final class FmRepair
         if (!preg_match('/^\+?\d{9,15}$/', $phone)) {
             return null;
         }
-        [$where, $params] = $this->scope($user);
+        [$where, $params] = self::readScope($user);
         $st = $this->db->prepare("SELECT r.id, r.ticket_no, r.customer_name, r.device_brand, r.device_model, r.status, r.created_at FROM fm_v2_repairs r WHERE r.customer_phone = ? AND {$where} ORDER BY r.id DESC LIMIT 5");
         $st->execute([$phone, ...$params]);
         $rows = $st->fetchAll();
@@ -2115,7 +2115,7 @@ final class FmParts
     public function list(array $user, string $search = ''): array
     {
         fm_require($user, 'parts.view');
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $search = trim($search);
         if ($search !== '') {
             $where .= ' AND (it.sku LIKE ? OR it.name LIKE ?)';
@@ -2510,7 +2510,7 @@ final class FmParts
     public function defectPage(array $user, array $f = []): array
     {
         fm_require($user, 'parts.view');
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $where .= ' AND p.defect_qty > 0';
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
@@ -2716,7 +2716,7 @@ final class FmParts
     public function inventoryPage(array $user, array $f = []): array
     {
         fm_require($user, 'parts.view');
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         if (empty($f['inactive'])) {
             $where .= ' AND p.active = 1 AND it.active = 1';
         }
@@ -2767,7 +2767,7 @@ final class FmParts
     public function stats(array $user): array
     {
         fm_require($user, 'parts.view');
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $st = $this->db->prepare('SELECT COUNT(DISTINCT s.item_id) AS items, COALESCE(SUM(s.qty), 0) AS units, COALESCE(SUM(s.qty * s.cost_sen), 0) AS value_sen,
                 COALESCE(SUM(s.qty * s.price_sen), 0) AS retail_sen, COALESCE(SUM(s.available <= 0), 0) AS out_n,
                 COALESCE(SUM(s.available > 0 AND s.available < ' . self::LOW . '), 0) AS low_n, COALESCE(SUM(s.defect_qty), 0) AS defect
@@ -2786,7 +2786,7 @@ final class FmParts
     public function branchStock(array $user, int $itemId): array
     {
         fm_require($user, 'parts.view');
-        [$where, $params] = FmRepair::scope($user, 'p.branch_id');
+        [$where, $params] = FmRepair::readScope($user, 'p.branch_id');
         $st = $this->db->prepare('SELECT p.id, p.qty, p.defect_qty, b.name AS branch_name, ' . self::RESERVED . ' AS reserved, p.qty - ' . self::RESERVED . ' AS available
             FROM fm_v2_parts p JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.item_id = ? AND b.active = 1 AND ' . $where . ' ORDER BY (b.name = \'Stor Utama\') DESC, b.name');
         $st->execute([$itemId, ...$params]);

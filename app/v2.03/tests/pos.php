@@ -147,8 +147,11 @@ $sumRef = (int) $db->query("SELECT SUM(amount_sen) FROM fm_v2_sale_payments WHER
 check('refund semua baki: jumlah bayar balik = jumlah jualan tepat, status refunded', $wh['ok'] && $sumRef === 7000 && $pos->find($adm, $sid)['status'] === 'refunded');
 check('refund semua baki: semua unit masuk Stok Rosak (tiada kiraan berganda)', (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $ra")->fetchColumn() === 2 && (int) $db->query("SELECT defect_qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 1 && (int) $db->query("SELECT qty FROM fm_v2_parts WHERE id = $rb")->fetchColumn() === 9);
 $sb = $pos->checkout($seller, $B1, [$ra => 2], ['method' => 'cash'] + $base);
+$admX = $mk('zz_pos_adminb', 'admin', $B2);
+check('V2.360 Management cawangan lain nampak jualan semua cawangan', $pos->find($admX, (int) $sb['id']) !== null);
 $ibs = $pos->items((int) $sb['id'])[0]['id'];
-$g1 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'a', 'cash');
+$g1 = $pos->refundItem($admX, (int) $sb['id'], (int) $ibs, 1, 'a', 'cash'); // V2.360 Management cawangan lain (B2) refund jualan B1
+check('V2.360 Management cawangan lain boleh refund jualan cawangan B1 (semua cawangan macam owner)', $g1['ok'] === true);
 $g2 = $pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'b', 'cash');
 check('refund item unit terakhir menutup jualan (status refunded, jumlah penuh)', $g1['ok'] && $g2['ok'] && $g2['done'] && $g1['amount_sen'] + $g2['amount_sen'] === 6000 && $pos->find($adm, (int) $sb['id'])['status'] === 'refunded');
 check('refund item selepas refunded ditolak', !$pos->refundItem($adm, (int) $sb['id'], (int) $ibs, 1, 'c', 'cash')['ok']);

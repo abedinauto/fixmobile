@@ -69,7 +69,7 @@ final class FmInventoryPages
     {
         $manage = fm_can($user, 'parts.manage');
         $canDefect = fm_can($user, 'parts.defect');
-        $owner = FmRepair::isAdmin($user);
+        $owner = FmRepair::canViewAll($user);
         $v = static fn (string $k): string => fe(is_string($old[$k] ?? null) ? $old[$k] : '');
         $reasonSelect = static function (string $name, array $list, string $cur): string {
             $o = '<option value="">Pilih sebab</option>';
@@ -543,7 +543,7 @@ final class FmInventoryPages
     public static function list(array $user, array $rows, array $stats, array $f, array $branches): string
     {
         $manage = fm_can($user, 'parts.manage');
-        $owner = FmRepair::isAdmin($user);
+        $owner = FmRepair::canViewAll($user);
         $html = '<div class="row"><h2>Stok' . ($owner ? ' semua cawangan' : '') . '</h2>' . ($manage ? '<a class="btn" href="inventory.php?view=new">+ Item baru</a>' : '') . '</div>'
             . '<div class="fm-mini-stats fm-inv-stats">'
             . '<div class="fm-mini"><span><span class="muted small">Item</span><strong>' . (int) $stats['items'] . '</strong></span></div>'

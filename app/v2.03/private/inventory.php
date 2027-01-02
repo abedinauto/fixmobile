@@ -18,7 +18,7 @@ final class FmTransfers
     /** Owner semua; lain-lain hanya pindahan yang melibatkan cawangan sendiri. @return array{0:string,1:list<int>} */
     private static function scope(array $user): array
     {
-        if (FmRepair::isAdmin($user)) {
+        if (FmRepair::canViewAll($user)) {
             return ['1 = 1', []];
         }
         $b = self::branchOf($user);
@@ -428,7 +428,7 @@ final class FmPurchases
     public function list(array $u): array
     {
         fm_require($u,'parts.receive');
-        [$w,$a] = FmRepair::scope($u,'h.branch_id');
+        [$w,$a] = FmRepair::readScope($u,'h.branch_id');
         $s = $this->db->prepare("SELECT h.*,b.name AS branch_name FROM fm_v2_purchase_invoices h JOIN fm_v2_branches b ON b.id=h.branch_id WHERE $w ORDER BY h.id DESC LIMIT 200");
         $s->execute($a);
         return $s->fetchAll();
@@ -436,7 +436,7 @@ final class FmPurchases
     public function find(array $u, int $id): ?array
     {
         fm_require($u,'parts.receive');
-        [$w,$a] = FmRepair::scope($u,'h.branch_id');
+        [$w,$a] = FmRepair::readScope($u,'h.branch_id');
         $s = $this->db->prepare("SELECT h.*,b.name AS branch_name,cu.username AS created_name,ru.username AS received_name FROM fm_v2_purchase_invoices h JOIN fm_v2_branches b ON b.id=h.branch_id JOIN fm_v2_users cu ON cu.id=h.created_by LEFT JOIN fm_v2_users ru ON ru.id=h.received_by WHERE h.id=? AND $w");
         $s->execute([$id,...$a]);
         $r = $s->fetch();
@@ -451,7 +451,7 @@ final class FmPurchases
     public function stockHistory(array $u,array $f=[]): array
     {
         fm_require($u,'parts.receive');
-        [$w,$a]=FmRepair::scope($u,'p.branch_id');
+        [$w,$a]=FmRepair::readScope($u,'p.branch_id');
         $w.=" AND m.reason='stock_in' AND m.qty_change>0";
         if((int)($f['branch']??0)>0){$w.=' AND p.branch_id=?';$a[]=(int)$f['branch'];}
         foreach(['from'=>' >= ','to'=>' <= '] as $k=>$op){
@@ -914,7 +914,7 @@ final class FmExpenses
         $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
         $where = "status <> 'deleted'";
         $p = [];
-        if (!FmRepair::isAdmin($u)) { $where .= ' AND branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
+        if (!FmRepair::canViewAll($u)) { $where .= ' AND branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
         elseif ($branch > 0) { $where .= ' AND branch_id = ?'; $p[] = $branch; }
         $out = ['day' => ['purchase' => 0, 'expense' => 0], 'month' => ['purchase' => 0, 'expense' => 0]];
         foreach (['day' => [$now->format('Y-m-d'), $now->format('Y-m-d')], 'month' => [$now->format('Y-m-01'), $now->format('Y-m-t')]] as $k => [$from, $to]) {
@@ -932,14 +932,14 @@ final class FmExpenses
         $where = "x.status <> 'deleted'";
         $p = [];
         // Penapis owner: cawangan, kategori, julat tarikh (nilai tidak sah diabaikan).
-        if (FmRepair::isAdmin($u) && (int) ($f['branch'] ?? 0) > 0) { $where .= ' AND x.branch_id = ?'; $p[] = (int) $f['branch']; }
+        if (FmRepair::canViewAll($u) && (int) ($f['branch'] ?? 0) > 0) { $where .= ' AND x.branch_id = ?'; $p[] = (int) $f['branch']; }
         if (isset(self::SUPPLIERS[(string) ($f['category'] ?? '')])) { $where .= ' AND x.category = ?'; $p[] = (string) $f['category']; }
         foreach (['from' => '>=', 'to' => '<='] as $k => $op) {
             $d = (string) ($f[$k] ?? '');
             $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
             if ($dt && $dt->format('Y-m-d') === $d) { $where .= " AND x.exp_date $op ?"; $p[] = $d; }
         }
-        if (!FmRepair::isAdmin($u)) { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
+        if (!FmRepair::canViewAll($u)) { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
         $q = trim($q);
         if ($q !== '') {
             $like = '%' . addcslashes(mb_substr($q, 0, 80), '\\%_') . '%';
@@ -968,7 +968,7 @@ final class FmExpenses
         if (!$m || $m->format('Y-m') !== $month) $m = (new DateTimeImmutable('now', $tz))->modify('first day of this month')->setTime(0, 0);
         $from = $m->format('Y-m-d'); $to = $m->modify('last day of this month')->format('Y-m-d');
         $where = "x.status = 'unpaid' AND x.exp_date BETWEEN ? AND ?"; $p = [$from, $to];
-        if (FmRepair::isAdmin($u)) { if ($branch > 0) { $where .= ' AND x.branch_id = ?'; $p[] = $branch; } }
+        if (FmRepair::canViewAll($u)) { if ($branch > 0) { $where .= ' AND x.branch_id = ?'; $p[] = $branch; } }
         else { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
         $c = $this->db->prepare("SELECT COUNT(*),COALESCE(SUM(x.amount_sen),0) FROM fm_v2_expenses x WHERE $where");
         $c->execute($p);
@@ -988,7 +988,7 @@ final class FmExpenses
         $m = DateTimeImmutable::createFromFormat('!Y-m', $month, $tz);
         if (!$m || $m->format('Y-m') !== $month) $m = (new DateTimeImmutable('now', $tz))->modify('first day of this month')->setTime(0, 0);
         $where = "x.status <> 'deleted' AND x.pv_no IS NOT NULL AND x.pv_no <> '' AND x.exp_date BETWEEN ? AND ?"; $p = [$m->format('Y-m-d'), $m->modify('last day of this month')->format('Y-m-d')];
-        if (!FmRepair::isAdmin($u)) { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
+        if (!FmRepair::canViewAll($u)) { $where .= ' AND x.branch_id = ?'; $p[] = (int) ($u['branch_id'] ?? 0); }
         $q = trim($q);
         if ($q !== '') { $like = '%' . addcslashes(mb_substr($q, 0, 80), '\\%_') . '%'; $where .= ' AND (x.pv_no LIKE ? OR x.supplier LIKE ? OR x.ref_no LIKE ?)'; array_push($p, $like, $like, $like); }
         $c = $this->db->prepare("SELECT COUNT(*),COALESCE(SUM(x.amount_sen),0) FROM fm_v2_expenses x WHERE $where");
@@ -1046,7 +1046,7 @@ final class FmExpenses
         $s->execute([$id]);
         $r = $s->fetch();
         if (!$r) return null;
-        if (!FmRepair::isAdmin($u) && (int) $r['branch_id'] !== (int) ($u['branch_id'] ?? 0)) return null;
+        if (!FmRepair::canViewAll($u) && (int) $r['branch_id'] !== (int) ($u['branch_id'] ?? 0)) return null;
         return $r;
     }
 
@@ -1081,7 +1081,7 @@ final class FmExpenses
         $s->execute([$id]);
         $r = $s->fetch();
         if (!$r || (string) $r['receipt'] === '') return null;
-        if (!FmRepair::isAdmin($u) && (int) $r['branch_id'] !== (int) ($u['branch_id'] ?? 0)) return null;
+        if (!FmRepair::canViewAll($u) && (int) $r['branch_id'] !== (int) ($u['branch_id'] ?? 0)) return null;
         $name = (string) $r['receipt'];
         if (!preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', $name, $m)) return null;
         $path = self::dir() . '/' . $name;

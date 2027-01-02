@@ -766,7 +766,7 @@ function fm_ops_home(): string {
 /** Laporan jualan servis: invois repair dibayar penuh, mengikut tarikh bayaran terakhir. Tiga paparan: heatmap, ranking, kad cawangan. */
 function fm_sales_report_data(PDO $db, array $user, int $year, int $month): array {
     $branches = fm_report_branches($db);
-    [$scope, $sp] = FmRepair::scope($user, 'x.branch_id');
+    [$scope, $sp] = FmRepair::readScope($user, 'x.branch_id');
     $from = sprintf('%04d-%02d-01', $year, $month);
     $to = date('Y-m-d', strtotime($from . ' +1 month'));
     $sql = "SELECT DAY(pay.last_paid) AS d, x.branch_id AS b, SUM(pay.paid_sen) AS sen, COUNT(*) AS n
@@ -843,7 +843,7 @@ endfor; ?>
 function fm_opay_report_data(PDO $db, array $user, int $year, int $month): array
 {
     $branches = fm_report_branches($db);
-    [$scope, $sp] = FmRepair::scope($user, 's.branch_id');
+    [$scope, $sp] = FmRepair::readScope($user, 's.branch_id');
     $from = sprintf('%04d-%02d-01', $year, $month);
     $to = date('Y-m-d', strtotime($from . ' +1 month'));
     $st = $db->prepare("SELECT DAY(s.created_at) AS d, s.branch_id AS b, (si.name LIKE '%hydrogel%') AS h, SUM((si.qty - si.refunded_qty) * si.unit_price_sen) AS sen
@@ -939,7 +939,7 @@ endfor; ?>
 function fm_tech_report_data(PDO $db, array $user, int $year, int $month): array
 {
     $branches = fm_report_branches($db);
-    [$scope, $sp] = FmRepair::scope($user, 'r.branch_id');
+    [$scope, $sp] = FmRepair::readScope($user, 'r.branch_id');
     $from = sprintf('%04d-%02d-01', $year, $month);
     $to = date('Y-m-d', strtotime($from . ' +1 month'));
     $st = $db->prepare("SELECT DAY(r.created_at), r.assigned_to, u.username, COALESCE(u.branch_id, r.branch_id), COUNT(*) FROM fm_v2_repairs r JOIN fm_v2_users u ON u.id = r.assigned_to WHERE {$scope} AND r.status <> 'cancelled' AND r.assigned_to IS NOT NULL AND r.created_at >= ? AND r.created_at < ? GROUP BY DAY(r.created_at), r.assigned_to, u.username, COALESCE(u.branch_id, r.branch_id)");
@@ -1017,7 +1017,7 @@ const FM_STATUS_REPORT_PENDING_WARN = 5;
 function fm_status_report_data(PDO $db, array $user, int $year, int $month): array
 {
     $branches = fm_report_branches($db);
-    [$scope, $sp] = FmRepair::scope($user, 'r.branch_id');
+    [$scope, $sp] = FmRepair::readScope($user, 'r.branch_id');
     $from = sprintf('%04d-%02d-01', $year, $month);
     $to = date('Y-m-d', strtotime($from . ' +1 month'));
     $st = $db->prepare("SELECT DAY(r.created_at), r.branch_id, r.status, r.kind, COUNT(*) FROM fm_v2_repairs r WHERE {$scope} AND r.created_at >= ? AND r.created_at < ? GROUP BY DAY(r.created_at), r.branch_id, r.status, r.kind");
@@ -1536,7 +1536,7 @@ final class FmNotify
             $c['stuck'] = (int) ($r['s'] ?? 0); $c['pickup'] = (int) ($r['k'] ?? 0);
         }
         if (fm_can($u, 'parts.view')) {
-            [$w, $a] = FmRepair::scope($u, 'p.branch_id');
+            [$w, $a] = FmRepair::readScope($u, 'p.branch_id');
             $st = $db->prepare('SELECT COUNT(*) FROM ' . FmParts::FROM . ' WHERE p.active = 1 AND it.active = 1 AND ' . $w . ' AND p.qty - ' . self::RESERVED . ' < ' . FmParts::LOW . ' AND ' . self::FAST);
             $st->execute([...$a, self::ago(self::FAST_DAYS)]);
             $c['low'] = (int) $st->fetchColumn();
@@ -1604,7 +1604,7 @@ final class FmNotify
     /** @return list<array<string,mixed>> item laris yang tinggal 0/1, paling sedikit dahulu. */
     public static function lowStock(PDO $db, array $u, int $limit = 5): array
     {
-        [$w, $a] = FmRepair::scope($u, 'p.branch_id');
+        [$w, $a] = FmRepair::readScope($u, 'p.branch_id');
         $av = 'p.qty - ' . self::RESERVED;
         $st = $db->prepare('SELECT it.name, it.sku, b.name AS branch_name, ' . $av . ' AS available FROM ' . FmParts::FROM . ' JOIN fm_v2_branches b ON b.id = p.branch_id WHERE p.active = 1 AND it.active = 1 AND ' . $w . ' AND ' . $av . ' < ' . FmParts::LOW . ' AND ' . self::FAST . ' ORDER BY ' . $av . ', it.name, b.name LIMIT ' . max(1, min(50, $limit)));
         $st->execute([...$a, self::ago(self::FAST_DAYS)]);

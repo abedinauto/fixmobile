@@ -288,7 +288,7 @@ try {
     }
     if ($view === 'partlog') {
         $pf = ['date' => get_str('d', 10), 'q' => get_str('q'), 'branch' => (int) get_str('branch', 6), 'page' => max(1, (int) get_str('pg', 6))];
-        repair_page($u, 'Senarai tukar part', FmRepairPages::partLog($svc->partChanges($u, $pf), $pf, $svc->branches($u)), 'partlog');
+        repair_page($u, 'Senarai tukar part', FmRepairPages::partLog($svc->partChanges($u, $pf), $pf, $svc->viewBranches($u)), 'partlog');
     }
     if ($view === 'packages') repair_page($u, 'Pakej servis', FmRepairPages::packages($u, $svc->packages(fm_can($u, 'packages.manage')), csrf()), 'packages');
     if ($view === 'all') {

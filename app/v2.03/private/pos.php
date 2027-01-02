@@ -320,7 +320,7 @@ final class FmPos
         return ['ok' => true, 'id' => $id, 'change_sen' => $tendered - $total];
     }
 
-    /** V2.359: owner dan Management nampak jualan semua cawangan (senarai sahaja; refund Management kekal cawangan sendiri). */
+    /** V2.359: owner dan Management nampak jualan semua cawangan (senarai sahaja; V2.360: refund Management juga semua cawangan macam owner). */
     public static function seesAll(array $user): bool
     {
         return in_array($user['role'] ?? '', ['owner', 'admin'], true) && (int) ($user['active'] ?? 0) === 1;
@@ -754,7 +754,6 @@ final class FmPos
         $this->db->beginTransaction();
         try {
             $s = $this->find($user, $id);
-            if ($s !== null && ($user['role'] ?? '') === 'admin' && (int) $s['branch_id'] !== (int) ($user['branch_id'] ?? 0)) $s = null; // Management refund cawangan sendiri sahaja
             if ($s === null) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
@@ -815,7 +814,6 @@ final class FmPos
         $this->db->beginTransaction();
         try {
             $s = $this->find($user, $saleId);
-            if ($s !== null && ($user['role'] ?? '') === 'admin' && (int) $s['branch_id'] !== (int) ($user['branch_id'] ?? 0)) $s = null; // Management refund cawangan sendiri sahaja
             if ($s === null) {
                 $this->db->rollBack();
                 return ['ok' => false, 'error' => 'Jualan tidak dijumpai.'];
