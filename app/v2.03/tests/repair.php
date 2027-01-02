@@ -392,6 +392,35 @@ $tP = $mkT('repairing', 5000);
 check('auto delivered: tiket belum Siap dibayar penuh kekal status', $svc->addPayment($a, $tP, 'payment', 'cash', '50')['ok'] && $stOf($tP) === 'repairing');
 $tS = $mkT('ready', 3000);
 check('auto delivered: butang Bayar & serah (settle) masih berfungsi', $svc->settle($a, $tS, 'cash')['ok'] && $stOf($tS) === 'collected');
+// V2.344 Notifikasi dalam sistem (kiraan ikut skop; tiada SQL baharu, cache di fm_v2_settings)
+$nfOwner = FmNotify::counts($db, $admin, true); $nfA = FmNotify::counts($db, $a, true); $nfB = FmNotify::counts($db, $b, true); $nfM = FmNotify::counts($db, $mgr, true);
+$nfT = static function (string $status, string $age, int $branchUser) use ($svc, $a, $b, $valid, $db): int {
+    $who = $branchUser === 1 ? $a : $b;
+    $t = $svc->create($who, ['deposit' => '0'] + $valid);
+    $db->prepare('UPDATE fm_v2_repairs SET status = ?, updated_at = ? WHERE id = ?')->execute([$status, $age, (int) $t['id']]);
+    return (int) $t['id'];
+};
+$old6 = date('Y-m-d H:i:s', strtotime('-6 days')); $old3 = date('Y-m-d H:i:s', strtotime('-3 days')); $old15 = date('Y-m-d H:i:s', strtotime('-15 days')); $old10 = date('Y-m-d H:i:s', strtotime('-10 days'));
+$nf1 = $nfT('repairing', $old6, 1); $nfT('received', $old3, 1); $nfT('collected', $old15, 1); $nfT('cancelled', $old15, 1); // hanya yang pertama tersangkut
+$nfT('ready', $old15, 1); $nfT('ready', $old10, 1); $nfT('rejected', $old15, 2); $nfT('waiting_parts', $old6, 2);
+$db->prepare('INSERT INTO fm_v2_items (sku, name, cost_sen, price_sen) VALUES (?, ?, 100, 200), (?, ?, 100, 200), (?, ?, 100, 200)')->execute(['ZZ-PK-N1', 'ZZ Notif 1', 'ZZ-PK-N2', 'ZZ Notif 2', 'ZZ-PK-N3', 'ZZ Notif 3']);
+$nfI = array_map('intval', $db->query("SELECT id FROM fm_v2_items WHERE sku IN ('ZZ-PK-N1','ZZ-PK-N2','ZZ-PK-N3') ORDER BY sku")->fetchAll(PDO::FETCH_COLUMN));
+$db->prepare('INSERT INTO fm_v2_parts (branch_id, item_id, qty) VALUES (?, ?, 1), (?, ?, 0), (?, ?, 5)')->execute([$B1, $nfI[0], $B1, $nfI[1], $B2, $nfI[2]]); // rendah, kosong (tidak dikira), cukup
+$nfA2 = FmNotify::counts($db, $a, true); $nfB2 = FmNotify::counts($db, $b, true); $nfO2 = FmNotify::counts($db, $admin, true); $nfM2 = FmNotify::counts($db, $mgr, true);
+check('notifikasi staf A: tersangkut +1, lama tak diambil +1 (tiket 3 hari, Delivered, Cancelled dan 10 hari tidak dikira), stok rendah +1', $nfA2['stuck'] - $nfA['stuck'] === 1 && $nfA2['pickup'] - $nfA['pickup'] === 1 && $nfA2['low'] - $nfA['low'] === 1 && $nfA2['ot'] === 0);
+check('notifikasi staf B: tersangkut +1, lama tak diambil +1, stok cukup tidak dikira', $nfB2['stuck'] - $nfB['stuck'] === 1 && $nfB2['pickup'] - $nfB['pickup'] === 1 && $nfB2['low'] === $nfB['low']);
+check('notifikasi owner: nampak semua cawangan (tersangkut +2, lama tak diambil +2, stok rendah +1)', $nfO2['stuck'] - $nfOwner['stuck'] === 2 && $nfO2['pickup'] - $nfOwner['pickup'] === 2 && $nfO2['low'] - $nfOwner['low'] === 1);
+check('notifikasi Management: tiket semua cawangan, stok cawangan sendiri sahaja, tiada OT', $nfM2['stuck'] - $nfM['stuck'] === 2 && $nfM2['pickup'] - $nfM['pickup'] === 2 && $nfM2['low'] - $nfM['low'] === 1 && $nfM2['ot'] === 0);
+$nfL = FmNotify::tickets($db, $a, 'stuck'); $nfP = FmNotify::tickets($db, $b, 'pickup');
+check('senarai tiket tersangkut ikut skop dan paling lama dahulu', $nfL !== [] && count(array_filter($nfL, static fn (array $r): bool => $r['branch_name'] !== 'ZZ Ujian A')) === 0 && in_array($nf1, array_map('intval', array_column($nfL, 'id')), true) && count(FmNotify::tickets($db, $b, 'stuck')) === 1 && count($nfP) === 1 && $nfP[0]['branch_name'] === 'ZZ Ujian B');
+check('senarai stok rendah: hanya stok 1, cawangan sendiri', count(array_filter(FmNotify::lowStock($db, $a), static fn (array $r): bool => $r['name'] === 'ZZ Notif 1')) === 1 && count(array_filter(FmNotify::lowStock($db, $a), static fn (array $r): bool => in_array($r['name'], ['ZZ Notif 2', 'ZZ Notif 3'], true))) === 0);
+check('jenis notifikasi ikut peranan', FmNotify::kinds($admin, ['repair', 'inventory']) === ['ot', 'stuck', 'pickup', 'low'] && FmNotify::kinds($mgr, ['repair', 'inventory']) === ['stuck', 'pickup', 'low'] && FmNotify::kinds($a, ['repair']) === ['stuck', 'pickup'] && FmNotify::kinds($a, []) === [] && FmNotify::kinds($weird, ['repair', 'inventory']) === []);
+FmNotify::storeOt($db, $admin, 7);
+check('OT dari halaman Kelulusan disimpan dalam cache owner, bukan staf', FmNotify::counts($db, $admin)['ot'] === 7 && FmNotify::counts($db, $a)['ot'] === 0);
+$nfPg = FmNotify::page($db, $a, ['repair', 'inventory']);
+check('halaman notifikasi staf: tiada OT, ada tiket dan stok, tiada style sebaris, escaped', !str_contains($nfPg, 'OT menunggu') && str_contains($nfPg, 'Tiket tersangkut') && str_contains($nfPg, 'Stok rendah') && !preg_match('/\sstyle=/', $nfPg));
+check('halaman notifikasi tanpa menu berkaitan: tiada kad', str_contains(FmNotify::page($db, $a, []), 'Tiada notifikasi untuk akaun ini'));
+$db->exec("DELETE FROM fm_v2_settings WHERE name LIKE 'nf:%'");
 } finally {
     $cleanup();
 }
