@@ -19,7 +19,7 @@ function att_lulus_staff(PDO $pdo, string $q, int $branch): array
 }
 
 function ck_page(array $u, string $body, string $active = 'attendance', string $title = 'Kedatangan saya'): never {
-    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.346-jadual"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
+    ?><!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="dashboard.php?icon=1"><title><?=fe($title)?> | Fix Mobile</title><?php if (defined('FM_MAP')): ?><link rel="stylesheet" href="leaflet.css?v=1.9.4"><?php endif; ?><link rel="stylesheet" href="style.css?v=2.350-ea"><?php if (defined('FM_MAP')): ?><script src="leaflet.js?v=1.9.4" defer></script><script src="fm-map.js?v=2.216" defer></script><?php endif; ?><script src="fm.js?v=2.318-hr-tambah" defer></script></head><body>
 <?php fm_shell_start($u, $active, $title); ?><div class="fm-repair fm-inv fm-clock fm-att"><?=$body?></div><?php fm_shell_end(); ?></body></html><?php
     exit;
 }
@@ -93,7 +93,73 @@ function att_reports(PDO $pdo, array $u): never {
 function att_jadual_staff(PDO $pdo, int $branch, int $all): array {
     return array_values(array_filter(FmAttPro::staff($pdo, $branch), static fn (array $x): bool => $all === 1 || ($x['position'] ?? '') === 'technician'));
 }
+/** V2.350 Borang EA (C.P.8A): owner / Management sediakan dan terbitkan; staf lihat EA sendiri yang sudah diterbitkan. */
+function att_ea(PDO $pdo, array $u, string $method): never {
+    $hr = FmAttPro::isHr($u); $uid0 = (int) ($u['id'] ?? 0);
+    $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
+    $err = '';
+    $g = static fn (string $k): string => is_string($_GET[$k] ?? null) ? mb_substr(trim(mb_scrub($_GET[$k])), 0, 60) : '';
+    $year = FmEa::validYear($_POST['y'] ?? $_GET['y'] ?? null);
+    $isOwnerU = ($u['role'] ?? '') === 'owner';
+    $tabs = $hr ? ($isOwnerU ? FmAttPages::tabs(FmAttPages::OWNER_TABS, 'ea') : FmAttPages::tabs(FmAttPages::staffTabs($u), 'ea')) : FmAttPages::tabs(FmAttPages::staffTabs($u), 'ea');
+    $menu = $hr && $isOwnerU ? 'staff_attendance' : 'attendance';
+    if (!$hr && (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u))) fail_page(403);
+    if ($method === 'POST') {
+        if (!$hr || !csrf_ok($_POST['csrf'] ?? null)) fail_page(403);
+        $post = array_map(static fn ($v) => is_string($v) ? $v : '', $_POST);
+        $do = $post['do'] ?? ''; $uid = ctype_digit($post['uid'] ?? '') ? (int) $post['uid'] : 0;
+        $keep = ['y' => $year, 'branch' => ctype_digit($post['branch'] ?? '') ? (int) $post['branch'] : 0, 'q' => $post['q'] ?? ''];
+        $res = ['ok' => false, 'error' => 'Tindakan tidak sah.']; $msg = 'Disimpan.';
+        if ($do === 'emp') { $res = FmEa::saveEmp($pdo, $u, $post); $msg = 'Butiran majikan disimpan.'; }
+        elseif ($do === 'save') { $res = FmEa::save($pdo, $u, $year, $uid, $post); $msg = 'Borang EA disimpan.'; $keep = ['y' => $year, 'uid' => $uid]; }
+        elseif ($do === 'withdraw') { $res = FmEa::withdraw($pdo, $u, $year, $uid); $msg = 'Penerbitan ditarik balik.'; $keep = ['y' => $year, 'uid' => $uid]; }
+        elseif ($do === 'pub' || $do === 'pub_all') {
+            $cf = FmEa::publish($pdo, $u, $year, $do === 'pub' ? [$uid] : []);
+            $res = ['ok' => $cf['ok'], 'error' => $cf['error']]; $msg = $cf['n'] . ' EA diterbitkan.' . ($cf['skip'] > 0 ? ' ' . $cf['skip'] . ' dilangkau (belum lengkap).' : '');
+            if ($do === 'pub') $keep = ['y' => $year, 'uid' => $uid];
+        }
+        if ($res['ok']) { $_SESSION['att_notice'] = $msg; redirect('attendance.php?' . http_build_query(['t' => 'ea'] + array_filter($keep, static fn ($v) => $v !== '' && $v !== 0))); }
+        $err = $res['error']; http_response_code(422);
+        if (in_array($do, ['save', 'withdraw', 'pub'], true) && $uid > 0) { $_GET['uid'] = (string) $uid; $_GET['y'] = (string) $year; }
+    }
+    $uid = ctype_digit($g('uid')) ? (int) $g('uid') : 0; $emp = FmEa::emp($pdo);
+    if (!$hr) {
+        $pubs = FmEa::published($pdo, $uid0);
+        if ($g('print') === '1' && isset($pubs[$year])) {
+            $who = FmAttPro::staff($pdo, 0, $uid0)[0] ?? ['id' => $uid0, 'name' => (string) ($u['username'] ?? ''), 'branch_id' => 0, 'branch_name' => ''];
+            ck_page($u, FmEaPages::printPage([FmEaPages::doc($who, $pubs[$year], $emp, $year, $uid0)], $year, 'attendance.php?t=ea'), $menu, 'Borang EA');
+        }
+        ck_page($u, $tabs . FmEaPages::staff($pubs), $menu, 'Borang EA');
+    }
+    $branch = ctype_digit($g('branch')) ? (int) $g('branch') : 0; $q = $g('q');
+    if ($g('print') === '1' || $g('print') === 'all') {
+        $rows = FmEa::rows($pdo, $year, $g('print') === 'all' ? $branch : 0, $g('print') === 'all' ? $q : '');
+        $docs = [];
+        foreach ($rows as $r) if (($g('print') === 'all' || (int) $r['s']['id'] === $uid) && $r['f']['gross'] > 0) $docs[] = FmEaPages::doc($r['s'], $r['f'], $emp, $year, (int) $r['s']['id']);
+        if (!$docs) { $_SESSION['att_notice'] = 'Tiada borang untuk dicetak.'; redirect('attendance.php?t=ea&y=' . $year); }
+        ck_page($u, FmEaPages::printPage($docs, $year, 'attendance.php?' . http_build_query(['t' => 'ea', 'y' => $year])), $menu, 'Borang EA');
+    }
+    if ($g('csv') === '1') {
+        $cs = static fn (string|int|float $x): string => is_string($x) && !is_numeric($x) ? '"' . str_replace('"', '""', preg_match('/^[=+\-@\t\r]/', $x) === 1 ? "'" . $x : $x) . '"' : (string) $x;
+        header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="borang-ea-' . $year . '.csv"'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
+        echo "\xEF\xBB\xBFNama,Cawangan,No. TIN,Gaji,Komisen,Elaun,Jumlah kasar,KWSP,SOCSO+EIS,PCB,CP38,Zakat,Bebas cukai,Status\n";
+        $m = static fn (int $sen): string => number_format($sen / 100, 2, '.', '');
+        foreach (FmEa::rows($pdo, $year, $branch, $q) as $r) { $x = $r['f'];
+            echo implode(',', [$cs((string) $r['s']['name']), $cs((string) ($r['s']['branch_name'] ?? '')), $cs((string) $x['tin']), $m($x['g']), $m($x['k']), $m($x['a']), $m($x['gross']), $m($x['epf']), $m($x['soc']), $m($x['pcb']), $m($x['cp38']), $m($x['zk']), $m($x['ex']), $cs($x['pub'] !== '' ? 'Diterbitkan' : ($r['problem'] === '' ? 'Lengkap' : $r['problem']))]) . "\n"; }
+        exit;
+    }
+    if ($uid > 0) {
+        $s = FmAttPro::staff($pdo, 0, $uid)[0] ?? null;
+        if ($s === null) { $_SESSION['att_notice'] = 'Staf tidak dijumpai.'; redirect('attendance.php?t=ea&y=' . $year); }
+        $rc = FmEa::records($pdo, $year)[$uid] ?? []; $x = FmEa::figures($pdo, $year, $uid, $rc, FmEa::auto($pdo, $year)[$uid] ?? null, true, FmEa::frozen($pdo, $year)[$uid] ?? null);
+        $canEdit = !FmAttPro::isSelfHr($u, $uid);
+        ck_page($u, $tabs . FmEaPages::semak($s, $x, $rc, $year, $notice, $err, $canEdit, FmEa::problem($x, $emp, $year)), $menu, 'Borang EA');
+    }
+    $branches = $pdo->query('SELECT id, name FROM fm_v2_branches WHERE name <> \'Stor Utama\' ORDER BY name')->fetchAll();
+    ck_page($u, $tabs . FmEaPages::lista(FmEa::rows($pdo, $year, $branch, $q), $year, ['branch' => $branch, 'q' => $q], $branches, $notice, $err, $emp, $u), $menu, 'Borang EA');
+}
 function att_owner(PDO $pdo, array $u, string $t, string $method): never {
+    if ($t === 'ea') att_ea($pdo, $u, $method);
     $err = '';
     $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
     $post = array_map(static fn ($v) => is_array($v) ? $v : (is_string($v) ? $v : ''), $_POST);
@@ -296,6 +362,7 @@ function att_owner(PDO $pdo, array $u, string $t, string $method): never {
 }
 function att_staff(PDO $pdo, array $u, string $t, string $method): never {
     if (!in_array($u['role'] ?? '', ['staff', 'admin'], true) || fm_is_counter($u)) fail_page(403);
+    if ($t === 'ea') att_ea($pdo, $u, $method);
     $err = '';
     $notice = (string) ($_SESSION['att_notice'] ?? ''); unset($_SESSION['att_notice']);
     $in = [];
