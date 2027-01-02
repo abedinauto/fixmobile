@@ -5,6 +5,10 @@ require_once __DIR__ . '/repair.php';
 function can_manage_staff(array $actor): bool {
     return ($actor['role'] ?? null) === 'owner' && (int)($actor['active'] ?? 0) === 1;
 }
+/** V2.352: owner dan Management (HR) boleh lihat dan edit profil staf (termasuk gaji/bank). Akaun (peranan, kata laluan, padam, cipta) kekal owner sahaja: can_manage_staff. */
+function can_hr_staff(array $actor): bool {
+    return in_array($actor['role'] ?? null, ['owner', 'admin'], true) && (int)($actor['active'] ?? 0) === 1;
+}
 function staff_username(mixed $value): string {
     if (!is_string($value) || !preg_match('/^[a-zA-Z0-9_.-]{3,64}$/D', $value)) throw new InvalidArgumentException('ID pengguna mesti 3–64 aksara (huruf, nombor, titik, sengkang atau garis bawah).');
     return strtolower($value);
@@ -20,7 +24,7 @@ function staff_hash(mixed $value, mixed $confirm, string $role = 'staff'): strin
 }
 /** Staf dan admin cawangan, dengan profil (jika ada). @param array{q?:string,branch?:int,position?:string} $f */
 function staff_list(PDO $pdo, array $actor, array $f = []): array {
-    if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+    if (!can_hr_staff($actor)) throw new DomainException('Akses ditolak.');
     $where = "u.role IN ('staff','admin')";
     $params = [];
     if (($f['q'] ?? '') !== '') {
@@ -296,7 +300,7 @@ final class FmStaffProfiles
     /** Akaun + profil (IC/akaun bank dinyahsulit untuk owner). @return array<string,mixed>|null */
     public function find(array $actor, string $username): ?array
     {
-        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        if (!can_hr_staff($actor)) throw new DomainException('Akses ditolak.');
         $q = $this->db->prepare("SELECT u.id, u.username, u.role, u.active, u.branch_id, b.name AS branch_name, b.address AS branch_address, b.phone AS branch_phone, p.*,
                 (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS tickets_month,
                 (SELECT COUNT(*) FROM fm_v2_repairs r WHERE r.assigned_to = u.id AND r.status NOT IN ('collected','cancelled')) AS tickets_active
@@ -318,10 +322,12 @@ final class FmStaffProfiles
     /** Simpan satu tab profil. @return array{ok:bool,errors?:array<string,string>} */
     public function save(array $actor, string $username, string $tab, array $in): array
     {
-        if (!can_manage_staff($actor)) throw new DomainException('Akses ditolak.');
+        if (!can_hr_staff($actor)) throw new DomainException('Akses ditolak.');
         if (!isset(self::TABS[$tab])) return ['ok' => false, 'errors' => ['tab' => 'Tab tidak sah.']];
         $u = $this->find($actor, $username);
         if ($u === null) return ['ok' => false, 'errors' => ['user' => 'Staf tidak dijumpai.']];
+        // Management tidak boleh ubah gaji/bank/caruman sendiri (hanya owner).
+        if ($tab === 'payroll' && ($actor['role'] ?? null) !== 'owner' && (int) $u['id'] === (int) ($actor['id'] ?? 0)) return ['ok' => false, 'errors' => ['tab' => 'Gaji dan bank sendiri hanya boleh diubah oleh owner.']];
         $errors = [];
         if ($tab === 'employment' && isset($in['xp_present'])) {
             // Jawatan = senarai kotak semak. Jawatan utama kekal jika masih ditanda, jika tidak yang pertama ditanda.
