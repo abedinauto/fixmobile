@@ -17,8 +17,10 @@ final class FmQuotations
     public static function active(array $u): bool { return (int) ($u['active'] ?? 0) === 1; }
     /** Owner dan Management menyiapkan sebut harga. */
     public static function canManage(array $u): bool { return self::active($u) && in_array($u['role'] ?? null, ['owner', 'admin'], true); }
-    /** Staf cawangan (termasuk kaunter) dan Management boleh hantar permintaan. */
-    public static function canRequest(array $u): bool { return self::active($u) && in_array($u['role'] ?? null, ['staff', 'admin', 'owner'], true); }
+    /** Akaun cawangan (kaunter) sahaja di kalangan staf; akaun staf individu tidak mempunyai sebut harga. 'is_counter' diisi oleh halaman daripada fm_is_counter() (pelayan); tiada nilai = ditolak. */
+    public static function branchAccount(array $u): bool { return ($u['role'] ?? null) === 'staff' && !empty($u['is_counter']); }
+    /** Akaun cawangan, Management dan owner boleh hantar permintaan. */
+    public static function canRequest(array $u): bool { return self::active($u) && (in_array($u['role'] ?? null, ['admin', 'owner'], true) || self::branchAccount($u)); }
     public static function canView(array $u): bool { return self::canRequest($u); }
 
     /** RM (cth "12.50" atau "1,200") kepada sen; null jika tidak sah. */

@@ -22,12 +22,17 @@ $db->exec("INSERT INTO fm_v2_branches (id, name) VALUES (1,'Stor Utama'),(2,'Kub
 $db->exec("INSERT INTO fm_v2_users (id, username, role, branch_id) VALUES (1,'owner','owner',NULL),(2,'mgmt','admin',2),(3,'ali','staff',2),(4,'abu','staff',3)");
 $owner = ['id' => 1, 'username' => 'owner', 'role' => 'owner', 'branch_id' => null, 'active' => 1];
 $mgmt = ['id' => 2, 'username' => 'mgmt', 'role' => 'admin', 'branch_id' => 2, 'active' => 1];
-$ali = ['id' => 3, 'username' => 'ali', 'role' => 'staff', 'branch_id' => 2, 'active' => 1];
-$abu = ['id' => 4, 'username' => 'abu', 'role' => 'staff', 'branch_id' => 3, 'active' => 1];
+$ali = ['id' => 3, 'username' => 'ali', 'role' => 'staff', 'branch_id' => 2, 'active' => 1, 'is_counter' => true];
+$indiv = ['id' => 5, 'username' => 'individu', 'role' => 'staff', 'branch_id' => 2, 'active' => 1, 'is_counter' => false];
+$abu = ['id' => 4, 'username' => 'abu', 'role' => 'staff', 'branch_id' => 3, 'active' => 1, 'is_counter' => true];
 $svc = new FmQuotations($db);
 
 // 1. Hak akses.
 check(FmQuotations::canManage($owner) && FmQuotations::canManage($mgmt) && !FmQuotations::canManage($ali) && FmQuotations::canRequest($ali) && !FmQuotations::canRequest(array_replace($ali, ['active' => 0])) && !FmQuotations::canView(['role' => 'x', 'active' => 1]), 'owner dan Management urus; staf hanya minta; akaun tidak aktif ditolak');
+// 1b. Akaun staf individu (bukan akaun cawangan) tiada sebut harga langsung; pelayan menolak walaupun cawangan sama.
+check(!FmQuotations::canView($indiv) && !FmQuotations::canRequest($indiv) && !FmQuotations::canView(array_diff_key($ali, ['is_counter' => 1])) && $svc->find($indiv, 1) === null && $svc->list($indiv) === [] && $svc->stats($indiv)['total'] === 0, 'staf individu (bukan kaunter/cawangan) tiada akses');
+$threwI = false; try { $svc->request($indiv, ['customer_name' => 'Abu', 'need' => 'Tukar LCD']); } catch (DomainException) { $threwI = true; }
+check($threwI, 'staf individu tidak boleh hantar permintaan');
 // 2. Wang.
 check(FmQuotations::sen('12.5') === 1250 && FmQuotations::sen('1,200') === 120000 && FmQuotations::sen('') === 0 && FmQuotations::sen('-5') === null && FmQuotations::sen('abc') === null && FmQuotations::sen('1.234') === null && FmQuotations::rm(123456) === 'RM 1,234.56', 'penghuraian RM dan format');
 // 3. Staf hantar permintaan; cawangan diambil daripada akaun, bukan borang.

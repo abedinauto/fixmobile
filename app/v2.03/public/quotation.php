@@ -116,6 +116,7 @@ try {
     $pdo = db();
     $u = current_user($pdo);
     if (!$u) redirect('index.php');
+    $u['is_counter'] = fm_is_counter($u);
     if (!FmQuotations::canView($u)) fail_page(403);
     $svc = new FmQuotations($pdo);
     $manage = FmQuotations::canManage($u);
