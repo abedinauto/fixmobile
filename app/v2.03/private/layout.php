@@ -1436,6 +1436,8 @@ final class FmNotify
     public const TTL = 120;
     /** Stok rendah hanya untuk item laris: ada jualan Opay atau guna repair dalam tempoh ini, dan kini tinggal 0 atau 1. */
     public const FAST_DAYS = 30;
+    /** Baris paling banyak setiap jadual di halaman Notifikasi; selebihnya di halaman berkaitan. */
+    public const ROWS = 10;
     public const ACTIVE = "('received','diagnosing','waiting_parts','repairing')";
     private const FAST = "EXISTS (SELECT 1 FROM fm_v2_part_movements m WHERE m.part_id = p.id AND m.reason IN ('sale', 'repair') AND m.qty_change < 0 AND m.created_at >= ?)";
     private const RESERVED = '(SELECT COALESCE(SUM(x.qty), 0) FROM fm_v2_repair_parts x WHERE x.part_id = p.id AND x.deducted = 0)';
@@ -1566,33 +1568,31 @@ final class FmNotify
         $total = 0; foreach ($kinds as $k) $total += $c[$k];
         if ($total === 0) return $out . '<section class="panel fm-card fm-nf-clear"><strong>Tiada apa yang menunggu.</strong> <span class="muted">Tiada OT, tiket tersangkut atau stok rendah setakat ini.</span></section>';
         $card = static function (string $id, string $title, int $n, string $href, string $link, string $hint, string $body) use ($h): string {
-            return '<section class="panel fm-card fm-nf-card" id="nf-' . $id . '"><div class="fm-section-head"><h3>' . $h($title) . '</h3><a class="fm-nf-go" href="' . $h($href) . '">' . $h($link) . ' &rarr;</a></div>' . $body . '<p class="muted small fm-nf-hint">' . $h($hint) . '</p></section>';
+            return '<section class="panel fm-card fm-nf-card" id="nf-' . $id . '"><div class="fm-section-head"><h3>' . $h($title) . ' <span class="fm-badge">' . $n . '</span></h3><a class="fm-nf-go" href="' . $h($href) . '">' . $h($link) . ' &rarr;</a></div>' . $body . '<p class="muted small fm-nf-hint">' . $h($hint) . '</p></section>';
         };
         $tk = static function (array $rows) use ($now, $h): string {
-            $t = '<table class="fm-list fm-nf-t"><thead><tr><th>Tiket</th><th>Cawangan</th><th>Status</th><th>Hari</th></tr></thead><tbody>';
-            foreach ($rows as $r) $t .= '<tr><td><a href="repair.php?id=' . (int) $r['id'] . '" title="' . $h($r['customer_name']) . '"><strong>' . $h($r['ticket_no'] ?? ('#' . $r['id'])) . '</strong></a></td><td>' . $h($r['branch_name']) . '</td><td>' . $h(FmRepair::STATUSES[$r['status']] ?? $r['status']) . '</td><td class="num"><strong>' . max(0, (int) floor(($now - strtotime((string) $r['updated_at'])) / 86400)) . '</strong></td></tr>';
-            return $t . '</tbody></table>';
+            $t = '<div class="fm-table-wrap"><table class="fm-list fm-nf-t"><thead><tr><th>Tiket</th><th>Cawangan</th><th>Pelanggan</th><th>Peranti</th><th>Status</th><th>Sudah</th></tr></thead><tbody>';
+            foreach ($rows as $r) $t .= '<tr><td><a href="repair.php?id=' . (int) $r['id'] . '"><strong>' . $h($r['ticket_no'] ?? ('#' . $r['id'])) . '</strong></a></td><td>' . $h($r['branch_name']) . '</td><td>' . $h($r['customer_name']) . '</td><td>' . $h(trim($r['device_brand'] . ' ' . $r['device_model'])) . '</td><td>' . $h(FmRepair::STATUSES[$r['status']] ?? $r['status']) . '</td><td class="num"><strong>' . max(0, (int) floor(($now - strtotime((string) $r['updated_at'])) / 86400)) . '</strong> hari</td></tr>';
+            return $t . '</tbody></table></div>';
         };
-        $left = ''; $right = '';
+        $cards = '';
         if (in_array('ot', $kinds, true) && $c['ot'] > 0) {
-            $t = '<table class="fm-list fm-nf-t"><thead><tr><th>Staf</th><th>Cawangan</th><th>Hari</th><th>Jam</th></tr></thead><tbody>';
-            foreach (array_slice($ot, 0, 5) as $r) $t .= '<tr><td><strong>' . $h($r['name']) . '</strong></td><td>' . $h($r['branch']) . '</td><td class="num">' . $r['days'] . '</td><td class="num">' . $h(FmAttPro::fmtMin($r['min'])) . '</td></tr>';
-            $t .= '</tbody></table>' . ($ot && count($ot) > 5 ? '<a class="fm-nf-more" href="attendance.php?t=lulus#lu-ot">+' . (count($ot) - 5) . ' staf lagi</a>' : '');
-            $left .= $card('ot', 'OT menunggu kelulusan', $c['ot'], 'attendance.php?t=lulus#lu-ot', 'Buka Kelulusan', 'Hari OT dalam ' . self::OT_DAYS . ' hari lepas yang belum diluluskan atau ditolak, dikumpul ikut staf. OT tidak dibayar sebelum diluluskan.', $t);
+            $t = '<div class="fm-table-wrap"><table class="fm-list fm-nf-t"><thead><tr><th>Staf</th><th>Cawangan</th><th>Hari menunggu</th><th>Jumlah OT</th><th>Paling lama</th></tr></thead><tbody>';
+            foreach (array_slice($ot, 0, self::ROWS) as $r) $t .= '<tr><td><strong>' . $h($r['name']) . '</strong></td><td>' . $h($r['branch']) . '</td><td class="num"><strong>' . $r['days'] . '</strong></td><td class="num">' . $h(FmAttPro::fmtMin($r['min'])) . '</td><td class="num">' . max(0, (int) floor(($now - strtotime($r['oldest'])) / 86400)) . ' hari</td></tr>';
+            $t .= '</tbody></table></div>' . (count($ot) > self::ROWS ? '<a class="fm-nf-more" href="attendance.php?t=lulus#lu-ot">+' . (count($ot) - self::ROWS) . ' staf lagi</a>' : '');
+            $cards .= $card('ot', 'OT menunggu kelulusan', $c['ot'], 'attendance.php?t=lulus#lu-ot', 'Buka Kelulusan', 'Hari OT dalam ' . self::OT_DAYS . ' hari lepas yang belum diluluskan atau ditolak, dikumpul ikut staf. OT tidak dibayar sebelum diluluskan.', $t);
         }
-        $rt = '';
-        if (in_array('stuck', $kinds, true) && $c['stuck'] > 0) $rt .= $tk(self::tickets($db, $u, 'stuck')) . ($c['stuck'] > 5 ? '<a class="fm-nf-more" href="repair.php">+' . ($c['stuck'] - 5) . ' tiket lagi</a>' : '');
-        if (in_array('pickup', $kinds, true) && $c['pickup'] > 0) $rt .= '<p class="fm-nf-sub">Lama tak diambil <span class="fm-badge">' . $c['pickup'] . '</span></p>' . $tk(self::tickets($db, $u, 'pickup')) . ($c['pickup'] > 5 ? '<a class="fm-nf-more" href="repair.php">+' . ($c['pickup'] - 5) . ' tiket lagi</a>' : '');
-        elseif (in_array('pickup', $kinds, true)) $rt .= '<p class="muted small fm-nf-sub">Lama tak diambil: <span class="fm-nf-ok">tiada</span></p>';
-        if ($rt !== '' && ($c['stuck'] > 0 || $c['pickup'] > 0)) $right .= $card('stuck', 'Tiket tersangkut', $c['stuck'], 'repair.php', 'Buka Repair', 'Tiada kemas kini lebih ' . self::STUCK_DAYS . ' hari (Siap/Tak dapat dibaiki belum diambil lebih ' . self::PICKUP_DAYS . ' hari).', $rt);
+        foreach (['stuck' => ['Tiket tersangkut', 'Tiket Diterima, Diagnosis, Tunggu alat ganti atau Sedang dibaiki yang tiada sebarang kemas kini lebih ' . self::STUCK_DAYS . ' hari.'], 'pickup' => ['Lama tak diambil', 'Tiket Siap atau Tak dapat dibaiki yang masih belum diambil pelanggan lebih ' . self::PICKUP_DAYS . ' hari.']] as $k => [$title, $hint]) {
+            if (!in_array($k, $kinds, true) || $c[$k] <= 0) continue;
+            $cards .= $card($k, $title, $c[$k], 'repair.php', 'Buka Repair', $hint, $tk(self::tickets($db, $u, $k, self::ROWS)) . ($c[$k] > self::ROWS ? '<a class="fm-nf-more" href="repair.php">+' . ($c[$k] - self::ROWS) . ' tiket lagi</a>' : ''));
+        }
         if (in_array('low', $kinds, true) && $c['low'] > 0) {
-            $rows = self::lowStock($db, $u);
-            $t = '<table class="fm-list fm-nf-t"><thead><tr><th>Item</th><th>Cawangan</th><th>Stok</th></tr></thead><tbody>';
-            foreach ($rows as $r) $t .= '<tr><td><strong>' . $h($r['name']) . '</strong></td><td>' . $h($r['branch_name']) . '</td><td class="num">' . max(0, (int) $r['available']) . '</td></tr>';
-            $t .= '</tbody></table>' . ($c['low'] > count($rows) ? '<a class="fm-nf-more" href="inventory.php?low=1">+' . ($c['low'] - count($rows)) . ' lagi</a>' : '');
-            $right .= $card('low', 'Stok rendah (laris)', $c['low'], 'inventory.php?low=1', 'Buka Inventori', 'Hanya item yang ada jualan Opay atau guna repair dalam ' . self::FAST_DAYS . ' hari lepas dan kini tinggal 0 atau 1 unit.', $t);
+            $rows = self::lowStock($db, $u, self::ROWS);
+            $t = '<div class="fm-table-wrap"><table class="fm-list fm-nf-t"><thead><tr><th>Item</th><th>Kod</th><th>Cawangan</th><th>Stok</th></tr></thead><tbody>';
+            foreach ($rows as $r) $t .= '<tr><td><strong>' . $h($r['name']) . '</strong></td><td>' . $h($r['sku']) . '</td><td>' . $h($r['branch_name']) . '</td><td class="num">' . max(0, (int) $r['available']) . '</td></tr>';
+            $t .= '</tbody></table></div>' . ($c['low'] > count($rows) ? '<a class="fm-nf-more" href="inventory.php?low=1">+' . ($c['low'] - count($rows)) . ' lagi</a>' : '');
+            $cards .= $card('low', 'Stok rendah (laris)', $c['low'], 'inventory.php?low=1', 'Buka Inventori', 'Hanya item yang ada jualan Opay atau guna repair dalam ' . self::FAST_DAYS . ' hari lepas dan kini tinggal 0 atau 1 unit.', $t);
         }
-        // Lajur: OT di kiri (owner); selebihnya di kanan. Tanpa OT, kad tiket dan stok dibahagi dua lajur.
-        return $out . '<div class="fm-nf-cols' . ($left === '' ? ' is-two' : '') . '">' . ($left !== '' ? '<div>' . $left . '</div>' : '') . '<div class="fm-nf-right">' . $right . '</div></div>';
+        return $out . '<div class="fm-nf">' . $cards . '</div>';
     }
 }
